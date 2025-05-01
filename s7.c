@@ -9043,10 +9043,10 @@ static void remove_gensym_from_symbol_table(s7_scheme *sc, s7_pointer sym)
   if (car(symbols) == sym)
     vector_element(sc->symbol_table, location) = cdr(symbols);
   else
-    for (s7_pointer z = cdr(symbols); is_pair(z); symbols = z, z = cdr(z))
-      if (car(z) == sym)
+    for (s7_pointer syms = cdr(symbols); is_pair(syms); symbols = syms, syms = cdr(syms))
+      if (car(syms) == sym)
 	{
-	  unchecked_set_cdr(symbols, cdr(z)); /* delete z */
+	  unchecked_set_cdr(symbols, cdr(syms)); /* delete z */
 	  return;
 	}
 }
@@ -9433,7 +9433,7 @@ static void clear_small_symbol_set_1(s7_scheme *sc, int status, const char *func
     {
       s7_pointer *els = vector_elements(sc->symbol_table);
       for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
-	for (s7_pointer p = els[i]; is_not_null(p); p = cdr(p))
+	for (s7_pointer p = els[i]; is_pair(p); p = cdr(p))
 	  set_small_symbol_tag(car(p), 0);
       sc->small_symbol_tag = 1;
     }
@@ -9459,7 +9459,7 @@ static /* inline */ void clear_small_symbol_set(s7_scheme *sc)
     {
       s7_pointer *els = vector_elements(sc->symbol_table);
       for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
-	for (s7_pointer p = els[i]; is_not_null(p); p = cdr(p))
+	for (s7_pointer p = els[i]; is_pair(p); p = cdr(p))
 	  set_small_symbol_tag(car(p), 0);
       sc->small_symbol_tag = 1;
     }
@@ -23882,6 +23882,9 @@ static bool eq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
+  /* (= float int) here can be confusing if the float is the result of (say) (* 4478554083/3166815962 4478554083/3166815962) -- sometimes
+   *   the extra low order bits are lost somewhere, so it looks like (= 2.0 2) returning #t.  Maybe the caller should have used eqv?
+   */
   if (type(x) == type(y))
     {
       if (is_t_integer(x))
@@ -26068,7 +26071,7 @@ static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
 static s7_pointer big_logior(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
       s7_pointer i = car(x);
       switch (type(i))
@@ -26097,7 +26100,7 @@ static s7_pointer g_logior(s7_scheme *sc, s7_pointer args)
   #define Q_logior sc->pcl_i
 
   s7_int result = 0;
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
 #if WITH_GMP
       if (is_t_big_integer(car(x)))
@@ -26140,7 +26143,7 @@ static s7_pointer logior_chooser(s7_scheme *sc, s7_pointer f, int32_t args, s7_p
 static s7_pointer big_logxor(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
       const s7_pointer i = car(x);
       switch (type(i))
@@ -26169,7 +26172,7 @@ static s7_pointer g_logxor(s7_scheme *sc, s7_pointer args)
   #define Q_logxor sc->pcl_i
 
   s7_int result = 0;
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
 #if WITH_GMP
       if (is_t_big_integer(car(x)))
@@ -26203,7 +26206,7 @@ static s7_pointer logxor_chooser(s7_scheme *sc, s7_pointer f, int32_t args, s7_p
 static s7_pointer big_logand(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
       const s7_pointer i = car(x);
       switch (type(i))
@@ -26232,7 +26235,7 @@ static s7_pointer g_logand(s7_scheme *sc, s7_pointer args)
   #define Q_logand sc->pcl_i
 
   s7_int result = -1;
-  for (s7_pointer x = args; is_not_null(x); x = cdr(x))
+  for (s7_pointer x = args; is_pair(x); x = cdr(x))
     {
 #if WITH_GMP
       if (is_t_big_integer(car(x)))
@@ -28180,7 +28183,7 @@ static s7_pointer g_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer c
 
   gc_protect_via_stack(sc, args);
   /* get length for new string */
-  for (s7_pointer strs = args; is_not_null(strs); strs = cdr(strs))
+  for (s7_pointer strs = args; is_pair(strs); strs = cdr(strs))
     {
       const s7_pointer p = car(strs);
       if (is_string(p))
@@ -28529,7 +28532,7 @@ static s7_pointer g_string_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s7_p
   s7_pointer str = car(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sym, args, sc->type_names[T_STRING], 1));
-  for (s7_pointer p = cdr(args); is_not_null(p); str = car(p), p = cdr(p))
+  for (s7_pointer p = cdr(args); is_pair(p); str = car(p), p = cdr(p))
     {
       if (!is_string(car(p)))
 	return(method_or_bust(sc, car(p), sym, set_ulist_1(sc, str, p), sc->type_names[T_STRING], position_of(p, args)));
@@ -28548,7 +28551,7 @@ static s7_pointer g_string_cmp_not(s7_scheme *sc, s7_pointer args, int32_t val, 
   s7_pointer str = car(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sym, args, sc->type_names[T_STRING], 1));
-  for (s7_pointer p = cdr(args); is_not_null(p); str = car(p), p = cdr(p))
+  for (s7_pointer p = cdr(args); is_pair(p); str = car(p), p = cdr(p))
     {
       if (!is_string(car(p)))
 	return(method_or_bust(sc, car(p), sym, set_ulist_1(sc, str, p), sc->type_names[T_STRING], position_of(p, args)));
@@ -28798,7 +28801,7 @@ static s7_pointer g_string_ci_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s
   if (!is_string(str))
     return(method_or_bust(sc, str, sym, args, sc->type_names[T_STRING], 1));
 
-  for (s7_pointer p = cdr(args); is_not_null(p); str = car(p), p = cdr(p))
+  for (s7_pointer p = cdr(args); is_pair(p); str = car(p), p = cdr(p))
     {
       if (!is_string(car(p)))
 	return(method_or_bust(sc, car(p), sym, set_ulist_1(sc, str, p), sc->type_names[T_STRING], position_of(p, args)));
@@ -28820,7 +28823,7 @@ static s7_pointer g_string_ci_cmp_not(s7_scheme *sc, s7_pointer args, int32_t va
 
   if (!is_string(str))
     return(method_or_bust(sc, str, sym, args, sc->type_names[T_STRING], 1));
-  for (s7_pointer p = cdr(args); is_not_null(p); str = car(p), p = cdr(p))
+  for (s7_pointer p = cdr(args); is_pair(p); str = car(p), p = cdr(p))
     {
       if (!is_string(car(p)))
 	return(method_or_bust(sc, car(p), sym, set_ulist_1(sc, str, p), sc->type_names[T_STRING], position_of(p, args)));
@@ -28953,7 +28956,7 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
   char *str;
 
   /* get length for new string and check arg types */
-  for (len = 0, chrs = args; is_not_null(chrs); len++, chrs = cdr(chrs))
+  for (len = 0, chrs = args; is_pair(chrs); len++, chrs = cdr(chrs))
     {
       const s7_pointer chr = car(chrs);
       if (!is_character(chr))
@@ -28982,7 +28985,7 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
   newstr = inline_make_empty_string(sc, len, '\0');
   str = string_value(newstr);
   chrs = args;
-  for (int32_t i = 0; is_not_null(chrs); i++, chrs = cdr(chrs))
+  for (int32_t i = 0; is_pair(chrs); i++, chrs = cdr(chrs))
     str[i] = character(car(chrs));
   return(newstr);
 }
@@ -42482,7 +42485,7 @@ static s7_pointer vector_ref_1(s7_scheme *sc, s7_pointer vect, s7_pointer indice
     {
       s7_int i;
       s7_pointer index_list;
-      for (index_list = indices, i = 0; (is_not_null(index_list)) && (i < vector_ndims(vect)); index_list = cdr(index_list), i++)
+      for (index_list = indices, i = 0; (is_pair(index_list)) && (i < vector_ndims(vect)); index_list = cdr(index_list), i++)
 	{
 	  s7_int n;
 	  const s7_pointer p = car(index_list);
@@ -42655,7 +42658,7 @@ static s7_pointer g_vector_set(s7_scheme *sc, s7_pointer args)
       s7_int i;
       s7_pointer index_list;
       index = 0;
-      for (index_list = cdr(args), i = 0; (is_not_null(cdr(index_list))) && (i < vector_ndims(vec)); index_list = cdr(index_list), i++)
+      for (index_list = cdr(args), i = 0; (is_pair(cdr(index_list))) && (i < vector_ndims(vec)); index_list = cdr(index_list), i++)
 	{
 	  s7_int n;
 	  const s7_pointer p = car(index_list);
@@ -43714,7 +43717,7 @@ static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller,
       s7_int i;
       s7_pointer indices;
       ind = 0;
-      for (indices = cdr(args), i = 0; (is_not_null(indices)) && (i < vector_ndims(v)); indices = cdr(indices), i++)
+      for (indices = cdr(args), i = 0; (is_pair(indices)) && (i < vector_ndims(v)); indices = cdr(indices), i++)
 	{
 	  s7_int n;
 	  index = car(indices);
@@ -43755,7 +43758,7 @@ static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller,
       s7_int i;
       s7_pointer indices;
       ind = 0;
-      for (indices = cdr(args), i = 0; (is_not_null(cdr(indices))) && (i < vector_ndims(vec)); indices = cdr(indices), i++)
+      for (indices = cdr(args), i = 0; (is_pair(cdr(indices))) && (i < vector_ndims(vec)); indices = cdr(indices), i++)
 	{
 	  s7_int n;
 	  index = car(indices);
@@ -48604,7 +48607,6 @@ s7_int s7_make_c_type(s7_scheme *sc, const char *name) /* shouldn't this be s7_m
 
 void s7_c_type_set_gc_free(s7_scheme *sc, s7_int tag, s7_pointer (*gc_free)(s7_scheme *sc, s7_pointer obj))      {sc->c_object_types[tag]->gc_free = gc_free;}
 void s7_c_type_set_gc_mark(s7_scheme *sc, s7_int tag, s7_pointer (*marker)(s7_scheme *sc, s7_pointer obj))       {sc->c_object_types[tag]->gc_mark = marker;}
-void s7_c_type_set_equal(s7_scheme *sc, s7_int tag, bool (*equal)(void *value1, void *value2))                   {sc->c_object_types[tag]->eql = equal;}
 void s7_c_type_set_is_equal(s7_scheme *sc, s7_int tag, s7_pointer (*is_equal)(s7_scheme *sc, s7_pointer args))   {sc->c_object_types[tag]->equal = is_equal;}
 void s7_c_type_set_copy(s7_scheme *sc, s7_int tag, s7_pointer (*copy)(s7_scheme *sc, s7_pointer args))           {sc->c_object_types[tag]->copy = copy;}
 void s7_c_type_set_fill(s7_scheme *sc, s7_int tag, s7_pointer (*fill)(s7_scheme *sc, s7_pointer args))           {sc->c_object_types[tag]->fill = fill;}
@@ -48620,6 +48622,12 @@ void s7_c_type_set_length(s7_scheme *sc, s7_int tag, s7_pointer (*length)(s7_sch
 void s7_c_type_set_is_equivalent(s7_scheme *sc, s7_int tag, s7_pointer (*is_equivalent)(s7_scheme *sc, s7_pointer args))
 {
   sc->c_object_types[tag]->equivalent = is_equivalent;
+}
+
+/* the next three functions would ideally be deprecated, but much old code depends on them (they were accidentally documented forever) */
+void s7_c_type_set_equal(s7_scheme *sc, s7_int tag, bool (*equal)(void *value1, void *value2))
+{
+  sc->c_object_types[tag]->eql = equal;
 }
 
 void s7_c_type_set_free(s7_scheme *sc, s7_int tag, void (*gc_free)(void *value))
@@ -55388,7 +55396,7 @@ static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
   if (is_safe_procedure(func))
     {
       s7_pointer p, q;
-      for (q = args, p = cdr(args); is_not_null(cdr(p)); q = p, p = cdr(p));
+      for (q = args, p = cdr(args); is_pair(cdr(p)); q = p, p = cdr(p));
       /* the last arg is supposed to be a list, it will be spliced onto the end of the previous arg list (if any) below */
 
       if (!s7_is_proper_list(sc, car(p))) /* (apply + #f) etc, the cycle protection here is checked in s7test */
@@ -71551,7 +71559,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
   s7_int len;
   bool got_nil = false;
 
-  for (len = 0, p = cdr(args); is_not_null(p); p = cdr(p), len++)
+  for (len = 0, p = cdr(args); is_pair(p); p = cdr(p), len++)
     if (!is_mappable(car(p)))
       {
 	if (is_null(car(p)))
@@ -72118,7 +72126,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
        * (let ((g-1 (lambda (x a b c) (x (+ a 1) (- b 1) (values c 2))))) (g-1 (lambda (b c d e) (+ b c d e)) 2 3 5)) eval_args2
        */
       begin_temp(sc->y, args);
-      for (arglist = args; is_not_null(cdr(arglist)); arglist = cdr(arglist))
+      for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	set_stack_top_args(sc, cons(sc, car(arglist), stack_top_args(sc)));
       end_temp(sc->y);
       return(car(arglist));
@@ -72131,7 +72139,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       if (is_null(cdr(args)))
 	return(car(args));
       set_stack_top_args(sc, cons(sc, stack_top_code(sc), stack_top_args(sc)));
-      for (arglist = args; is_not_null(cddr(arglist)); arglist = cdr(arglist))
+      for (arglist = args; is_pair(cddr(arglist)); arglist = cdr(arglist))
 	set_stack_top_args(sc, cons(sc, car(arglist), stack_top_args(sc)));
       set_stack_top_code(sc, car(arglist));
       return(cadr(arglist));
@@ -72264,13 +72272,13 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 
     case OP_AND_P1:
     case OP_AND_SAFE_P_REST: /* from OP_AND_SAFE_P1 or P2 */
-      for (arglist = args; is_not_null(cdr(arglist)); arglist = cdr(arglist))
+      for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	if (car(arglist) == sc->F)
 	  return(sc->F);
       return(car(arglist));
 
     case OP_OR_P1:
-      for (arglist = args; is_not_null(cdr(arglist)); arglist = cdr(arglist))
+      for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	if (car(arglist) != sc->F)
 	  return(car(arglist));
       return(car(arglist));
@@ -72338,7 +72346,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 	if (s_op == OP_EVAL_ARGS2)
 	  {
 	    begin_temp(sc->y, args);
-	    for (arglist = args; is_not_null(cdr(arglist)); arglist = cdr(arglist))
+	    for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	      stack_top4_args(sc) = cons(sc, car(arglist), stack_top4_args(sc));
 	    end_temp(sc->y);
 	    if (SHOW_EVAL_OPS)
@@ -72371,7 +72379,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 	  push_stack_no_args_direct(sc, sc->begin_op);
 	  return(sc->code);
 	}
-      for (arglist = args; is_not_null(cdr(arglist)); arglist = cdr(arglist))
+      for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	stack_top4_args(sc) = cons(sc, car(arglist), stack_top4_args(sc));
       pop_stack_no_op(sc);         /* need GC protection in loop above, so do this afterwards */
       return(car(arglist));              /* sc->value from OP_READ_LIST point of view */
@@ -88937,9 +88945,9 @@ static void op_safe_closure_na(s7_scheme *sc)
   id = ++sc->let_number;
   let = closure_let(sc->code);
   let_set_id(let, id);
-  for (s7_pointer slot = let_slots(let), z = sc->args; tis_slot(slot); slot = next_slot(slot), z = cdr(z))
+  for (s7_pointer slot = let_slots(let), vals = sc->args; tis_slot(slot); slot = next_slot(slot), vals = cdr(vals))
     {
-      slot_set_value(slot, car(z));
+      slot_set_value(slot, car(vals));
       symbol_set_local_slot(slot_symbol(slot), id, slot);
     }
   if (!in_heap(sc->args)) clear_safe_list_in_use(sc->args);
@@ -97032,7 +97040,7 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
   for (s7_int i = 0; i < SYMBOL_TABLE_SIZE; i++)
     {
       s7_int k = 0;
-      for (s7_pointer p = els[i]; is_not_null(p); p = cdr(p), k++)
+      for (s7_pointer p = els[i]; is_pair(p); p = cdr(p), k++)
 	{
 	  syms++;
 	  if (is_gensym(car(p))) gens++;
@@ -97948,6 +97956,27 @@ static s7_pointer sl_set_symbol_printer(s7_scheme *sc, s7_pointer sym, s7_pointe
   return(val);
 }
 
+static s7_pointer sl_set_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (iv < sc->heap_size)  /* heap can't be made smaller currently */
+    starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
+  if (iv > sc->max_heap_size)
+    starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be greater than (*s7* 'max-heap-size)", 46));
+  if (iv > sc->heap_size)
+    resize_heap_to(sc, iv);
+  return(val);
+}
+
+static s7_pointer sl_set_max_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (iv < sc->heap_size)  /* heap can't be made smaller currently */
+    starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
+  else sc->max_heap_size = iv; /* else needed??? */
+  return(val);
+}
+
 static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S)", 20), sym));
@@ -98043,16 +98072,8 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       return(val);
 
     case SL_HEAP_SIZE:
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-	if (iv < sc->heap_size)  /* heap can't be made smaller currently */
-	  starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
-	if (iv > sc->max_heap_size)
-	  starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be greater than (*s7* 'max-heap-size)", 46));
-	if (iv > sc->heap_size)
-	  resize_heap_to(sc, iv);
-	return(val);
-      }
+      return(sl_set_heap_size(sc, sym, val));
+
     case SL_HISTORY:               /* (set! (*s7* 'history) val) -- when does this seem like a good idea? */
       replace_current_code(sc, val);
       return(val);
@@ -98085,17 +98106,10 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       sl_unsettable_error_nr(sc, sym);
 
     case SL_MAX_HEAP_SIZE:
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-	if (iv < sc->heap_size)  /* heap can't be made smaller currently */
-	  starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
-	else sc->max_heap_size = iv; /* else needed??? */
-	return(val);
-      }
+      return(sl_set_max_heap_size(sc, sym, val));
     case SL_MAX_LIST_LENGTH:
       sc->max_list_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
-
     case SL_MAX_STACK_SIZE:
       {
 	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
@@ -98109,7 +98123,6 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case SL_MAX_STRING_LENGTH:
       sc->max_string_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
-
     case SL_MAX_STRING_PORT_LENGTH:
       {
 	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
@@ -98300,26 +98313,26 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
   return((p == sc->stack) ? "stack" : NULL);
 }
 
-static bool is_decodable(s7_scheme *sc, const s7_pointer p)
+static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
 {
   s7_pointer *tp = sc->heap;
   const s7_pointer *heap_top = (s7_pointer *)(sc->heap + sc->heap_size);
 
   /* check symbol-table */
   for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
-    for (s7_pointer p = vector_element(sc->symbol_table, i); is_not_null(p); p = cdr(p))
+    for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
       {
-	const s7_pointer sym = car(p);
-	if ((sym == p) ||
-	    ((is_defined_global(sym)) && (p == global_value(sym))))
+	const s7_pointer sym = car(syms);
+	if ((sym == ptr) ||
+	    ((is_defined_global(sym)) && (ptr == global_value(sym))))
 	  return(true);
       }
-  for (int32_t i = 0; i < NUM_CHARS; i++) if (p == chars[i]) return(true);
-  for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (p == small_ints[i]) return(true);
+  for (int32_t i = 0; i < NUM_CHARS; i++) if (ptr == chars[i]) return(true);
+  for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (ptr == small_ints[i]) return(true);
 
   /* check the heap */
   while (tp < heap_top)
-    if (p == (*tp++))
+    if (ptr == (*tp++))
       return(true);
   return(false);
 }
@@ -101358,5 +101371,4 @@ int main(int argc, char **argv)
  * how can FFI code set saver/translucent bits?  need ffitest.c examples. also all_float|integer, is_definer scope_safe
  *   can cload use these, or how can user now warn the optimizer? -- use "unsafe", how to explain these bits?
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * t718
  */

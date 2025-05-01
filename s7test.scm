@@ -674,9 +674,10 @@ static s7_pointer g_make_c_tag(s7_scheme *sc, s7_pointer args)
   return(s7_make_c_object(sc, g_c_tag_type, (void *)tag));
 }
 
-static void g_c_tag_free(void *val)
+static s7_pointer g_c_tag_gc_free(s7_scheme *sc, s7_pointer val)
 {
-  free(val);
+  free(s7_c_object_value(val));
+  return(NULL);
 }
 
 static s7_pointer g_make_c_tag1(s7_scheme *sc, s7_pointer args)
@@ -757,14 +758,17 @@ static s7_pointer g_cycle_copy(s7_scheme *sc, s7_pointer args)
   return(g_make_cycle(sc, s7_list(sc, 1, g->obj)));
 }
 
-static void g_cycle_mark(void *val)
+static s7_pointer g_cycle_gc_mark(s7_scheme *sc, s7_pointer val)
 {
-  s7_mark(((g_cycle *)val)->obj);
+  g_cycle *g = (g_cycle *)s7_c_object_value(val);
+  s7_mark(g->obj);
+  return(NULL);
 }
 
-static void g_cycle_free(void *val)
+static s7_pointer g_cycle_gc_free(s7_scheme *sc, s7_pointer val)
 {
-  free(val);
+  free(s7_c_object_value(val));
+  return(NULL);
 }
 
 static s7_pointer g_to_block(s7_scheme *sc, s7_pointer args)
@@ -1499,10 +1503,9 @@ void block_init(s7_scheme *sc)
 
   g_block_type = s7_make_c_type(sc, \"<block>\");
   s7_c_type_set_gc_free(sc, g_block_type, g_block_gc_free);
-  s7_c_type_set_equal(sc, g_block_type, g_blocks_are_eql);
   s7_c_type_set_is_equal(sc, g_block_type, g_blocks_are_equal);
   s7_c_type_set_is_equivalent(sc, g_block_type, g_blocks_are_equivalent);
-  s7_c_type_set_gc_mark(sc, g_block_type, g_block_gc_mark);
+  /* s7_c_type_set_gc_mark(sc, g_block_type, g_block_gc_mark); */
   s7_c_type_set_ref(sc, g_block_type, g_block_ref);
   s7_c_type_set_set(sc, g_block_type, g_block_set);
   s7_c_type_set_length(sc, g_block_type, g_block_length);
@@ -1567,12 +1570,11 @@ void block_init(s7_scheme *sc)
 
   g_c_tag_type = s7_make_c_type(sc, \"c-tag\");
   s7_define_safe_function(sc, \"make-c-tag\", g_make_c_tag, 0, 0, false, \"no help here\");
-  s7_c_type_set_free(sc, g_c_tag_type, g_c_tag_free);
+  s7_c_type_set_gc_free(sc, g_c_tag_type, g_c_tag_gc_free);
 
   g_c_tag1_type = s7_make_c_type(sc, \"c-tag1\");
   s7_define_safe_function(sc, \"make-c-tag1\", g_make_c_tag1, 0, 0, false, \"no help here\");
-  s7_c_type_set_free(sc, g_c_tag1_type, g_c_tag_free);
-  s7_c_type_set_equal(sc, g_c_tag1_type, NULL);
+  s7_c_type_set_gc_free(sc, g_c_tag1_type, g_c_tag_gc_free);
   s7_c_type_set_is_equal(sc, g_c_tag1_type, NULL);
   s7_c_type_set_is_equivalent(sc, g_c_tag1_type, NULL);
   s7_c_type_set_ref(sc, g_c_tag1_type, NULL);
@@ -1591,8 +1593,8 @@ void block_init(s7_scheme *sc)
   g_cycle_type = s7_make_c_type(sc, \"cycle\");
   s7_define_safe_function(sc, \"make-cycle\", g_make_cycle, 1, 0, false, \"no help here\");
   s7_define_safe_function(sc, \"cycle\", g_make_cycle, 1, 0, false, \"no help here\"); /* for print readably */
-  s7_c_type_set_mark(sc, g_cycle_type, g_cycle_mark);
-  s7_c_type_set_free(sc, g_cycle_type, g_cycle_free);
+  s7_c_type_set_gc_mark(sc, g_cycle_type, g_cycle_gc_mark);
+  s7_c_type_set_gc_free(sc, g_cycle_type, g_cycle_gc_free);
   s7_c_type_set_to_list(sc, g_cycle_type, g_cycle_to_list);
   s7_c_type_set_copy(sc, g_cycle_type, g_cycle_copy);
   s7_c_type_set_ref(sc, g_cycle_type, g_cycle_ref);
@@ -1688,7 +1690,7 @@ void block_init(s7_scheme *sc)
       (system (string-append (if (provided? 'clang) "clang" "gcc") " -o ffitest ffitest.c -g3 -Wall -fPIC s7.o -DWITH_GMP -lgmp -lmpfr -lmpc " asan-flags " -lm -I. -ldl -Wl,-export-dynamic"))
       (system (string-append (if (provided? 'clang) "clang" "gcc") " -o ffitest ffitest.c -g3 -Wall -fPIC s7.o " asan-flags " -lm -I. -ldl -Wl,-export-dynamic")))
   (format *stderr* "ffitest ")
-  ;(system "ffitest")
+  (system "ffitest")
   )
 
 #|

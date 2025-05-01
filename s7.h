@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.4"
-#define S7_DATE "1-May-2025"
+#define S7_DATE "2-May-2025"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 4
 
@@ -708,7 +708,7 @@ s7_pointer s7_c_object_set_let(s7_scheme *sc, s7_pointer obj, s7_pointer e);
 
 s7_int s7_make_c_type(s7_scheme *sc, const char *name);     /* create a new c_object type */
 
-/* old style free/mark/equal */
+/* old style free/mark/equal -- I'd like to deprecate these, but much old code depends on them */
 void s7_c_type_set_free         (s7_scheme *sc, s7_int tag, void (*gc_free)(void *value));
 void s7_c_type_set_mark         (s7_scheme *sc, s7_int tag, void (*mark)(void *value));
 void s7_c_type_set_equal        (s7_scheme *sc, s7_int tag, bool (*equal)(void *value1, void *value2));

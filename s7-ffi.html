@@ -2769,16 +2769,16 @@ then to wrap a C object, call s7_make_c_object.
 s7_make_c_type takes an arbitrary name, used in object-&gt;string to identify the object, and returns an s7_int, the "type"
 mentioned in many of the other functions.
 </p>
-<p>s7_c_type_set_free sets the function that is called by the GC when a Scheme c-object is garbage-collected.
+<p>s7_c_type_set_gc_free sets the function that is called by the GC when a Scheme c-object is garbage-collected.
 You normally use this to free the associated C value (the instance of the struct).  To get that value,
 call s7_c_object_value.  It returns the void* pointer that you originally passed to s7_make_c_object.
 See free_dax in the <a href="#pwstype">dax</a> example.
 </p>
-<p>s7_c_type_set_mark sets the function that is called by the GC during its marking phase.  Any s7_pointer
+<p>s7_c_type_set_gc_mark sets the function that is called by the GC during its marking phase.  Any s7_pointer
 value local to your C struct should be marked explicitly at this time, or the GC will free it.  Use s7_mark
 for this (see mark_dax).  Don't allocate any s7 objects in the mark function (otherwise you'll get a recursive call of the GC).
 </p>
-<p>s7_c_type_set_equal and s7_c_type_set_equivalent set the function called when s7 sees a c-object of the
+<p>s7_c_type_set_is_equal and s7_c_type_set_is_equivalent set the function called when s7 sees a c-object of the
 current type as an argument to equal? or equivalent?.  When called, these functions can assume that the
 first argument is a c-object of the current type, but the second argument can be anything (see dax_is_equal).
 </p>
