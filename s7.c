@@ -8197,7 +8197,7 @@ Evaluation produces a surprising amount of garbage, so don't leave the GC off fo
   set_car(sc->elist_5, sc->unused);
   set_car(sc->elist_6, sc->unused);
   set_car(sc->elist_7, sc->unused); /* clist and dlist are weak references */
-  if (is_not_null(args))
+  if (is_pair(args))
     {
       if (!is_boolean(car(args)))
 	return(sole_arg_method_or_bust(sc, car(args), sc->gc_symbol, args, sc->type_names[T_BOOLEAN]));
@@ -9091,7 +9091,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
   block_t *b, *ib;
 
   /* get symbol name */
-  if (is_not_null(args))
+  if (is_pair(args))
     {
       s7_pointer gname = car(args);
       if (!is_string(gname))
@@ -11303,7 +11303,7 @@ symbol sym in the given let: (let ((x 32)) (symbol->value 'x)) -> 32"
 	wrong_type_error_nr(sc, sc->symbol_to_value_symbol, 2, cadr(args), sc->type_names[T_LET]);
       return(sym);
     }
-  if (is_not_null(cdr(args)))
+  if (is_pair(cdr(args)))
     {
       s7_pointer local_let = cadr(args);
       if (!is_let(local_let))
@@ -15555,7 +15555,7 @@ static s7_pointer check_sharp_readers(s7_scheme *sc, const char *name)
     clear_loader_port(current_input_port(sc));
 
   /* normally read* can't read from current_input_port(sc) if it is in use by the loader, but here we are deliberately making that possible */
-  for (s7_pointer reader = slot_value(sc->sharp_readers); is_not_null(reader); reader = cdr(reader))
+  for (s7_pointer reader = slot_value(sc->sharp_readers); is_pair(reader); reader = cdr(reader))
     if (name[0] == s7_character(caar(reader)))
       {
 	if (args == sc->F)
@@ -15728,7 +15728,7 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
       return(make_undefined(sc, name));    /* (define x (with-input-from-string "(#_asdf 1 2)" read)) (type-of (car x)) -> undefined? */
     }
 
-  if (is_not_null(slot_value(sc->sharp_readers)))
+  if (is_pair(slot_value(sc->sharp_readers)))
     {
       s7_pointer x = check_sharp_readers(sc, name);
       if (x != sc->F)
@@ -27211,9 +27211,9 @@ static bool is_character_via_method(s7_scheme *sc, s7_pointer p)
 
 static s7_pointer char_with_error_check(s7_scheme *sc, s7_pointer args_left, s7_pointer args, s7_pointer caller)
 {
-  for (s7_pointer chars = cdr(args_left); is_pair(chars); chars = cdr(chars)) /* before returning #f, check for bad trailing arguments */
-    if (!is_character_via_method(sc, car(chars)))
-      wrong_type_error_nr(sc, caller, position_of(chars, args), car(chars), sc->type_names[T_CHARACTER]);
+  for (s7_pointer chrs = cdr(args_left); is_pair(chrs); chrs = cdr(chrs)) /* before returning #f, check for bad trailing arguments */
+    if (!is_character_via_method(sc, car(chrs)))
+      wrong_type_error_nr(sc, caller, position_of(chrs, args), car(chrs), sc->type_names[T_CHARACTER]);
   return(sc->F);
 }
 
@@ -27222,12 +27222,12 @@ static s7_pointer g_char_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s7_poi
   s7_pointer chr = car(args);
   if (!is_character(chr))
     return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chars = cdr(args); is_pair(chars); chr = car(chars), chars = cdr(chars))
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
     {
-      if (!is_character(car(chars)))
-	return(method_or_bust(sc, car(chars), sym, set_ulist_1(sc, chr, chars), sc->type_names[T_CHARACTER], position_of(chars, args)));
-      if (charcmp(character(chr), character(car(chars))) != val)
-	return(char_with_error_check(sc, chars, args, sym));
+      if (!is_character(car(chrs)))
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(character(chr), character(car(chrs))) != val)
+	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
 }
@@ -27237,12 +27237,12 @@ static s7_pointer g_char_cmp_not(s7_scheme *sc, s7_pointer args, int32_t val, s7
   s7_pointer chr = car(args);
   if (!is_character(chr))
     return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chars = cdr(args); is_pair(chars); chr = car(chars), chars = cdr(chars))
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
     {
-      if (!is_character(car(chars)))
-	return(method_or_bust(sc, car(chars), sym, set_ulist_1(sc, chr, chars), sc->type_names[T_CHARACTER], position_of(chars, args)));
-      if (charcmp(character(chr), character(car(chars))) == val)
-	return(char_with_error_check(sc, chars, args, sym));
+      if (!is_character(car(chrs)))
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(character(chr), character(car(chrs))) == val)
+	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
 }
@@ -27255,12 +27255,12 @@ static s7_pointer g_chars_are_equal(s7_scheme *sc, s7_pointer args)
   const s7_pointer chr = car(args);
   if (!is_character(chr))
     return(method_or_bust(sc, chr, sc->char_eq_symbol, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chars = cdr(args); is_pair(chars); chars = cdr(chars))
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); chrs = cdr(chrs))
     {
-      if (!is_character(car(chars)))
-	return(method_or_bust(sc, car(chars), sc->char_eq_symbol, set_ulist_1(sc, chr, chars), sc->type_names[T_CHARACTER], position_of(chars, args)));
-      if (car(chars) != chr)
-	return(char_with_error_check(sc, chars, args, sc->char_eq_symbol));
+      if (!is_character(car(chrs)))
+	return(method_or_bust(sc, car(chrs), sc->char_eq_symbol, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (car(chrs) != chr)
+	return(char_with_error_check(sc, chrs, args, sc->char_eq_symbol));
     }
   return(sc->T);
 }
@@ -31263,7 +31263,7 @@ static s7_pointer g_peek_char(s7_scheme *sc, s7_pointer args)
   #define Q_peek_char s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_char_symbol, sc->is_eof_object_symbol), sc->is_input_port_symbol)
 
   s7_pointer result;
-  const s7_pointer port = (is_not_null(args)) ? car(args) : current_input_port(sc);
+  const s7_pointer port = (is_pair(args)) ? car(args) : current_input_port(sc);
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->peek_char_symbol, an_input_port_string));
   if (port_is_closed(port))
@@ -31293,7 +31293,7 @@ static s7_pointer g_read_byte(s7_scheme *sc, s7_pointer args)
 
   s7_pointer port;
   int32_t c;
-  if (is_not_null(args))
+  if (is_pair(args))
     port = car(args);
   else
     {
@@ -31350,13 +31350,13 @@ If 'with-eol' is not #f, read-line includes the trailing end-of-line character."
                         sc->is_input_port_symbol, sc->is_boolean_symbol)
   s7_pointer port;
   bool with_eol = false;
-  if (is_not_null(args))
+  if (is_pair(args))
     {
       port = car(args);
       if (!is_input_port(port))
 	return(method_or_bust(sc, port, sc->read_line_symbol, args, an_input_port_string, 1));
 
-      if (is_not_null(cdr(args)))
+      if (is_pair(cdr(args)))
 	with_eol = (cadr(args) != sc->F); /* perhaps this should insist on #t: (read-line port (c-pointer 0)) */
     }
   else
@@ -31542,7 +31542,7 @@ static s7_pointer g_read(s7_scheme *sc, s7_pointer args)
   #define Q_read s7_make_signature(sc, 2, sc->T, sc->is_input_port_symbol)
 
   s7_pointer port;
-  if (is_not_null(args))
+  if (is_pair(args))
     port = car(args);
   else
     {
@@ -31989,7 +31989,7 @@ static s7_pointer g_load_path_set(s7_scheme *sc, s7_pointer args)
   for (strs = cadr(args); is_pair(strs); strs = cdr(strs))
     if (!is_string(car(strs)))
       error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "can't set *load-path* to ~S, ~S is not a string", 47), cadr(args), car(strs)));
-    if ((S7_DEBUGGING) && (!is_null(strs))) fprintf(stderr, "%s[%d]: strs: %s\n", __func__, __LINE__, display(args));
+  if ((S7_DEBUGGING) && (!is_null(strs))) fprintf(stderr, "%s[%d]: strs: %s\n", __func__, __LINE__, display(args));
 #if 0
   if (!is_null(strs))
     error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "can't set *load-path* to ~S, it is not a proper list", 52), cadr(args)));
@@ -32375,7 +32375,7 @@ static s7_pointer g_eval_string(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, str, sc->eval_string_symbol, args, sc->type_names[T_STRING], 1));
   if (string_length(str) == 0)
     return(sc->F);  /* (eval-string "") -> #f */
-  if (is_not_null(cdr(args)))
+  if (is_pair(cdr(args)))
     {
       s7_pointer e = cadr(args);
       if (!is_let(e))
@@ -34912,7 +34912,6 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
 	  int32_t lst_ref = peek_shared_ref(ci, lst);
 	  if (lst_ref == 0)
 	    {
-	      s7_pointer p;
 	      for (p = lst; is_pair(p); p = cdr(p))
 		if ((has_structure(car(p))) ||
 		    ((is_pair(cdr(p))) &&
@@ -36868,7 +36867,7 @@ static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
   s7_int out_len, pending_max = S7_INT64_MAX;
   const bool old_openlets = sc->has_openlets;
 
-  if (is_not_null(cdr(args)))
+  if (is_pair(cdr(args)))
     {
       const s7_pointer arg2 = cadr(args);
       if (arg2 == sc->F) choice = P_DISPLAY;
@@ -36878,7 +36877,7 @@ static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
 	    else {if (arg2 == sc->write_keyword) choice = P_WRITE;
 	      else wrong_type_error_nr(sc, sc->object_to_string_symbol, 2, arg2, wrap_string(sc, "a boolean or :readable", 22));}}}}
 
-      if (is_not_null(cddr(args)))
+      if (is_pair(cddr(args)))
 	{
 	  const s7_pointer arg3 = caddr(args);
 	  if (!s7_is_integer(arg3))
@@ -36949,7 +36948,7 @@ static s7_pointer g_newline(s7_scheme *sc, s7_pointer args)
   #define H_newline "(newline (port (current-output-port))) writes a carriage return to the port"
   #define Q_newline s7_make_signature(sc, 2, sc->is_char_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
-  const s7_pointer port = (is_not_null(args)) ? car(args) : current_output_port(sc);
+  const s7_pointer port = (is_pair(args)) ? car(args) : current_output_port(sc);
   if (!is_output_port(port))
     {
       if (port == sc->F) return(newline_char);
@@ -37521,7 +37520,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
       str_len = safe_strlen(str);
       if (str_len == 0)
 	{
-	  if (is_not_null(args))
+	  if (is_pair(args))
 	    error_nr(sc, sc->format_error_symbol,
 		     set_elist_2(sc, wrap_string(sc, "format control string is null, but there are arguments: ~S", 58), args));
 	  return(nil_string);
@@ -40574,7 +40573,7 @@ member uses equal?  If 'func' is a function of 2 arguments, it is used for the c
   if ((!is_pair(lst)) && (!is_null(lst)))
     return(method_or_bust(sc, lst, sc->member_symbol, args, a_list_string, 2));
 
-  if (is_not_null(cddr(args)))
+  if (is_pair(cddr(args)))
     {
       const s7_pointer eq_func = caddr(args);
       s7_pointer y;
@@ -46533,7 +46532,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 					      s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol))
   s7_int size = sc->default_hash_table_length;
 
-  if (is_not_null(args))
+  if (is_pair(args))
     {
       const s7_pointer p = car(args);
       if (!s7_is_integer(p))
@@ -46545,7 +46544,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 	  (size >= (1LL << 32LL))) /* s7test tests >= */
 	out_of_range_error_nr(sc, caller, int_one, p, it_is_too_large_string);
 
-      if (is_not_null(cdr(args)))
+      if (is_pair(cdr(args)))
 	{
 	  s7_pointer proc;
 	  const s7_pointer ht = s7_make_hash_table(sc, size);
@@ -47274,7 +47273,7 @@ static inline s7_pointer hash_table_add(s7_scheme *sc, s7_pointer table, s7_poin
   if (!hash_chosen(table))
     hash_table_set_default_checker(table, type(key)); /* raw_hash value (hash_loc(sc, table, key)) does not change via hash_table_set_default_checker etc */
 
-  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
+  for (entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if ((hash_entry_raw_hash(entry) == hash) &&
 	(s7_is_equal(sc, hash_entry_key(entry), key)))
       return(value);
@@ -55836,7 +55835,7 @@ pass (rootlet):\n\
   returns 32"
   #define Q_eval s7_make_signature(sc, 3, sc->values_symbol, sc->T, has_let_signature(sc))
 
-  if (is_not_null(cdr(args)))
+  if (is_pair(cdr(args)))
     {
       s7_pointer e = cadr(args);
       if (!is_let(e))
@@ -69493,8 +69492,6 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
   step_len = var_len;
   endp = caddr(expr);
   if (!is_pair(endp)) return_false(sc, expr);
-
-  /* TODO: why check the topmost do-local all by its lonesome? */
   if ((is_pair(vars)) && (is_pair(car(vars))) && (is_pair(cdar(vars))) && (is_pair(cddar(vars)))) /* expr is the do form */
     {
       const s7_pointer old_code = sc->code;
@@ -97011,25 +97008,25 @@ static s7_pointer make_starlet(s7_scheme *sc)  /* *s7* is semipermanent -- 20-Ma
 {
   const s7_pointer slot1 = make_semipermanent_slot(sc, sc->let_set_fallback_symbol, s7_make_function(sc, "s7-let-set", g_starlet_set_fallback, 3, 0, false, "*s7* writer"));
   const s7_pointer slot2 = make_semipermanent_slot(sc, sc->let_ref_fallback_symbol, s7_make_function(sc, "s7-let-ref", g_starlet_ref_fallback, 2, 0, false, "*s7* reader"));
-  s7_pointer starlet = alloc_pointer(sc);
-  set_full_type(starlet, T_LET | T_SAFE_PROCEDURE | T_UNHEAP | T_HAS_METHODS | T_HAS_LET_REF_FALLBACK | T_HAS_LET_SET_FALLBACK);
-  let_set_id(starlet, ++sc->let_number);
-  let_set_outlet(starlet, sc->rootlet);
+  s7_pointer star = alloc_pointer(sc);
+  set_full_type(star, T_LET | T_SAFE_PROCEDURE | T_UNHEAP | T_HAS_METHODS | T_HAS_LET_REF_FALLBACK | T_HAS_LET_SET_FALLBACK);
+  let_set_id(star, ++sc->let_number);
+  let_set_outlet(star, sc->rootlet);
   symbol_set_local_slot(sc->let_set_fallback_symbol, sc->let_number, slot1);
   slot_set_next(slot1, slot_end);
   symbol_set_local_slot(sc->let_ref_fallback_symbol, sc->let_number, slot2);
   slot_set_next(slot2, slot1);
-  let_set_slots(starlet, slot2);
+  let_set_slots(star, slot2);
   set_immutable_slot(slot1);         /* make the *s7* let-ref|set! fallbacks immutable */
   set_immutable_slot(slot2);
-  set_immutable_let(starlet);
-  sc->starlet_symbol = s7_define_constant(sc, "*s7*", s7_openlet(sc, starlet)); /* define_constant returns the symbol */
+  set_immutable_let(star);
+  sc->starlet_symbol = s7_define_constant(sc, "*s7*", s7_openlet(sc, star)); /* define_constant returns the symbol */
   for (int32_t i = 1; i < (int32_t)SL_NUM_FIELDS; i++)
     {
       s7_pointer sym = make_symbol_with_strlen(sc, starlet_names[i]);
       starlet_symbol_set(sym, (starlet_t)i); /* evaluates sym twice */
     }
-  return(starlet);
+  return(star);
 }
 
 static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
@@ -97977,6 +97974,26 @@ static s7_pointer sl_set_max_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer
   return(val);
 }
 
+static s7_pointer sl_initial_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (iv > 1048576) /* just a guess, some joker might try setting this to (*s7* 'most-positive-fixnum)... */
+    starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it doesn't need to be this big", 30));
+  sc->initial_string_port_length = iv;
+  return(val);
+}
+
+s7_pointer sl_max_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (iv < sc->initial_string_port_length)
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-string-port-length) ~S): new value should not be less than the initial string port length: ~D", 110),
+			 val, wrap_integer(sc, sc->initial_string_port_length)));
+  sc->max_string_port_length = iv;
+  return(val);
+}
+
 static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S)", 20), sym));
@@ -98094,13 +98111,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       return(val);
 
     case SL_INITIAL_STRING_PORT_LENGTH:
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-	if (iv > 1048576) /* just a guess, some joker might try setting this to (*s7* 'most-positive-fixnum)... */
-	  starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it doesn't need to be this big", 30));
-	sc->initial_string_port_length = iv;
-	return(val);
-      }
+      return(sl_initial_string_port_length(sc, sym, val));
     case SL_MAJOR_VERSION:
     case SL_MINOR_VERSION:
       sl_unsettable_error_nr(sc, sym);
@@ -98124,19 +98135,10 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       sc->max_string_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
     case SL_MAX_STRING_PORT_LENGTH:
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-	if (iv < sc->initial_string_port_length)
-	  error_nr(sc, sc->out_of_range_symbol,
-		   set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-string-port-length) ~S): new value should not be less than the initial string port length: ~D", 110),
-			       val, wrap_integer(sc, sc->initial_string_port_length)));
-	sc->max_string_port_length = iv;
-	return(val);
-      }
+      return(sl_max_string_port_length(sc, sym, val));
     case SL_MAX_VECTOR_DIMENSIONS:
       sc->max_vector_dimensions = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
-
     case SL_MAX_VECTOR_LENGTH:
       sc->max_vector_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
@@ -98162,7 +98164,6 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case SL_OUTPUT_FILE_PORT_LENGTH:
       sc->output_file_port_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
-
     case SL_PRINT_LENGTH: /* for pairs and vectors this affects how many elements are printed -- confusing */
       sc->print_length = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
       return(val);
@@ -98189,7 +98190,6 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 
     case SL_STACKTRACE_DEFAULTS:
       return(sl_set_stacktrace_defaults(sc, sym,val));
-
     case SL_STACK:
     case SL_STACK_SIZE:
     case SL_STACK_TOP:
@@ -101303,24 +101303,24 @@ int main(int argc, char **argv)
  * tlimit      3936   5371   5371    783    776
  * index              1016    967    988    990
  * tmock              1145   1042   1031   1030
- * tvect       3408   2464   1669   1457   1453
+ * tvect       3408   2464   1669   1457   1451
  * thook       7651   ----   2030   1731   1742
  * tauto                     2048   1760   1764
  * texit                     3094   3093   1824
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
- * dup                3788   2239   2012   1985
+ * dup                3788   2239   2012   2000
  * tread              2421   2408   2241   2245
  * tcopy              5546   2375   2352   2342
  * tload                     2404   2506   2465
  * trclo       8248   2782   2634   2499   2475
  * fbench      2933   2583   2430   2536   2536
- * tmat               3042   2578   2522   2631 [do_is_safe 30]
+ * tmat               3042   2578   2522   2627 [do_is_safe 30]
  * tsort       3683   3104   2804   2858   2858
  * titer       4550   3349   2985   2917   2908
  * tio                3752   3620   3127   3132
- * tbit        3836   3305   3261   3181   3174 [g_ash->c_ash 10]
- * tobj               3970   3577   3434   3443 [find_let + 8]
+ * tbit        3836   3305   3261   3181   3173 [g_ash->c_ash 10]
+ * tobj               3970   3577   3434   3441 [find_let + 8]
  * teq                4045   3486   3556   3570
  * tmac               4373   4193   4024   3932
  * tcomplex           3869   3844   4215   4192
@@ -101330,8 +101330,8 @@ int main(int argc, char **argv)
  * tfft               7729   4476   4538   4568 [do_is_safe 8]
  * tshoot             5447   5055   4833   4780
  * tstar              6705   5278   5059   5064 [let_set_2 +10, setter_p_pp +12]
- * tnum               6013   5396   5402   5362
- * concordance 10.0   6095   5165   5345   5392
+ * tnum               6013   5396   5402   5368
+ * concordance 10.0   6095   5165   5345   5398
  * tlist       9219   7546   6240   5770   5785
  * tari        14.3   12.5   6662   6292   5986
  * trec        19.6   6980   6656   6015   6015
@@ -101343,7 +101343,7 @@ int main(int argc, char **argv)
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
  * thash              11.7   9479   9283   9273
- * tform                     9992   9626   9441
+ * tform                     9992   9626   9449
  * cb          12.9   11.0   9564   9657   9662
  * tmap-hash                        10.3   10.3
  * tgen               11.4   12.1   12.4   12.5 [do_is_safe 78 called from op_let_temp in do_is_safe?]
