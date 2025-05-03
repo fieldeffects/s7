@@ -730,7 +730,7 @@
 	   (int time (time_t*))
 	   (double difftime ((time_t integer) (time_t integer)))
 	   (tm* gmtime (time_t*))
-	   (char* ctime (time_t*))
+	   (char* ctime (time_t*)) ; deprecated in C23
 	   (tm* localtime (time_t*))
 
 	   (in-C "

@@ -58,6 +58,7 @@
  * naming conventions: s7_* usually are C accessible (s7.h), g_* are scheme accessible,
  *   H_* are documentation strings, Q_* are procedure signatures, scheme "?" corresponds to C "is_", scheme "->" to C "_to_",
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
+ *   In variables, i, j, k, and n are ints, p is a pair (usually), e is a let (environment), x and y are floats (usually), o is opt_info*
  *
  * ---------------- compile time switches ----------------
  */
@@ -443,7 +444,7 @@
   #endif
 #endif
 
-#ifndef NAN
+#ifndef NAN /* deprecated in C23? */
   #define NAN (INFINITY / INFINITY) /* apparently ieee754 suggests 0.0/0.0 */
 #endif
 
@@ -2447,7 +2448,7 @@ static void init_types(void)
 #define c_function_set_allow_other_keys(p) set_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
 #define c_function_allows_other_keys(p)    has_mid_type_bit(T_Fst(p), T_ALLOW_OTHER_KEYS)
 /* marks arglist (or c_function*) that allows keyword args other than those in the parameter list;
- *   we can't allow (define* (f :allow-other-keys)...) because there's only one nil, and besides, it does say "other".
+ *   we can't allow (define* (f :allow-other-keys)...) (where there are no args) because there's only one nil, and besides, it does say "other".
  */
 
 #define T_LET_REMOVED                  T_ALLOW_OTHER_KEYS
@@ -31884,7 +31885,7 @@ s7_pointer s7_load_c_string_with_environment(s7_scheme *sc, const char *content,
   TRACK(sc);
 
   if (content[bytes] != 0)
-    error_nr(sc, make_symbol(sc, "bad-data", 8), set_elist_1(sc, wrap_string(sc, "s7_load_c_string content is not terminated", 42)));
+    error_nr(sc, make_symbol(sc, "bad-data", 8), set_elist_1(sc, wrap_string(sc, "s7_load_c_string content is not null terminated", 47)));
   port = open_input_string(sc, content, bytes);
   port_loc = gc_protect_1(sc, port);
   set_loader_port(port);
@@ -56033,16 +56034,14 @@ static s7_pointer g_emergency_exit(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 {
-  #define H_exit "(exit obj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1)."
+  #define H_exit "(exit obj cobj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1). \
+'cobj' is a boolean (defaults to #f), #t causes exit to call all active c-object gc_free functions."
   #define Q_exit s7_make_signature(sc, 3, sc->T, sc->T, sc->is_boolean_symbol)
   /* calling s7_eval_c_string in an atexit function seems to be problematic -- it works, but args can be changed? */
 
-  /* r7rs.pdf says exit checks the stack for dynamic-winds and runs the "after" functions, if any --
-   *   this strikes me as ridiculous -- surely they don't expect me to find all the stacks (other s7's running etc)
-   *   and search them for dynamic-winds?  The exit must happen in either the init or body sections -- how can we
-   *   guarantee the quit function makes sense if even the init hasn't run to completion yet? Anyone who calls exit
-   *   should clean up resources themselves.  Anyway, scheme's exit is also supposed to allow atexit functions
-   *   to be called, so we need to use libc's exit, not _exit -- there's an example C program at the end of s7test.scm.
+  /* r7rs.pdf says exit checks the stack for dynamic-winds and runs the "after" functions, if any,
+   *   and that it allows atexit functions to be called, so we need to use libc's exit, not _exit --
+   *   there's an example C program at the end of s7test.scm.
    */
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (stack_op(sc->stack, op_loc) == OP_DYNAMIC_WIND)
@@ -56054,7 +56053,6 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 	    if (dynamic_wind_out(dwind) != sc->F)
 	      s7_call(sc, dynamic_wind_out(dwind), sc->nil);
 	  }}
-
   /* another case that Victor Lazzarini mentioned: there's no easy way in s7 to ask that all c-object free methods be run before exiting.
    *   I think I'll add that code here under an optional second argument.  This code is from s7_free:
    */
@@ -96635,6 +96633,34 @@ static void mark_stack_holdees(s7_scheme *sc, s7_pointer p, s7_int top)
 	}}
 }
 
+static void mark_hash_table_holdees(s7_scheme *sc, s7_pointer table)
+{
+  mark_holdee(table, hash_table_procedures(table), NULL);
+  if (is_pair(hash_table_procedures(table)))
+    {
+      mark_holdee(table, hash_table_key_typer_unchecked(table), NULL);
+      mark_holdee(table, hash_table_value_typer_unchecked(table), NULL);
+    }
+  if (hash_table_entries(table) > 0)
+    {
+      const s7_int len = hash_table_size(table);
+      hash_entry_t **entries = hash_table_elements(table);
+      hash_entry_t **last = (hash_entry_t **)(entries + len);
+      if ((is_weak_hash_table(table)) && (weak_hash_iters(table) == 0))
+	while (entries < last)
+	  {
+	    for (hash_entry_t *xp = *entries++; xp; xp = hash_entry_next(xp))
+	      mark_holdee(table, hash_entry_value(xp), NULL);
+	  }
+      else
+	while (entries < last)
+	  for (hash_entry_t *xp = *entries++; xp; xp = hash_entry_next(xp))
+	    {
+	      mark_holdee(table, hash_entry_key(xp), NULL);
+	      mark_holdee(table, hash_entry_value(xp), NULL);
+	    }}
+}
+
 static void save_holder_data(s7_scheme *sc, s7_pointer p)
 {
   switch (unchecked_type(p))
@@ -96643,10 +96669,11 @@ static void save_holder_data(s7_scheme *sc, s7_pointer p)
     case T_CATCH:        mark_holdee(p, catch_tag(p), NULL); mark_holdee(p, catch_handler(p), NULL); break;
     case T_DYNAMIC_WIND: mark_holdee(p, dynamic_wind_in(p), NULL); mark_holdee(p, dynamic_wind_out(p), NULL); mark_holdee(p, dynamic_wind_body(p), NULL); break;
     case T_INPUT_PORT:   mark_holdee(p, port_string_or_function(p), NULL); break;
+    case T_OUTPUT_PORT:  if (is_function_port(p)) mark_holdee(p, port_string_or_function(p), NULL); break;
     case T_C_POINTER:    mark_holdee(p, c_pointer_type(p), NULL); mark_holdee(p, c_pointer_info(p), NULL); break;
     case T_COUNTER:      mark_holdee(p, counter_result(p), NULL); mark_holdee(p, counter_list(p), NULL); mark_holdee(p, counter_let(p), NULL); break;
     case T_STACK:        mark_stack_holdees(sc, p, (p == sc->stack) ? stack_top(sc) : temp_stack_top(p)); break;
-    case T_OUTPUT_PORT:  if (is_function_port(p)) mark_holdee(p, port_string_or_function(p), NULL); break;
+    case T_HASH_TABLE:   mark_hash_table_holdees(sc, p); break;
 
     case T_ITERATOR:
       mark_holdee(p, iterator_sequence(p), NULL);
@@ -96692,33 +96719,6 @@ static void save_holder_data(s7_scheme *sc, s7_pointer p)
       mark_holdee(p, closure_body(p), NULL);
       mark_holdee(p, closure_let(p), NULL);
       mark_holdee(p, closure_setter_or_map_list(p), NULL);
-      break;
-
-    case T_HASH_TABLE:
-      mark_holdee(p, hash_table_procedures(p), NULL);
-      if (is_pair(hash_table_procedures(p)))
-	{
-	  mark_holdee(p, hash_table_key_typer_unchecked(p), NULL);
-	  mark_holdee(p, hash_table_value_typer_unchecked(p), NULL);
-	}
-      if (hash_table_entries(p) > 0)
-	{
-	  const s7_int len = hash_table_size(p);
-	  hash_entry_t **entries = hash_table_elements(p);
-	  hash_entry_t **last = (hash_entry_t **)(entries + len);
-	  if ((is_weak_hash_table(p)) && (weak_hash_iters(p) == 0))
-	    while (entries < last)
-	      {
-		for (hash_entry_t *xp = *entries++; xp; xp = hash_entry_next(xp))
-		  mark_holdee(p, hash_entry_value(xp), NULL);
-	      }
-	  else
-	    while (entries < last)
-	      for (hash_entry_t *xp = *entries++; xp; xp = hash_entry_next(xp))
-		{
-		  mark_holdee(p, hash_entry_key(xp), NULL);
-		  mark_holdee(p, hash_entry_value(xp), NULL);
-		}}
       break;
 
     case T_CONTINUATION:
@@ -97994,6 +97994,48 @@ s7_pointer sl_max_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer v
   return(val);
 }
 
+static s7_pointer sl_set_max_stack_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (iv < INITIAL_STACK_SIZE)
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value should not be less than the initial stack size: ~D", 94),
+			 val, wrap_integer(sc, INITIAL_STACK_SIZE)));
+  sc->max_stack_size = (uint32_t)iv;
+  return(val);
+}
+
+static s7_pointer sl_set_safety(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!s7_is_integer(val))
+    starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_INTEGER]);
+  if ((s7_integer_clamped_if_gmp(sc, val) > 2) || (s7_integer_clamped_if_gmp(sc, val) < -1))
+    starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it should be between -1 (no safety) and 2 (max safety)", 54));
+  sc->safety = s7_integer_clamped_if_gmp(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_history_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+#if WITH_HISTORY
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); /* was geq?!? */
+  sl_set_history_size(sc, iv);
+#else
+  sc->history_size = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
+#endif
+  return(val);
+}
+
+static s7_pointer sl_set_default_random_state(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_random_state(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_RANDOM_STATE]);
+#if !WITH_GMP
+  random_seed(sc->default_random_state) = random_seed(val);
+  random_carry(sc->default_random_state) = random_carry(val);
+#endif
+  return(val);
+}
+
 static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S)", 20), sym));
@@ -98032,15 +98074,8 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       return(sl_set_debug(sc, sym, val));
     case SL_DEFAULT_HASH_TABLE_LENGTH:
       return(sl_set_default_hash_table_length(sc, sym, val));
-
     case SL_DEFAULT_RANDOM_STATE:
-      if (!is_random_state(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_RANDOM_STATE]);
-#if !WITH_GMP
-      random_seed(sc->default_random_state) = random_seed(val);
-      random_carry(sc->default_random_state) = random_carry(val);
-#endif
-      return(val);
-
+      return(sl_set_default_random_state(sc, sym, val));
     case SL_DEFAULT_RATIONALIZE_ERROR:
       sc->default_rationalize_error = sl_real_geq_0(sc, sym, val);
       return(val);
@@ -98094,21 +98129,11 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case SL_HISTORY:               /* (set! (*s7* 'history) val) -- when does this seem like a good idea? */
       replace_current_code(sc, val);
       return(val);
-
     case SL_HISTORY_ENABLED:       /* (set! (*s7* 'history-enabled) #f|#t) */
       if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
       return(make_boolean(sc, s7_set_history_enabled(sc, s7_boolean(sc, val))));
-
     case SL_HISTORY_SIZE:
-#if WITH_HISTORY
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); /* was geq?!? */
-	sl_set_history_size(sc, iv);
-      }
-#else
-      sc->history_size = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
-#endif
-      return(val);
+      return(sl_set_history_size(sc, sym, val));
 
     case SL_INITIAL_STRING_PORT_LENGTH:
       return(sl_initial_string_port_length(sc, sym, val));
@@ -98122,15 +98147,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
       sc->max_list_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
     case SL_MAX_STACK_SIZE:
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-	if (iv < INITIAL_STACK_SIZE)
-	  error_nr(sc, sc->out_of_range_symbol,
-		   set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value should not be less than the initial stack size: ~D", 94),
-			       val, wrap_integer(sc, INITIAL_STACK_SIZE)));
-	sc->max_stack_size = (uint32_t)iv;
-	return(val);
-      }
+      return(sl_set_max_stack_size(sc, sym, val));
     case SL_MAX_STRING_LENGTH:
       sc->max_string_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
       return(val);
@@ -98179,14 +98196,8 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 
     case SL_ROOTLET_SIZE:
       sl_unsettable_error_nr(sc, sym);
-
     case SL_SAFETY:
-      if (!s7_is_integer(val))
-	starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_INTEGER]);
-      if ((s7_integer_clamped_if_gmp(sc, val) > 2) || (s7_integer_clamped_if_gmp(sc, val) < -1))
-	starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it should be between -1 (no safety) and 2 (max safety)", 54));
-      sc->safety = s7_integer_clamped_if_gmp(sc, val);
-      return(val);
+      return(sl_set_safety(sc, sym, val));
 
     case SL_STACKTRACE_DEFAULTS:
       return(sl_set_stacktrace_defaults(sc, sym,val));
@@ -101371,4 +101382,6 @@ int main(int argc, char **argv)
  * how can FFI code set saver/translucent bits?  need ffitest.c examples. also all_float|integer, is_definer scope_safe
  *   can cload use these, or how can user now warn the optimizer? -- use "unsafe", how to explain these bits?
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * #embed gcc15 __has_embed: ffitest/nrepl?
+ * strccpy in C23?
  */
