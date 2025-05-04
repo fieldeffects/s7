@@ -2819,7 +2819,7 @@ static void init_types(void)
 #define set_a_is_cadr(p)               set_true_is_done(p)
 #define a_is_cadr(p)                   true_is_done(p)
 
-#define T_FULL_IS_SAVER                T_FULL_TRUE_IS_DONE
+/* #define T_FULL_IS_SAVER             T_FULL_TRUE_IS_DONE */
 #define T_IS_SAVER                     T_TRUE_IS_DONE
 #define is_saver(p)                    has_high_type_bit(p, T_IS_SAVER)
 #define set_is_saver(p)                do {set_high_type_bit(T_Sym(p), T_IS_SAVER); set_high_type_bit(T_Fnc(global_value(p)), T_IS_SAVER);} while (0)
@@ -2829,7 +2829,7 @@ static void init_types(void)
 #define is_unknopt(p)                  has_high_type_bit(T_Pair(p), T_UNKNOPT)
 #define set_is_unknopt(p)              set_high_type_bit(T_Pair(p), T_UNKNOPT)
 
-#define T_FULL_IS_TRANSLUCENT          T_FULL_UNKNOPT
+/* #define T_FULL_IS_TRANSLUCENT       T_FULL_UNKNOPT */
 #define T_IS_TRANSLUCENT               T_UNKNOPT
 #define is_translucent(p)              (((is_symbol(p)) || (is_c_function(p))) && (has_high_type_bit(p, T_IS_TRANSLUCENT)))
 #define set_is_translucent(p)          do {set_high_type_bit(T_Sym(p), T_IS_TRANSLUCENT); set_high_type_bit(T_Fnc(global_value(p)), T_IS_TRANSLUCENT);} while (0)
@@ -2855,7 +2855,7 @@ static void init_types(void)
 #define has_fn(p)                      has_high_type_bit(T_Pair(p), T_HAS_FN)
 #define clear_has_fn(p)                clear_high_type_bit(T_Pair(p), T_HAS_FN)
 
-#define T_FULL_IS_ESCAPER              T_FULL_HAS_FN
+/* #define T_FULL_IS_ESCAPER           T_FULL_HAS_FN */
 #define T_IS_ESCAPER                   T_HAS_FN
 #define is_escaper(p)                  ((has_high_type_bit(p, T_IS_ESCAPER)) && (!is_pair(p)))
 #define set_is_escaper_syntax(p)       do {set_high_type_bit(T_Sym(p), T_IS_ESCAPER); set_high_type_bit(T_Syn(global_value(p)), T_IS_ESCAPER);} while (0)
@@ -80261,7 +80261,7 @@ static bool op_let_temp_init1(s7_scheme *sc)
 
 typedef enum {goto_start, goto_begin, fall_through, goto_do_end_clauses, goto_safe_do_end_clauses,
 	      goto_eval, goto_apply_lambda, goto_do_end, goto_top_no_pop, goto_apply,
-	      goto_eval_args, goto_eval_args_top, goto_do_unchecked, goto_pop_read_list,
+	      goto_eval_args, goto_eval_args_pair, goto_do_unchecked, goto_pop_read_list,
 	      goto_read_tok, goto_feed_to, goto_set_unchecked} goto_t;
 
 static goto_t op_let_temp_init2(s7_scheme *sc)
@@ -83331,6 +83331,19 @@ static bool op_implicit_vector_ref_aa(s7_scheme *sc) /* tnum/tmat, neither uses 
 
 static goto_t call_set_implicit(s7_scheme *sc, s7_pointer obj, s7_pointer inds, s7_pointer val, s7_pointer form);
 
+static void setup_eval_args_pair(s7_scheme *sc, s7_pointer obj, s7_pointer inds, s7_pointer val)
+{
+  push_stack(sc, OP_SET2, cdr(inds), val);
+  sc->code = list_2(sc, obj, car(inds));
+  set_optimize_op(sc->code, OP_PAIR_ANY);        /* usually an error: (#\a) etc, might be (#(0) 0) */
+  sc->value = obj;
+  sc->code = cdr(sc->code);
+  push_op_stack(sc, sc->value);
+  if (sc->op_stack_now >= sc->op_stack_end)
+    resize_op_stack(sc);
+  sc->args = sc->nil;
+}
+
 static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer inds, s7_pointer val, s7_pointer form)
 {
   /* vect is the vector, sc->code is expr without the set!, form is the full expr, args have not been evaluated! */
@@ -83367,11 +83380,9 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 			 set_elist_5(sc, wrap_string(sc, "in ~S, (~S ~S) is ~S which can't take arguments", 47), form, vect, car(inds), obj));
 	      return(call_set_implicit(sc, obj, cdr(inds), val, form));
 	    }}
-      push_stack(sc, OP_SET2, cdr(inds), val);
-      sc->code = list_2(sc, vect, car(inds));
-      set_optimize_op(sc->code, OP_PAIR_ANY);        /* usually an error: (#\a) etc, might be (#(0) 0) */
-      sc->value = vect;
-      return(goto_eval_args_top);
+	  /* PERHAPS: do the loop here to collect the evaluated args, than call apply_vector */
+      setup_eval_args_pair(sc, vect, inds, val);
+      return(goto_eval_args_pair);
     }
   if ((argnum > 1) || (vector_rank(vect) > 1))
     {
@@ -83596,11 +83607,8 @@ static goto_t set_implicit_pair(s7_scheme *sc, s7_pointer lst, s7_pointer inds, 
 		     set_elist_5(sc, wrap_string(sc, "in ~S, (~S ~$) is ~S which can't take arguments", 47), form, lst, index_val, obj));
 	  return(call_set_implicit(sc, obj, cdr(inds), val, form));
 	}
-      push_stack(sc, OP_SET2, cdr(inds), val);            /* (let ((L (list (list 1 2 3)))) (set! (L (- (length L) 1) 2) 0) L) */
-      sc->code = list_2(sc, lst, car(inds));
-      set_optimize_op(sc->code, OP_PAIR_ANY);
-      sc->value = lst;
-      return(goto_eval_args_top);
+      setup_eval_args_pair(sc, lst, inds, val);            /* (let ((L (list (list 1 2 3)))) (set! (L (- (length L) 1) 2) 0) L) */
+      return(goto_eval_args_pair);
     }
   if (index_val)
     {
@@ -83657,11 +83665,8 @@ static goto_t set_implicit_hash_table(s7_scheme *sc, s7_pointer table, s7_pointe
 	   */
 	  return(call_set_implicit(sc, obj, cdr(inds), val, form));
 	}
-      push_stack(sc, OP_SET2, cdr(inds), val);  /* (let ((L (hash-table 'b (hash-table 'a 1)))) (set! (L (symbol "b") (symbol "a")) 0) L) */
-      sc->code = list_2(sc, table, key);  /* plist unsafe */
-      set_optimize_op(sc->code, OP_PAIR_ANY);        /* usually an error: (#\a) etc, might be (#(0) 0) */
-      sc->value = table;
-      return(goto_eval_args_top);
+      setup_eval_args_pair(sc, table, inds, val);  /* key = car(inds) */
+      return(goto_eval_args_pair);
     }
   if (keyval)
     {
@@ -83714,12 +83719,9 @@ static goto_t set_implicit_let(s7_scheme *sc, s7_pointer let, s7_pointer inds, s
 		     set_elist_5(sc, wrap_string(sc, "in ~S, (~S ~$) is ~S which can't take arguments", 47), form, let, symval, obj));
 	  return(call_set_implicit(sc, obj, cdr(inds), val, form));
 	}
-      push_stack(sc, OP_SET2, cdr(inds), val);
-      sc->code = list_2(sc, let, car(inds));
-      set_optimize_op(sc->code, OP_PAIR_ANY);
-      sc->value = let;
-      return(goto_eval_args_top);
-      /* this is unnecessary: continue at eval_args_top -> cdr(code)+push_op_stack+call eval_last_arg+ goto apply -> apply_let -> pop_stack + goto top_no_pop */
+      setup_eval_args_pair(sc, let, inds, val);
+      return(goto_eval_args_pair);
+      /* this is unnecessary: continue at eval_last_arg+ goto apply -> apply_let -> pop_stack + goto top_no_pop */
     }
   if (symval)
     {
@@ -95543,6 +95545,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  eval_args_pair_car(sc);
 		  goto EVAL;
 		}
+	      /* PERHAPS: jump? */
 	      if (is_pair(cdr(sc->code)))
 		{
 		  const s7_pointer car_code = car(sc->code); /* not a pair */
@@ -95868,7 +95871,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    case goto_top_no_pop: goto TOP_NO_POP;
 	    case goto_start:      continue;
 	    case goto_apply:      goto APPLY;
-	    case goto_eval_args_top: goto EVAL_ARGS_TOP; /* temp */
 	    default:              goto EVAL_ARGS; /* goto_eval_args in funcs called by op_set2, unopt */
 	    }
 
@@ -95881,7 +95883,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      case goto_top_no_pop: goto TOP_NO_POP;
 	      case goto_start:      continue;
 	      case goto_apply:      goto APPLY;
-	      case goto_eval_args_top: goto EVAL_ARGS_TOP; /* temp */
+	      case goto_eval_args_pair: goto EVAL_ARGS_PAIR;
 	      default:              goto EVAL_ARGS; /* very common, op_unopt at this point */
 	      }
 	case OP_SET_NORMAL: if (op_set_normal(sc)) goto EVAL;
@@ -95897,7 +95899,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      case goto_top_no_pop: goto TOP_NO_POP;
 	      case goto_start:      continue;
 	      case goto_apply:      goto APPLY;
-	      case goto_eval_args_top: goto EVAL_ARGS_TOP; /* temp */
+	      case goto_eval_args_pair: goto EVAL_ARGS_PAIR;
 	      default:              goto EVAL_ARGS; /* unopt */
 	      }
 	  set_with_let_error_nr(sc);
@@ -96521,6 +96523,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  /* car is the function/sequence to be applied, or (for example) a syntax variable like quote that has been used locally */
 	  set_optimize_op(sc->code, OP_PAIR_ANY);     /* usually an error: (#\a) etc, might be (#(0) 0) */
 	  sc->value = carc;
+	  /* here carc can be a c_function (#_list-values, #_curlet, etc), a vector constant (etc), a closure (etc)... */
+	  /*   TODO: would it be a waste to pick out these cases here? */
+	  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, s7_type_names[type(carc)], display(sc->code)); */
 	  goto EVAL_ARGS_TOP;
 	}
       if (is_normal_symbol(sc->code))
@@ -101320,7 +101325,7 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1824
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
- * dup                3788   2239   2012   2000
+ * dup                3788   2239   2012   1994
  * tread              2421   2408   2241   2245
  * tcopy              5546   2375   2352   2342
  * tload                     2404   2506   2465
@@ -101340,7 +101345,7 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4465
  * tfft               7729   4476   4538   4568 [do_is_safe 8]
  * tshoot             5447   5055   4833   4780
- * tstar              6705   5278   5059   5064 [let_set_2 +10, setter_p_pp +12]
+ * tstar              6705   5278   5059   5055 [let_set_2 +10, setter_p_pp +12]
  * tnum               6013   5396   5402   5368
  * concordance 10.0   6095   5165   5345   5398
  * tlist       9219   7546   6240   5770   5785
@@ -101349,13 +101354,13 @@ int main(int argc, char **argv)
  * tgsl               7802   6282   6208   6216
  * tset                      6260   6278   6304 [setter_p_pp +7]
  * tleft       12.2   9753   7331   6393   6393
- * tmisc                     7614   7130   7098
+ * tmisc                     7614   7130   7094
  * tclo               8025   8809   7627   7626
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
  * thash              11.7   9479   9283   9273
- * tform                     9992   9626   9449
- * cb          12.9   11.0   9564   9657   9662
+ * tform                     9992   9626   9444
+ * cb          12.9   11.0   9564   9657   9660
  * tmap-hash                        10.3   10.3
  * tgen               11.4   12.1   12.4   12.5 [do_is_safe 78 called from op_let_temp in do_is_safe?]
  * tall        15.9   15.6   15.6   15.1   15.1
@@ -101382,6 +101387,6 @@ int main(int argc, char **argv)
  * how can FFI code set saver/translucent bits?  need ffitest.c examples. also all_float|integer, is_definer scope_safe
  *   can cload use these, or how can user now warn the optimizer? -- use "unsafe", how to explain these bits?
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * #embed gcc15 __has_embed: ffitest/nrepl?
- * strccpy in C23?
+ * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
+ * further implicit_set->direct call, similarly list-values et al
  */
