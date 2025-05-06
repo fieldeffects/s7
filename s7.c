@@ -574,7 +574,7 @@ typedef enum {no_article, indefinite_article} article_t;
 typedef enum {dwind_init, dwind_body, dwind_finish} dwind_t;
 enum {no_safety = 0, immutable_vector_safety, more_safety_warnings};  /* (*s7* 'safety) settings, if typedef'd becomes uint32_t (but we want -1) */
 
-typedef enum {FILE_PORT, STRING_PORT, FUNCTION_PORT} port_type_t;
+typedef enum {file_port, string_port, function_port} port_type_t;
 
 typedef struct {
   int32_t (*read_character)(s7_scheme *sc, s7_pointer port);             /* function to read a character, int32_t for EOF */
@@ -1110,8 +1110,8 @@ typedef struct {
   s7_int *timing_data, *excl, *lines;
 } profile_data_t;
 
-typedef enum {NO_JUMP, CALL_WITH_EXIT_JUMP, THROW_JUMP, CATCH_JUMP, ERROR_JUMP, ERROR_QUIT_JUMP} jump_loc_t;
-typedef enum {NO_SET_JUMP, READ_SET_JUMP, LOAD_SET_JUMP, DYNAMIC_WIND_SET_JUMP, S7_CALL_SET_JUMP, EVAL_SET_JUMP} setjmp_loc_t;
+typedef enum {no_jump, call_with_exit_jump, throw_jump, catch_jump, error_jump, error_quit_jump} jump_loc_t;
+typedef enum {no_set_jump, read_set_jump, load_set_jump, dynamic_wind_set_jump, s7_call_set_jump, eval_set_jump} setjmp_loc_t;
 static const char *jump_string[6] = {"no_jump", "call_with_exit_jump", "throw_jump", "catch_jump", "error_jump", "error_quit_jump"};
 
 
@@ -1425,7 +1425,8 @@ struct s7_scheme {
              get_output_string_uncopied, hash_table_2, hash_table_ref_2, int_log2, is_defined_in_rootlet, is_defined_in_unlet, iv_ref_2, iv_ref_3, iv_set_3,
              list_0, list_1, list_2, list_3, list_4, list_ref_at_0, list_ref_at_1, list_ref_at_2, list_set_i,
              logand_2, logand_ii, logior_ii, logior_2, logxor_2, memq_2, memq_3, memq_4, memq_any, multiply_3,
-             outlet_unlet, profile_out, read_char_1, restore_setter, rootlet_ref, simple_char_eq, simple_inlet, simple_list_values, starlet_ref, starlet_set,
+             outlet_unlet, profile_out, read_char_1, restore_setter, rootlet_ref, simple_char_eq, simple_char_eq1, simple_char_eq2,
+             simple_inlet, simple_list_values, starlet_ref, starlet_set,
              string_append_2, string_c1, string_equal_2, string_equal_2c, string_greater_2, string_less_2, sublet_curlet, substring_uncopied, subtract_1,
              subtract_2, subtract_2f, subtract_3, subtract_f2, subtract_x1, sv_unlet_ref, symbol_to_string_uncopied, tree_set_memq_syms,
              unlet_disabled, unlet_ref, unlet_set, values_uncopied, vector_2, vector_3, vector_ref_2, vector_ref_3, vector_set_3, vector_set_4, write_2;
@@ -3534,9 +3535,9 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define is_input_port(p)               (type(p) == T_INPUT_PORT)
 #define is_output_port(p)              (type(p) == T_OUTPUT_PORT)
 #define port_port(p)                   (T_Prt(p))->object.prt.port
-#define is_string_port(p)              (port_type(p) == STRING_PORT)
-#define is_file_port(p)                (port_type(p) == FILE_PORT)
-#define is_function_port(p)            (port_type(p) == FUNCTION_PORT)
+#define is_string_port(p)              (port_type(p) == string_port)
+#define is_file_port(p)                (port_type(p) == file_port)
+#define is_function_port(p)            (port_type(p) == function_port)
 #define port_filename_block(p)         port_port(p)->filename_block
 #define port_filename(p)               port_port(p)->filename
 #define port_filename_length(p)        port_port(p)->filename_length
@@ -12915,7 +12916,7 @@ static void call_with_exit(s7_scheme *sc)
       if (sc->longjmp_ok)
 	{
 	  pop_stack(sc);
-	  LongJmp(*(sc->goto_start), CALL_WITH_EXIT_JUMP);
+	  LongJmp(*(sc->goto_start), call_with_exit_jump);
 	}
       for (s7_int i = 0; i < quit; i++)
 	push_stack_op_let(sc, OP_EVAL_DONE);
@@ -27296,6 +27297,18 @@ static s7_pointer g_chars_are_leq(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer g_simple_char_eq(s7_scheme *sc, s7_pointer args) {return(make_boolean(sc, car(args) == cadr(args)));} /* chooser checks types */
+static s7_pointer g_simple_char_eq1(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer c1 = car(args), c2 = cadr(args);
+  if (!is_character(c2)) return(method_or_bust(sc, c2, sc->char_eq_symbol, args, sc->type_names[T_CHARACTER], 2));
+  return(make_boolean(sc, c1 == c2)); /* chars are unique so we can compare pointers */
+}
+static s7_pointer g_simple_char_eq2(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer c1 = car(args), c2 = cadr(args);
+  if (!is_character(c1)) return(method_or_bust(sc, c1, sc->char_eq_symbol, args, sc->type_names[T_CHARACTER], 1));
+  return(make_boolean(sc, c1 == c2));
+}
 
 #define check_char2_args(Sc, Caller, P1, P2) \
   do { \
@@ -27379,8 +27392,13 @@ static s7_pointer char_equal_chooser(s7_scheme *sc, s7_pointer f, int32_t args, 
   if (args != 2) return(f);
     {
       s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-      if ((returns_char(sc, arg1)) && (returns_char(sc, arg2)))
-	return(sc->simple_char_eq);
+      if (returns_char(sc, arg1))
+	{
+	  if (returns_char(sc, arg2)) return(sc->simple_char_eq);
+	  return(sc->simple_char_eq1);
+	}
+      else
+	if (returns_char(sc, arg2)) return(sc->simple_char_eq2);
     }
   return(sc->char_equal_2);
 }
@@ -30454,7 +30472,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
       fclose(fp);
 
       port_file(port) = NULL; /* make valgrind happy */
-      port_type(port) = STRING_PORT;
+      port_type(port) = string_port;
       port_data(port) = content;
       port_data_block(port) = block;
       port_data_size(port) = size;
@@ -30465,7 +30483,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
   else
     {
       port_file(port) = fp;
-      port_type(port) = FILE_PORT;
+      port_type(port) = file_port;
       port_data(port) = NULL;
       port_data_block(port) = NULL;
       port_data_size(port) = 0;
@@ -30479,7 +30497,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
    *    fread until done takes too long on big files, so use a file port
    */
   port_file(port) = fp;
-  port_type(port) = FILE_PORT;
+  port_type(port) = file_port;
   port_needs_free(port) = false;
   port_data(port) = NULL;
   port_data_block(port) = NULL;
@@ -30651,7 +30669,7 @@ static void init_standard_ports(s7_scheme *sc)
   pt = alloc_pointer(sc);
   set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
   port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = FILE_PORT;
+  port_type(pt) = file_port;
   port_data(pt) = NULL;
   port_data_block(pt) = NULL;
   port_set_closed(pt, false);
@@ -30668,7 +30686,7 @@ static void init_standard_ports(s7_scheme *sc)
   pt = alloc_pointer(sc);
   set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
   port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = FILE_PORT;
+  port_type(pt) = file_port;
   port_data(pt) = NULL;
   port_data_block(pt) = NULL;
   port_set_closed(pt, false);
@@ -30685,7 +30703,7 @@ static void init_standard_ports(s7_scheme *sc)
   pt = alloc_pointer(sc);
   set_full_type(pt, T_INPUT_PORT | T_IMMUTABLE | T_UNHEAP);
   port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = FILE_PORT;
+  port_type(pt) = file_port;
   port_set_closed(pt, false);
   port_set_string_or_function(pt, sc->nil);
   port_filename_length(pt) = 7;
@@ -30735,7 +30753,7 @@ s7_pointer s7_open_output_file(s7_scheme *sc, const char *name, const char *mode
   b = mallocate_port(sc);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = FILE_PORT;
+  port_type(port) = file_port;
   port_set_closed(port, false);
   port_filename_length(port) = safe_strlen(name);
   port_set_filename(sc, port, name, port_filename_length(port));
@@ -30786,7 +30804,7 @@ static s7_pointer open_input_string(s7_scheme *sc, const char *input_string, s7_
   new_cell(sc, port, T_INPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = STRING_PORT;
+  port_type(port) = string_port;
   port_set_closed(port, false);
   port_set_string_or_function(port, sc->nil);
   port_data(port) = (uint8_t *)input_string;
@@ -30854,7 +30872,7 @@ s7_pointer s7_open_output_string(s7_scheme *sc)
   new_cell(sc, port, T_OUTPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = STRING_PORT;
+  port_type(port) = string_port;
   port_set_closed(port, false);
   port_data_size(port) = sc->initial_string_port_length;
   port_data_block(port) = block;
@@ -31001,7 +31019,7 @@ static const port_functions_t input_function_functions =
 
 static void function_port_set_defaults(s7_pointer pt)
 {
-  port_type(pt) = FUNCTION_PORT;
+  port_type(pt) = function_port;
   port_data(pt) = NULL;
   port_data_block(pt) = NULL;
   port_set_closed(pt, false);
@@ -31487,9 +31505,9 @@ static s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
     Sc->longjmp_ok = old_longjmp;		\
     Sc->setjmp_loc = old_jump_loc;		\
     Sc->goto_start = old_goto_start;		\
-    if ((jump_loc == ERROR_JUMP) &&		\
+    if ((jump_loc == error_jump) &&		\
 	(Sc->longjmp_ok))			\
-      LongJmp(*(Sc->goto_start), ERROR_JUMP);	\
+      LongJmp(*(Sc->goto_start), error_jump);	\
   } while (0)
 
 #define set_jump_info(Sc, Tag)			\
@@ -31511,10 +31529,10 @@ s7_pointer s7_read(s7_scheme *sc, s7_pointer port)
       set_curlet(sc, sc->rootlet);
       push_input_port(sc, port);
       store_jump_info(sc);
-      set_jump_info(sc, READ_SET_JUMP);
-      if (jump_loc != NO_JUMP)
+      set_jump_info(sc, read_set_jump);
+      if (jump_loc != no_jump)
 	{
-	  if (jump_loc != ERROR_JUMP)
+	  if (jump_loc != error_jump)
 	    eval(sc, sc->cur_op);
 	}
       else
@@ -31859,11 +31877,11 @@ s7_pointer s7_load_with_environment(s7_scheme *sc, const char *filename, s7_poin
   push_stack(sc, OP_LOAD_RETURN_IF_EOF, port, sc->code);
 
   store_jump_info(sc);
-  set_jump_info(sc, LOAD_SET_JUMP);
-  if (jump_loc == NO_JUMP)
+  set_jump_info(sc, load_set_jump);
+  if (jump_loc == no_jump)
     eval(sc, OP_READ_INTERNAL);
   else
-    if (jump_loc != ERROR_JUMP)
+    if (jump_loc != error_jump)
       eval(sc, sc->cur_op);
   pop_input_port(sc);
   if (is_input_port(port))
@@ -31895,11 +31913,11 @@ s7_pointer s7_load_c_string_with_environment(s7_scheme *sc, const char *content,
   s7_gc_unprotect_at(sc, port_loc);
 
   store_jump_info(sc);
-  set_jump_info(sc, LOAD_SET_JUMP);
-  if (jump_loc == NO_JUMP)
+  set_jump_info(sc, load_set_jump);
+  if (jump_loc == no_jump)
     eval(sc, OP_READ_INTERNAL);
   else
-    if (jump_loc != ERROR_JUMP)
+    if (jump_loc != error_jump)
       eval(sc, sc->cur_op);
   pop_input_port(sc);
   if (is_input_port(port))
@@ -36769,7 +36787,7 @@ static s7_pointer new_format_port(s7_scheme *sc)
   set_full_type(port, T_OUTPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = STRING_PORT;
+  port_type(port) = string_port;
   port_set_closed(port, false);
   port_data_size(port) = len;
   port_next(port) = NULL;
@@ -48431,10 +48449,10 @@ s7_pointer s7_dynamic_wind(s7_scheme *sc, s7_pointer init, s7_pointer body, s7_p
   /* this is essentially s7_call with a dynamic-wind wrapper around "body" */
   declare_jump_info();
   store_jump_info(sc);
-  set_jump_info(sc, DYNAMIC_WIND_SET_JUMP);
-  if (jump_loc != NO_JUMP)
+  set_jump_info(sc, dynamic_wind_set_jump);
+  if (jump_loc != no_jump)
     {
-      if (jump_loc != ERROR_JUMP)
+      if (jump_loc != error_jump)
 	eval(sc, sc->cur_op);
     }
   else
@@ -49701,15 +49719,15 @@ static bool port_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_in
   if (port_type(x) != port_type(y)) return(false);
   switch (port_type(x))
     {
-    case STRING_PORT:
+    case string_port:
       return((port_position(x) == port_position(y)) &&
 	     (port_data_size(x) == port_data_size(y)) &&
 	     (local_strncmp((const char *)port_data(x), (const char *)port_data(y), (is_input_port(x)) ? port_data_size(x) : port_position(x))));
-    case FILE_PORT:
+    case file_port:
       return((is_input_port(x)) &&
 	     (port_position(x) == port_position(y)) &&
 	     (local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))));
-    case FUNCTION_PORT:
+    case function_port:
       if (is_input_port(x))
 	return(port_input_function(x) == port_input_function(y));
       return(port_output_function(x) == port_output_function(y));
@@ -54101,10 +54119,10 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
     declare_jump_info();
     TRACK(sc);
     store_jump_info(sc);
-    set_jump_info(sc, S7_CALL_SET_JUMP);
+    set_jump_info(sc, s7_call_set_jump);
 
     if (SHOW_EVAL_OPS) fprintf(stderr, "jump_loc: %s\n", jump_string[(int)jump_loc]);
-    if (jump_loc == NO_JUMP)
+    if (jump_loc == no_jump)
       {
 	catch_cstack(new_catch) = &new_goto_start;
 	if (SHOW_EVAL_OPS) fprintf(stderr, "  longjmp call %s\n", display_truncated(body));
@@ -54115,9 +54133,9 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
     else
       {
 	if (SHOW_EVAL_OPS) fprintf(stderr, "  jump back with %s (%d)\n", jump_string[(int)jump_loc], (sc->stack_end == sc->stack_start));
-	if (jump_loc != ERROR_JUMP)
+	if (jump_loc != error_jump)
 	  eval(sc, sc->cur_op);
-	if ((jump_loc == CATCH_JUMP) &&    /* we're returning from an error in catch */
+	if ((jump_loc == catch_jump) &&    /* we're returning from an error in catch */
 	    ((sc->stack_end == sc->stack_start) ||
 	     (((sc->stack_end - 4) == sc->stack_start) && (stack_top_op(sc) == OP_GC_PROTECT)))) /* s7_apply_function probably */
 	  push_stack_op(sc, OP_ERROR_QUIT);
@@ -54651,7 +54669,7 @@ It looks for an existing catch with a matching tag, and jumps to it if found.  O
       if ((catcher) &&
 	  (catcher(sc, op_loc, type, info)))
 	{
-	  if (sc->longjmp_ok) LongJmp(*(sc->goto_start), THROW_JUMP);
+	  if (sc->longjmp_ok) LongJmp(*(sc->goto_start), throw_jump);
 	  return(sc->value);
 	}}
   if (is_let(car(args)))
@@ -54806,7 +54824,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
 	{
 	  if (SHOW_EVAL_OPS) {fprintf(stderr, "  after catch: \n"); s7_show_stack(sc);}
 	  if ((S7_DEBUGGING) && (!sc->longjmp_ok)) fprintf(stderr, "s7_error jump not available?\n");
-	  LongJmp(*(sc->goto_start), CATCH_JUMP);
+	  LongJmp(*(sc->goto_start), catch_jump);
 	}}
   /* error not caught (but catcher might have been called and returned false) */
 
@@ -54941,7 +54959,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
       sc->cur_op = OP_ERROR_QUIT;
       sc->reset_error_hook = false; /* ?? */
     }
-  LongJmp(*(sc->goto_start), ERROR_JUMP);
+  LongJmp(*(sc->goto_start), error_jump);
 }
 
 s7_pointer s7_error(s7_scheme *sc, s7_pointer type, s7_pointer info) /* s7.h backwards compatibility */
@@ -55236,7 +55254,7 @@ static void op_error_hook_quit(s7_scheme *sc)
   push_stack_op(sc, OP_ERROR_QUIT);                /* added 3-Dec-16: try to make sure we actually exit! */
   sc->cur_op = OP_ERROR_QUIT;
   if (sc->longjmp_ok)
-    LongJmp(*(sc->goto_start), ERROR_QUIT_JUMP);
+    LongJmp(*(sc->goto_start), error_quit_jump);
 }
 
 
@@ -55784,10 +55802,10 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e)
 	s7_warn(sc, 256, "the third argument to %s (the environment): %p, is not an s7 object\n", __func__, e);
     }
   store_jump_info(sc);
-  set_jump_info(sc, EVAL_SET_JUMP);
-  if (jump_loc != NO_JUMP)
+  set_jump_info(sc, eval_set_jump);
+  if (jump_loc != no_jump)
     {
-      if (jump_loc != ERROR_JUMP)
+      if (jump_loc != error_jump)
 	eval(sc, sc->cur_op);
     }
   else
@@ -55879,12 +55897,12 @@ s7_pointer s7_call(s7_scheme *sc, s7_pointer func, s7_pointer args)
     sc->temp4 = T_App(func);                           /* this is feeble GC protection */
     sc->temp2 = T_Lst(args);                           /* only use of temp2 */
     store_jump_info(sc);
-    set_jump_info(sc, S7_CALL_SET_JUMP);
-    if (jump_loc != NO_JUMP)
+    set_jump_info(sc, s7_call_set_jump);
+    if (jump_loc != no_jump)
       {
-	if (jump_loc != ERROR_JUMP)
+	if (jump_loc != error_jump)
 	  eval(sc, sc->cur_op);
-	if ((jump_loc == CATCH_JUMP) &&                /* we're returning (back to eval) from an error in catch */
+	if ((jump_loc == catch_jump) &&                /* we're returning (back to eval) from an error in catch */
 	    (sc->stack_end == sc->stack_start))
 	  push_stack_op(sc, OP_ERROR_QUIT);
       }
@@ -72861,6 +72879,8 @@ static void init_choosers(s7_scheme *sc)
   /* char=? */
   f = set_function_chooser(sc->char_eq_symbol, char_equal_chooser);
   sc->simple_char_eq = make_function_with_class(sc, f, "char=?", g_simple_char_eq, 2, 0, false);
+  sc->simple_char_eq1 = make_function_with_class(sc, f, "char=?", g_simple_char_eq1, 2, 0, false);
+  sc->simple_char_eq2 = make_function_with_class(sc, f, "char=?", g_simple_char_eq2, 2, 0, false);
   sc->char_equal_2 = make_function_with_class(sc, f, "char=?", g_char_equal_2, 2, 0, false);
 
   /* char>? */
@@ -88029,9 +88049,9 @@ static inline bool op_safe_closure_star_na(s7_scheme *sc, s7_pointer code) /* ca
 static void op_closure_star_ka(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer f = opt1_lambda(code);
-  s7_pointer p = car(closure_args(f));
+  const s7_pointer par = car(closure_args(f));
   sc->value = fx_call(sc, cddr(code));
-  set_curlet(sc, inline_make_let_with_slot(sc, closure_let(f), (is_pair(p)) ? car(p) : p, sc->value));
+  set_curlet(sc, inline_make_let_with_slot(sc, closure_let(f), (is_pair(par)) ? car(par) : par, sc->value));
   sc->code = T_Pair(closure_body(f));
 }
 
@@ -88049,7 +88069,7 @@ static void op_closure_star_a(s7_scheme *sc, s7_pointer code)
   if (closure_star_arity_to_int(sc, f) > 1)
     {
       s7_pointer last_slot = let_slots(sc->curlet);
-      s7_int id = let_id(sc->curlet);
+      const s7_int id = let_id(sc->curlet);
       for (s7_pointer p1 = cdr(closure_args(f)); is_pair(p1); p1 = cdr(p1))
 	{
 	  s7_pointer par = car(p1);
@@ -90346,8 +90366,8 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
   const s7_pointer cond_body = cdaddr(code);  /* code here == body in check_tc */
   s7_pointer let_var = caadr(code);
   s7_function letf = fx_proc(cdr(let_var));
-  s7_pointer inner_let = make_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var)));
-  s7_pointer let_slot = let_slots(inner_let);
+  const s7_pointer inner_let = make_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var)));
+  const s7_pointer let_slot = let_slots(inner_let);
   tick_tc(sc, OP_TC_LET_COND);
 
   set_curlet(sc, inner_let);
@@ -90419,13 +90439,14 @@ static s7_pointer fx_tc_let_cond(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_cond_a_z_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer c1 = cadr(code), c2 = caddr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer la1 = cdadr(c2);
-  s7_pointer l2a1 = cddadr(c2);
-  s7_pointer c3 = opt3_pair(code);  /* cadr(cadddr(code)) = cadr(else_clause) */
-  s7_pointer la2 = cdr(c3);
-  s7_pointer l2a2 = cddr(c3);
-  s7_pointer l2a_slot = next_slot(la_slot);
+  s7_pointer c1 = cadr(code);
+  const s7_pointer c2 = caddr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer la1 = cdadr(c2);
+  const s7_pointer l2a1 = cddadr(c2);
+  const s7_pointer c3 = opt3_pair(code);  /* cadr(cadddr(code)) = cadr(else_clause) */
+  const s7_pointer la2 = cdr(c3);
+  const s7_pointer l2a2 = cddr(c3);
+  const s7_pointer l2a_slot = next_slot(la_slot);
   tick_tc(sc, OP_TC_COND_A_Z_A_L2A_L2A);
   while (true)
     {
@@ -90513,7 +90534,7 @@ static s7_pointer fx_tc_cond_n(s7_scheme *sc, s7_pointer arg)
 
 static void recur_resize(s7_scheme *sc)
 {
-  s7_pointer stack = sc->rec_stack;
+  const s7_pointer stack = sc->rec_stack;
   block_t *ob, *nb;
   if ((sc->rec_len / 2) > sc->max_stack_size) /* /2 not *2 because the stack size refers to the 4-frame main stack */
 #if S7_DEBUGGING
@@ -90660,7 +90681,7 @@ static opt_pid_t opinit_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 	  sc->rec_test_o = sc->opts[0];
 	  if (bool_optimize(sc, rec_test_clause(code)))
 	    {
-	      int32_t start_pc = sc->pc;
+	      const int32_t start_pc = sc->pc;
 	      sc->rec_result_o = sc->opts[start_pc];
 	      if (is_t_integer(slot_value(slot)))
 		{
@@ -90838,8 +90859,8 @@ static s7_pointer oprec_if_a_opla_laq_a(s7_scheme *sc)
 
 static s7_pointer op_recur_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 {
-  opt_pid_t choice = opinit_if_a_a_opla_laq(sc, code);
-  bool a_op = true_is_done(code);
+  const opt_pid_t choice = opinit_if_a_a_opla_laq(sc, code);
+  const bool a_op = true_is_done(code);
   tick_tc(sc, OP_RECUR_IF_A_A_opLA_LAq);
   if ((choice == opt_int) || (choice == opt_int_0))
     {
@@ -90857,9 +90878,9 @@ static s7_pointer op_recur_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 
 static void opinit_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code); /* cdddr(code) */
-  s7_pointer call1 = cadr(caller);
-  s7_pointer call2 = caddr(caller);
+  const s7_pointer caller = rec_call_clause(code); /* cdddr(code) */
+  const s7_pointer call1 = cadr(caller);
+  const s7_pointer call2 = caddr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_opL2A_L2Aq);
   sc->rec_fn = fn_proc(caller);
   rec_set_test(sc, rec_test_clause(code));  /* cdr(code) */
@@ -90902,9 +90923,9 @@ static s7_pointer op_recur_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer code)
 
 static void opinit_if_a_a_opl3a_l3aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code); /* rec call */
-  s7_pointer call1 = cadr(caller);
-  s7_pointer call2 = caddr(caller);
+  const s7_pointer caller = rec_call_clause(code); /* rec call */
+  const s7_pointer call1 = cadr(caller);
+  const s7_pointer call2 = caddr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_opL3A_L3Aq);
   sc->rec_fn = fn_proc(caller);
   rec_set_test(sc, rec_test_clause(code));  /* cdr(code) */
@@ -90953,7 +90974,7 @@ static s7_pointer op_recur_if_a_a_opl3a_l3aq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_if_a_a_opla_laq -------- */
 static void opinit_if_a_a_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
+  const s7_pointer caller = rec_call_clause(code);
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opLA_LAq);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
@@ -90988,7 +91009,8 @@ static s7_pointer op_recur_if_a_a_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code
 /* -------- if_a_a_if_a_a_opl2a_l2aq -------- */
 static void opinit_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code), p;
+  const s7_pointer caller = rec_call_clause(code);
+  s7_pointer p;
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opL2A_L2Aq);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
@@ -91034,7 +91056,8 @@ static s7_pointer op_recur_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer co
 /* -------- if_a_a_if_a_a_opl3a_l3aq -------- */
 static void opinit_if_a_a_if_a_a_opl3a_l3aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code), p;
+  const s7_pointer caller = rec_call_clause(code);
+  s7_pointer p;
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
   rec_set_test(sc, rec_test_clause(code));
@@ -91166,7 +91189,6 @@ static s7_pointer oprec_if_a_a_opa_laq(s7_scheme *sc)
   if (sc->rec_testf(sc, sc->rec_testp) != sc->F) return(sc->rec_resf(sc, sc->rec_resp));
   recur_push(sc, sc->rec_f1f(sc, sc->rec_f1p));
   slot_set_value(sc->rec_slot1, sc->rec_f2f(sc, sc->rec_f2p));
-
   if (sc->rec_testf(sc, sc->rec_testp) != sc->F)
     set_car(sc->t2_2, sc->rec_resf(sc, sc->rec_resp));
   else
@@ -91196,7 +91218,6 @@ static s7_pointer oprec_if_a_opa_laq_a(s7_scheme *sc)
   if (sc->rec_testf(sc, sc->rec_testp) == sc->F) return(sc->rec_resf(sc, sc->rec_resp));
   recur_push(sc, sc->rec_f1f(sc, sc->rec_f1p));
   slot_set_value(sc->rec_slot1, sc->rec_f2f(sc, sc->rec_f2p));
-
   if (sc->rec_testf(sc, sc->rec_testp) == sc->F)
     set_car(sc->t2_2, sc->rec_resf(sc, sc->rec_resp));
   else
@@ -91223,8 +91244,8 @@ static s7_pointer oprec_if_a_opla_aq_a(s7_scheme *sc)
 
 static s7_pointer op_recur_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
 {
-  bool a_op = true_is_done(code);
-  bool la_op = a_is_cadr(rec_call_clause(code));
+  const bool a_op = true_is_done(code);
+  const bool la_op = a_is_cadr(rec_call_clause(code));
   opt_pid_t choice = opinit_if_a_a_opa_laq(sc, code);
   tick_tc(sc, OP_RECUR_IF_A_A_opA_LAq);
   if (choice == opt_int)
@@ -91238,8 +91259,8 @@ static s7_pointer op_recur_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_opa_l2aq -------- */
 static void opinit_if_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
-  bool la_op = a_is_cadr(caller);
+  const s7_pointer caller = rec_call_clause(code);
+  const bool la_op = a_is_cadr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_opA_L2Aq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
@@ -91287,8 +91308,8 @@ static s7_pointer op_recur_if_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_opa_l3aq -------- */
 static void opinit_if_a_a_opa_l3aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
-  bool la_op = a_is_cadr(caller);
+  const s7_pointer caller = rec_call_clause(code);
+  const bool la_op = a_is_cadr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_opA_L3Aq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
@@ -91342,7 +91363,7 @@ static s7_pointer op_recur_if_a_a_opa_l3aq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_opa_la_laq -------- */
 static void opinit_if_a_a_opa_la_laq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
+  const s7_pointer caller = rec_call_clause(code);
   tick_tc(sc, OP_RECUR_IF_A_A_opA_LA_LAq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
@@ -91378,7 +91399,7 @@ static s7_pointer op_recur_if_a_a_opa_la_laq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_opla_la_laq -------- */
 static void opinit_if_a_a_opla_la_laq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
+  const s7_pointer caller = rec_call_clause(code);
   tick_tc(sc, OP_RECUR_IF_A_A_opLA_LA_LAq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
@@ -91415,9 +91436,9 @@ static s7_pointer op_recur_if_a_a_opla_la_laq(s7_scheme *sc, s7_pointer code)
 /* -------- if_a_a_and_a_l2a_l2a -------- */
 static void opinit_if_a_a_and_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code);
-  s7_pointer la1 = caddr(caller);
-  s7_pointer la2 = cadddr(caller);
+  const s7_pointer caller = rec_call_clause(code);
+  const s7_pointer la1 = caddr(caller);
+  const s7_pointer la2 = cadddr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_AND_A_L2A_L2A);
   rec_set_test(sc, cdr(code));
   rec_set_res(sc, cddr(code));
@@ -91463,7 +91484,8 @@ static s7_pointer op_recur_if_a_a_and_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 /* -------- cond_a_a_a_a_opa_l2aq -------- */
 static void opinit_cond_a_a_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code), p;
+  const s7_pointer caller = rec_call_clause(code);
+  s7_pointer p;
   tick_tc(sc, OP_RECUR_COND_A_A_A_A_opA_L2Aq);
   rec_set_test(sc, cadr(code));
   rec_set_res(sc, cdadr(code));
@@ -91502,7 +91524,8 @@ static s7_pointer op_recur_cond_a_a_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 /* -------- cond_a_a_a_l2a_opa_l2aq -------- */
 static void opinit_cond_a_a_a_l2a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer caller = rec_call_clause(code), p;          /* opA_L2A */
+  const s7_pointer caller = rec_call_clause(code);           /* opA_L2A */
+  s7_pointer p;
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
@@ -91709,7 +91732,7 @@ static s7_pointer op_recur_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc, s7_pointer co
 /* -------- and_a_or_a_l2a_l2a -------- */
 static void opinit_and_a_or_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer orp = cdr(rec_call_clause(code));
+  const s7_pointer orp = cdr(rec_call_clause(code));
   tick_tc(sc, OP_RECUR_AND_A_OR_A_L2A_L2A);
   rec_set_test(sc, cdr(code));
   rec_set_res(sc, orp);
@@ -94354,7 +94377,7 @@ static bool op_unknown_na(s7_scheme *sc)
 	      int32_t pairs = 0, symbols = 0, quotes = 0; /* specialize aaa->ssc etc, this makes less difference than I expected */
 	      for (s7_pointer p = cdr(code); is_pair(p); p = cdr(p))
 		{
-		  s7_pointer car_p = car(p);
+		  const s7_pointer car_p = car(p);
 		  if (is_normal_happy_symbol(sc, car_p))
 		    symbols++;
 		  else
@@ -94493,7 +94516,7 @@ static bool op_unknown_np(s7_scheme *sc)
 	    case 1:
 	      if (is_safe_closure(f))
 		{
-		  s7_pointer body = closure_body(f);
+		  const s7_pointer body = closure_body(f);
 		  if ((is_null(cdr(body))) && (is_fxable(sc, car(body))))
 		    {
 		      set_optimize_op(code, hop + OP_SAFE_CLOSURE_P_A);
@@ -100447,7 +100470,7 @@ s7_scheme *s7_init(void)
   sc->alloc_opt_func_cells = NULL;
   sc->alloc_opt_func_k = ALLOC_FUNCTION_SIZE;
   sc->longjmp_ok = false;
-  sc->setjmp_loc = NO_SET_JUMP;
+  sc->setjmp_loc = no_set_jump;
   sc->max_vector_length = (1LL << 32);
   sc->max_string_length = 1073741824; /* 1 << 30 */
   sc->max_list_length = 1073741824;
@@ -101375,9 +101398,6 @@ int main(int argc, char **argv)
  *   unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
- * how can FFI code set saver/translucent bits?  need ffitest.c examples. also all_float|integer, is_definer scope_safe
- *   can cload use these, or how can user now warn the optimizer? -- use "unsafe", how to explain these bits?
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * further implicit_set->direct call?, similarly list-values et al 96529
  */
