@@ -6009,16 +6009,8 @@ static s7_pointer wrap_mutable_integer(s7_scheme *sc, s7_int x) /* wrap_integer 
 
 static s7_pointer wrap_integer(s7_scheme *sc, s7_int x)
 {
-  s7_pointer p;
   if (is_small_int(x)) return(small_int(x));
-  p = car(sc->integer_wrappers);
-#if S7_DEBUGGING
-  if ((full_type(p) & (~T_GC_MARK)) != (T_INTEGER | T_IMMUTABLE | T_UNHEAP | T_MUTABLE)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, p));
-  sc->integer_wrapper_allocs++;
-#endif
-  set_integer(p, x);
-  sc->integer_wrappers = cdr(sc->integer_wrappers);
-  return(p);
+  return(wrap_mutable_integer(sc, x));
 }
 
 static s7_pointer wrap_real(s7_scheme *sc, s7_double x)
@@ -30661,41 +30653,40 @@ static const port_functions_t stdout_functions =
 static const port_functions_t stderr_functions =
   {output_read_char, stderr_write_char, stderr_write_string, NULL, NULL, NULL, NULL, output_read_line, stderr_display, close_stderr};
 
+static s7_pointer alloc_standard_output_port(s7_scheme *sc)
+{
+  s7_pointer pt;
+  pt = alloc_pointer(sc);
+  set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
+  port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
+  port_type(pt) = file_port;
+  port_data(pt) = NULL;
+  port_data_block(pt) = NULL;
+  port_set_closed(pt, false);
+  port_line_number(pt) = 0;
+  port_needs_free(pt) = false;
+  return(pt);
+}
+
 static void init_standard_ports(s7_scheme *sc)
 {
   s7_pointer pt;
 
   /* standard output */
-  pt = alloc_pointer(sc);
-  set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
-  port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = file_port;
-  port_data(pt) = NULL;
-  port_data_block(pt) = NULL;
-  port_set_closed(pt, false);
+  pt = alloc_standard_output_port(sc);
   port_filename_length(pt) = 8;
   port_set_filename(sc, pt, "*stdout*", 8);
   port_file_number(pt) = remember_file_name(sc, port_filename(pt)); /* these numbers need to be correct for the evaluator (*function* data) */
-  port_line_number(pt) = 0;
   port_file(pt) = stdout;
-  port_needs_free(pt) = false;
   port_port(pt)->pf = &stdout_functions;
   sc->standard_output = pt;
 
   /* standard error */
-  pt = alloc_pointer(sc);
-  set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
-  port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = file_port;
-  port_data(pt) = NULL;
-  port_data_block(pt) = NULL;
-  port_set_closed(pt, false);
+  pt = alloc_standard_output_port(sc);
   port_filename_length(pt) = 8;
   port_set_filename(sc, pt, "*stderr*", 8);
   port_file_number(pt) = remember_file_name(sc, port_filename(pt));
-  port_line_number(pt) = 0;
   port_file(pt) = stderr;
-  port_needs_free(pt) = false;
   port_port(pt)->pf = &stderr_functions;
   sc->standard_error = pt;
 
@@ -53257,7 +53248,6 @@ static s7_pointer closure_to_let(s7_scheme *sc, s7_pointer obj)
     s7_varlet(sc, let, sc->local_signature_symbol, sig);
   if (doc)
     s7_varlet(sc, let, sc->local_documentation_symbol, s7_make_string(sc, doc));
-
   if (is_let(closure_let(obj)))
     {
       s7_pointer flet = closure_let(obj);
@@ -53310,7 +53300,6 @@ static s7_pointer c_function_to_let(s7_scheme *sc, s7_pointer obj)
     s7_varlet(sc, let, sc->local_signature_symbol, sig);
   if (doc)
     s7_varlet(sc, let, sc->local_documentation_symbol, s7_make_string(sc, doc));
-
   if (c_function_setter(obj) != sc->F) /* c_macro_setter is the same underlying field */
     s7_varlet(sc, let, sc->local_setter_symbol, c_function_setter(obj));
   unstack_gc_protect(sc);
@@ -71901,6 +71890,25 @@ static Inline void inline_op_map_gather(s7_scheme *sc) /* called thrice in eval,
 
 static void apply_c_rst_no_req_function(s7_scheme *sc);
 
+static Inline s7_pointer apply_mv(s7_scheme *sc, bool use_safe)
+{
+  sc->code = c_function_base(opt1_cfunc(sc->code));
+  if (type(sc->code) == T_C_FUNCTION)
+    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
+  else apply_c_rst_no_req_function(sc);
+  if (use_safe) clear_safe_list_in_use(sc->args);
+  return(sc->value);
+}
+
+static Inline s7_pointer apply_mv_no_safe_list(s7_scheme *sc)
+{
+  sc->code = c_function_base(opt1_cfunc(sc->code));
+  if (type(sc->code) == T_C_FUNCTION)
+    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
+  else apply_c_rst_no_req_function(sc);
+  return(sc->value);
+}
+
 static s7_pointer op_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer p;
@@ -71922,12 +71930,7 @@ static s7_pointer op_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
 	lst = sc->args;
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
       }
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  if (use_safe) clear_safe_list_in_use(sc->args);
-  return(sc->value);
+  return(apply_mv(sc, use_safe));
 }
 
 static s7_pointer op_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
@@ -71955,12 +71958,7 @@ static s7_pointer op_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, val);
       }
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  if (use_safe) clear_safe_list_in_use(sc->args);
-  return(sc->value);
+  return(apply_mv(sc, use_safe));
 }
 
 static s7_pointer op_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (hi a) (+ (values 1 2) a))  from safe_c_ps_1 */
@@ -71987,12 +71985,7 @@ static s7_pointer op_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (h
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, val);
       }
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  if (use_safe) clear_safe_list_in_use(sc->args);
-  return(sc->value);
+  return(apply_mv(sc, use_safe));
 }
 
 static s7_pointer op_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
@@ -72025,12 +72018,7 @@ static s7_pointer op_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, fx_call(sc, cddr(sc->code)));
       }
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  if (use_safe) clear_safe_list_in_use(sc->args);
-  return(sc->value);
+  return(apply_mv(sc, use_safe));
 }
 
 static s7_pointer op_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
@@ -72046,11 +72034,7 @@ static s7_pointer op_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
     if (is_null(cdr(p)))
       sc->args = set_plist_4(sc, sc->args, car(sc->value), cadr(sc->value), car(p));
     else sc->args = cons(sc, sc->args, sc->value); /* not ulist */
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+  return(apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
@@ -72060,11 +72044,7 @@ static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
   if (is_null(cddr(sc->value)))
     sc->args = set_plist_4(sc, lookup(sc, cadr(sc->code)), lookup(sc, caddr(sc->code)), car(sc->value), cadr(sc->value));
   else sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, lookup(sc, caddr(sc->code)), sc->value)); /* not ulist here */
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+  return(apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer op_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
@@ -72094,11 +72074,7 @@ static s7_pointer op_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (value
   pop_stack_no_op(sc);
   clear_multiple_value(sc->value); /* sc->value not copied? */
   sc->args = cons(sc, sc->args, sc->value);
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+  return(apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer op_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both args mv */
@@ -72112,11 +72088,7 @@ static s7_pointer op_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both args
    *   the original (unoptimized) function is c_function_base(opt1_cfunc(sc->code))
    *   (let () (define (hi) (+ (values 1 2) (values 3 4))) (hi)) -> 10
    */
-  sc->code = c_function_base(opt1_cfunc(sc->code));
-  if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+  return(apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
@@ -78725,7 +78697,6 @@ static bool op_case_e_g_1(s7_scheme *sc, const s7_pointer selector, bool ok)
       sc->cur_op = optimize_op(sc->code);
       return(true);
     }
-
   if (is_undefined_feed_to(sc, car(sc->code)))
     return(false);
 
@@ -83415,7 +83386,7 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 	  if (is_null(p))
 	    {
 	      s7_pointer pa;
-	      s7_pointer args = safe_list_if_possible(sc, argnum + 2);
+	      const s7_pointer args = safe_list_if_possible(sc, argnum + 2);
 	      if (in_heap(args)) gc_protect_via_stack(sc, args);
 	      set_car(args, vect);
 	      for (p = inds, pa = cdr(args); is_pair(p); p = cdr(p), pa = cdr(pa))
@@ -85722,6 +85693,19 @@ static void op_dox_pending_no_body(s7_scheme *sc)
   let_clear_has_pending_value(sc, sc->curlet);
 }
 
+static bool op_do_no_vars_no_opt_1(s7_scheme *sc)
+{
+  sc->value = fx_call(sc, cadr(sc->code));
+  if (is_true(sc, sc->value))
+    {
+      sc->code = cdadr(sc->code);
+      return(true);
+    }
+  push_stack_no_args_direct(sc, OP_DO_NO_VARS_NO_OPT_1);
+  sc->code = T_Pair(cddr(sc->code));
+  return(false);
+}
+
 static bool op_do_no_vars(s7_scheme *sc)
 {
   s7_pointer p;
@@ -85768,34 +85752,13 @@ static bool op_do_no_vars(s7_scheme *sc)
   /* back out */
   pair_set_syntax_op(form, OP_DO_NO_VARS_NO_OPT);
   set_curlet(sc, make_let(sc, sc->curlet));
-  sc->value = fx_call(sc, cadr(sc->code));
-  if (is_true(sc, sc->value))
-    {
-      sc->code = cdadr(sc->code);
-      return(true);
-    }
-  push_stack_no_args_direct(sc, OP_DO_NO_VARS_NO_OPT_1);
-  sc->code = T_Pair(cddr(sc->code));
-  return(false);
+  return(op_do_no_vars_no_opt_1(sc));
 }
 
 static void op_do_no_vars_no_opt(s7_scheme *sc)
 {
   sc->code = cdr(sc->code);
   set_curlet(sc, inline_make_let(sc, sc->curlet));
-}
-
-static bool op_do_no_vars_no_opt_1(s7_scheme *sc)
-{
-  sc->value = fx_call(sc, cadr(sc->code));
-  if (is_true(sc, sc->value))
-    {
-      sc->code = cdadr(sc->code);
-      return(true);
-    }
-  push_stack_no_args_direct(sc, OP_DO_NO_VARS_NO_OPT_1);
-  sc->code = T_Pair(cddr(sc->code));
-  return(false);
 }
 
 static void op_do_no_body_na_vars(s7_scheme *sc) /* vars fxable, end-test not */
@@ -86434,12 +86397,11 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 	}
       else
 	{
-	  s7_pointer step_slot = let_dox_slot1(sc->curlet);
-	  s7_pointer end_slot = let_dox_slot2(sc->curlet);
+	  const s7_pointer step_slot = let_dox_slot1(sc->curlet);
+	  const s7_pointer end_slot = let_dox_slot2(sc->curlet);
 	  s7_int step = integer(slot_value(step_slot));
-	  s7_int stop = integer(slot_value(end_slot));
-	  s7_pointer step_val = slot_value(step_slot);
-
+	  const s7_int stop = integer(slot_value(end_slot));
+	  const s7_pointer step_val = slot_value(step_slot);
 	  if (func == opt_cell_any_nv)
 	    {
 	      opt_info *o = sc->opts[0];
@@ -101320,7 +101282,7 @@ int main(int argc, char **argv)
  *
  * valgrind --leak-check=full --show-reachable=no --suppressions=/home/bil/cl/free.supp repl s7test.scm
  * addr2line -e repl 0xd7237 -> s7.c:29697
- * 24-Aug-24: cloc: blank 9043 comment 3880 code 86759, [gmp: 5619, s7_debugging: 2867 see search.scm] -> 78273 lines of code normally
+ * 6-May-25: cloc: blank 8773, comment 4007, code 88585, [gmp: ~5600, s7_debugging: ~2900 see search.scm] -> ca 80000 lines of code normally
  */
 #endif
 #endif

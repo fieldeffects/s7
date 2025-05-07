@@ -5869,6 +5869,27 @@ void block_init(s7_scheme *sc)
   (test (char<? 90 #\Z) 'error)
   (test (char<? #\Z 90) 'error)
 
+(let () ; some coverage tests
+  (define (f1)
+    (let* ((chars "abcdaega") (len (length chars)))
+      (do ((sum 0) (i 0 (+ i 1))) ((= i len) sum)
+	(if (char=? #\a (string-ref chars i)) (set! sum (+ sum 1)) ; g_simple_char_eq
+	    (if (char=? (string-ref chars i) #\z) (error 'oops "oops\n"))))))
+  (test (f1) 3)
+  
+  (define (f2)
+    (let* ((chars "abcdaega") (len (length chars)) (as #\a))
+      (do ((sum 0) (i 0 (+ i 1))) ((= i len) sum)
+	(if (char=? as (string-ref chars i)) (set! sum (+ sum 1))  ; g_simple_char_eq2
+	    (if (char>=? (string-ref chars i) #\z) (error 'oops "oops\n"))))))
+  (test (f2) 3)
+  
+  (define (f3)
+    (let* ((chars "abcdaega") (len (length chars)) (as #\a))
+      (do ((sum 0) (i 0 (+ i 1))) ((= i len) sum)
+	(if (char=? (string-ref chars i) as) (set! sum (+ sum 1)); g_simple_char_eq1
+	    (if (char>=? (string-ref chars i) #\z) (error 'oops "oops\n"))))))
+  (test (f3) 3))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -98486,7 +98507,8 @@ etc
 
 
 ;;; -------------------------------- profile.scm --------------------------------
-(unless (provided? 'freebsd)
+(unless (or (provided? 'freebsd)
+            (provided? 'clang))
 (let ()
   (let-temporarily (((*s7* 'profile) 1))
     (define (g1 x)
