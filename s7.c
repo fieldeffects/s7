@@ -58,7 +58,7 @@
  * naming conventions: s7_* usually are C accessible (s7.h), g_* are scheme accessible,
  *   H_* are documentation strings, Q_* are procedure signatures, scheme "?" corresponds to C "is_", scheme "->" to C "_to_",
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
- *   In loop variables, i, j, k, m, and n are ints, p is a pair (usually), e is a let (environment), x and y are floats (usually), o is opt_info*
+ *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are floats (usually), o is opt_info*.
  *
  * ---------------- compile time switches ----------------
  */
@@ -3767,6 +3767,7 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char
 #define begin_temp(p, Val)              p = Val
 #endif
 #define end_temp(p)                     p = sc->unused
+#define return_with_end_temp(Temp)      do {s7_pointer Result = Temp; end_temp(Temp); return(Result);} while (0)
 
 #if __cplusplus && HAVE_COMPLEX_NUMBERS
   static s7_double Real(complex<s7_double> x) {return(real(x));} /* protect the C++ name */
@@ -6820,7 +6821,6 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
     }
   if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2) */
     wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
-  /* perhaps if safety on and p already immutable, warn about useless call?  This for (immutable! sum) where caller meant (immutable! 'sum) */
   set_immutable(p);   /* could set_immutable save the current file/line? Then the immutable error checks for define-constant and this setting */
                       /*   T_LOCATION -> T_IMMUTABLE_LOCATION but can't do this for a pair */
   return(p);
@@ -10264,7 +10264,7 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->cutlet_symbol, e));
 
   /* besides removing the slot we have to make sure the symbol_id does not match, else
-   *   let-ref and others will use the old slot!  What's the un-id?  Perhaps the next one?
+   *   let-ref and others will use the old slot!  So use the next (unused) id.
    *   (let ((b 1)) (let ((b 2)) (cutlet (curlet) 'b)) b)
    */
   the_un_id = ++sc->let_number;
@@ -11456,13 +11456,10 @@ static bool pair_symbol_is_safe(s7_scheme *unused_sc, s7_pointer sym, s7_pointer
 static s7_pointer collect_variables(s7_scheme *sc, s7_pointer lst, s7_pointer e)
 {
   /* collect local variable names from let/do (pre-error-check), 20 overhead in tgen -> 14 if cons_unchecked below */
-  s7_pointer result;
   begin_temp(sc->y, e);
   for (s7_pointer p = lst; is_pair(p); p = cdr(p))
     sc->y = cons(sc, add_symbol_to_big_symbol_set(sc, caar(p)), sc->y);
-  result = sc->y;
-  end_temp(sc->y);
-  return(result);
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer e)
@@ -11491,9 +11488,7 @@ static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer e
       symbol_set_id(p, the_un_id);
       sc->y = cons(sc, add_symbol_to_big_symbol_set(sc, p), sc->y);
     }
-  p = sc->y;
-  end_temp(sc->y);
-  return(p);
+  return_with_end_temp(sc->y);
 }
 
 static void clear_all_optimizations(s7_scheme *sc, s7_pointer p)
@@ -29060,11 +29055,7 @@ static s7_pointer string_to_list(s7_scheme *sc, const char *str, s7_int len)
   begin_temp(sc->y, sc->nil);
   for (s7_int i = len - 1; i >= 0; i--)
     sc->y = cons_unchecked(sc, chars[((uint8_t)str[i])], sc->y);
-  {
-    s7_pointer result = sc->y;
-    end_temp(sc->y);
-    return(result);
-  }
+  return_with_end_temp(sc->y);
 }
 
 #if !WITH_PURE_S7
@@ -29096,11 +29087,7 @@ static s7_pointer g_string_to_list(s7_scheme *sc, s7_pointer args)
   begin_temp(sc->y, sc->nil);
   for (s7_int i = end - 1; i >= start; i--)
     sc->y = cons_unchecked(sc, chars[((uint8_t)string_value(str)[i])], sc->y);
-  {
-    s7_pointer result = sc->y;
-    end_temp(sc->y);
-    return(result);
-  }
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer string_to_list_p_p(s7_scheme *sc, s7_pointer str)
@@ -31365,10 +31352,12 @@ If 'with-eol' is not #f, read-line includes the trailing end-of-line character."
       port = car(args);
       if (!is_input_port(port))
 	return(method_or_bust(sc, port, sc->read_line_symbol, args, an_input_port_string, 1));
-
       if (is_pair(cdr(args)))
-	with_eol = (cadr(args) != sc->F); /* perhaps this should insist on #t: (read-line port (c-pointer 0)) */
-    }
+	{
+	  with_eol = (cadr(args) == sc->T); /* sig says boolean? so insist on #t, else we get stuff like (read-line port (c-pointer 0)) */
+	  if ((!with_eol) && (cadr(args) != sc->F))
+	    wrong_type_error_nr(sc, sc->read_line_symbol, 2, cadr(args), a_boolean_string);
+	}}
   else
     {
       port = input_port_if_not_loading(sc);
@@ -32950,7 +32939,7 @@ static s7_pointer c_object_iterate(s7_scheme *sc, s7_pointer obj)
   p = iterator_sequence(obj);
   cur = iterator_carrier(obj);
   set_car(cur, p);
-  set_car(cdr(cur), make_integer(sc, iterator_position(obj))); /* perhaps wrap_mutable_integer, c_object_ref->c_object_getter is c_function in scheme? */
+  set_car(cdr(cur), wrap_integer(sc, iterator_position(obj))); /* was make_integer 7-May-25, c_object_ref->c_object_getter is c_function in scheme? */
   result = (*(c_object_ref(sc, p)))(sc, cur);
   iterator_position(obj)++;
   if (result == ITERATOR_END)
@@ -33731,14 +33720,11 @@ static s7_pointer cyclic_sequences_p_p(s7_scheme *sc, s7_pointer obj)
       shared_info_t *ci = (sc->object_out_locked) ? sc->circle_info : load_shared_info(sc, obj, false, sc->circle_info); /* false=don't stop at print length (vectors etc) */
       if (ci)
 	{
-	  s7_pointer lst;
 	  check_free_heap_size(sc, ci->top);
 	  begin_temp(sc->y, sc->nil);
 	  for (int32_t i = 0; i < ci->top; i++)
 	    sc->y = cons_unchecked(sc, ci->objs[i], sc->y);
-	  lst = sc->y;
-	  end_temp(sc->y);
-	  return(lst);
+	  return_with_end_temp(sc->y);
 	}}
   return(sc->nil);
 }
@@ -38400,7 +38386,6 @@ system captures the output as a string and returns it."
 /* -------------------------------- directory->list -------------------------------- */
 static s7_pointer directory_to_list_1(s7_scheme *sc, const char *dir_name)
 {
-  s7_pointer result;
   DIR *dpos;
   begin_temp(sc->y, sc->nil);
   if ((dpos = opendir(dir_name)))
@@ -38410,9 +38395,7 @@ static s7_pointer directory_to_list_1(s7_scheme *sc, const char *dir_name)
 	sc->y = cons_unchecked(sc, s7_make_string(sc, dirp->d_name), sc->y);
       closedir(dpos);
     }
-  result = sc->y;
-  end_temp(sc->y);
-  return(result);
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer g_directory_to_list(s7_scheme *sc, s7_pointer args)
@@ -39026,13 +39009,10 @@ static bool is_proper_list_4(s7_scheme *unused_sc, s7_pointer p) {return(proper_
 /* -------------------------------- make-list -------------------------------- */
 static s7_pointer make_big_list(s7_scheme *sc, s7_int len, s7_pointer init)
 {
-  s7_pointer result;                 /* expanding and using free_heap pointers as a block here is 10% faster */
   check_free_heap_size(sc, len + 1); /* using cons_unchecked below, +1 in case we are on the trigger at the end */
   begin_temp(sc->x, sc->nil);
   for (s7_int i = 0; i < len; i++) sc->x = cons_unchecked(sc, init, sc->x);
-  result = sc->x;
-  end_temp(sc->x);
-  return(result);
+  return_with_end_temp(sc->x);
 }
 
 static inline s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
@@ -40802,9 +40782,7 @@ s7_pointer s7_list(s7_scheme *sc, s7_int num_values, ...)
   va_end(ap);
   if (sc->safety > no_safety)
     check_list_validity(sc, __func__, sc->v);
-  p = sc->v;
-  end_temp(sc->v);
-  return(p);
+  return_with_end_temp(sc->v);
 }
 
 s7_pointer s7_list_nl(s7_scheme *sc, s7_int num_values, ...) /* arglist should be NULL terminated */
@@ -40832,9 +40810,7 @@ s7_pointer s7_list_nl(s7_scheme *sc, s7_int num_values, ...) /* arglist should b
 
   if (sc->safety > no_safety)
     check_list_validity(sc, __func__, sc->v);
-  p = sc->v;
-  end_temp(sc->v);
-  return(p);
+  return_with_end_temp(sc->v);
 }
 
 static s7_pointer safe_list_1(s7_scheme *sc)
@@ -41886,26 +41862,19 @@ s7_pointer s7_vector_to_list(s7_scheme *sc, s7_pointer vect)
       break;
     }
   unstack_gc_protect(sc);
-  {
-    s7_pointer result = sc->y;
-    end_temp(sc->y);
-    return(result);
-  }
+  return_with_end_temp(sc->y);
 }
 
 s7_pointer s7_array_to_list(s7_scheme *sc, s7_int num_values, s7_pointer *array)
 {
-  s7_pointer result;
   if (num_values == 0) return(sc->nil);
   begin_temp(sc->y, sc->nil);
   check_free_heap_size(sc, num_values);
   for (s7_int i = num_values - 1; i >= 0; i--)
     sc->y = cons_unchecked(sc, array[i], sc->y);
-  result = sc->y;
   if (sc->safety > no_safety)
-    check_list_validity(sc, __func__, result);
-  end_temp(sc->y);
-  return(result);
+    check_list_validity(sc, __func__, sc->y);
+  return_with_end_temp(sc->y);
 }
 
 #if !WITH_PURE_S7
@@ -41939,11 +41908,7 @@ static s7_pointer g_vector_to_list(s7_scheme *sc, s7_pointer args)
     for (s7_int i = end - 1; i >= start; i--) sc->temp6 = cons_unchecked(sc, vector_element(vec, i), sc->temp6);
   else for (s7_int i = end - 1; i >= start; i--) sc->temp6 = cons_unchecked(sc, vector_getter(vec)(sc, vec, i), sc->temp6);
   unstack_gc_protect(sc);
-  {
-    s7_pointer result = sc->temp6;
-    end_temp(sc->temp6);
-    return(result);
-  }
+  return_with_end_temp(sc->temp6);
 }
 
 static s7_pointer vector_to_list_p_p(s7_scheme *sc, s7_pointer p)
@@ -43392,11 +43357,7 @@ static s7_pointer g_vector_dimensions(s7_scheme *sc, s7_pointer args)
   begin_temp(sc->y, sc->nil);
   for (s7_int i = vector_ndims(vect) - 1; i >= 0; i--)
     sc->y = cons(sc, make_integer(sc, vector_dimension(vect, i)), sc->y);
-  {
-    s7_pointer result = sc->y;
-    end_temp(sc->y);
-    return(result);
-  }
+  return_with_end_temp(sc->y);
 }
 
 
@@ -49278,7 +49239,7 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer p, s7_pointer e)
     case T_MACRO:   case T_MACRO_STAR:
     case T_BACRO:   case T_BACRO_STAR:
     case T_CLOSURE: case T_CLOSURE_STAR:
-      return(lambda_setter(sc, p)); /* TODO: does this need to know about the let? */
+      return(lambda_setter(sc, p));
 
     case T_C_FUNCTION: case T_C_FUNCTION_STAR: case T_C_RST_NO_REQ_FUNCTION:
       return(c_function_setter(p));
@@ -51972,9 +51933,8 @@ s7_pointer s7_reverse(s7_scheme *sc, s7_pointer a) /* just pairs */
       if (lst == p) /* this can take awhile to notice there's a cycle, but what does the caller expect? */
 	break;
     }
-  p = (is_null(lst)) ? sc->y : cons(sc, lst, sc->y);    /* ?? this means that (reverse '(1 2 . 3)) returns '(3 2 1) -- we used to return () here */
-  end_temp(sc->y);
-  return(p);
+  sc->y = (is_null(lst)) ? sc->y : cons(sc, lst, sc->y);    /* ?? this means that (reverse '(1 2 . 3)) returns '(3 2 1) -- we used to return () here */
+  return_with_end_temp(sc->y);
 }
 
 /* s7_reverse sometimes tacks extra nodes on the end of a reversed circular list (it detects the cycle too late)
@@ -52713,11 +52673,7 @@ static s7_pointer byte_vector_to_list(s7_scheme *sc, const uint8_t *str, s7_int 
   begin_temp(sc->y, sc->nil);
   for (s7_int i = len - 1; i >= 0; i--)
     sc->y = cons_unchecked(sc, small_int((uint32_t)(str[i])), sc->y);
-  {
-    s7_pointer p = sc->y;
-    end_temp(sc->y);
-    return(p);
-  }
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer hash_table_to_list(s7_scheme *sc, s7_pointer obj)
@@ -52733,12 +52689,8 @@ static s7_pointer hash_table_to_list(s7_scheme *sc, s7_pointer obj)
       if (iterator_is_at_end(iterator)) break;
       sc->y = cons(sc, entry, sc->y);
     }
-  {
-    s7_pointer lst = sc->y;
-    end_temp(sc->y);
-    unstack_gc_protect(sc);
-    return(lst);
-  }
+  unstack_gc_protect(sc);
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer iterator_to_list(s7_scheme *sc, s7_pointer obj)
@@ -55373,9 +55325,7 @@ static s7_pointer apply_list_star(s7_scheme *sc, s7_pointer d)
     }
   unstack_gc_protect(sc);
   set_cdr(p, cadr(p));
-  p = sc->y;
-  end_temp(sc->y);
-  return(p);
+  return_with_end_temp(sc->y);
 }
 
 static no_return void apply_list_error_nr(s7_scheme *sc, s7_pointer lst)
@@ -72049,11 +71999,9 @@ static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
 
 static s7_pointer op_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer result;
   begin_temp(sc->x, copy_proper_list(sc, args));
-  result = cons(sc, sc->unused, sc->x);
-  end_temp(sc->x);
-  return(result);
+  sc->x = cons(sc, sc->unused, sc->x);
+  return_with_end_temp(sc->x);
 }
 
 static s7_pointer op_c_p_mv(s7_scheme *sc, s7_pointer args) /* (values (values 1 2)) or (apply (values + '(2))) */
@@ -93691,7 +93639,7 @@ static bool fixup_unknown_op(s7_scheme *sc, s7_pointer code, s7_pointer func, op
 {
   set_optimize_op(code, op);
   if (is_any_closure(func))
-    set_opt1_lambda_add(code, func);   /* perhaps set_opt1_lambda_add here and throughout op_unknown* */
+    set_opt1_lambda_add(code, func);
   return(true);
 }
 
@@ -95530,7 +95478,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  eval_args_pair_car(sc);
 		  goto EVAL;
 		}
-	      /* PERHAPS: jump? */
 	      if (is_pair(cdr(sc->code)))
 		{
 		  const s7_pointer car_code = car(sc->code); /* not a pair */
@@ -97447,13 +97394,11 @@ static s7_pointer memory_usage(s7_scheme *sc)
 
 static s7_pointer sl_c_types(s7_scheme *sc)
 {
-  s7_pointer result;
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i < sc->num_c_object_types; i++)           /* c-object type (tag) is i */
     sc->y = cons(sc, sc->c_object_types[i]->scheme_name, sc->y);
-  result = proper_list_reverse_in_place(sc, sc->y);              /* so car(types) has tag 0 */
-  end_temp(sc->y);
-  return(result);
+  sc->y = proper_list_reverse_in_place(sc, sc->y);               /* so car(types) has tag 0 */
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer sl_file_names(s7_scheme *sc)
@@ -97462,9 +97407,8 @@ static s7_pointer sl_file_names(s7_scheme *sc)
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i <= sc->file_names_top; i++)
     sc->y = cons(sc, sc->file_names[i], sc->y);
-  result = proper_list_reverse_in_place(sc, sc->y);  /* end_temp clobbers sc->y */
-  end_temp(sc->y);
-  return(result);
+  sc->y = proper_list_reverse_in_place(sc, sc->y);  /* end_temp clobbers sc->y */
+  return_with_end_temp(sc->y);
 }
 
 static s7_pointer sl_int_fixup(s7_scheme *sc, s7_pointer val)
