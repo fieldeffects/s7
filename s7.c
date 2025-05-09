@@ -38342,7 +38342,7 @@ system captures the output as a string and returns it."
   const s7_pointer name = car(args);
   if (!is_string(name))
     return(sole_arg_method_or_bust(sc, name, sc->system_symbol, args, sc->type_names[T_STRING]));
-
+  /* TODO: check if second arg that it's boolean */
   if ((is_pair(cdr(args))) &&
       (cadr(args) == sc->T))
     {
@@ -40142,13 +40142,13 @@ static s7_pfunc s7_bool_optimize(s7_scheme *sc, s7_pointer expr);
 
 static s7_pointer g_assoc(s7_scheme *sc, s7_pointer args)
 {
-  #define H_assoc "(assoc obj alist (func #f)) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
+  #define H_assoc "(assoc obj alist func) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
 If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
   #define Q_assoc s7_make_signature(sc, 4, \
                     s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), \
                     sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
-  s7_pointer p = cadr(args);
 
+  s7_pointer p = cadr(args);
   if (!is_null(p))
     {
       if (!is_pair(p))
@@ -43006,6 +43006,8 @@ It is a function that checks the new value, returning #f if the value is not acc
 					  s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->T, \
 					  s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_boolean_symbol))
   return(g_make_vector_1(sc, args, sc->make_vector_symbol));
+  /* TODO: not is_boolean above but not == sc->F? */
+
 }
 
 
@@ -48134,6 +48136,7 @@ static s7_pointer g_help(s7_scheme *sc, s7_pointer args)
 {
   #define H_help "(help obj) returns obj's documentation"
   #define Q_help s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_boolean_symbol), sc->T)
+  /* TODO: not is_boolean above but not == sc->F? */
   const char *doc;
   if_method_exists_return_value(sc, car(args), sc->help_symbol, args);
   doc = s7_help(sc, car(args));
@@ -48160,7 +48163,7 @@ static s7_pointer g_signature(s7_scheme *sc, s7_pointer args)
 {
   #define H_signature "(signature obj) returns obj's signature"
   #define Q_signature s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), sc->T)
-
+  /* TODO: not is_boolean above but not == sc->F? */
   s7_pointer obj = car(args);
   switch (type(obj))
     {
@@ -53995,6 +53998,7 @@ static s7_pointer g_catch(s7_scheme *sc, s7_pointer args)
   /* if ((is_let(err)) && (is_openlet(err))) if_method_exists_return_value(sc, err, sc->catch_symbol, args); */ /* causes exit from s7! */
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
 
+  /* TODO: not is_boolean above but not == sc->F? */
   if (!is_pair(cdr(args))) /* (let ((mlet (openlet (inlet 'abs catch)))) (abs mlet)) -- this is a special case, avoid calling this everywhere */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_2(sc, wrap_string(sc, "catch: function missing: ~S", 27), set_ulist_1(sc, sc->catch_symbol, args)));
@@ -55510,7 +55514,7 @@ static s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indic
     case T_CLOSURE: case T_CLOSURE_STAR:
       if (!is_safe_closure(obj))               /* s7_call can't work in general with unsafe stuff */
 	error_nr(sc, sc->syntax_error_symbol,  /* ((list (lambda (x) (values x x))) 0 1) */
-		 set_elist_3(sc, wrap_string(sc, "can't call a (possibly unsafe) function implicitly: ~S ~S", 57), obj, indices));
+		 set_elist_3(sc, wrap_string(sc, "can't call an unsafe function implicitly: ~S ~S", 47), obj, indices));
       check_stack_size(sc);
       sc->temp9 = indices; /* (needs_copied_args(obj)) ? copy_proper_list(sc, indices) : indices; */ /* s7_call copies and this is safe? 2-Oct-22 (and below) */
       sc->value = s7_call(sc, obj, sc->temp9);
@@ -55524,6 +55528,9 @@ static s7_pointer implicit_index(s7_scheme *sc, s7_pointer obj, s7_pointer indic
       return(apply_c_function_unopt(sc, obj, indices));
 
     case T_C_RST_NO_REQ_FUNCTION:
+      if (!is_safe_procedure(obj)) /* values in particular */
+	error_nr(sc, sc->syntax_error_symbol,
+		 set_elist_3(sc, wrap_string(sc, "can't call an unsafe procedure implicitly: ~S ~S", 48), obj, indices));
       return(c_function_call(obj)(sc, indices));
 
     default:
@@ -55995,7 +56002,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 'cobj' is a boolean (defaults to #f), #t causes exit to call all active c-object gc_free functions."
   #define Q_exit s7_make_signature(sc, 3, sc->T, sc->T, sc->is_boolean_symbol)
   /* calling s7_eval_c_string in an atexit function seems to be problematic -- it works, but args can be changed? */
-
+  /* TODO: check is_boolean if second arg? */
   /* r7rs.pdf says exit checks the stack for dynamic-winds and runs the "after" functions, if any,
    *   and that it allows atexit functions to be called, so we need to use libc's exit, not _exit --
    *   there's an example C program at the end of s7test.scm.
@@ -67928,7 +67935,8 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	  opc->v[3].p_pip_f = list_set_p_pip_unchecked;
 
 	  { /* an experiment -- is this ever hit in normal code? (for tref.scm) */
-	    if ((is_pair(value)) && (car(value) == sc->add_symbol) && (is_t_integer(caddr(value))) && (is_null(cdddr(value))) && (is_symbol(cadr(target))) &&
+	    if ((is_pair(value)) && (car(value) == sc->add_symbol) && (is_pair(cdr(value))) && (is_pair(cadr(value))) && (is_pair(cddr(value))) &&
+		(is_t_integer(caddr(value))) && (is_null(cdddr(value))) && (is_symbol(cadr(target))) &&
 		(car(target) == (caadr(value))) && (is_pair(cdadr(value))) && (is_null(cddadr(value))) && (cadr(target) == cadadr(value)))
 	      {
 		const s7_pointer slot = opt_simple_symbol(sc, index);
@@ -70448,7 +70456,7 @@ static s7_pfunc s7_optimize_1(s7_scheme *sc, s7_pointer expr, bool nv)
 s7_pfunc s7_optimize(s7_scheme *sc, s7_pointer expr)           {return(s7_optimize_1(sc, expr, false));}
 static s7_pfunc s7_optimize_nv(s7_scheme *sc, s7_pointer expr) {return(s7_optimize_1(sc, expr, true));}
 
-static s7_pointer g_optimize(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_optimize(s7_scheme *sc, s7_pointer args) /* s7-optimize in scheme */
 {
   s7_pfunc f;
   s7_pointer code = car(args), result = sc->undefined;
@@ -72249,7 +72257,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       pop_stack_no_op(sc);
       return(splice_in_values(sc, args));
 
-    case OP_GC_PROTECT:
+    case OP_GC_PROTECT: /* very rare and probably broken */
       sc->stack_end -= 4;
       return(splice_in_values(sc, args));
 
@@ -97403,7 +97411,6 @@ static s7_pointer sl_c_types(s7_scheme *sc)
 
 static s7_pointer sl_file_names(s7_scheme *sc)
 {
-  s7_pointer result;
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i <= sc->file_names_top; i++)
     sc->y = cons(sc, sc->file_names[i], sc->y);
@@ -101306,4 +101313,5 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
+ * check also is_bool return sig if #f but not #t etc, check also return boolean? -> not, and #f as default in docstring
  */

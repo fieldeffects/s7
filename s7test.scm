@@ -1812,7 +1812,6 @@ void block_init(s7_scheme *sc)
 (test (eq? #f '  #f) #t)
 (test (eq? '()'()) #t) ; no space
 (test (#||# eq? #||# #f #||# #f #||#) #t)
-(test (eq? (current-input-port) (current-input-port)) #t)
 (test (let ((f (lambda () (quote (1 . "H"))))) (eq? (f) (f))) #t)
 (test (let ((f (lambda () (cons 1 (string #\H))))) (eq? (f) (f))) #f)
 (test (eq? *stdin* *stdin*) #t)
@@ -22239,7 +22238,6 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (format #f "~P" 1) "")
 (test (format #f "~P" #\a) 'error)
 (test (format #f "~0T") "")
-(test (format #f "") "")
 (test (format #f "~*~*" 1 2) "")
 (test (format #f "~20,'~D" 3) "~~~~~~~~~~~~~~~~~~~3")
 (test (format #f "~0D" 123) "123")
@@ -22562,7 +22560,6 @@ a2" 3) "132")
 (test (format #f "0123456~10,8Tb") "0123456          b")
 (test (format #f "0123456~1,0Tb") "0123456b")
 (test (format #f "0123456~1,Tb") "0123456b")
-(test (format #f "0123456~1,Tb") "0123456b")
 (test (format #f "0123456~,Tb") "0123456b")
 (test (format #f "0123456~7,10Tb") "0123456         b")
 (test (format #f "0123456~8,10tb") "0123456          b")
@@ -22581,7 +22578,6 @@ a2" 3) "132")
 (test (format #f "X~0,TX~0,TX") "XXX")
 (test (format #f "X~,0TX~,0TX") "XXX")
 
-(test (format #f "~0D" 123) "123")
 (test (format #f "~0F" 123.123) "123.123000")
 (test (format #f "~,0D" 123) "123")
 (test (format #f "~,0F" 123.123) "123.0")
@@ -22891,7 +22887,6 @@ a2" 3) "132")
 
 (num-test (inexact->exact most-positive-fixnum) most-positive-fixnum)
 
-(test (format #f "~0D" 123) "123")
 (test (format #f "~0X" 123) "7b")
 (test (format #f "~0B" 123) "1111011")
 (test (format #f "~0O" 123) "173")
@@ -22924,7 +22919,6 @@ a2" 3) "132")
 (test (format #f "hi ~A ho") 'error)
 (test (format #f "hi ~S ho") 'error)
 (test (format #f "hi ~S ho" 1 2) 'error)
-(test (format #f "~C" 1) 'error)
 (test (format #f "123 ~R 321" 1) 'error)
 (test (format #f "123 ~,3R 321" 1) 'error)
 (test (format #f "~,2,3,4D" 123) 'error)
@@ -23489,7 +23483,6 @@ a2" 3) "132")
 (num-test (string->number (format #f "~O" 0+1i)) 0+1i)
 
 (test (format #f "~P{T}'" 1) "{T}'")
-(test (format #f "~") 'error)
 (test (format #f "~B&B~X" 1.5 1.5) "1.1&B1.8")
 (test (format #f ",~~~A~*1" 1 1) ",~11")
 (test (format #f "~D~20B" 0 0) "0                   0")
@@ -23985,7 +23978,6 @@ a2" 3) "132")
    (test (write-string "hi" arg) 'error))
  (list 1.0 1+i 2/3 'a-symbol (make-vector 3) '(1 2) (cons 1 2) abs #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
-(test (with-output-to-string (lambda () (newline #f))) "")
 (test (with-output-to-string (lambda () (write-byte 95 #f))) "")
 (test (with-output-to-string (lambda () (write-char #\a #f))) "")
 (test (with-output-to-string (lambda () (write-string "a" #f))) "")
@@ -24088,7 +24080,6 @@ a2" 3) "132")
 (test (close-input-port (open-output-string)) 'error)
 (test (set! (port-filename) "hiho") 'error)
 (test (set! (port-closed? (current-output-port)) "hiho") 'error)
-(test (begin (close-output-port *stderr*) (port-closed? *stderr*)) #f)
 (test (begin (close-output-port *stdout*) (port-closed? *stdout*)) #f)
 (test (begin (close-input-port *stdin*) (port-closed? *stdin*)) #f)
 
@@ -24234,7 +24225,6 @@ a2" 3) "132")
 (test (write-byte 0 *stdin*) 'error)
 (test (write-byte (char->integer #\space) *stdout*) (char->integer #\space))
 (test (write-byte (char->integer #\space) *stderr*) (char->integer #\space))
-(test (newline *stdin*) 'error)
 (test (format *stdin* "hiho") 'error)
 
 (test (port-filename *stdin*) "*stdin*")
@@ -24242,13 +24232,8 @@ a2" 3) "132")
 (test (port-filename *stderr*) "*stderr*")
 
 (test (input-port? *stdin*) #t)
-(test (output-port? *stdin*) #f)
 (test (port-closed? *stdin*) #f)
-(test (input-port? *stdout*) #f)
-(test (output-port? *stdout*) #t)
 (test (port-closed? *stdout*) #f)
-(test (input-port? *stderr*) #f)
-(test (output-port? *stderr*) #t)
 (test (port-closed? *stderr*) #f)
 
 (test (port-line-number *stdin*) 0)
@@ -24865,7 +24850,6 @@ a2" 3) "132")
 (test (equal? '('()) '(`())) #f) ; '('()) -> ('()) but '(`()) -> (())
 (test (equal? '('(1)) '(`(1))) #t)
 (test (equal? '('#(1)) '(`#(1))) #f) ; [guile agrees]
-(test (equal? '('#()) '(#())) #f)
 (test (equal? '(`#()) '(`#())) #t)
 (test (equal? #() `#()) #t)
 (test (equal? (list #()) (list `#())) #t)
@@ -25264,7 +25248,6 @@ so anything that quotes ` is not going to equal quote quasiquote
 (let ((_?_m (define-expansion (_?_mac a) a))) (test (object->string _?_m) "_?_mac"))
 (let ((_?_m1 (define-expansion* (_?_mac (a 0)) a))) (test (object->string _?_m1) "_?_mac"))
 (test (object->string +) "+")
-(test (object->string +) "+")
 (test (object->string '''2) "''2")
 (test (object->string (lambda () #f)) "#<lambda ()>") ;"#<closure>"
 (test (call-with-exit (lambda (return) (object->string return))) "#<goto return>")
@@ -25309,7 +25292,6 @@ so anything that quotes ` is not going to equal quote quasiquote
 	"((1 2 3 ...) (1 2 3 ...) (1 2 3 ...) ...)"))
 ;;; hash-tables with entries>1 are hard to check -- order of entries is not known
 (test (object->string (hash-table 'a 1) :readable) "(hash-table 'a 1)")
-(test (object->string (hash-table) :readable) "(hash-table)")
 (test (let ((h (object->string (hash-table 'a 1 'b 2) :readable)))
 	(or (string=? h "(hash-table 'a 1 'b 2)")
 	    (string=? h "(hash-table 'b 2 'a 1)")))
@@ -25387,7 +25369,6 @@ this prints:
 (test (object->string 1 #f #t) 'error)
 ;(test (object->string 1 #t -123) 'error)
 (test (object->string 1 #t pi) 'error)
-(test (object->string abs) "abs")
 (test(let ((val 0)) (cond (else (set! val (object->string else)) 1)) val) "else")
 (test (cond (else (object->string else))) "else")
 (test (object->string (string->symbol (string #\; #\" #\)))) "(symbol \";\\\")\")")
@@ -25397,8 +25378,6 @@ this prints:
 (test (object->string -1.(list? -1e0)) "-1.0")
 
 (test (object->string catch) "catch")
-(test (object->string lambda) "#_lambda")
-(test (object->string dynamic-wind) "dynamic-wind")
 (test (object->string quasiquote) "#_quasiquote")
 ;(test (object->string else) "else") ; this depends on previous code
 (test (object->string do) "#_do")
@@ -27753,14 +27732,12 @@ c"
 (test (for-each (lambda () 1) ()) 'error) ; #<unspecified>
 (test (let ((ctr 0)) (for-each (lambda (x y z) (set! ctr (+ ctr x y z))) '(1) '(3) ()) ctr) 0)
 (test (let ((ctr 0)) (for-each (lambda (x y z) (set! ctr (+ ctr x y z))) '(0 1) '(2 3) '(4 5 6)) ctr) 15)
-(test (for-each (lambda (a b) (+ a b)) (list 1)) 'error)
 (test (for-each (lambda (a b) (+ a b)) (list 1) (list)) #<unspecified>)
 (test (for-each (lambda (a b) (+ a b)) (list 1)) 'error)
 (test (for-each (lambda (a b) (+ a b)) (list 1) (list 2) (list 3)) 'error)
 (test (for-each (lambda (a b) (+ a b)) (list 1) (list 1 2)) #<unspecified>)
 (test (for-each (lambda (a b) (+ a b)) (list 1 2) (list 1)) #<unspecified>)
 (test (for-each (lambda (a b) (+ a b)) (list 1 2) (list 1 2 3)) #<unspecified>)
-(test (for-each (lambda (a b) (+ a b)) (list 1 2) (list 1)) #<unspecified>)
 (test (for-each (lambda (a b) (+ a b)) (list 1 2) (list 1 2) (list)) 'error) ; #<unspecified>
 (test (for-each (lambda (a b) (+ a b)) (list 1 2) (list 1 2) (list 1 2)) 'error)
 (test (for-each (lambda (a b) (+ a b)) (list 1 2) (cons 1 2)) #<unspecified>)
@@ -28493,12 +28470,10 @@ c"
 (test (map (lambda (a b) (+ a b)) (list 1)) 'error)
 (test (map (lambda (a b) (+ a b)) (list 1) (list)) ())
 (test (map (lambda (a b) (+ a b)) (list 1) (list 2)) (list 3))
-(test (map (lambda (a b) (+ a b)) (list 1)) 'error)
 (test (map (lambda (a b) (+ a b)) (list 1) (list 2) (list 3)) 'error)
 (test (map (lambda (a b) (+ a b)) (list 1) (list 1 2)) '(2))
 (test (map (lambda (a b) (+ a b)) (list 1 2) (list 1)) '(2))
 (test (map (lambda (a b) (+ a b)) (list 1 2) (list 1 2 3)) '(2 4))
-(test (map (lambda (a b) (+ a b)) (list 1 2) (list 1)) '(2))
 (test (map (lambda (a b) (+ a b)) (list 1 2) (list 1 2) (list)) 'error) ; ()
 (test (map (lambda (a b) (+ a b)) (list 1 2) (list 1 2) (list 1 2)) 'error)
 (test (map (lambda (a b) (+ a b)) (list 1 2) (cons 1 2)) '(2))
@@ -28508,7 +28483,6 @@ c"
 (test (map (lambda* (x . args) (list x args)) '(1 2 3)) '((1 ()) (2 ()) (3 ())))
 (test (map (lambda (x . args) (list x args)) '(1 2 3)) '((1 ()) (2 ()) (3 ())))
 (test (map (lambda args args) '(1 2 3)) '((1) (2) (3)))
-(test (map (lambda* args args) '(1 2 3)) '((1) (2) (3)))
 (test (map (lambda (x y . args) args) '(1 2 3)) 'error)
 (test (map (lambda* (x y . args) args) '(1 2 3)) '(() () ())) ; all args are optional in lambda*
 (test (map (lambda (x y . args) args) '(1 2 3) '(4 5 6)) '(() () ()))
@@ -30482,7 +30456,6 @@ in s7:
 (test (do ((i 1 j) (j 0 k) (k 0 m) (m 0 (+ i j k))) ((> m 10) (list i j k m))) (list 4 5 8 11))
 (test (let ((i 10) (j 11) (k 12)) (do ((i i j) (j j k) (k k m) (m (+ i j k) (+ i j k))) ((> m 100) (list i j k m)))) (list 33 56 78 122))
 (test (let ((x 0) (i 3)) (do ((i i (+ i 1))) ((= i 6)) (do ((i i (+ i 1))) ((= i 7)) (set! x (+ x i)))) x) 44)
-(test (let () (define (hi) (let ((x 0) (i 3)) (do ((i i (+ i 1))) ((= i 6)) (do ((i i (+ i 1))) ((= i 7)) (set! x (+ x i)))) x)) (hi)) 44)
 (test (do ((i 0 (let () (set! j 3) (+ i 1))) (j 0 (+ j 1))) ((= i 3) j)) 4)
 (test (let ((i 0)) (do () ((= i 3) (* i 2)) (set! i (+ i 1)))) 6)
 (num-test (do ((i 0 (- i 1))) ((= i -3) i)) -3)
@@ -32451,7 +32424,6 @@ in s7:
 (test (let ((a (lambda (x) (set! a 3) x))) (list (a 1) a)) 'error)
 (test (let ((a (let ((b 1)) (set! a 3) b))) a) 'error)
 (test (let ((a (lambda () "hi"))) (set! (a) "ho")) 'error)
-(test (let ((a (let ((b 1)) (set! a 3) b))) a) 'error)
 
 ;;; (test (set! s7-autoloading 3) 'error) ; s7-autoloading is unbound in (set! s7-autoloading 3) op_set1 79803 (let-set-fallback check in rootlet)
 ;;; but this doesn't test the bug -- this hits it:
@@ -32474,7 +32446,6 @@ in s7:
 (let ((__asdf__ #f)) (set! __asdf__ if) (set! __asdf__ 3) (test __asdf__ 3)) ; make sure this doesn't get locked
 
 (test (set! . -1) 'error)
-(test (set!) 'error)
 (test (let ((x 1)) (set! x x x)) 'error)
 (test (let ((x 1)) (set! x x) x) 1)
 (test (set! (cons 1 2) 3) 'error)
@@ -32975,7 +32946,6 @@ in s7:
 (test (let ((a 1)) (cond ((= a 2) (+ a 2)) (else (set! a 3) (+ a 3)))) 6)
 (test (cond ((= 1 1))) #t)
 (test (cond ((= 1 2) #f) (#t)) #t)
-(test (cond ((+ 1 2))) 3)
 (test (cond ((cons 1 2))) '(1 . 2))
 (test (cond (#f #t) ((string-append "hi" "ho"))) "hiho")
 (test (cond ('() 3) (#t 4)) 3)
@@ -33076,7 +33046,6 @@ in s7:
 (test (cond ((values -1) =>)) 'error)
 (test (cond (cond (#t 1))) 'error)
 (test (cond 1) 'error)
-(test (cond) 'error)
 (test (cond (1 . 2) (else 3)) 'error)
 (test (cond (#f 2) (else . 4)) 'error)
 (test (cond #t) 'error)
@@ -33508,7 +33477,6 @@ in s7:
 (test (case 1 ("a" "b")) 'error)
 (test (case 1 (else #f) ((1) #t)) 'error)
 (test (case "hi" (("hi" "ho") 123) ("ha" 321)) 'error)
-(test (case) 'error)
 (test (case . 1) 'error)
 (test (case 1 . 1) 'error)
 (test (case 1 (#t #f) ((1) #t)) 'error)
@@ -33886,7 +33854,6 @@ in s7:
 (test ((lambda (x . y) y) 1 2 '(3 . 4)) '(2 (3 . 4)))
 (test ((lambda (x . y) y) 1) ())
 (test ((lambda x x) ()) '(()))
-(test ((lambda x x)) ())
 (test ((lambda (x) x) ()) ())
 (test ((lambda (x) (+ x ((lambda (x) (+ x 1)) 2))) 3) 6)
 (test ((lambda (x) (define y 1) (+ x y)) 2) 3)
@@ -34816,7 +34783,7 @@ in s7:
   (test (tc-cond-a-z-a-la-z-8 0) 43)
 
   (define (tc-cond-a-z-a-la-z-11 x) (cond ((let ((a x)) (< 20 a 30)) (let ((z (* x 2))) (+ z 1))) ((<= x 20) (tc-cond-a-z-a-la-z-11 (+ x 1))) (else (* x 2))))
-  (test (tc-cond-a-z-a-la-z-7 0) 43)
+  (test (tc-cond-a-z-a-la-z-11 0) 43)
 
   (define (tc-cond-a-z-a-la-z-12 x) (cond ((< 20 x 30) (let ((z (* x 2))) (+ z 1))) ((<= x 20) (tc-cond-a-z-a-la-z-12 (+ x 1))) (else (let ((a x)) (* a 2)))))
   (test (tc-cond-a-z-a-la-z-12 0) 43)
@@ -35109,7 +35076,6 @@ in s7:
   ;; -------- OP_TC_AND_A_OR_A_L3A --------
   (define (tc-and-f6 x y z) (and (> x 0) (or (= y 0) (tc-and-f6 (- x 1) (- y 1) 0))))
   (test (tc-and-f6 2 4 0) #f)
-  (test (tc-and-f6 2 4 0) #f)
 
   (define (tc-and-a-or-a-l3a-1 x y z) (and (positive? x) (or (= x 10) (tc-and-a-or-a-l3a-1 (+ x 1) y z))))
   (test (tc-and-a-or-a-l3a-1 1 0 0) #t)
@@ -35126,7 +35092,6 @@ in s7:
 
   ;; -------- OP_TC_OR_A_AND_A_L3A --------
   (define (tc-and-f7 x y z) (or (<= x 0) (and (> y 0) (tc-and-f7 (- x 1) (- y 1) 0))))
-  (test (tc-and-f7 2 4 0) #t)
   (test (tc-and-f7 2 4 0) #t)
 
   (define (tc-or-a-and-a-l3a-1 x y z) (or (null? x) (and (integer? (car x)) (tc-or-a-and-a-l3a-1 (cdr x) y z))))
@@ -36324,7 +36289,6 @@ in s7:
     (test (lpb-1 (byte-1 0 1) (byte-1 2 3) 4 (byte-1 6 7)) '((0 1) (2 3) 4 (6 7)))
     (test (lpb-1 (byte-1 0 1) (byte-1 2 3) (byte-1 4 5) 6) '((0 1) (2 3) (4 5) 6))
 
-    (test (lpb-1 1 (byte-1 2 3) (byte-1 4 5) (byte-1 6 7)) '(1 (2 3) (4 5) (6 7)))
     (test (lpb-1 1 2 (byte-1 4 5) (byte-1 6 7)) '(1 2 (4 5) (6 7)))
     (test (lpb-1 1 (byte-1 2 3) 4 (byte-1 6 7)) '(1 (2 3) 4 (6 7)))
     (test (lpb-1 1 (byte-1 2 3) (byte-1 4 5) 6) '(1 (2 3) (4 5) 6))
@@ -36425,7 +36389,6 @@ in s7:
 (test (apply cons '((+ 2 3) 4)) '((+ 2 3) . 4))
 (test (apply + ()) 0)
 (test (apply + (list 3 4)) 7)
-(test (apply + ()) 0)
 (test (apply + 2 '(3)) 5)
 (test (apply + 2 3 ()) 5)
 (test (apply + '(2 3)) 5)
@@ -36574,7 +36537,6 @@ in s7:
 (test ("hi" 1 2) 'error)
 (test (apply '(1 2) '(1 2)) 'error)
 (test ((list 1 2 3) 1 2) 'error)
-
 (test (apply "hi" '(1)) #\i)
 (test ("hi" 1) #\i)
 (test (apply '(1 2) '(1)) 2)
@@ -36586,7 +36548,6 @@ in s7:
    (test (apply abs arg) 'error))
  (list -1 #\a 1 'a-symbol 3.14 3/4 1.0+1.0i #t))
 
-(test (apply "hi" '(1)) #\i)
 (test (apply '(1 2 3) '(1)) 2)
 (test (apply #(1 2 3) '(2)) 3)
 (test (apply #2d((1 2) (3 4)) 0 0 ()) 1)
@@ -36594,7 +36555,6 @@ in s7:
 (test (let ((ht (make-hash-table))) (set! (ht "hi") 32) (apply ht '("hi"))) 32)
 
 (test (let ((x (list 1 2))) (set-cdr! x x) (apply + x)) 'error)
-(test (apply + '(1 2 . 3)) 'error)
 (test (apply + '(1 2) (list 3 4)) 'error)
 (test (let () (define (mrec a b) (if (<= b 0) (list a) (apply mrec (list a) (list (- b 1))))) (mrec (list 1 2) 5)) '(((((((1 2))))))))
 (test (apply (inlet) '(define y 32)) 32)
@@ -36654,7 +36614,6 @@ in s7:
 (test (apply do '(((i 0 (+ i 1))) ((= i 3) i))) 3)
 (test (apply case '(1 ((2 3) 4) ((1 5) 32))) 32)
 (test (+ (apply values '(1 2 3))) 6)
-(test (apply quote '(1)) 1)
 (test (apply quote ()) 'error) ; (quote) is an error
 (test (let () (apply letrec '(() (define x 9) x))) 9)
 (test ((lambda (n) (apply n '(((x 1)) (+ x 2)))) let) 3)
@@ -36783,7 +36742,6 @@ in s7:
 (test (define 1 2) 'error)
 (test (define "hi" 2) 'error)
 (test (define :hi 2) 'error)
-(test (define x 1 2) 'error)
 (test (define x 1 . 2) 'error)
 (test (define x . 1) 'error)
 (test (define x (lambda ())) 'error)
@@ -38106,6 +38064,8 @@ in s7:
   (test (let () (define (func) (list-values (vector (block 0.0)) (call-with-exit (lambda (return) (let ((x 1) (y 2)) (return x y)))))) (func))
         (list (vector (block 0)) 1 2)))
 
+(let ((V2 (vector values))) (test (let () (define (func) (let ((x (list (vector-ref V2 0 let-set! 1/2)))) x)) (func)) 'error))
+
 (let ((x 'y)
       (y 32))
  (define (f1) (values #f))
@@ -38265,7 +38225,6 @@ in s7:
 (test ((values - 2 3) 2) -3)  ; it's actually (- 2 3 2) -> -3
 
 (test (let ((str "hi")) (set! ((values str 0) 0) #\x) str) 'error)
-(test (let ((str "hi")) (set! ((values str) 0) #\x) str) "xi")
 (test (+ (let ((x 0)) (do ((i (values 0) (+ i 1))) (((values = i 10)) (values x 2 3)) (set! x (+ x i)))) 4) 54)
 (test    (let ((v #2d((1 2) (3 4)))) (set! ((values v) 1 0) 5) v) #2d((1 2) (5 4))) ; same as (let ((v #2d((1 2) (3 4)))) (set! (v 1 0) 5) v)
 ;;; but: (let ((v #2d((1 2) (3 4)))) (set! ((values v) 1) 5) v): not enough args for vector-set!: (#2d((1 2) (3 4)) 1 5)
@@ -39582,6 +39541,7 @@ in s7:
 (test (let) 'error)
 (test (let*) 'error)
 (test (letrec) 'error)
+(test (letrec*) 'error)
 (test (let . 1) 'error)
 (test (let* (x)) 'error)
 (test (let (x) 1) 'error)
@@ -39598,9 +39558,6 @@ in s7:
 (test (let ((x 1)) (letrec ((y (let () (+ x 1))) (x 32)) (+ 1 y))) 'error)
 (test (let ((x 1)) (letrec ((y (let ((xx (+ x 1))) xx)) (x 32)) (+ 1 y))) 'error)
 (test (let ((x 32)) (letrec ((y (apply list `(* ,x 2))) (x 1)) y)) '(* #<undefined> 2))
-(test (letrec) 'error)
-(test (letrec*) 'error)
-(test (let ((x . 1)) x) 'error)
 (test (letrec* ((and #2d((1 2) (3 4)) 3/4))) 'error)
 (test (letrec* ((hi "" #\a))) 'error)
 
@@ -40705,8 +40662,6 @@ in s7:
 	    (eq? x ((cadr x)))))
       #t)
 
-(test (call/cc (lambda (c) (0 (c 1)))) 1)
-
 (test (let ((membr (lambda (x ls)
 		      (call/cc
 		       (lambda (return)
@@ -41409,7 +41364,6 @@ in s7:
  (list "hi" -1 () #(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ #\a 1 'a-symbol 3.14 3/4 1.0+1.0i #t (list 1 2 3) '(1 . 2)))
 
 (test (call/cc . 1) 'error)
-(test (call/cc abs) 'error)
 (test (+ 1 (call/cc (lambda (r1) (call/cc (lambda (r2) (r1 2 3))))) 4) 10)
 (test (+ 1 (call/cc (lambda (r1) (+ 5 (call/cc (lambda (r2) (r2 2 3)))))) 4) 15)
 
@@ -43391,7 +43345,6 @@ who says the continuation has to restart the map from the top?
 (test `(1 ,@(2 3)) 'error)
 (test `(1 , @ (list 2 3)) 'error) ; unbound @ ! (guile also)
 
-(test (call-with-exit quasiquote) 'error)
 (test (call-with-output-string quasiquote) "")
 (test (map quasiquote '(1 2 3)) '(1 2 3)) ; changed 12-May-14
 (test (for-each quasiquote '(1 2 3)) #<unspecified>)
@@ -46964,7 +46917,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (lambda (:hi . :hi) 1) 'error)
 (test (lambda (i . i) 1 . 2) 'error)
 (test (lambda (i i i i) (i)) 'error)
-(test (lambda "hi" 1) 'error)
 (test (lambda* ((i 1) i i) i) 'error)
 (test (lambda* ((a 1 2)) a) 'error)
 (test (lambda* ((a . 1)) a) 'error)
@@ -49233,7 +49185,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       (test (func) 'error))))
 
 (test (let ((str "hi")) (set! (str 0 0) #\x) str) 'error)
-(test (let ((str "hi")) (set! ((values str 0) 0) #\x) str) 'error)
 
 (test (let ((a #(1)) (b #(2))) (set! ((if #t 'a 'b) 0) 3) a) #(3)) ; inner expr is evaluated:
 (test (let ((a #(1)) (b #(2))) (set! ((if #t a b) 0) 3) a) #(3))
@@ -49486,7 +49437,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (signature vector-length) '(integer? vector?))
   )
 
-(test (signature boolean?) '(boolean? #t))
 (test (signature round) '(integer? real?))
 (test (signature #_exit) '(#t #t boolean?))
 (test (signature (symbol "(c-object set)")) #f)
@@ -49864,7 +49814,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature write-char) '(char? char? (output-port? not)))
 (test (signature write-string) (let ((L (list 'string? 'string? '(output-port? not) 'integer?))) (set-cdr! (cdddr L) (cdddr L)) L))
 (test (signature zero?) '(boolean? number?))
-(test (signature setter) '((not procedure?) #t (let? c-object? c-pointer? procedure? macro?)))
 
 (test (signature make-hook) #f)
 (test (signature hook-functions) '(list? procedure?))
@@ -50644,13 +50593,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (define-macro (1 2 3)) 'error)
 (test (define-macro (1 2) 3) 'error)
 (test (define-macro (a)) 'error)
-(test (define-macro (a)) 'error)
 (test (define-macro (a 1) 2) 'error)
 (test (define-macro . a) 'error)
 (test (define :hi 1) 'error)
 (test (define hi: 1) 'error)
 (test (define-macro (:hi a) `(+ ,a 1)) 'error)
-(test (define-macro (:hi a) `(+ ,a 1)) 'error)
+(test (define-macro (hi: a) `(+ ,a 1)) 'error)
 (test (define-macro (hi 1 . 2) 1) 'error)
 (test (define-macro (hi) 1 . 2) 'error)
 (test (define-macro (:) "" . #(1)) 'error)
@@ -52476,7 +52424,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (immutable? #\a) #t)
 (test (immutable? #f) #t)
 (test (immutable? #t) #t)
-(test (immutable? ()) #t)
 (test (immutable? #()) #t)
 (test (immutable? #i()) #t)
 (test (immutable? #u()) #t)
@@ -53487,7 +53434,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (eval-string "(abs -1)" (rootlet)) 1)
 ;(display (immutable! (rootlet))) (newline)             ; (rootlet) -- actually works...
 (test (immutable? 'abs (rootlet)) #f)
-(test (immutable? (rootlet)) #f)
 ;(display (load "stuff.scm" (rootlet))) (newline)       ; sandbox
 (test (outlet (rootlet)) (rootlet))
 (test (sublet (rootlet) 'a 1) (inlet 'a 1))
@@ -53514,7 +53460,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (equal? (inlet 'a 1) (inlet 'b "hi" 'a 1)) #f)
 (test (equal? (inlet 'a 1 'b "hi") (inlet 'a 1)) #f)
 (test (equal? (inlet 'a 1 'a 1) (inlet 'a 1)) #t)
-(test (equal? (inlet 'a (inlet 'b 1)) (inlet 'a (inlet 'b 1))) #t)
 (test (equal? (inlet 'a (inlet 'b 1)) (inlet 'a (inlet 'b 1))) #t)
 (test (equal? (inlet 'b (inlet 'b 1)) (inlet 'b (inlet 'b 1))) #t)
 (test (equal? (inlet) (inlet)) #t)
@@ -53545,7 +53490,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (equal? (sublet (inlet 'a 1 'a 3) 'a 2) (sublet (inlet 'a 3) 'a 2)) #t)
 (test (equal? (inlet 'a 1) (inlet 'a 1 'b 2)) #f)
 (test (equal? (inlet 'a 1) (sublet (inlet 'a 1))) #t)
-(test (equal? (sublet (inlet 'a 1)) (inlet 'a 1)) #t)
 (test (let () (eq? (curlet) (outlet (inlet)))) #f)
 (test (let () (eq? (rootlet) (outlet (inlet)))) #t)
 (test (let () (copy (inlet '_rootlet_var_ 32) (rootlet)) _rootlet_var_) 32)
@@ -53573,7 +53517,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (openlet (rootlet)) 'error)
 (test (with-let (rootlet) (openlet (lambda (x) x))) 'error)
 (test (coverlet (rootlet)) 'error)
-(test (outlet (rootlet)) (rootlet))
 
 (let ((x (let ((a 1)) (immutable! 'a) (curlet))))
   (test (set! (x 'a) 3) 'error)
@@ -53680,7 +53623,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (f1) 'error))
 
 (test (equal? (inlet 'a 1) (cutlet (inlet 'a 1 'b 2) 'b)) #t)
-(test (equal? (inlet 'a 1) (inlet 'a 1 'b 2)) #f)
 (test (length (cutlet (inlet 'a 1 'b 2 'c 3) 'b 'a)) 1)
 (test (length (cutlet (inlet 'a 1 'b 2 'c 3) 'd)) 3)
 (test (let->list (cutlet (inlet 'a 1 'b 2 'c 3) 'b 'a)) '((c . 3)))
@@ -54052,7 +53994,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (let ((P (make-cycle 0))) (set! (c-object-let P) (inlet 'abs (lambda (x) (+ x 1)))) (coverlet P) (openlet? P)) #f)
   (test (let ((P (make-cycle 0))) (coverlet P)) 'error)
   (test (let ((P (make-cycle 0))) (varlet P 'a 1)) 'error)
-  (test (let ((P 123)) (varlet P 'a 1)) 'error)
   (let ((val (let ((P (make-cycle 0))) (set! (c-object-let P) (inlet 'b 2)) (varlet P 'a 1) (let->list P))))
     (test (or (equal? val '((a . 1) (b . 2))) (equal? val '((b . 2) (a . 1)))) #t))
   (test (let ((P (make-cycle 0))) (cutlet P 'a)) 'error)
@@ -54083,8 +54024,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
    (test (openlet arg) 'error)
    (test (coverlet arg) 'error))
  (list -1 #\a 1 #(1 2 3) 3.14 3/4 1.0+1.0i pi abs macroexpand () #<eof> #<unspecified> #f #(()) (list 1 2 3) '(1 . 2) "hi" '((a . 1))))
-
-(test (coverlet (rootlet)) 'error)
 
 (let ()
   (let ((_xxx_ 0))
@@ -57639,7 +57578,6 @@ hi6: (string-app...
 (test (fill! '"hi") 'error)
 (test (fill! (begin) if) if)
 (test (fill! (rootlet) 3) 'error)
-(test (fill! (rootlet) #f) 'error)
 ;(test (fill! (owlet) 3) 'error) ;; (owlet) copies sc->owlet
 (let ((a 2) (e #f)) (set! e (curlet)) (test (begin (fill! e 3) a) 3))
 (test (fill! "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" #f) 'error)
@@ -57857,7 +57795,6 @@ hi6: (string-app...
 
 ;;; --------------------------------------------------------------------------------
 ;; generic for-each/map
-(test (let ((sum 0)) (for-each (lambda (n) (set! sum (+ sum n))) (vector 1 2 3)) sum) 6)
 (test (map (lambda (n) (+ n 1)) (vector 1 2 3)) '(2 3 4))
 (test (map (lambda (a b) (/ a b)) (list 1 2 3) (list 4 5 6)) '(1/4 2/5 1/2))
 
@@ -60486,7 +60423,6 @@ hi6: (string-app...
 	  (test-t (eq (subst-if 'new (lambda (x) (eq x 'old)) 'old) 'new))
 	  (test-t (eq (subst-if 'new (lambda (x) (eq x 'old)) 'not-old) 'not-old))
 	  (test-t (equal (subst-if 'new (lambda (x) (equal x '(b))) '(a ((b)))) '(a (new))))
-	  (test-t (equal (subst-if 'x (lambda (x) (eql x 3)) '(1 (1 2) (1 2 3) (1 2 3 4)) :key (lambda (y) (and (listp y) (third y)))) '(1 (1 2) x x)))
 	  (test-t (equal (subst-if 'x
 				   (lambda (x) (equalp x "D"))
 				   '("a" ("a" "b") ("a" "b" "c") ("a" "b" "c" "d"))
@@ -63182,7 +63118,6 @@ hi6: (string-app...
 	  (test-t (string= (delete #\a (copy "ABCABC") :key char-downcase) "BCBC"))
 	  (test-t (string= (delete #\a (copy "abcabc") :count 1) "bcabc"))
 	  (test-t (string= (delete #\a (copy "abcabc") :count 1 :from-end t) "abcbc"))
-	  (test-t (string= (delete #\a (copy "abcabc") :count 0) "abcabc"))
 	  (test-t (string= (delete #\a (copy "abcabc") :count -10) "abcabc"))
 	  (test-t (string= (delete #\a (copy "abcabc") :count 0) "abcabc"))
 	  (test-t (string= (delete #\b (copy "abcabc")) "acac"))
@@ -63299,7 +63234,6 @@ hi6: (string-app...
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\a)) (copy "abcabc") :count 1 :from-end t) "abcbc"))
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\a)) (copy "abcabc") :count 0) "abcabc"))
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\a)) (copy "abcabc") :count -10) "abcabc"))
-	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\a)) (copy "abcabc") :count 0) "abcabc"))
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\b)) (copy "abcabc")) "acac"))
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\c)) (copy "abcabc")) "abab"))
 	  (test-t (string= (delete-if (lambda (arg) (string-equal arg #\a)) (copy "abcabc") :count 2) "bcbc"))
@@ -63411,7 +63345,6 @@ hi6: (string-app...
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "xyz")) "xyz"))
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "ABCABC") :key char-downcase) "BCBC"))
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "abcabc") :count 1) "bcabc"))
-	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "abcabc") :count 1 :from-end t) "abcbc"))
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "abcabc") :count 0) "abcabc"))
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "abcabc") :count -10) "abcabc"))
 	  (test-t (string= (delete-if-not (lambda (arg) (not (string-equal arg #\a))) (copy "abcabc") :count 0) "abcabc"))
@@ -64568,7 +64501,6 @@ hi6: (string-app...
 	(test-t (not (char= #\Z #\z)))
 	(test-t (not (char= #\z #\z #\z #\a)))
 	(test-t (not (char= #\a #\z #\z #\z #\a)))
-	(test-t (not (char= #\z #\i #\z #\z)))
 	(test-t (not (char= #\z #\z #\Z #\z)))
 	(test-t (char/= #\a))
 	(test-t (char/= #\a #\b))
@@ -64579,7 +64511,6 @@ hi6: (string-app...
 	(test-t (let ((c #\z))  (and (eq c c)       (not (char/= c c)))))
 	(test-t (char/= #\Z #\z))
 	(test-t (not (char/= #\z #\z #\z #\a)))
-	(test-t (not (char= #\z #\z #\Z #\z)))
 	(test-t (not (char/= #\a #\a #\b #\c)))
 	(test-t (not (char/= #\a #\b #\a #\c)))
 	(test-t (not (char/= #\a #\b #\c #\a)))
@@ -92122,7 +92053,6 @@ gmp:
 (test (format #f "~O" (real-part (log 0))) "-inf.0")
 (test (format #f "~A" (real-part (log 0))) "-inf.0")
 (test (format #f "~S" (real-part (log 0))) "-inf.0")
-(test (format #f "~P" (real-part (log 0))) "s")
 (test (infinite? (string->number "+inf.0")) #t)
 (test (infinite? (string->number "+inf.0" 16)) #t)
 (test (infinite? (string->number "-inf.0")) #t)
@@ -92760,7 +92690,6 @@ etc....
 (num-test #b0100/10 2)
 (num-test #b0e+1-0.i 0.0)
 (num-test #b.1-0/01i 0.5)
-(num-test #b0e+1-0.i 0.0)
 (num-test #b1.+01.e+1i 1+2i)
 (num-test #b0+.0e10101i 0.0)
 (num-test #b00e+0-.00e11i 0.0)
@@ -102639,7 +102568,6 @@ etc
 (let () (define (func x) (with-let (openlet (inlet 'abs (lambda (x) (- x)))) '(- 1) (abs 1+1i))) (define (hi) (func #f)) (test (hi) -1-i))
 (let ((x #f)) (define (func) (member "c" '(x) (lambda (a b) (call/cc (lambda (return) (return #f)))))) (define (hi) (func)) (test (hi) #f))
 (let ((x #f)) (define (func) (assoc "c" '((x . 1)) (lambda (a b) (call/cc (lambda (return) (return #t)))))) (define (hi) (func)) (test (hi) '(x . 1)))
-(let ((imp '(0 1))) (define (func) (list (hash-table-ref imp imp) #u(0 1) #r())) (define (hi) (func)) (test (hi) 'error))
 (let ((x #f)) (define (func) (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (let-temporarily ((i 0 (+ i 1))) #i(1) 1)))) (define (hi) (func)) (test (hi) 'error))
 (when with-block
   (let ((x #f)) (define (func) (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (for-each (lambda s s) (object->let (block)))))) (define (hi) (func)) (test (hi) #<unspecified>)))
