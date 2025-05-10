@@ -27,13 +27,15 @@
 (define with-complex (provided? 'complex-numbers))
 (define with-windows (provided? 'windows))
 (define immutable-unquote (provided? 'immutable-unquote))
+(define with-system-extras (provided? 'system-extras))
 
 (unless (defined? 's7test-exits)
   (define s7test-exits #t)) ; use (with-let (rootlet) (define s7test-exits #f)) if using repl
 (unless (defined? 'asan-flags)
   (define asan-flags ""))
 
-(define home (getenv "HOME"))
+(when with-system-extras
+  (define home (getenv "HOME")))
 ;; there are two subdirectories of the home directory referred to: cl and test
 (unless (defined? 'cl-directory)
   (define cl-directory "cl"))     ; the s7 source directory
@@ -251,7 +253,7 @@ end
 
 (define (-s7-stack-top-) (*s7* 'stack-top))
 
-(when full-s7test
+(when (and full-s7test with-system-extras)
   (system "rm libc_s7.*")
   (system "rm libgdbm_s7.*")
   (system "rm libgsl_s7.*")
@@ -582,7 +584,10 @@ end
 ;;; before starting, make a test c-object
 
 (unless (defined? 'with-block)
-  (define with-block (not (provided? 'windows))))
+  (define with-block (and with-system-extras
+			  (not (provided? 'windows)))))
+(unless with-block
+  (define _c_obj_ (c-pointer 0)))
 
 (if with-block
     (begin
@@ -1651,6 +1656,7 @@ void block_init(s7_scheme *sc)
 }
 ")))
 
+  (when with-system-extras
   (let ((flags (string-append (if (provided? 'debugging) "-g3" "-g -O2") " " asan-flags)))
     (cond ((provided? 'osx)
 	   (system (string-append "gcc -c s7test-block.c " flags))
@@ -1676,14 +1682,14 @@ void block_init(s7_scheme *sc)
   (let ((e (sublet (curlet) (cons 'init_func 'block_init)))) (load "s7test-block.so" e))
 
   (define _c_obj_ (make-block 16))
-  (unless (immutable? (block-let _c_obj_)) (format *stderr* "~S's let is mutable~%" _c_obj_))) ; with-block
+  (unless (immutable? (block-let _c_obj_)) (format *stderr* "~S's let is mutable~%" _c_obj_)))) ; system-extras -> with-block
   ;; else...
   (define _c_obj_ (c-pointer 0))) ; not with-block
 (define _null_ (c-pointer 0))
 
-(when (provided? 'linux)
-  (if (and (provided? 'system-extras)
-	   (not (file-exists? "ffitest.c"))
+(when (and (provided? 'linux) 
+	   with-system-extras)
+  (if (and (not (file-exists? "ffitest.c"))
 	   (file-exists? "tools/ffitest.c"))
       (system "cp tools/ffitest.c ."))
   (if (provided? 'gmp)
@@ -4328,7 +4334,7 @@ void block_init(s7_scheme *sc)
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (macro? i) (set! dfn #t)))) (test (fc) #f)) ;is_macro_b
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (float? i) (set! dfn #t)))) (test (fc) #f)) ;is_float_b
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (port-closed? *stdout*) (set! dfn #t)))) (test (fc) #f)) ;is_port_closed_b
-(let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (directory? "s7test.scm") (set! dfn #t)))) (test (fc) #f)) ;is_directory_b
+(when with-system-extras (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (directory? "s7test.scm") (set! dfn #t)))) (test (fc) #f))) ;is_directory_b
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (sequence? i) (set! dfn #t)))) (test (fc) #f)) ;is_sequence_b
 (let ((p '(1 2 (3 4)))) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (tree-leaves p)))) (test (fc) 4)) ; tree_leaves_i
 (let () (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (newline))) (let-temporarily (((current-output-port) #f)) (test (fc) #t)))
@@ -4653,7 +4659,7 @@ void block_init(s7_scheme *sc)
 (test (let ((f-1 (lambda (x a) (x a)))) (f-1 (list 1 2 3 4) 2)) 3)
 (test (let ((f-1 (lambda (x a) (x a)))) (f-1 (hash-table 1 2 2 4) 2)) 4)
 (test (let ((f-1 (lambda (x a) (x a)))) (f-1 "asdf" 2)) #\d)
-(test (let ((f-1 (lambda (x a) (x a)))) (f-1 (block 1 2 3 4) 2)) 3.0)
+(when with-system-extras (test (let ((f-1 (lambda (x a) (x a)))) (f-1 (block 1 2 3 4) 2)) 3.0))
 (test (let ((f-1 (lambda (x a) (x a)))) (f-1 (bacro (x) `(+ ,x 10)) 2)) 12) ; no fixup [-> op_s_s in this case]
 (test (let ((f-1 (lambda (x a) (x a)))) (f-1 abs 2)) 2) ; op_s_s
 (test (let ((f-1 (lambda (x a) (x a)))) (call-with-exit (lambda (return) (f-1 return 32) 2))) 32)
@@ -4681,7 +4687,7 @@ void block_init(s7_scheme *sc)
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 (list 1 2 3 4) 2)) 4)
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 (hash-table 1 2 3 4) 2)) 4)
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 "asdf" 2)) #\f)
-(test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 (block 1 2 3 4) 2)) 4.0)
+(when with-system-extras (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 (block 1 2 3 4) 2)) 4.0))
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 (bacro (x) `(+ ,x 10)) 2)) 13) ; no fixup [-> op_s_s in this case]
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (f-1 abs 2)) 3) ; op_s_s
 (test (let ((f-1 (lambda (x a) (x (+ a 1))))) (call-with-exit (lambda (return) (f-1 return 32) 2))) 33)
@@ -11658,8 +11664,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (append () "asdf" #()) '(#\a #\s #\d #\f))
 (test (append "asdf" "asdf" #()) "asdfasdf")
 (test (append (block) #r(1 2 3)) 'error)
-(test (append #r(1 2 3) (block)) #r(1.0 2.0 3.0))
-(test (append (block 1 2 3) #r()) 'error)
+(when with-block (test (append #r(1 2 3) (block)) #r(1.0 2.0 3.0)))
+(when with-block (test (append (block 1 2 3) #r()) 'error))
 (test (append (hash-table 'a 1) #((b . 2))) (hash-table 'a 1 'b 2))
 (test (append #((a . 1)) (hash-table 'b 2)) #((a . 1) (b . 2)))
 (test (append #((a . 1)) (hash-table 'b 2) (inlet 'c 3)) #((a . 1) (b . 2) (c . 3)))
@@ -13444,7 +13450,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (vector-dimension (make-vector '(2 0 3)) 2) 3)
 (test (vector-rank (make-vector 0)) 1)
 (test (vector-dimensions (make-vector 0)) '(0))
-(test (vector-dimensions _c_obj_) '(16))
+(when with-block (test (vector-dimensions _c_obj_) '(16)))
 (let ((v (make-vector 24)))
   (test (vector-rank (subvector v 0 24 '(3 8))) 2)
   (test (vector-rank (subvector v 2 10 '(2 2 2))) 3))
@@ -13476,7 +13482,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (vector-dimensions (vector-ref #3d(((1 2 3) (3 4 5)) ((5 6 1) (7 8 2))) 0 1)) '(3))
 (test (set! (vector-dimensions #(1 2)) 1) 'error)
 (test (let ((v #(1 2 3))) (set! (car (vector-dimensions v)) 0) v) #(1 2 3))
-(test (hash-table 1 (vector-dimensions (block))) (hash-table 1 '(0)))
+(when with-block (test (hash-table 1 (vector-dimensions (block))) (hash-table 1 '(0))))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -20543,10 +20549,11 @@ i" (lambda (p) (eval (read p)))) pi)
 
 ;;; *cload-directory*
 (test (set! *cload-directory* 123) 'error)
-(let ((old-dir *cload-directory*))
-  (set! *cload-directory* (append home "/" cl-directory "/"))
-  (test *cload-directory* (append home "/" cl-directory "/"))
-  (set! *cload-directory* old-dir))
+(when with-system-extras
+  (let ((old-dir *cload-directory*))
+    (set! *cload-directory* (append home "/" cl-directory "/"))
+    (test *cload-directory* (append home "/" cl-directory "/"))
+    (set! *cload-directory* old-dir)))
 
 ;;; load+catch (catcher for op_load_pop_if_eof)
 (call-with-output-file "load-catch.scm"
@@ -20570,7 +20577,7 @@ i" (lambda (p) (eval (read p)))) pi)
 
 ;;; --------------------------------------------------------------------------------
 ;;; autoload
-(when (provided? 'autoload)
+(when (and (provided? 'autoload) with-system-extras)
   (test (autoload) 'error)
   (test (autoload 'abs) 'error)
   (test (autoload :abs "dsp.scm") 'error)
@@ -21115,10 +21122,11 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (with-output-to-string (lambda () (make-string (+ (*s7* 'max-string-length) 10)))) 'error)
 
 (test (open-input-file "tools") 'error)
-(when (file-exists? (string-append home "/" cl-directory "/tools/dup.scm")) ; check "~" handling in file name, shouldn't file-exists? accept these names?
-  (let ((p (open-input-file (string-append home "/" cl-directory "/tools/dup.scm"))))
-    (test (read-line p) ";;; dup.scm")
-    (close-input-port p)))
+(when with-system-extras
+  (when (file-exists? (string-append home "/" cl-directory "/tools/dup.scm")) ; check "~" handling in file name, shouldn't file-exists? accept these names?
+    (let ((p (open-input-file (string-append home "/" cl-directory "/tools/dup.scm"))))
+      (test (read-line p) ";;; dup.scm")
+      (close-input-port p))))
 
 (let ()
   (call-with-output-file "tmp.r5rs"
@@ -22106,7 +22114,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let (([ 3)) (+ [ 1)) 4)
 (test (with-output-to-string (lambda () (display '[))) "[")
 
-(when (provided? 'system-extras)
+(when with-system-extras
   ;; directory?
   (test (directory? tmp-output-file) #f)
   (test (directory? ".") #t)
@@ -22190,14 +22198,15 @@ i" (lambda (p) (eval (read p)))) pi)
    (lambda (arg)
      (test (system arg) 'error))
    (list -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
-	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1)))))
+	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
+  (test (system "ls -la s7test.scm" 123) 'error))
 
-(if (not pure-s7)
-    (for-each
-     (lambda (arg)
-       (test (char-ready? arg) 'error))
-     (list "hi" -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
-	   3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1)))))
+(unless pure-s7
+  (for-each
+    (lambda (arg)
+      (test (char-ready? arg) 'error))
+    (list "hi" -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
+          3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1)))))
 
 ;;; newline
 (test (newline 0) 'error)
@@ -24641,7 +24650,7 @@ a2" 3) "132")
 ;;; (string-set! (with-input-from-string "\"1234\"" read) 1 #\a)
 (test (with-input-from-string "(+ 1 2)" read) '(+ 1 2))
 
-(when (and (provided? 'system-extras)
+(when (and with-system-extras
 	   (file-exists? "gad1.data")) ; file too big to treat as in-core string
   (let ((p (catch #t (lambda () (open-input-file "gad1.data")) (lambda (type info) #f))))
     (when p
@@ -25995,7 +26004,7 @@ c"
   (test (length *arb*) 86))
 
 
-(when full-s7test
+(when (and full-s7test with-system-extras)
   (let ()
     (define (testlet e)
       (let ((data (cons #f #f)))
@@ -29300,7 +29309,7 @@ in s7:
   (test (simple-sort! (int-vector 4 2 6 3 1 5) >) #i(6 5 4 3 2 1))
   (test (simple-sort! (float-vector 4 2 6 3 1 5) >) #r(6.0 5.0 4.0 3.0 2.0 1.0))
   (test (simple-sort! (byte-vector 4 2 6 3 1 5) >) #u(6 5 4 3 2 1))
-  (test (simple-sort! (block 4 2 6 3 1 5) >) (block 6.000 5.000 4.000 3.000 2.000 1.000))
+  (when with-block (test (simple-sort! (block 4 2 6 3 1 5) >) (block 6.000 5.000 4.000 3.000 2.000 1.000)))
   (test (simple-sort! (string #\a #\f #\! #\z #\b) char<?) "!abfz")
   (test (simple-sort! #2d((2 1) (4 6) (3 3)) >) #2d((6 4) (3 3) (2 1)))
 
@@ -30856,7 +30865,7 @@ in s7:
   (define (od10)
     (let ((x 0.0) (x1 1.0) (x2 2.0) (b1 (block 1.0)) (b2 (block 2.0)) (j 0))
       (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (+ (* x1 (block-ref b1 i)) (* x2 (block-ref b2 j)))))))
-  (test (od10) 5.0)
+  (when with-block (test (od10) 5.0))
   (define (od11)
     (let ((sum 0) (v #r(1 2 3)) (size 3))
       (do ((i 0 (+ i 1))) ((= i size) sum) (set! sum (+ sum (floor (vector-ref v i)))))))
@@ -37816,10 +37825,11 @@ in s7:
 (test (values (values 1)) 1)
 (test (list (values (values 1 2 3))) '(1 2 3))
 (test (values (values 'one)) 'one)
-(test (list (c-macro-with-values 1 2 3)) '(1 2 3))
+(when with-block (test (list (c-macro-with-values 1 2 3)) '(1 2 3)))
 (test (let () (define (f) (list (values (int-vector (values 1 2)) (int-vector (values 1 2))))) (f)) (list #i(1 2) #i(1 2)))
-(test (list (values2 1 2)) '(1 2))
-(test (list (unsafe-values2 1 2)) '(1 2))
+(when with-block 
+  (test (list (values2 1 2)) '(1 2))
+  (test (list (unsafe-values2 1 2)) '(1 2)))
 
 (let ((gb1 'gb2)
       (gb2 'gb3)
@@ -47494,12 +47504,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity define-macro)                      (cons 2 *max-arity*))
 (test (arity define-macro*)                     (cons 2 *max-arity*))
 (test (arity defined?)                          '(1 . 3))
-(test (arity delete-file)                       '(1 . 1))
 (test (arity denominator)                       '(1 . 1))
 (test (arity dilambda)                          '(2 . 2))
 (test (arity dilambda?)                         '(1 . 1))
-(test (arity directory->list)                   '(1 . 1))
-(test (arity directory?)                        '(1 . 1))
 (test (arity display)                           '(1 . 2))
 (test (arity do)                                (cons 2 *max-arity*))
 (test (arity documentation)                     '(1 . 1))
@@ -47521,8 +47528,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity exit)                              '(0 . 2))
 (test (arity exp)                               '(1 . 1))
 (test (arity expt)                              '(2 . 2))
-(test (arity file-exists?)                      '(1 . 1))
-(test (arity file-mtime)                        '(1 . 1))
 (test (arity fill!)                             '(2 . 4))
 (test (arity float-vector)                      (cons 0 *max-arity*))
 (test (arity float-vector-ref)                  (cons 2 *max-arity*))
@@ -47540,7 +47545,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity gensym)                            '(0 . 1))
 (test (arity gensym?)                           '(1 . 1))
 (test (arity get-output-string)                 '(1 . 2))
-(test (arity getenv)                            '(1 . 1))
 (test (arity goto?)                             '(1 . 1))
 (test (arity hash-code)                         '(1 . 2))
 (test (arity hash-table)                        (cons 0 *max-arity*))
@@ -47742,7 +47746,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity symbol-table)                      '(0 . 0))
 (test (arity symbol?)                           '(1 . 1))
 (test (arity syntax?)                           '(1 . 1))
-(test (arity system)                            '(1 . 2))
 (test (arity tan)                               '(1 . 1))
 (test (arity tanh)                              '(1 . 1))
 (test (arity throw)                             (cons 1 *max-arity*))
@@ -47781,6 +47784,15 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity write-char)                        '(1 . 2))
 (test (arity write-string)                      '(1 . 4))
 (test (arity zero?)                             '(1 . 1))
+
+(when with-system-extras
+  (test (arity delete-file)                     '(1 . 1))
+  (test (arity directory->list)                 '(1 . 1))
+  (test (arity directory?)                      '(1 . 1))
+  (test (arity file-exists?)                    '(1 . 1))
+  (test (arity file-mtime)                      '(1 . 1))
+  (test (arity getenv)                          '(1 . 1))
+  (test (arity system)                          '(1 . 2)))
 
 (test (let () (define-macro (mac1 a b c) `(+ ,a ,b)) (arity mac1))   '(3 . 3))
 (test (let () (define-macro (mac1 a b . c) `(+ ,a ,b)) (arity mac1)) (cons 2 *max-arity*))
@@ -49043,12 +49055,13 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (a4 (values 1 2)) 12) 'error)
   (test (set! (a4) (values 1 2)) 'error)
 
-  (test (let () (define (f1) (set! (a4) (values 1 2))) (f1)) 'error)
-  (test (set! (a4) (c-function-with-values 1)) 1)
-  (test (set! (a4) (c-function-with-values 1 2)) 'error)
-  (test (set! (a4) (safe-c-function-with-2-values 1 2)) 'error)
-  (test (set! (a4) (c-macro-with-values 1)) 1)
-  (test (set! (a4) (c-macro-with-values 1 2)) 'error)
+  (when with-block
+    (test (let () (define (f1) (set! (a4) (values 1 2))) (f1)) 'error)
+    (test (set! (a4) (c-function-with-values 1)) 1)
+    (test (set! (a4) (c-function-with-values 1 2)) 'error)
+    (test (set! (a4) (safe-c-function-with-2-values 1 2)) 'error)
+    (test (set! (a4) (c-macro-with-values 1)) 1)
+    (test (set! (a4) (c-macro-with-values 1 2)) 'error))
 
   (set! (setter a4) (lambda (x . y) (cons x y)))
   (test (set! (a4) 12) '(12))
@@ -49056,18 +49069,19 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (a4 (values 1 2)) 12) '(1 2 12))  ; ??
   (test (set! (a4) (values 1 2)) 'error))
 
-(let () ; use cf00 for safe-c-function
-  (set! (setter cf00) (lambda (x) x))
-  (test (set! (cf00) 12) 12)
-  (test (set! (cf00 0) 12) 'error)
-  (test (set! (cf00 (values 1 2)) 12) 'error)
-  (test (set! (cf00) (values 1 2)) 'error)
+(when with-block
+  (let () ; use cf00 for safe-c-function
+    (set! (setter cf00) (lambda (x) x))
+    (test (set! (cf00) 12) 12)
+    (test (set! (cf00 0) 12) 'error)
+    (test (set! (cf00 (values 1 2)) 12) 'error)
+    (test (set! (cf00) (values 1 2)) 'error)
 
-  (set! (setter cf00) (lambda (x . y) (cons x y)))
-  (test (set! (cf00) 12) '(12))
-  (test (set! (cf00 0) 12) '(0 12))               ; ?? not sure about these
-  (test (set! (cf00 (values 1 2)) 12) '(1 2 12))  ; ??
-  (test (set! (cf00) (values 1 2)) 'error))
+    (set! (setter cf00) (lambda (x . y) (cons x y)))
+    (test (set! (cf00) 12) '(12))
+    (test (set! (cf00 0) 12) '(0 12))               ; ?? not sure about these
+    (test (set! (cf00 (values 1 2)) 12) '(1 2 12))  ; ??
+    (test (set! (cf00) (values 1 2)) 'error)))
 
 (let ((a4 (lambda () 32)))
   (set! (setter a4) (macro (x) `,x))
@@ -49082,13 +49096,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (m4 0) 12) 'error)
   (test (set! (m4 (values 1 2)) 12) 'error)
   (test (set! (m4) (values 1 2)) 'error)
-
-  (test (let () (define (f1) (set! (m4) (values 1 2))) (f1)) 'error)
-  (test (set! (m4) (c-function-with-values 1)) 1)
-  (test (set! (m4) (c-function-with-values 1 2)) 'error)
-  (test (set! (m4) (safe-c-function-with-2-values 1 2)) 'error)
-  (test (set! (m4) (c-macro-with-values 1)) 1)
-  (test (set! (m4) (c-macro-with-values 1 2)) 'error))
+  
+  (when with-block
+    (test (let () (define (f1) (set! (m4) (values 1 2))) (f1)) 'error)
+    (test (set! (m4) (c-function-with-values 1)) 1)
+    (test (set! (m4) (c-function-with-values 1 2)) 'error)
+    (test (set! (m4) (safe-c-function-with-2-values 1 2)) 'error)
+    (test (set! (m4) (c-macro-with-values 1)) 1)
+    (test (set! (m4) (c-macro-with-values 1 2)) 'error)))
 
 (let ((a4 (lambda () 32)))
   (set! (setter a4) (lambda (x) x))
@@ -49124,22 +49139,23 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (a3 1) (call-with-exit (lambda (goto) (goto 1 2)))) 'error)
   (test (set! (a3 1) (call/cc (lambda (goto) (goto 1 2)))) 'error))
 
-(let () ; use cf10 for safe-c-function
-  (set! (setter cf10) (lambda (x y) (list x y)))
-  (test (set! (cf10 11) 12) '(11 12))
-  (test (set! (cf10 0 1) 12) 'error)
-  (test (set! (cf10 (values 1 2)) 12) 'error)
-  (test (set! (cf10 1) (values 1 2)) 'error)
-  (test (set! (cf10 (values 1)) (values 2)) (list 1 2))
-  (test (set! (cf10) (values 1 2)) 'error)
+(when with-block
+  (let () ; use cf10 for safe-c-function
+    (set! (setter cf10) (lambda (x y) (list x y)))
+    (test (set! (cf10 11) 12) '(11 12))
+    (test (set! (cf10 0 1) 12) 'error)
+    (test (set! (cf10 (values 1 2)) 12) 'error)
+    (test (set! (cf10 1) (values 1 2)) 'error)
+    (test (set! (cf10 (values 1)) (values 2)) (list 1 2))
+    (test (set! (cf10) (values 1 2)) 'error)
 
-  (test (set! ((values 'cf10 1)) 2) '(1 2))
+    (test (set! ((values 'cf10 1)) 2) '(1 2))
 
-  (set! (setter cf10) (lambda (x . y) (cons x y)))
-  (test (set! (cf10 1) 12) '(1 12))
-  (test (set! (cf10 0) 12) '(0 12))
-  (test (set! (cf10 (values 1 2)) 12) '(1 2 12))
-  (test (set! (cf10 1) (values 1 2)) 'error))
+    (set! (setter cf10) (lambda (x . y) (cons x y)))
+    (test (set! (cf10 1) 12) '(1 12))
+    (test (set! (cf10 0) 12) '(0 12))
+    (test (set! (cf10 (values 1 2)) 12) '(1 2 12))
+    (test (set! (cf10 1) (values 1 2)) 'error)))
 
 (let ((a5 (lambda (x y) (list x y)))
       (vals (lambda () (values 3 4))))
@@ -49153,23 +49169,24 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (set! (setter a5) (lambda (x . y) (cons x y)))
   (test (set! (a5 1 2) (vals)) 'error))
 
-(let ((vals (lambda () (values 3 4))))
-  (set! (setter cf20) (lambda (x y z) (list x y z)))
-  (test (set! (cf20 10 11) 12) '(10 11 12))
-  (test (set! (cf20 0 1 2) 12) 'error)
-  (test (set! (cf20 (values 1 2)) 3) '(1 2 3))
-  (test (set! (cf20 (values 1 2 3)) 3) 'error)
-  (test (set! (cf20 1 2) (values 1 2)) 'error)
-  (test (set! (cf20 (values 1 2)) (values 3)) (list 1 2 3))
-  (test (set! (cf20) (values 1 2)) 'error)
-  (test (set! (cf20 1 2) (vals)) 'error)
-  (test (set! (cf20 (vals)) 5) '(3 4 5))
-  (test (set! ((values 'cf20 1 2)) 3) '(1 2 3))
-  (set! (setter cf20) (lambda (x . y) (cons x y)))
-  (test (set! (cf20 1 2) 12) '(1 2 12))
-  (test (set! (cf20 0) (vals)) 'error)
-  (test (set! (cf20 (values 1 2)) 12) '(1 2 12))
-  (test (set! (cf20 1) (values 1 2)) 'error))
+(when with-block
+  (let ((vals (lambda () (values 3 4))))
+    (set! (setter cf20) (lambda (x y z) (list x y z)))
+    (test (set! (cf20 10 11) 12) '(10 11 12))
+    (test (set! (cf20 0 1 2) 12) 'error)
+    (test (set! (cf20 (values 1 2)) 3) '(1 2 3))
+    (test (set! (cf20 (values 1 2 3)) 3) 'error)
+    (test (set! (cf20 1 2) (values 1 2)) 'error)
+    (test (set! (cf20 (values 1 2)) (values 3)) (list 1 2 3))
+    (test (set! (cf20) (values 1 2)) 'error)
+    (test (set! (cf20 1 2) (vals)) 'error)
+    (test (set! (cf20 (vals)) 5) '(3 4 5))
+    (test (set! ((values 'cf20 1 2)) 3) '(1 2 3))
+    (set! (setter cf20) (lambda (x . y) (cons x y)))
+    (test (set! (cf20 1 2) 12) '(1 2 12))
+    (test (set! (cf20 0) (vals)) 'error)
+    (test (set! (cf20 (values 1 2)) 12) '(1 2 12))
+    (test (set! (cf20 1) (values 1 2)) 'error)))
 
 (test (let ((a1 (lambda () 32))) (set! (setter a1) (lambda (x . y) x)) (set! (a1) 2)) 2)
 (test (let ((vals2 (lambda () (values 5 6)))) (let ((a1 (lambda () 32))) (set! (setter a1) (lambda (x . y) x)) (set! (a1) (vals2)))) 'error)
@@ -49564,12 +49581,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature cutlet) (let ((L (list 'let? '(let? c-object? c-pointer? procedure? macro?) 'symbol?))) (set-cdr! (cddr L) (cddr L)) L))
 (test (signature cyclic-sequences) '(proper-list? #t))
 (test (signature defined?) '(boolean? symbol? (let? c-object? c-pointer? procedure? macro?) boolean?))
-(test (signature delete-file) '(integer? string?))
+(when with-system-extras (test (signature delete-file) '(integer? string?)))
 (test (signature denominator) '(integer? rational?))
 (test (signature dilambda) '(procedure? procedure? procedure?))
 (test (signature dilambda?) '(boolean? #t))
-(test (signature directory->list) '(list? string?))
-(test (signature directory?) '(boolean? string?))
+(when with-system-extras (test (signature directory->list) '(list? string?)))
+(when with-system-extras (test (signature directory?) '(boolean? string?)))
 (test (signature display) '(#t #t (output-port? not)))
 (test (signature documentation) '(string? #t))
 (test (signature dynamic-unwind) '(procedure? procedure? #t boolean?))
@@ -49587,8 +49604,8 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature exit) '(#t #t boolean?))
 (test (signature exp) '(number? number?))
 (test (signature expt) (let ((L (list 'number?))) (set-cdr! L L) L))
-(test (signature file-exists?) '(boolean? string?))
-(test (signature file-mtime) '(integer? string?))
+(when with-system-extras (test (signature file-exists?) '(boolean? string?)))
+(when with-system-extras (test (signature file-mtime) '(integer? string?)))
 (test (signature fill!) (let ((L (list #t 'sequence? #t 'integer?))) (set-cdr! (cdddr L) (cdddr L)) L))
 (test (signature float-vector) (let ((L (list 'float-vector? 'real?))) (set-cdr! (cdr L) (cdr L)) L))
 (test (signature float-vector-ref) (let ((L (list '(float? float-vector?) 'float-vector? 'integer?))) (set-cdr! (cddr L) (cddr L)) L))
@@ -49607,7 +49624,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature gensym) '(gensym? string?))
 (test (signature gensym?) '(boolean? #t))
 (test (signature get-output-string) '(string? (output-port? not) boolean?))
-(test (signature getenv) '((string? not) string?))
+(when with-system-extras (test (signature getenv) '((string? not) string?)))
 (test (signature goto?) '(boolean? #t))
 (test (signature hash-code) '(integer? #t #t))
 (test (signature hash-table) (let ((L (list 'hash-table? #t))) (set-cdr! (cdr L) (cdr L)) L))
@@ -49617,7 +49634,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature hash-table-set!) '(#t hash-table? #t #t))
 (test (signature hash-table-value-typer) '((not procedure?) hash-table?))
 (test (signature hash-table?) '(boolean? #t))
-(test (signature help) '((string? boolean?) #t))
+(test (signature help) '((string? not) #t))
 (test (signature imag-part) '(real? number?))
 (test (signature immutable!) '(#t #t (let? c-object? c-pointer? procedure? macro?)))
 (test (signature immutable?) '(boolean? #t (let? c-object? c-pointer? procedure? macro?)))
@@ -49739,7 +49756,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature set-car!) '(#t pair? #t))
 (test (signature set-cdr!) '(#t pair? #t))
 (test (signature setter) '((not procedure?) #t (let? c-object? c-pointer? procedure? macro?)))
-(test (signature signature) '((pair? boolean?) #t))
+(test (signature signature) '((pair? not) #t))
 (test (signature sin) '(number? number?))
 (test (signature sinh) '(number? number?))
 (test (signature sort!) '(sequence? sequence? procedure?))
@@ -49779,7 +49796,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature symbol-table) '(vector?))
 (test (signature symbol?) '(boolean? #t))
 (test (signature syntax?) '(boolean? #t))
-(test (signature system) '((integer? string?) string? boolean?))
+(when with-system-extras (test (signature system) '((integer? string?) string? boolean?)))
 (test (signature tan) '(number? number?))
 (test (signature tanh) '(number? number?))
 (test (signature throw) (let ((L (list 'values #t))) (set-cdr! (cdr L) (cdr L)) L)) ; was pcl_t
@@ -50274,8 +50291,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test ((define f (lambda (a) (*function* (curlet) 'arity))) 1) '(1 . 1))
   (test ((define f (lambda (a) (*function* (curlet) 'documentation))) 1) "")
   (test (let ((val ((define f (lambda (a) (*function* (curlet) 'line))) 1))) (integer? val)) #t)
-  (test (pair? (member ((define f (lambda (a) (*function* (curlet) 'file))) 1)
-                       (list "s7test.scm" (string-append home "/" cl-directory "/s7test.scm")))) #t)
+  (when with-system-extras
+    (test (pair? (member ((define f (lambda (a) (*function* (curlet) 'file))) 1)
+                         (list "s7test.scm" (string-append home "/" cl-directory "/s7test.scm")))) #t))
   (test (let? ((define f (lambda (a) (*function* (curlet) 'funclet))) 1)) #t)
   (test ((define f (lambda (a) (*function* (curlet) 'source))) 1) '(lambda (a) (*function* (curlet) 'source)))
   (test((define f (lambda (a) (*function* (curlet) 'f))) 1) #f) ; perhaps #<undefined>?? or an error
@@ -53549,7 +53567,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((mlet (inlet 'a 1)) (nsym 'a)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) #t)
 (test (let ((mlet (inlet 'a 1)) (nsym 32)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) 'error)
 (test (let ((L (inlet 'a 1)) (V (make-vector 8 'a symbol?))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (let-set! L V (append)))) (f)) 'error)
-(test (let ((imb (block 0.0 1.0 2.0))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (hash-table? (memq imb `(+ x 1))))) (f)) #t)
+(when with-block (test (let ((imb (block 0.0 1.0 2.0))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (hash-table? (memq imb `(+ x 1))))) (f)) #t))
 (test (let ((clet (inlet 'a 1))) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let? (inlet 'value clet)))) (f)) #t)
 (if with-block (test (let ((mlet (openlet (inlet 'abs cycle-ref)))) (abs mlet)) 'error)) ; wrong-type-arg "object passed to cycle-ref is not a cycle object"
 (test (let ((mlet (openlet (inlet 'abs list)))) (abs mlet)) (list (inlet 'abs list)))
@@ -55830,6 +55848,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (object->let e) (inlet :value e :type 'output-port? :port-type 'string :closed #t :mutable? #t)))
 
 (when (and (zero? (*s7* 'debug))
+           (provided? 'system-extras)
            (not (provided? 'snd)))
   (let ()
     (define (ff1 x y) (+ x y))
@@ -56122,7 +56141,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       1235)
 
 (test (+ 4 (let-temporarily (((*s7* 'safety) 1)) (values 1 2 3)) 5) 15)
-(test (+ 4 (let-temporarily (((*s7* 'safety) 1)) (c-function-with-values 1 2 3)) 5) 15)
+(when with-block (test (+ 4 (let-temporarily (((*s7* 'safety) 1)) (c-function-with-values 1 2 3)) 5) 15))
 
 (let ((__x__ 0)
       (f (lambda (sym val) val)))
@@ -97702,7 +97721,7 @@ etc
 
   ;; *1*
   (test (sandbox '(set! (*s7* 'autoloading?) #t)) #f)
-  (test (sandbox '(,file-exists? "lint.scm")) #f) ; unquote
+  (when with-system-extras (test (sandbox '(,file-exists? "lint.scm")) #f)) ; unquote)
   (if (provided? 'snd) (test (sandbox '(set! *clm-srate* ())) #f))
 
   ;; *2*
@@ -97711,13 +97730,14 @@ etc
   (test (sandbox '(error (exit))) #f)
   (test (sandbox '(error)) "error: error: not enough arguments: (error)")
   (test (sandbox '(exit)) #f)
-  (test (sandbox '(begin (define-macro (mx x) `(,file-exists? ,x)) (mx "lint.scm"))) #f)
-  (test (sandbox '(begin (define-macro (mx x) `(,(symbol "file" "-exists?") ,x)) (mx "lint.scm"))) #f)
+  (when with-system-extras
+    (test (sandbox '(begin (define-macro (mx x) `(,file-exists? ,x)) (mx "lint.scm"))) #f)
+    (test (sandbox '(begin (define-macro (mx x) `(,(symbol "file" "-exists?") ,x)) (mx "lint.scm"))) #f)
+    (test (sandbox '(begin (define-macro (_mx_ x) `(,(string->symbol "file-exists?") ,x)) (_mx_ "lint.scm"))) #f))
   (test (let ((fx exit)) (sandbox '(fx))) "error: unbound variable fx in (fx)")
   (test (sandbox '(let ((_fxex_ exit)) (_fxex_))) #f)
   (test (sandbox '((symbol->value 'exit))) #f)
   ;(begin (define _fxit_ exit) (test (sandbox '(_fxit_)) #f)) ; or4 unbound var in this context
-  (test (sandbox '(begin (define-macro (_mx_ x) `(,(string->symbol "file-exists?") ,x)) (_mx_ "lint.scm"))) #f)
   (test (sandbox '(begin (set! baddies ()) (let ((abs #_exit)) (abs 1)))) #f)
 
   ;; *3*
@@ -97725,8 +97745,7 @@ etc
 
   ;; *4*
   (test (sandbox '(let ((abs #_exit)) (abs 1))) #f)
-  (test (sandbox '(begin (define-macro (mx x) `(#_file-exists? ,x)) (mx "lint.scm"))) #f)
-
+  (when with-system-extras (test (sandbox '(begin (define-macro (mx x) `(#_file-exists? ,x)) (mx "lint.scm"))) #f))
 
   (test (cdr-assoc 'a '((a . 1) (b . 2))) 1)
   (test (cdr-assoc 'c '((a . 1) (b . 2))) #f)
@@ -97833,6 +97852,7 @@ etc
   (test (string-wi=? (pp (list #_and (list 'or #t) #f)) "(#_and (or #t) #f)") #t)
   )
 
+(when with-system-extras
 (let ()
   (require r7rs.scm)
 
@@ -98037,7 +98057,7 @@ etc
     (define (x y) (foo y))
     (define-record-type q (make-q foo) q? (foo foo))
     (test (x (make-q "1")) "1"))
-  )
+  ))
 
 
 ;;; -------------------------------- debug.scm --------------------------------
@@ -98430,6 +98450,7 @@ etc
 ;;; cload c-define tests
 ;;;   (see libc.scm et al below)
 
+(when with-system-extras
 (require cload.scm)
 
 (when (provided? 'snd)
@@ -98507,6 +98528,7 @@ etc
                       }"))
                 "" () "" "" "t8")
   (test (ifunc ifunc-var 2) 34))
+  )
 
 ;;; --------------------------------------------------------------------------------
 
@@ -100506,17 +100528,18 @@ etc
 	(test (eval (read mip)) 3)
 	(close-input-port mip)
 	))
-      (test (with-let (mock-port (open-input-string "asdf")) (append (block) (block))) (block))
-      (when full-s7test
-        (let ((imfi (mock-port (open-input-string "asdf")))) ; pair_to_port GC problem in fx_c_opaaq
-          (define (func) (object->string (make-list (*s7* 'rootlet-size) imfi)))
-          (do ((i 0 (+ i 1))) ((= i 10)) (func))))
-      (test (catch #t
-              (lambda ()
-                (with-let (mock-port (open-input-string "asdf")) (append "hi" (block))))
-              (lambda (type info)
-                (apply format #f info)))
-             "block-append first argument, \"hi\", is a string but should be a block"))
+      (when with-block 
+        (test (with-let (mock-port (open-input-string "asdf")) (append (block) (block))) (block))
+        (when full-s7test
+          (let ((imfi (mock-port (open-input-string "asdf")))) ; pair_to_port GC problem in fx_c_opaaq
+            (define (func) (object->string (make-list (*s7* 'rootlet-size) imfi)))
+            (do ((i 0 (+ i 1))) ((= i 10)) (func))))
+        (test (catch #t
+                (lambda ()
+                  (with-let (mock-port (open-input-string "asdf")) (append "hi" (block))))
+                (lambda (type info)
+                  (apply format #f info)))
+               "block-append first argument, \"hi\", is a string but should be a block")))
 
   (let ()
     (define mock-hash-table (*mock-hash-table* 'mock-hash-table))
@@ -101341,7 +101364,7 @@ etc
 	    :close-output-port (lambda (p) #f)
 	    :flush-output-port (lambda (p) #f))))
 
-  (if (file-exists? "s7-test.log")
+  (if (and with-system-extras (file-exists? "s7-test.log"))
       (delete-file "s7-test.log"))
   (let ((elog (open-output-log "s7-test.log")))
     (format elog "this is a test~%")
@@ -101349,7 +101372,7 @@ etc
   (let ((p (open-input-file "s7-test.log")))
     (test (read-line p) "this is a test")
     (test (read-line p) "all done!")
-    (test (eof-object? (read-line p)) #t)
+    (when with-system-extras (test (eof-object? (read-line p)) #t))
     (close-input-port p))))
 
 
@@ -102079,7 +102102,7 @@ etc
 
 ;;; --------------------------------------------------------------------------------
 
-(test (s7-init-and-free) #f)
+(when with-block (test (s7-init-and-free) #f))
 
 ;;; --------------------------------------------------------------------------------
 ;; it's documented that this kind of stuff may be optimized out, so these can do anything
@@ -103015,6 +103038,7 @@ etc
 	(format *stderr* "fcond3: ~A~%" res)))
   )
 
+(unless with-system-extras (exit)) ; give up on the rest!
 
 ;;; --------------------------------------------------------------------------------
 ;;; libm
@@ -104477,7 +104501,6 @@ etc
 ;;; libgdbm
 
 (when (and (provided? 'linux)
-	   (provided? 'system-extras)
 	   (or (file-exists? "/usr/local/lib/libgdbm.a")
 	       (file-exists? "/usr/lib/x86_64-linux-gnu/libgdbm.a")))
   (let ()
@@ -104539,7 +104562,7 @@ etc
 
 ;;; --------------------------------------------------------------------------------
 ;;; libutf8proc (now moved to utf8-tests.scm)
-  (when (and full-s7test (provided? 'system-extras) (not (provided? 'osx)) (file-exists? "utf8-tests.scm"))
+  (when (and full-s7test (not (provided? 'osx)) (file-exists? "utf8-tests.scm"))
     (load "utf8-tests.scm"))
 ;;; --------------------------------------------------------------------------------
 

@@ -11861,7 +11861,7 @@ static s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc)
 static s7_pointer g_is_defined(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_defined "(defined? symbol (let (curlet)) ignore-globals) returns #t if symbol has a binding (a value) in the let. \
-Only the let is searched if ignore-globals is not #f."
+Only the let is searched if ignore-globals is #t."
   #define Q_is_defined s7_make_signature(sc, 4, sc->is_boolean_symbol, sc->is_symbol_symbol, has_let_signature(sc), sc->is_boolean_symbol)
   /* if the symbol has a global slot and e is unset or rootlet, this returns #t */
 
@@ -26676,7 +26676,7 @@ static double next_random(s7_pointer r)
 
 static s7_pointer g_random(s7_scheme *sc, s7_pointer args)
 {
-  #define H_random "(random num (state #f)) returns a random number of the same type as num between zero and num, equalling num only if num is zero"
+  #define H_random "(random num state) returns a random number of the same type as num between zero and num, equalling num only if num is zero"
   #define Q_random s7_make_signature(sc, 3, sc->is_number_symbol, sc->is_number_symbol, sc->is_random_state_symbol)
   s7_pointer r, num;
 
@@ -38332,7 +38332,7 @@ static s7_pointer g_getenv(s7_scheme *sc, s7_pointer args) /* r7rs says #f if no
 /* -------------------------------- system -------------------------------- */
 static s7_pointer g_system(s7_scheme *sc, s7_pointer args)
 {
-  #define H_system "(system command) executes the command.  If the optional second argument is #t, \
+  #define H_system "(system command return-string) executes the command.  If the optional second argument is #t, \
 system captures the output as a string and returns it."
   #define Q_system s7_make_signature(sc, 3, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_string_symbol), sc->is_string_symbol, sc->is_boolean_symbol)
 
@@ -38341,39 +38341,43 @@ system captures the output as a string and returns it."
 #else
   const s7_pointer name = car(args);
   if (!is_string(name))
-    return(sole_arg_method_or_bust(sc, name, sc->system_symbol, args, sc->type_names[T_STRING]));
-  /* TODO: check if second arg that it's boolean */
-  if ((is_pair(cdr(args))) &&
-      (cadr(args) == sc->T))
+    return(method_or_bust(sc, name, sc->system_symbol, args, sc->type_names[T_STRING], 2));
+  if (is_pair(cdr(args)))
     {
-      #define BUF_SIZE 256
-      char buf[BUF_SIZE];
-      char *str = NULL;
-      int32_t cur_len = 0, full_len = 0;
-      FILE *fd = popen(string_value(name), "r");
-      while (fgets(buf, BUF_SIZE, fd))
+      const s7_pointer return_string = cadr(args);
+      if (return_string == sc->T)
 	{
-	  s7_int buf_len = safe_strlen(buf);
-	  if (cur_len + buf_len >= full_len)
+          #define BUF_SIZE 256
+	  char buf[BUF_SIZE];
+	  char *str = NULL;
+	  int32_t cur_len = 0, full_len = 0;
+	  FILE *fd = popen(string_value(name), "r");
+	  while (fgets(buf, BUF_SIZE, fd))
 	    {
-	      full_len += BUF_SIZE * 2;
-	      str = (str) ? (char *)Realloc(str, full_len) : (char *)Malloc(full_len);
+	      s7_int buf_len = safe_strlen(buf);
+	      if (cur_len + buf_len >= full_len)
+		{
+		  full_len += BUF_SIZE * 2;
+		  str = (str) ? (char *)Realloc(str, full_len) : (char *)Malloc(full_len);
+		}
+	      memcpy((void *)(str + cur_len), (void *)buf, buf_len);
+	      cur_len += buf_len;
 	    }
-	  memcpy((void *)(str + cur_len), (void *)buf, buf_len);
-	  cur_len += buf_len;
- 	}
-      pclose(fd);
-      if (str)
-	{
-	  block_t *b = mallocate_block(sc);
-	  block_data(b) = (void *)str;
-	  block_set_index(b, TOP_BLOCK_LIST);
+	  pclose(fd);
+	  if (str)
+	    {
+	      block_t *b = mallocate_block(sc);
+	      block_data(b) = (void *)str;
+	      block_set_index(b, TOP_BLOCK_LIST);
 #if S7_DEBUGGING
-	  sc->blocks_mallocated[TOP_BLOCK_LIST]++;
+	      sc->blocks_mallocated[TOP_BLOCK_LIST]++;
 #endif
-	  return(block_to_string(sc, b, cur_len));
+	      return(block_to_string(sc, b, cur_len));
+	    }
+	  return(nil_string);
 	}
-      return(nil_string);
+      if (return_string != sc->F)
+	wrong_type_error_nr(sc, sc->system_symbol, 2, return_string, sc->type_names[T_BOOLEAN]);
     }
   return(make_integer(sc, system(string_value(name))));
 #endif
@@ -40545,7 +40549,7 @@ static bool p_to_b(opt_info *p);
 
 static s7_pointer g_member(s7_scheme *sc, s7_pointer args)
 {
-  #define H_member "(member obj list (func #f)) looks for obj in list and returns the list from that point if it is found, otherwise #f. \
+  #define H_member "(member obj list func) looks for obj in list and returns the list from that point if it is found, otherwise #f. \
 member uses equal?  If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
   #define Q_member s7_make_signature(sc, 4, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
 
@@ -40559,7 +40563,6 @@ member uses equal?  If 'func' is a function of 2 arguments, it is used for the c
    * here as in assoc, sort, and make-hash-table we accept macros, but I can't think of a good reason to do so.
    */
   s7_pointer lst = cadr(args);
-
   if ((!is_pair(lst)) && (!is_null(lst)))
     return(method_or_bust(sc, lst, sc->member_symbol, args, a_list_string, 2));
 
@@ -43004,10 +43007,8 @@ returns a 2 dimensional vector of 6 total elements, all initialized to 1.0. The 
 It is a function that checks the new value, returning #f if the value is not acceptable: (make-vector 8 1/2 rational?)."
   #define Q_make_vector s7_make_signature(sc, 4, sc->is_vector_symbol, \
 					  s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->T, \
-					  s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_boolean_symbol))
+					  s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_boolean_symbol)) /* actually #t here not boolean? */
   return(g_make_vector_1(sc, args, sc->make_vector_symbol));
-  /* TODO: not is_boolean above but not == sc->F? */
-
 }
 
 
@@ -48135,8 +48136,7 @@ const char *s7_help(s7_scheme *sc, s7_pointer obj)
 static s7_pointer g_help(s7_scheme *sc, s7_pointer args)
 {
   #define H_help "(help obj) returns obj's documentation"
-  #define Q_help s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_boolean_symbol), sc->T)
-  /* TODO: not is_boolean above but not == sc->F? */
+  #define Q_help s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->not_symbol), sc->T)
   const char *doc;
   if_method_exists_return_value(sc, car(args), sc->help_symbol, args);
   doc = s7_help(sc, car(args));
@@ -48162,8 +48162,7 @@ static void init_signatures(s7_scheme *sc)
 static s7_pointer g_signature(s7_scheme *sc, s7_pointer args)
 {
   #define H_signature "(signature obj) returns obj's signature"
-  #define Q_signature s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), sc->T)
-  /* TODO: not is_boolean above but not == sc->F? */
+  #define Q_signature s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T)
   s7_pointer obj = car(args);
   switch (type(obj))
     {
@@ -53998,7 +53997,6 @@ static s7_pointer g_catch(s7_scheme *sc, s7_pointer args)
   /* if ((is_let(err)) && (is_openlet(err))) if_method_exists_return_value(sc, err, sc->catch_symbol, args); */ /* causes exit from s7! */
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
 
-  /* TODO: not is_boolean above but not == sc->F? */
   if (!is_pair(cdr(args))) /* (let ((mlet (openlet (inlet 'abs catch)))) (abs mlet)) -- this is a special case, avoid calling this everywhere */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_2(sc, wrap_string(sc, "catch: function missing: ~S", 27), set_ulist_1(sc, sc->catch_symbol, args)));
@@ -56001,8 +55999,8 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
   #define H_exit "(exit obj cobj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1). \
 'cobj' is a boolean (defaults to #f), #t causes exit to call all active c-object gc_free functions."
   #define Q_exit s7_make_signature(sc, 3, sc->T, sc->T, sc->is_boolean_symbol)
+
   /* calling s7_eval_c_string in an atexit function seems to be problematic -- it works, but args can be changed? */
-  /* TODO: check is_boolean if second arg? */
   /* r7rs.pdf says exit checks the stack for dynamic-winds and runs the "after" functions, if any,
    *   and that it allows atexit functions to be called, so we need to use libc's exit, not _exit --
    *   there's an example C program at the end of s7test.scm.
@@ -56020,16 +56018,21 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
   /* another case that Victor Lazzarini mentioned: there's no easy way in s7 to ask that all c-object free methods be run before exiting.
    *   I think I'll add that code here under an optional second argument.  This code is from s7_free:
    */
-  if ((is_pair(args)) && (is_pair(cdr(args))) && (cadr(args) == sc->T))
+  if ((is_pair(args)) && (is_pair(cdr(args))))
     {
-      gc_list_t *gp = sc->c_objects;
-      for (s7_int i = 0; i < gp->loc; i++)
+      s7_pointer cobj = cadr(args);
+      if (!is_boolean(cobj))
+	wrong_type_error_nr(sc, sc->exit_symbol, 2, cobj, a_boolean_string);
+      if (cobj == sc->T)
 	{
-	  s7_pointer s1 = gp->list[i];
-	  if (c_object_gc_free(sc, s1))
-	    (*(c_object_gc_free(sc, s1)))(sc, s1);
-	  else (*(c_object_free(sc, s1)))(c_object_value(s1));
-	}}
+	  gc_list_t *gp = sc->c_objects;
+	  for (s7_int i = 0; i < gp->loc; i++)
+	    {
+	      s7_pointer s1 = gp->list[i];
+	      if (c_object_gc_free(sc, s1))
+		(*(c_object_gc_free(sc, s1)))(sc, s1);
+	      else (*(c_object_free(sc, s1)))(c_object_value(s1));
+	    }}}
 
   s7_quit(sc);
   if (show_gc_stats(sc))
@@ -101138,6 +101141,9 @@ void s7_repl(s7_scheme *sc)
   s7_set_curlet(sc, old_e);       /* restore incoming (curlet) */
   s7_gc_unprotect_at(sc, gc_loc);
 
+#if !WITH_SYSTEM_EXTRAS
+  dumb_repl(sc);  /* repl.scm uses file-exists? et al */
+#else
   if (!val) /* s7_load was unable to find/load libc_s7.so */
     dumb_repl(sc);
   else
@@ -101150,8 +101156,9 @@ void s7_repl(s7_scheme *sc)
       if (!repl_loaded) s7_load(sc, "repl.scm");
       s7_eval_c_string(sc, "((*repl* 'run))");
     }
-#endif
-#endif
+#endif /* S7_DEBUGGING */
+#endif /* WITH_NOTCURSES */
+#endif /* WITH_C_LOADER */
 }
 
 #if WITH_MAIN && (!USE_SND)
@@ -101313,5 +101320,4 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * check also is_bool return sig if #f but not #t etc, check also return boolean? -> not, and #f as default in docstring
  */

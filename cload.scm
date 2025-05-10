@@ -770,7 +770,7 @@
       (unless (and output-name
 		   (file-exists? c-file-name)
 		   (file-exists? so-file-name)
-		   (provided? 'system-extras)
+		   (provided? 'system-extras) ; too late!
 		   (>= (file-mtime so-file-name) (file-mtime c-file-name))
 		   (not (and (file-exists? (port-filename))
 			     (< (file-mtime so-file-name) (file-mtime (port-filename))))))
