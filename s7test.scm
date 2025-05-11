@@ -112604,13 +112604,13 @@ etc
   (test (let ((a 1) (+ *) (let /)) (mac a)) 13)
   (test (let ((a 1) (+ *) (let /)) (mac (mac a))) 25))
 
-(let () ; from Kjetil Matheussen
+;(let () ; from Kjetil Matheussen
   (define-expansion (push2! list el) `(set! ,list (cons ,el ,list)))
-  (define aa '())
-  (define (afunction) (define a 'a) (push2! aa a))
+  (define _aa_ '())
+  (define (_afunction_) (define _a_ 'a) (push2! _aa_ _a_))
   (define (<_>2 a b) (string->symbol (string-append (symbol->string a) (symbol->string b))))
   (define-expansion (<ra2> command . args) `( ,(<_>2 'ra2: (keyword->symbol command)) ,@args))
-  (define (get-all-lines-in-file2 wfilename) (<ra2> :open-file-for-reading2 wfilename)))
+  (define (get-all-lines-in-file2 wfilename) (<ra2> :open-file-for-reading2 wfilename));)
 
 (test ((lambda () ((let () cond) (call-with-exit 32)))) 32)
 (test (let ((begin +)) (with-let (unlet) (begin 1 2))) 2)

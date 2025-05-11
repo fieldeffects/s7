@@ -385,7 +385,7 @@
   /* we need sigsetjmp, not setjmp for nrepl's interrupt (something to do with signal masks??)
    *   unfortunately sigsetjmp is noticeably slower than setjmp, especially when s7_optimize_1 is called a lot.
    *   In one case, the sigsetjmp version runs in 24 seconds, but the setjmp version takes 10 seconds, and
-   *   yet callgrind says there is almost no difference? I removed setjmp from s7_optimize.
+   *   yet callgrind says there is almost no difference?
    */
 #endif
 
@@ -5074,28 +5074,12 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 static bool never_unheaped[NUM_TYPES];
 static void init_never_unheaped(void)
 {
-  for (int i = 0; i < NUM_TYPES; i++) never_unheaped[i] = false;
-  never_unheaped[T_BACRO] = true;
-  never_unheaped[T_BACRO_STAR] = true;
-  never_unheaped[T_CATCH] = true;
-  never_unheaped[T_CLOSURE] = true;
-  never_unheaped[T_CLOSURE_STAR] = true;
-  never_unheaped[T_CONTINUATION] = true;
-  never_unheaped[T_COUNTER] = true;
-  never_unheaped[T_C_OBJECT] = true;
-  never_unheaped[T_C_POINTER] = true;
-  never_unheaped[T_DYNAMIC_WIND] = true;
-  never_unheaped[T_FREE] = true;
-  never_unheaped[T_GOTO] = true;
-  never_unheaped[T_HASH_TABLE] = true;
-  never_unheaped[T_ITERATOR] = true;
-  never_unheaped[T_MACRO] = true;
-  never_unheaped[T_MACRO_STAR] = true;
-  never_unheaped[T_RANDOM_STATE] = true;
-  never_unheaped[T_SLOT] = true;
-  never_unheaped[T_STACK] = true;
-  /* never_unheaped[T_UNUSED] = true; */ /* confused? sc->unused is never in the heap */
-  never_unheaped[T_VECTOR] = true;
+  const int32_t heaped[20] = {
+    T_BACRO, T_BACRO_STAR, T_CATCH, T_CLOSURE, T_CLOSURE_STAR, T_CONTINUATION, T_COUNTER, T_C_OBJECT, T_C_POINTER, T_DYNAMIC_WIND,
+    T_FREE, T_GOTO, T_HASH_TABLE, T_ITERATOR, T_MACRO, T_MACRO_STAR, T_RANDOM_STATE, T_SLOT, T_STACK, T_VECTOR};
+  /* T_UNUSED is never in the heap */
+  for (int32_t i = 0; i < NUM_TYPES; i++) never_unheaped[i] = false;
+  for (int32_t i = 0; i < 20; i++) never_unheaped[heaped[i]] = true;
 }
 
 static bool has_odd_bits(s7_pointer obj)
@@ -26653,6 +26637,8 @@ static double next_random(s7_pointer r)
    *   1791398085 1929682203 1683268614 1965537969 1675393560 1967773755 1517746329 1447497129 1655692410 1606218150
    *   2051013963 1075433238 1557985959 1781943330 1893513180 1631296680 2131995753 2083801278 1873196400 1554115554
    * ( or any 'a' for which both a*2^32-1 and a*2^31-1 are prime)
+   * 
+   * see random_state for 64 bit version of this, L26555 g_random_state
    */
   #define RAN_MULT 2131995753UL
 
@@ -26742,7 +26728,7 @@ static s7_pointer g_random(s7_scheme *sc, s7_pointer args)
       }
     case T_REAL:
       return(make_real(sc, real(num) * next_random(r)));
-      /* TODO: (x >> 11) * 0x1.0p-53, (1LL << 50) * 0x1.0p-53) -> .125, here "x" is 64 bits */
+      /* (x >> 11) * 0x1.0p-53, (1LL << 50) * 0x1.0p-53) -> .125, here "x" is 64 bits, but isn't this int64 related? */
     case T_COMPLEX:
       return(make_complex(sc, real_part(num) * next_random(r), imag_part(num) * next_random(r)));
 #else
@@ -38809,15 +38795,20 @@ static s7_pointer g_tree_set_memq(s7_scheme *sc, s7_pointer args)
 {
   #define H_tree_set_memq "(tree-set-memq symbols tree) returns #t if any of the list of symbols is in the tree"
   #define Q_tree_set_memq s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->is_list_symbol, sc->is_list_symbol)
-  s7_pointer symbols = car(args);
+  const s7_pointer symbols = car(args), tree = cadr(args);
   if (!is_list(symbols)) /* tree_set_memq_b_7pp returns bool, so we have to check car(args) for an openlet first */
     {
       if (!has_active_methods(sc, symbols))
 	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 1, symbols, a_list_string);
       return(find_and_apply_method(sc, symbols, sc->tree_set_memq_symbol, args));
     }
-  /* TODO: tree (cadr(args)) is not checked for openlet */
-  return(make_boolean(sc, tree_set_memq_b_7pp(sc, symbols, cadr(args))));
+  if (!is_list(tree))
+    {
+      if (!has_active_methods(sc, tree))
+	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
+      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, args));
+    }
+  return(make_boolean(sc, tree_set_memq_b_7pp(sc, symbols, tree)));
 }
 
 static s7_pointer tree_set_memq_syms_direct(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
@@ -50356,8 +50347,7 @@ static bool iterator_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_i
       if (hash_table_entries(x_seq) != hash_table_entries(y_seq)) return(false);
       if (hash_table_entries(x_seq) == 0) return(true);
       if (iterator_position(x) != iterator_position(y)) return(false);
-      if (!equivalent)
-	return(hash_table_equal(sc, x_seq, y_seq, ci));
+      if (!equivalent) return(hash_table_equal(sc, x_seq, y_seq, ci));
       return(hash_table_equivalent(sc, x_seq, y_seq, ci));
 
     case T_CLOSURE: case T_CLOSURE_STAR:
@@ -53636,14 +53626,18 @@ line to be preceded by a semicolon."
                          sc->is_string_symbol, sc->is_integer_symbol, sc->is_integer_symbol, \
                          sc->is_integer_symbol, sc->is_integer_symbol, sc->is_boolean_symbol)
 
+  /* now: 30, 45, 80, 45, #f and applied here as well as in s7_stacktrace, 22-Jan-25 */
+  #define ST_MAX_FRAMES 30
+  #define ST_CODE_COLS 45
+  #define ST_TOTAL_COLS 80
+  #define ST_NOTES_START_COL 45
+  #define ST_AS_COMMENT false
+
   s7_int max_frames = s7_integer_clamped_if_gmp(sc, car(sc->stacktrace_defaults));
   s7_int code_cols = s7_integer_clamped_if_gmp(sc, cadr(sc->stacktrace_defaults));
   s7_int total_cols = s7_integer_clamped_if_gmp(sc, caddr(sc->stacktrace_defaults));
   s7_int notes_start_col = s7_integer_clamped_if_gmp(sc, cadddr(sc->stacktrace_defaults));
   bool as_comment = s7_boolean(sc, s7_list_ref(sc, sc->stacktrace_defaults, 4));
-
-  /* was: s7_int max_frames = 3; code_cols = 50, total_cols = 80, notes_start_col = 50; bool as_comment = false; */
-  /* now: 30, 45, 80, 45, #f and applied here as well as in s7_stacktrace, 22-Jan-25 */
 
   if (!is_null(args))
     {
@@ -53651,7 +53645,7 @@ line to be preceded by a semicolon."
 	return(method_or_bust(sc, car(args), sc->stacktrace_symbol, args, sc->type_names[T_INTEGER], 1));
       max_frames = s7_integer_clamped_if_gmp(sc, car(args));
       if ((max_frames <= 0) || (max_frames > S7_INT32_MAX))
-	max_frames = 30;
+	max_frames = ST_MAX_FRAMES;
       args = cdr(args);
       if (!is_null(args))
 	{
@@ -53659,7 +53653,7 @@ line to be preceded by a semicolon."
 	    wrong_type_error_nr(sc, sc->stacktrace_symbol, 2, car(args), sc->type_names[T_INTEGER]);
 	  code_cols = s7_integer_clamped_if_gmp(sc, car(args));
 	  if ((code_cols <= 8) || (code_cols > 1024))
-	    code_cols = 45;
+	    code_cols = ST_CODE_COLS;
 	  args = cdr(args);
 	  if (!is_null(args))
 	    {
@@ -53667,7 +53661,7 @@ line to be preceded by a semicolon."
 		wrong_type_error_nr(sc, sc->stacktrace_symbol, 3, car(args), sc->type_names[T_INTEGER]);
 	      total_cols = s7_integer_clamped_if_gmp(sc, car(args));
 	      if ((total_cols <= code_cols) || (total_cols > S7_INT32_MAX))
-		total_cols = 80;
+		total_cols = ST_TOTAL_COLS;
 	      args = cdr(args);
 	      if (!is_null(args))
 		{
@@ -53675,7 +53669,7 @@ line to be preceded by a semicolon."
 		    wrong_type_error_nr(sc, sc->stacktrace_symbol, 4, car(args), sc->type_names[T_INTEGER]);
 		  notes_start_col = s7_integer_clamped_if_gmp(sc, car(args));
 		  if ((notes_start_col <= 0) || (notes_start_col > S7_INT32_MAX))
-		    notes_start_col = 45;
+		    notes_start_col = ST_NOTES_START_COL;
 		  args = cdr(args);
 		  if (!is_null(args))
 		    {
@@ -96897,7 +96891,7 @@ static s7_pointer g_heap_holders(s7_scheme *sc, s7_pointer args)
 /* random debugging stuff */
 static s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args)
 {
-  #define H_show_stack "(show-stack ((limit sc->show_stack_limit)))"
+  #define H_show_stack "(show-stack ((limit 20)))"
   #define Q_show_stack s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
   if ((!is_null(args)) && (s7_is_integer(car(args))))
     {
@@ -98183,26 +98177,13 @@ s7_pointer s7_let_field_set(s7_scheme *sc, s7_pointer sym, s7_pointer new_value)
 
 static void init_starlet_immutable_field(void)
 {
+  const int32_t unsettable_fields[19] = {
+    SL_CATCHES, SL_CPU_TIME, SL_C_TYPES, SL_FILENAMES, SL_FILE_NAMES, SL_FREE_HEAP_SIZE, SL_GC_FREED, SL_GC_PROTECTED_OBJECTS, 
+    SL_GC_TOTAL_FREED, SL_MAJOR_VERSION, SL_MEMORY_USAGE, SL_MINOR_VERSION, SL_MOST_NEGATIVE_FIXNUM, SL_MOST_POSITIVE_FIXNUM,
+    SL_ROOTLET_SIZE, SL_STACK, SL_STACK_SIZE, SL_STACK_TOP, SL_VERSION};
+
   starlet_immutable_field = (bool *)Calloc(SL_NUM_FIELDS, sizeof(bool));
-  starlet_immutable_field[SL_CATCHES] = true;
-  starlet_immutable_field[SL_CPU_TIME] = true;
-  starlet_immutable_field[SL_C_TYPES] = true;
-  starlet_immutable_field[SL_FILENAMES] = true;
-  starlet_immutable_field[SL_FILE_NAMES] = true;
-  starlet_immutable_field[SL_FREE_HEAP_SIZE] = true;
-  starlet_immutable_field[SL_GC_FREED] = true;
-  starlet_immutable_field[SL_GC_PROTECTED_OBJECTS] = true;
-  starlet_immutable_field[SL_GC_TOTAL_FREED] = true;
-  starlet_immutable_field[SL_MAJOR_VERSION] = true;
-  starlet_immutable_field[SL_MEMORY_USAGE] = true;
-  starlet_immutable_field[SL_MINOR_VERSION] = true;
-  starlet_immutable_field[SL_MOST_NEGATIVE_FIXNUM] = true;
-  starlet_immutable_field[SL_MOST_POSITIVE_FIXNUM] = true;
-  starlet_immutable_field[SL_ROOTLET_SIZE] = true;
-  starlet_immutable_field[SL_STACK] = true;
-  starlet_immutable_field[SL_STACK_SIZE] = true;
-  starlet_immutable_field[SL_STACK_TOP] = true;
-  starlet_immutable_field[SL_VERSION] = true;
+  for (int32_t i = 0; i < 19; i++) starlet_immutable_field[unsettable_fields[i]] = true;
 }
 
 /* (let-temporarily (((*s7* 'safety) 1)) (object->string (inlet *s7*) :readable)): this uses :fields reversed with immutable! on the filenames */
@@ -100297,7 +100278,8 @@ static void init_rootlet(s7_scheme *sc)
   s7_autoload(sc, make_symbol(sc, "libutf8proc.scm", 15), s7_make_semipermanent_string(sc, "libutf8proc.scm"));
 
   sc->require_symbol = s7_define_macro(sc, "require", g_require, 1, 0, true, H_require);
-  sc->stacktrace_defaults = s7_list(sc, 5, small_int(30), small_int(45), small_int(80), small_int(45), sc->F); /* was 3 45 80 45 #t but applied only to C call */
+  sc->stacktrace_defaults = s7_list(sc, 5, small_int(ST_MAX_FRAMES), small_int(ST_CODE_COLS),
+				    small_int(ST_TOTAL_COLS), small_int(ST_NOTES_START_COL), (ST_AS_COMMENT) ? sc->T : sc->F);
 
   /* -------- *#readers* -------- */
   {
@@ -100718,7 +100700,6 @@ s7_scheme *s7_init(void)
   let_set_outlet(sc->rootlet, NULL);
   let_set_slots(sc->rootlet, slot_end);
   add_semipermanent_let_or_slot(sc, sc->rootlet);
-
   sc->rootlet_slots = slot_end;
   set_curlet(sc, sc->rootlet);
   sc->shadow_rootlet = sc->rootlet;
@@ -100777,14 +100758,14 @@ s7_scheme *s7_init(void)
   init_choosers(sc);
   init_typers(sc);
   init_opt_functions(sc);
-  s7_set_history_enabled(sc, false);
 #if S7_DEBUGGING
   init_tc_rec(sc);
 #endif
-
+  s7_set_history_enabled(sc, false); /* see below */
   init_signatures(sc);      /* depends on procedure symbols */
   sc->starlet = make_starlet(sc);
   s7_set_history_enabled(sc, true);
+
   s7_eval_c_string(sc, "(define make-hook                                                                 \n\
                           (let ((+documentation+ \"(make-hook . pars) returns a new hook (a function) that passes that hook to each function in its function list.\")) \n\
                             (lambda hook-args                                                             \n\
@@ -101126,7 +101107,9 @@ void s7_repl(s7_scheme *sc)
   /* try to get lib_s7.so from the repl's directory, and set *libc*.
    *   otherwise repl.scm will try to load libc.scm which will try to build libc_s7.so locally, but that requires s7.h
    */
+#if WITH_SYSTEM_EXTRAS
   bool repl_loaded = false;
+#endif
   const s7_pointer e = s7_inlet(sc, set_clist_2(sc, make_symbol(sc, "init_func", 9), make_symbol(sc, "libc_s7_init", 12)));
   const s7_int gc_loc = gc_protect_1(sc, e);
   const s7_pointer old_e = s7_set_curlet(sc, e);   /* e is now (curlet) so loaded names from libc will be placed there, not in (rootlet) */
@@ -101320,4 +101303,13 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
+ * how to set sc->show_stack_limit for later s7_show_stack calls? "max_show_stack_frames"?
+ *   same for sc->stop_at_error [getters too for these], sc->short_print, recur_stack_size [sc->rec_len]? objstr_max_len
+ * (set! (*s7* 'max-string-length) 12) (define (f) (map (lambda (x) (symbol->string (symbol "aaaaaaaaa" "bbbbbbbbb"))) '(0))) (f) -> no error
+ *   same for vector->list string-list see s7test 101734/46 in t101-18
+ *   (s7-optimize '((tree-memq 'a :a))) -> #f 11804 t101-31, #f should be #<undefined>? several others in t101-31
+ *   t101-35 has complaints about #<goto goto> as opposed to #<goto::goto>
+ *   t101-38 53833 autoloading vs redef of quasiquote?
+ *   tests7 fsanitize=address and utf8-test.scm string->byte-vector args is #f?
+ * someday: clang++ by disabling all complex vector stuff: ugly!
  */

@@ -1,6 +1,7 @@
 #!/bin/csh -f
 
 touch mus-config.h
+# mus-config.h needed by tcc
 cp tools/ffitest.c .
 cp tools/tauto.scm .
 cp ~/cl/t923.scm .
