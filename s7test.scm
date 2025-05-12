@@ -101741,9 +101741,28 @@ etc
   (test (make-list 256) 'error))
 
 (unless pure-s7
-(let-temporarily (((*s7* 'max-list-length) 3))
-  (test (vector->list #(a b c d)) 'error)
-  (test (string->list "abcdef") 'error)))
+  (let-temporarily (((*s7* 'max-list-length) 3))
+    (test (vector->list #(a b c d)) 'error)
+    (test (string->list "abcdef") 'error)))
+
+(let ()
+  (let-temporarily (((*s7* 'max-string-length) 12))
+    (define (f1)
+      (map (lambda (x)
+	     (symbol->string (symbol "aaaaaaaaa" "bbbbbbbbb")))
+	   '(0)))
+    (test (f1) 'error))
+  (let-temporarily (((*s7* 'max-list-length) 3))
+    (define (f2)
+      (map (lambda (x)
+	     (vector->list #(a b c d)))
+	   '(0)))
+    (test (f2) 'error)
+    (define (f3)
+      (map (lambda (x)
+	     (string->list "abcdef"))
+	   '(0)))
+    (test (f3) 'error)))
 
 
 #|

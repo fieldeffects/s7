@@ -87,7 +87,7 @@
  *   #define HAVE_COMPLEX_NUMBERS 1
  *   #define HAVE_COMPLEX_TRIG 0
  *
- *   In Windows, tcc and clang++ both are 0.
+ *   In Windows and tcc both are 0.
  *
  *   Some systems (FreeBSD) have complex.h, but some random subset of the trig funcs, so
  *   HAVE_COMPLEX_NUMBERS means we can find
@@ -125,6 +125,12 @@
   #define WITH_GCC 1
 #else
   #define WITH_GCC 0
+#endif
+#if (defined(__clang__) && __cplusplus)
+  #define WITH_CLANG_PP 1
+  #error "clang++ can compile s7, but there are problems!"
+#else
+  #define WITH_CLANG_PP 0
 #endif
 
 
@@ -254,7 +260,6 @@
   #ifndef HAVE_COMPLEX_NUMBERS
     #if __TINYC__ || (__clang__ && __cplusplus) /* clang++ is hopeless */
       #define HAVE_COMPLEX_NUMBERS 0
-      /* typedef double s7_complex; */
     #else
       #define HAVE_COMPLEX_NUMBERS 1
     #endif
@@ -402,12 +407,14 @@
 #include "s7.h"
 
 /* there is also apparently __STDC_NO_COMPLEX__ */
+#if WITH_CLANG_PP
+  #define CMPLX(x, y) __builtin_complex ((double) (x), (double) (y))
+#endif
 #if HAVE_COMPLEX_NUMBERS
   #if __cplusplus
     #include <complex>
     using namespace std;  /* the code has to work in C as well as C++, so we can't scatter std:: all over the place */
-    /* typedef std::complex<s7_double> s7_complex; */
-    /* moved that typedef to s7.h.  This code does not work in clang++ and I can't find a work-around */
+    /* moved the typedef to s7.h. */
   #else
     #include <complex.h>
     /* typedef double complex s7_complex; */
@@ -425,10 +432,14 @@
   #endif
 #endif
 
+#if WITH_CLANG_PP
+  #define s7_complex_i ((double)1.0i)
+#else
 #if (defined(__GNUC__))
   #define s7_complex_i 1.0i
 #else
   #define s7_complex_i (s7_complex)_Complex_I /* a float, but we want a double */
+#endif
 #endif
 
 #ifndef M_PI
@@ -706,7 +717,6 @@ typedef struct opt_info opt_info;
 typedef union {
   s7_int i;
   s7_double x;
-  /* s7_complex z; */ /* not yet used */
   s7_pointer p;
   void *obj;
   opt_info *o1;
@@ -830,7 +840,9 @@ typedef struct s7_cell {
       } fraction_value;
 
       union {
+#if !WITH_CLANG_PP
 	s7_complex z;
+#endif
 	struct {                  /* complex numbers */
 	  s7_double rl;
 	  s7_double im;
@@ -1192,7 +1204,7 @@ struct s7_scheme {
   unsigned char number_separator;
   s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
-  s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, show_stack_limit;
+  s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
   s7_pointer stacktrace_defaults, symbol_printer, do_body_p;
 
   s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
@@ -3788,8 +3800,12 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char
 #define set_real_part(p, x)            real_part(p) = x
 #define imag_part(p)                   (T_Cmp(p))->object.number.cz.complex_value.im
 #define set_imag_part(p, x)            imag_part(p) = x
+#if WITH_CLANG_PP
+#define a_bi(p)                        CMPLX((T_Cmp(p))->object.number.cz.complex_value.rl, p->object.number.cz.complex_value.im)
+#else
 #define a_bi(p)                        (T_Cmp(p))->object.number.cz.z
 #define set_a_bi(p, x)                 a_bi(p) = x
+#endif
 #if HAVE_COMPLEX_NUMBERS
   #define to_c_complex(p)              CMPLX(real_part(p), imag_part(p))
 #endif
@@ -5077,7 +5093,7 @@ static void init_never_unheaped(void)
   const int32_t heaped[20] = {
     T_BACRO, T_BACRO_STAR, T_CATCH, T_CLOSURE, T_CLOSURE_STAR, T_CONTINUATION, T_COUNTER, T_C_OBJECT, T_C_POINTER, T_DYNAMIC_WIND,
     T_FREE, T_GOTO, T_HASH_TABLE, T_ITERATOR, T_MACRO, T_MACRO_STAR, T_RANDOM_STATE, T_SLOT, T_STACK, T_VECTOR};
-  /* T_UNUSED is never in the heap */
+  /* T_UNUSED, like T_NIL, is never in the heap */
   for (int32_t i = 0; i < NUM_TYPES; i++) never_unheaped[i] = false;
   for (int32_t i = 0; i < 20; i++) never_unheaped[heaped[i]] = true;
 }
@@ -8667,7 +8683,7 @@ void s7_show_stack(s7_scheme *sc)
   if (sc->stack_end >= sc->stack_resize_trigger)
     resize_stack_unchecked(sc);
   fprintf(stderr, "stack:\n");
-  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->show_stack_limit); op_loc -= 4, j++) /* s7_int (or uint64_t?) is correct -- not uint32_t */
+  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++) /* s7_int (or uint64_t?) is correct -- not uint32_t */
     fprintf(stderr, "  %s\n", op_names[stack_op(sc->stack, op_loc)]);
 }
 
@@ -8680,7 +8696,7 @@ void s7_show_full_stack(s7_scheme *sc)
     resize_stack_unchecked(sc);
   sc->stop_at_error = false;
   fprintf(stderr, "stack:\n");
-  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->show_stack_limit); op_loc -= 4, j++)
+  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++)
     {
       fprintf(stderr, "  %s: ", op_names[stack_op(sc->stack, op_loc)]);
       if (s7_is_valid(sc, stack_code(sc->stack, op_loc)))
@@ -9226,6 +9242,10 @@ static s7_pointer symbol_to_string_p_p(s7_scheme *sc, s7_pointer sym)
 {
   if (!is_symbol(sym))
     return(sole_arg_method_or_bust(sc, sym, sc->symbol_to_string_symbol, set_plist_1(sc, sym), sc->type_names[T_SYMBOL]));
+  if (symbol_name_length(sym) > sc->max_string_length)
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_3(sc, wrap_string(sc, "symbol->string symbol name is too large: (> ~D ~D) (*s7* 'max-string-length)", 76),
+			 wrap_integer(sc, symbol_name_length(sym)), wrap_integer(sc, sc->max_string_length)));
   return(inline_make_string_with_length(sc, symbol_name(sym), symbol_name_length(sym)));
 }
 
@@ -29026,7 +29046,7 @@ static s7_pointer g_list_to_string(s7_scheme *sc, s7_pointer args)
     return(nil_string);
   if (!s7_is_proper_list(sc, car(args)))
     return(method_or_bust_p(sc, car(args), sc->list_to_string_symbol,
-				     wrap_string(sc, "a (proper, non-circular) list of characters", 43)));
+			    wrap_string(sc, "a (proper, non-circular) list of characters", 43)));
   return(g_string_1(sc, car(args), sc->list_to_string_symbol));
 }
 #endif
@@ -29083,6 +29103,10 @@ static s7_pointer string_to_list_p_p(s7_scheme *sc, s7_pointer str)
   if (!is_string(str)) return(sole_arg_method_or_bust(sc, str, sc->string_to_list_symbol, set_plist_1(sc, str), sc->type_names[T_STRING]));
   len = string_length(str);
   if (len == 0) return(sc->nil);
+  if (len > sc->max_list_length)
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_3(sc, wrap_string(sc, "string->list length, ~D, is greater than (*s7* 'max-list-length), ~D", 68),
+			 wrap_integer(sc, len), wrap_integer(sc, sc->max_list_length)));
   check_free_heap_size(sc, len);
   val = (const uint8_t *)string_value(str);
   {
@@ -32856,8 +32880,12 @@ static s7_pointer complex_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     {
+#if WITH_CLANG_PP
+      return(c_complex_to_s7(sc, complex_vector(iterator_sequence(obj), iterator_position(obj)++)));
+#else
       set_a_bi(iterator_carrier(obj), complex_vector(iterator_sequence(obj), iterator_position(obj)++));
       return(iterator_carrier(obj));
+#endif
     }
   clear_mutable_number(iterator_carrier(obj));
   return(iterator_quit(obj));
@@ -41826,6 +41854,10 @@ s7_pointer s7_vector_to_list(s7_scheme *sc, s7_pointer vect)
 {
   const s7_int len = vector_length(vect);
   if (len == 0) return(sc->nil);
+  if (len > sc->max_list_length)
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_3(sc, wrap_string(sc, "vector->list length, ~D, is greater than (*s7* 'max-list-length), ~D", 68),
+			 wrap_integer(sc, len), wrap_integer(sc, sc->max_list_length)));
   begin_temp(sc->y, sc->nil);
   gc_protect_via_stack(sc, vect);
   check_free_heap_size(sc, 2 * len);
@@ -72271,7 +72303,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_EVAL_MACRO_MV: /* perhaps reader-cond expansion at eval-time (not at run-time) via ((let () reader-cond) ...)? */
       {
 	const opcode_t s_op = stack_top4_op(sc);
-	if ((S7_DEBUGGING) && (SHOW_EVAL_OPS))
+	if ((S7_DEBUGGING) && (SHOW_EVAL_OPS == 1)) /* the == 1 business is for clang++ */
 	  fprintf(stderr, "  eval_macro_mv splice %s with %s, code: %s, args: %s, value: %s\n",
 		  display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args), display_truncated(sc->value));
 	if ((s_op == OP_DO_STEP) || (s_op == OP_DEACTIVATE_GOTO) || (s_op == OP_LET1))
@@ -96895,10 +96927,10 @@ static s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args)
   #define Q_show_stack s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
   if ((!is_null(args)) && (s7_is_integer(car(args))))
     {
-      s7_int old_limit = sc->show_stack_limit;
-      sc->show_stack_limit = s7_integer(car(args));
+      s7_int old_limit = sc->max_show_stack_frames;
+      sc->max_show_stack_frames = s7_integer(car(args));
       s7_show_stack(sc);
-      sc->show_stack_limit = old_limit;
+      sc->max_show_stack_frames = old_limit;
     }
   else s7_show_stack(sc);
   return(sc->F);
@@ -99161,7 +99193,9 @@ static void init_features(s7_scheme *sc)
 
 #ifdef __clang__
   s7_provide(sc, "clang");
-  /* clang++ does not compile s7.c */
+  #if __cplusplus
+    s7_provide(sc, "clang++"); /* compiles and loads, but doesn't work yet */
+  #endif
 #endif
 #ifdef __GNUC__
   s7_provide(sc, "gcc");
@@ -100482,7 +100516,7 @@ s7_scheme *s7_init(void)
 #else
   sc->is_autoloading = true;
 #endif
-  sc->show_stack_limit = 20;
+  sc->max_show_stack_frames = 20;
 
   sc->heap_size = (INITIAL_HEAP_SIZE > 0) ? INITIAL_HEAP_SIZE : 64000;
   if ((sc->heap_size % 32) != 0)
@@ -101303,13 +101337,12 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * how to set sc->show_stack_limit for later s7_show_stack calls? "max_show_stack_frames"?
+ * how to set sc->max_show_stack_frames for later s7_show_stack calls?
  *   same for sc->stop_at_error [getters too for these], sc->short_print, recur_stack_size [sc->rec_len]? objstr_max_len
- * (set! (*s7* 'max-string-length) 12) (define (f) (map (lambda (x) (symbol->string (symbol "aaaaaaaaa" "bbbbbbbbb"))) '(0))) (f) -> no error
- *   same for vector->list string-list see s7test 101734/46 in t101-18
- *   (s7-optimize '((tree-memq 'a :a))) -> #f 11804 t101-31, #f should be #<undefined>? several others in t101-31
+ * (s7-optimize '((tree-memq 'a :a))) -> #f 11804 t101-31, #f should be #<undefined>? several others in t101-31
+ *      this calls s7_tree_memq via opt_b_7pp_fs which does not check for a non-list tree
  *   t101-35 has complaints about #<goto goto> as opposed to #<goto::goto>
  *   t101-38 53833 autoloading vs redef of quasiquote?
  *   tests7 fsanitize=address and utf8-test.scm string->byte-vector args is #f?
- * someday: clang++ by disabling all complex vector stuff: ugly!
+ * someday: clang++ export-dynamic or whatever is causing unbound symbols
  */
