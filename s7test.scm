@@ -11803,6 +11803,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (tree-memq 'a ()) #f)
 (test (tree-memq 'a :a) 'error)
 (test (tree-memq 'a (hash-table 'a 1)) 'error)
+(test (s7-optimize '((tree-memq 'a :a))) 'error)
 
 ;;; tree-count --------
 (test (tree-count 'x '(a b c)) 0)

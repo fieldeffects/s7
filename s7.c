@@ -1877,84 +1877,95 @@ static void init_types(void)
       t_exs_p[i] = false;
 #endif
     }
-  t_number_p[T_INTEGER] = true; t_number_p[T_RATIO] = true; t_number_p[T_REAL] = true; t_number_p[T_COMPLEX] = true;
-  t_number_p[T_BIG_INTEGER] = true; t_number_p[T_BIG_RATIO] = true; t_number_p[T_BIG_REAL] = true; t_number_p[T_BIG_COMPLEX] = true;
+  {
+    const int32_t nums[8] = {T_INTEGER, T_RATIO, T_REAL, T_COMPLEX, T_BIG_INTEGER, T_BIG_RATIO, T_BIG_REAL, T_BIG_COMPLEX};
+    for (int32_t i = 0; i < 8; i++) t_number_p[nums[i]] = true;
+  }
 
-  t_rational_p[T_INTEGER] = true; t_rational_p[T_RATIO] = true;
-  t_rational_p[T_BIG_INTEGER] = true; t_rational_p[T_BIG_RATIO] = true;
+  t_rational_p[T_INTEGER] = true;
+  t_rational_p[T_RATIO] = true;
+  t_rational_p[T_BIG_INTEGER] = true;
+  t_rational_p[T_BIG_RATIO] = true;
 
-  t_small_real_p[T_INTEGER] = true; t_small_real_p[T_RATIO] = true; t_small_real_p[T_REAL] = true;
+  t_small_real_p[T_INTEGER] = true;
+  t_small_real_p[T_RATIO] = true;
+  t_small_real_p[T_REAL] = true;
 
-  t_real_p[T_INTEGER] = true; t_real_p[T_RATIO] = true; t_real_p[T_REAL] = true;
-  t_real_p[T_BIG_INTEGER] = true; t_real_p[T_BIG_RATIO] = true; t_real_p[T_BIG_REAL] = true;
+  t_real_p[T_INTEGER] = true;
+  t_real_p[T_RATIO] = true;
+  t_real_p[T_REAL] = true;
+  t_real_p[T_BIG_INTEGER] = true;
+  t_real_p[T_BIG_RATIO] = true;
+  t_real_p[T_BIG_REAL] = true;
 
-  t_big_number_p[T_BIG_INTEGER] = true; t_big_number_p[T_BIG_RATIO] = true; t_big_number_p[T_BIG_REAL] = true; t_big_number_p[T_BIG_COMPLEX] = true;
-
-  t_structure_p[T_PAIR] = true;
-  t_structure_p[T_VECTOR] = true;
-  t_structure_p[T_HASH_TABLE] = true;
-  t_structure_p[T_SLOT] = true;
-  t_structure_p[T_LET] = true;
-  t_structure_p[T_ITERATOR] = true;
-  t_structure_p[T_C_OBJECT] = true; t_structure_p[T_C_POINTER] = true;
-
-  t_sequence_p[T_NIL] = true; t_sequence_p[T_PAIR] = true;
-  t_sequence_p[T_STRING] = true;
-  t_sequence_p[T_VECTOR] = true; t_sequence_p[T_INT_VECTOR] = true; t_sequence_p[T_FLOAT_VECTOR] = true;
-                                 t_sequence_p[T_BYTE_VECTOR] = true; t_sequence_p[T_COMPLEX_VECTOR] = true;
-  t_sequence_p[T_HASH_TABLE] = true;
-  t_sequence_p[T_LET] = true;
-  t_sequence_p[T_C_OBJECT] = true; /* this assumes the object has a length method? */
-
-  t_mappable_p[T_PAIR] = true;
-  t_mappable_p[T_STRING] = true;
-  t_mappable_p[T_VECTOR] = true; t_mappable_p[T_INT_VECTOR] = true; t_mappable_p[T_FLOAT_VECTOR] = true;
-                                 t_mappable_p[T_BYTE_VECTOR] = true; t_mappable_p[T_COMPLEX_VECTOR] = true;
-  t_mappable_p[T_HASH_TABLE] = true;
-  t_mappable_p[T_LET] = true;
-  t_mappable_p[T_C_OBJECT] = true;
-  t_mappable_p[T_ITERATOR] = true;
-  t_mappable_p[T_C_MACRO] = true;
-  t_mappable_p[T_MACRO] = true; t_mappable_p[T_MACRO_STAR] = true;
-  t_mappable_p[T_BACRO] = true; t_mappable_p[T_BACRO_STAR] = true;
-  t_mappable_p[T_CLOSURE] = true; t_mappable_p[T_CLOSURE_STAR] = true;
-
-  t_vector_p[T_VECTOR] = true; t_vector_p[T_INT_VECTOR] = true; t_vector_p[T_FLOAT_VECTOR] = true;
-                               t_vector_p[T_BYTE_VECTOR] = true; t_vector_p[T_COMPLEX_VECTOR] = true;
-
-  t_applicable_p[T_PAIR] = true;
-  t_applicable_p[T_STRING] = true;
-  t_applicable_p[T_VECTOR] = true; t_applicable_p[T_INT_VECTOR] = true; t_applicable_p[T_FLOAT_VECTOR] = true;
-                                   t_applicable_p[T_BYTE_VECTOR] = true; t_applicable_p[T_COMPLEX_VECTOR] = true;
-  t_applicable_p[T_HASH_TABLE] = true;
-  t_applicable_p[T_ITERATOR] = true;
-  t_applicable_p[T_LET] = true;
-  t_applicable_p[T_C_OBJECT] = true;
-  t_applicable_p[T_C_MACRO] = true;
-  t_applicable_p[T_MACRO] = true; t_applicable_p[T_MACRO_STAR] = true;
-  t_applicable_p[T_BACRO] = true; t_applicable_p[T_BACRO_STAR] = true;
-  t_applicable_p[T_SYNTAX] = true;
-  t_applicable_p[T_C_FUNCTION] = true; t_applicable_p[T_C_FUNCTION_STAR] = true; t_applicable_p[T_C_RST_NO_REQ_FUNCTION] = true;
-  t_applicable_p[T_CLOSURE] = true; t_applicable_p[T_CLOSURE_STAR] = true;
-  t_applicable_p[T_GOTO] = true; t_applicable_p[T_CONTINUATION] = true;
+  t_big_number_p[T_BIG_INTEGER] = true;
+  t_big_number_p[T_BIG_RATIO] = true;
+  t_big_number_p[T_BIG_REAL] = true;
+  t_big_number_p[T_BIG_COMPLEX] = true;
+  
+  {
+    const int32_t recs[8] = {T_PAIR, T_VECTOR, T_HASH_TABLE, T_SLOT, T_LET, T_ITERATOR, T_C_OBJECT, T_C_POINTER};
+    for (int32_t i = 0; i < 8; i++) t_structure_p[recs[i]] = true;
+  }
+  {
+    const int32_t seqs[11] = {
+      T_NIL, T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE, T_LET, T_C_OBJECT};
+    /* this assumes the object has a length method? */
+    for (int32_t i = 0; i < 11; i++) t_sequence_p[seqs[i]] = true;
+  }
+  {
+    const int32_t maps[18] = {
+      T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE, 
+      T_LET, T_C_OBJECT, T_ITERATOR, T_C_MACRO, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR, T_CLOSURE, T_CLOSURE_STAR};
+    for (int32_t i = 0; i < 18; i++) t_mappable_p[maps[i]] = true;
+  }
+  {
+    const int32_t appls[24] = {
+      T_PAIR, T_STRING, T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR, 
+      T_HASH_TABLE, T_ITERATOR, T_LET, T_C_OBJECT, T_C_MACRO, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR,
+      T_SYNTAX, T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION,
+      T_CLOSURE, T_CLOSURE_STAR, T_GOTO, T_CONTINUATION};
+    for (int32_t i = 0; i < 24; i++) t_applicable_p[appls[i]] = true;
+  }
+  {
+    const int32_t immuts[15] = {
+      T_PAIR, T_UNDEFINED, T_SYMBOL, T_STRING, T_C_OBJECT, T_C_POINTER, T_VECTOR, T_FLOAT_VECTOR, T_INT_VECTOR, 
+      T_BYTE_VECTOR, T_COMPLEX_VECTOR, T_HASH_TABLE, T_LET, T_SLOT, T_RANDOM_STATE};
+    for (int32_t i = 0; i < 15; i++) t_immutable_p[immuts[i]] = false;
+    /* T_ITERATOR, T_INPUT_PORT, T_OUTPUT_PORT ?? */
+  }
+  {
+    const int32_t vecs[5] = {T_VECTOR, T_INT_VECTOR, T_FLOAT_VECTOR, T_BYTE_VECTOR, T_COMPLEX_VECTOR};
+    for (int32_t i = 0; i < 5; i++) t_vector_p[vecs[i]] = true;
+  }
 
   /* t_procedure_p[T_C_OBJECT] = true; */
-  t_procedure_p[T_C_FUNCTION] = true; t_procedure_p[T_C_FUNCTION_STAR] = true; t_procedure_p[T_C_RST_NO_REQ_FUNCTION] = true;
-  t_procedure_p[T_CLOSURE] = true; t_procedure_p[T_CLOSURE_STAR] = true;
-  t_procedure_p[T_GOTO] = true; t_procedure_p[T_CONTINUATION] = true;
+  t_procedure_p[T_C_FUNCTION] = true;
+  t_procedure_p[T_C_FUNCTION_STAR] = true;
+  t_procedure_p[T_C_RST_NO_REQ_FUNCTION] = true;
+  t_procedure_p[T_CLOSURE] = true;
+  t_procedure_p[T_CLOSURE_STAR] = true;
+  t_procedure_p[T_GOTO] = true;
+  t_procedure_p[T_CONTINUATION] = true;
 
   for (int32_t i = T_CLOSURE; i < NUM_TYPES; i++) t_macro_setter_p[i] = true;
   t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
 
   t_any_macro_p[T_C_MACRO] = true;
-  t_any_macro_p[T_MACRO] = true; t_any_macro_p[T_MACRO_STAR] = true;
-  t_any_macro_p[T_BACRO] = true; t_any_macro_p[T_BACRO_STAR] = true;
+  t_any_macro_p[T_MACRO] = true;
+  t_any_macro_p[T_MACRO_STAR] = true;
+  t_any_macro_p[T_BACRO] = true;
+  t_any_macro_p[T_BACRO_STAR] = true;
 
-  t_any_closure_p[T_CLOSURE] = true; t_any_closure_p[T_CLOSURE_STAR] = true;
+  t_any_closure_p[T_CLOSURE] = true;
+  t_any_closure_p[T_CLOSURE_STAR] = true;
 
-  t_has_closure_let[T_MACRO] = true; t_has_closure_let[T_MACRO_STAR] = true;
-  t_has_closure_let[T_BACRO] = true; t_has_closure_let[T_BACRO_STAR] = true;
-  t_has_closure_let[T_CLOSURE] = true; t_has_closure_let[T_CLOSURE_STAR] = true;
+  t_has_closure_let[T_MACRO] = true;
+  t_has_closure_let[T_MACRO_STAR] = true;
+  t_has_closure_let[T_BACRO] = true;
+  t_has_closure_let[T_BACRO_STAR] = true;
+  t_has_closure_let[T_CLOSURE] = true;
+  t_has_closure_let[T_CLOSURE_STAR] = true;
 
   t_simple_p[T_NIL] = true;
   /* t_simple_p[T_UNDEFINED] = true; */ /* only #<undefined> itself will work with eq? */
@@ -1964,23 +1975,13 @@ static void init_types(void)
   t_simple_p[T_SYMBOL] = true;
   t_simple_p[T_SYNTAX] = true;
   t_simple_p[T_C_MACRO] = true;
-  t_simple_p[T_C_FUNCTION] = true; t_simple_p[T_C_FUNCTION_STAR] = true; t_simple_p[T_C_RST_NO_REQ_FUNCTION] = true;
+  t_simple_p[T_C_FUNCTION] = true;
+  t_simple_p[T_C_FUNCTION_STAR] = true;
+  t_simple_p[T_C_RST_NO_REQ_FUNCTION] = true;
   /* not completely sure about the next ones */
   /* t_simple_p[T_LET] = true; */ /* this needs let_equal in member et al, 29-Nov-22 */
-  t_simple_p[T_INPUT_PORT] = true; t_simple_p[T_OUTPUT_PORT] = true;
-
-  t_immutable_p[T_PAIR] = false;
-  t_immutable_p[T_UNDEFINED] = false;
-  t_immutable_p[T_SYMBOL] = false;
-  t_immutable_p[T_STRING] = false;
-  t_immutable_p[T_C_OBJECT] = false; t_immutable_p[T_C_POINTER] = false;
-  t_immutable_p[T_VECTOR] = false; t_immutable_p[T_FLOAT_VECTOR] = false; t_immutable_p[T_INT_VECTOR] = false;
-                                   t_immutable_p[T_BYTE_VECTOR] = false; t_immutable_p[T_COMPLEX_VECTOR] = false;
-  t_immutable_p[T_HASH_TABLE] = false;
-  t_immutable_p[T_LET] = false;
-  /* t_immutable_p[T_ITERATOR] = false; t_immutable_p[T_INPUT_PORT] = false; t_immutable_p[T_OUTPUT_PORT] = false; */ /* ?? */
-  t_immutable_p[T_SLOT] = false;
-  t_immutable_p[T_RANDOM_STATE] = false;
+  t_simple_p[T_INPUT_PORT] = true;
+  t_simple_p[T_OUTPUT_PORT] = true;
 
 #if S7_DEBUGGING
   t_ext_p[T_UNUSED] = true;
@@ -1990,7 +1991,10 @@ static void init_types(void)
   t_ext_p[T_CATCH] = true;
   t_ext_p[T_COUNTER] = true;
 #if !WITH_GMP
-  t_ext_p[T_BIG_INTEGER] = true; t_ext_p[T_BIG_RATIO] = true; t_ext_p[T_BIG_REAL] = true; t_ext_p[T_BIG_COMPLEX] = true;
+  t_ext_p[T_BIG_INTEGER] = true;
+  t_ext_p[T_BIG_RATIO] = true;
+  t_ext_p[T_BIG_REAL] = true;
+  t_ext_p[T_BIG_COMPLEX] = true;
 #endif
   /* these cases are errors (null pointer, T_FREE checked by check_nref called by check_ref_exs) */
   t_exs_p[T_STACK] = true;
@@ -1998,7 +2002,10 @@ static void init_types(void)
   t_exs_p[T_CATCH] = true;
   t_exs_p[T_COUNTER] = true;
 #if !WITH_GMP
-  t_exs_p[T_BIG_INTEGER] = true; t_exs_p[T_BIG_RATIO] = true; t_exs_p[T_BIG_REAL] = true; t_exs_p[T_BIG_COMPLEX] = true;
+  t_exs_p[T_BIG_INTEGER] = true;
+  t_exs_p[T_BIG_RATIO] = true;
+  t_exs_p[T_BIG_REAL] = true;
+  t_exs_p[T_BIG_COMPLEX] = true;
 #endif
 #endif
 }
@@ -10374,6 +10381,9 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer e, s7_pointer bindings, s7_
 	      (is_syntax_or_qq(global_value(sym))))
 	    wrong_type_error_nr(sc, caller, 2, sym, wrap_string(sc, "a non-syntactic symbol", 22));
 	  /* this is a local redefinition which we accept elsewhere: (let ((if 3)) if) -> 3 */
+	  /*   so s7_inlet (which calls sublet) differs from g_inlet? which is correct? */
+	  /*   (define (f1) (with-let (sublet (curlet)) (inlet 'quasiquote 1))) (f1) */
+
 #endif
 	  /* here we know new_e is a let and is not rootlet */
 	  if (!slot)
@@ -10496,7 +10506,7 @@ static s7_pointer inlet_p_pp(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
   }
 }
 
-static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...)
+static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in *->let */
 {
   va_list ap;
   const s7_pointer new_e = make_let(sc, sc->rootlet);
@@ -38713,24 +38723,28 @@ static inline bool tree_memq_1(s7_scheme *sc, s7_pointer sym, s7_pointer tree)  
 bool s7_tree_memq(s7_scheme *sc, s7_pointer sym, s7_pointer tree)
 {
   if (sym == tree) return(true);
-  if (!is_pair(tree)) return(false);
+  if (!is_pair(tree)) return(false); /* this happens a lot */
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
     error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-memq: tree is cyclic: ~S", 29), tree));
   return(tree_memq_1(sc, sym, tree));
+}
+
+static bool tree_memq_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer tree)
+{
+  if (!is_list(tree))
+    {
+      if (!has_active_methods(sc, tree))
+	wrong_type_error_nr(sc, sc->tree_memq_symbol, 2, tree, a_list_string);
+      return(find_and_apply_method(sc, tree, sc->tree_memq_symbol, set_mlist_2(sc, sym, tree)));
+    }
+  return(s7_tree_memq(sc, sym, tree));
 }
 
 static s7_pointer g_tree_memq(s7_scheme *sc, s7_pointer args)
 {
   #define H_tree_memq "(tree-memq obj tree) is a tree-oriented version of memq, but returning #t if the object is in the tree."
   #define Q_tree_memq s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, sc->is_list_symbol)
-  s7_pointer tree = cadr(args);
-  if (!is_list(tree)) /* arg2 */
-    {
-      if (!has_active_methods(sc, tree))
-	wrong_type_error_nr(sc, sc->tree_memq_symbol, 2, tree, a_list_string);
-      return(find_and_apply_method(sc, tree, sc->tree_memq_symbol, args));
-    }
-  return(make_boolean(sc, s7_tree_memq(sc, car(args), tree)));
+  return(make_boolean(sc, tree_memq_b_7pp(sc, car(args), cadr(args))));
 }
 
 static /* inline */ bool tree_including_quote_memq(s7_scheme *sc, s7_pointer sym, s7_pointer tree)    /* sym need not be a symbol */
@@ -98936,7 +98950,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_b_7p_function(sc, global_value(sc->is_provided_symbol), is_provided_b_7p);
   s7_set_b_7p_function(sc, global_value(sc->is_defined_symbol), is_defined_b_7p);
   s7_set_b_7pp_function(sc, global_value(sc->is_defined_symbol), is_defined_b_7pp);
-  s7_set_b_7pp_function(sc, global_value(sc->tree_memq_symbol), s7_tree_memq);
+  s7_set_b_7pp_function(sc, global_value(sc->tree_memq_symbol), tree_memq_b_7pp);
   s7_set_b_7p_function(sc, global_value(sc->tree_is_cyclic_symbol), tree_is_cyclic);
   s7_set_b_7pp_function(sc, global_value(sc->tree_set_memq_symbol), tree_set_memq_b_7pp);
   s7_set_p_pp_function(sc, global_value(sc->tree_set_memq_symbol), tree_set_memq_p_pp);
@@ -101276,13 +101290,13 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1824
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
- * dup                3788   2239   2012   1994
+ * dup                3788   2239   2012   1990
  * tread              2421   2408   2241   2245
  * tcopy              5546   2375   2352   2342
  * tload                     2404   2506   2465
  * trclo       8248   2782   2634   2499   2475
  * fbench      2933   2583   2430   2536   2536
- * tmat               3042   2578   2522   2627 [do_is_safe 30]
+ * tmat               3042   2578   2522   2614 [do_is_safe 30]
  * tsort       3683   3104   2804   2858   2858
  * titer       4550   3349   2985   2917   2908
  * tio                3752   3620   3127   3132
@@ -101291,12 +101305,12 @@ int main(int argc, char **argv)
  * teq                4045   3486   3556   3570
  * tmac               4373   4193   4024   3932
  * tcomplex           3869   3844   4215   4192
- * tcase              4793   4430   4376   4378
+ * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4378
  * tlet        11.0   6974   5980   4470   4465
  * tfft               7729   4476   4538   4568 [do_is_safe 8]
  * tshoot             5447   5055   4833   4780
- * tstar              6705   5278   5059   5055 [let_set_2 +10, setter_p_pp +12]
+ * tstar              6705   5278   5059   5067 [let_set_2 +10, setter_p_pp +12, starlet_set_1 +9]
  * tnum               6013   5396   5402   5368
  * concordance 10.0   6095   5165   5345   5398
  * tlist       9219   7546   6240   5770   5785
@@ -101337,12 +101351,5 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * how to set sc->max_show_stack_frames for later s7_show_stack calls?
- *   same for sc->stop_at_error [getters too for these], sc->short_print, recur_stack_size [sc->rec_len]? objstr_max_len
- * (s7-optimize '((tree-memq 'a :a))) -> #f 11804 t101-31, #f should be #<undefined>? several others in t101-31
- *      this calls s7_tree_memq via opt_b_7pp_fs which does not check for a non-list tree
- *   t101-35 has complaints about #<goto goto> as opposed to #<goto::goto>
- *   t101-38 53833 autoloading vs redef of quasiquote?
- *   tests7 fsanitize=address and utf8-test.scm string->byte-vector args is #f?
  * someday: clang++ export-dynamic or whatever is causing unbound symbols
  */
