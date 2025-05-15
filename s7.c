@@ -32823,6 +32823,9 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
 
   if (lst)
     {
+#if 0
+      fprintf(stderr, "[  %" ld64 "]: ", iterator_position(iterator));
+#endif
       hash_iterator_entry(iterator) = hash_entry_next(lst);
       return(hash_entry_to_cons(sc, lst, iterator_carrier(iterator)));
     }
@@ -32836,6 +32839,9 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
       if (x)
 	{
 	  iterator_position(iterator) = loc;
+#if 0
+	  fprintf(stderr, "[%" ld64 "]: ", iterator_position(iterator));
+#endif
 	  hash_iterator_entry(iterator) = hash_entry_next(x);
 	  return(hash_entry_to_cons(sc, x, iterator_carrier(iterator)));
 	}}
@@ -52912,16 +52918,16 @@ static s7_pointer vector_to_let(s7_scheme *sc, s7_pointer obj)
       s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
       for (s7_int i = 0; i < SYMBOL_TABLE_SIZE; i++)
 	{
-	  s7_int j;
+	  s7_int entries;
 	  s7_pointer p = vector_element(sc->symbol_table, i);
-	  for (j = 0; is_pair(p); p = cdr(p), j++);
-	  if (j == 0) zeros++; else
-	    if (j == 1) ones++;  else
-	      if (j == 2) twos++; else
+	  for (entries = 0; is_pair(p); p = cdr(p), entries++);
+	  if (entries == 0) zeros++; else
+	    if (entries == 1) ones++;  else
+	      if (entries == 2) twos++; else
 		biggies++;
-	  if (j > max_len) max_len = j;
+	  if (entries > max_len) max_len = entries;
 	}
-      s7_varlet(sc, let, make_symbol(sc, "stats:0|1|2|n|max", 17),
+      s7_varlet(sc, let, make_symbol(sc, "stats:empty|1|2|n|most", 22),
 		cons(sc, make_integer(sc, zeros),
 		     cons(sc, make_integer(sc, ones),
 			  cons(sc, make_integer(sc, twos),
@@ -53009,6 +53015,7 @@ static s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer obj)
   else hash_table_checker_to_let(sc, let, obj);
 
 #if S7_DEBUGGING
+  s7_varlet(sc, let, make_symbol(sc, "mask", 4), make_integer(sc, hash_table_mask(obj)));
   if (hash_table_entries(obj) > 0)
     {
       s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
@@ -53016,15 +53023,15 @@ static s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer obj)
       for (s7_int i = 0; i < hash_len; i++)
 	{
 	  hash_entry_t *entry = hash_table_element(obj, i);
-	  s7_int j;
-	  for (j = 0; entry; entry = hash_entry_next(entry), j++);
-	  if (j == 0) zeros++; else
-	    if (j == 1) ones++;  else
-	      if (j == 2) twos++; else
+	  s7_int entries;
+	  for (entries = 0; entry; entry = hash_entry_next(entry), entries++);
+	  if (entries == 0) zeros++; else
+	    if (entries == 1) ones++;  else
+	      if (entries == 2) twos++; else
 		biggies++;
-	  if (j > max_len) max_len = j;
+	  if (entries > max_len) max_len = entries;
 	}
-      s7_varlet(sc, let, make_symbol(sc, "hash-stats:0|1|2|n|max", 22),
+      s7_varlet(sc, let, make_symbol(sc, "hash-stats:empty|1|2|n|most", 27),
 		cons(sc, make_integer(sc, zeros),
 		     cons(sc, make_integer(sc, ones),
 			  cons(sc, make_integer(sc, twos),
