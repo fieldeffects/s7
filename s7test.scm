@@ -8636,6 +8636,16 @@ i" (lambda (p) (eval (read p)))) pi)
     (test (bv 1) 32)
     (test (copy #i(1 2 321) (make-byte-vector 3)) 'error)))
 
+;; coverage test:
+(let ()
+  (define (h2)
+    (let ((v (make-vector 10 1 byte?))) ; byte_vector_set_p_pip_direct
+      (do ((i 0 (+ i 1)))
+	  ((= i 10) (vector-ref v 0))
+	(vector-set! v i 2))))
+  (unless (= (h2) 2)
+    (format *stderr* "h2: ~S~%" (h2))))
+
 (test (copy #i(31 32 321) (make-string 3)) 'error)
 (test (copy #(31 32 321) (make-byte-vector 3)) 'error)
 (test (copy '(31 32 321) (make-byte-vector 3)) 'error)
@@ -55750,13 +55760,15 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ((h (hash-table :a 1 :b 2)))
   (test (object->let h)
         (if (provided? 'debugging) ; this test is easily confused
-            (inlet :hash-stats:0|1|2|n|max '(6 2 0 0 1) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
+            ;;(inlet :hash-stats:0|1|2|n|max '(6 2 0 0 1) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
+            (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function 'eq? 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function 'eq?))))
 
 (let ((h (hash-table 1 1 2 2)))
   (test (object->let h)
         (if (provided? 'debugging)
-            (inlet 'hash-stats:0|1|2|n|max '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
+            ;;(inlet 'hash-stats:0|1|2|n|max '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
+            (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function '=))))
 
 (let ((h (make-hash-table 8 string=?))) (test (object->let h) (inlet :value h :type 'hash-table? :size 8 :entries 0 :mutable? #t :function 'string=?)))

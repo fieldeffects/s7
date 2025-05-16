@@ -8666,7 +8666,6 @@ static uint32_t resize_stack_unchecked(s7_scheme *sc)
   block_t *nb = reallocate(sc, ob, new_size * sizeof(s7_pointer));
   block_info(nb) = NULL;
   stack_block(sc->stack) = nb;
-  /* if (block_index(nb) == TOP_BLOCK_LIST) fprintf(stderr, "%s[%d]: top %u\n", __func__, __LINE__, new_size); */
   stack_elements(sc->stack) = (s7_pointer *)block_data(nb);
   {
     s7_pointer *orig = stack_elements(sc->stack);
@@ -11561,8 +11560,9 @@ static s7_pointer cur_op_to_caller(s7_scheme *sc, opcode_t op)
     case OP_MACRO_STAR:            return(sc->macro_star_symbol);
     case OP_BACRO:                 return(sc->bacro_symbol);
     case OP_BACRO_STAR:            return(sc->bacro_star_symbol);
+    default:
+      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: %s?\n", __func__, __LINE__, op_names[op]);
     }
-  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: %s?\n", __func__, __LINE__, op_names[op]);
   return(NULL);
 }
 
@@ -32823,9 +32823,6 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
 
   if (lst)
     {
-#if 0
-      fprintf(stderr, "[  %" ld64 "]: ", iterator_position(iterator));
-#endif
       hash_iterator_entry(iterator) = hash_entry_next(lst);
       return(hash_entry_to_cons(sc, lst, iterator_carrier(iterator)));
     }
@@ -32839,9 +32836,6 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
       if (x)
 	{
 	  iterator_position(iterator) = loc;
-#if 0
-	  fprintf(stderr, "[%" ld64 "]: ", iterator_position(iterator));
-#endif
 	  hash_iterator_entry(iterator) = hash_entry_next(x);
 	  return(hash_entry_to_cons(sc, x, iterator_carrier(iterator)));
 	}}
@@ -33203,10 +33197,8 @@ or #t; in the latter case s7 chooses an appropriate value."
 		    iterator_next(iter) = let_iterate_carried;
 		  else
 		    if (!iterator_carrier(iter))
-		      {
-			/* if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: carrier null, %s\n", __func__, __LINE__, display(iterator_sequence(iter))); */
-			return(iter); /* don't set has_carrier because GC will segfault upon gc_mark(iterator_carrier(iter)) */
-		      }}
+		      return(iter); /* don't set has_carrier because GC will segfault upon gc_mark(iterator_carrier(iter)) */
+		}
 	      break;
 	    default:
 	      return(iter);
@@ -44486,8 +44478,7 @@ static s7_int byte_vector_set_i_7pii_direct(s7_scheme *unused_sc, s7_pointer p1,
 }
 
 static s7_pointer byte_vector_set_p_pip_direct(s7_scheme *unused_sc, s7_pointer p1, s7_int i1, s7_pointer p2)
-{ /* uncallable */
-  if (S7_DEBUGGING) fprintf(stderr, "%s called?\n", __func__);
+{
   byte_vector(p1, i1) = (uint8_t)s7_integer(p2); return(p2);
 }
 
@@ -46899,10 +46890,6 @@ static void init_hash_maps(void)
   default_hash_checks[T_CHARACTER] =  hash_char;
 }
 
-#if S7_DEBUGGING & (0)
-static s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer obj);
-#endif
-
 static void resize_hash_table(s7_scheme *sc, s7_pointer table)
 {
   const s7_int entries = hash_table_entries(table);
@@ -46911,9 +46898,6 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
   const s7_int old_size = hash_table_size(table);
   const s7_int new_size = old_size * 4;
   const s7_int hash_mask = new_size - 1;
-#if S7_DEBUGGING & (0)
-  const s7_pointer old_data = s7_gc_protect_via_stack(sc, slot_value(symbol_to_local_slot(sc, make_symbol(sc, "stats:0|1|2|n|max", 17), hash_table_to_let(sc, table))));
-#endif
   block_t *np = (block_t *)callocate(sc, new_size * sizeof(hash_entry_t *));
   hash_entry_t **new_els = (hash_entry_t **)(block_data(np));
 
@@ -46933,11 +46917,6 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
   hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
   hash_table_set_procedures(table, dproc);
   hash_table_entries(table) = entries;
-#if S7_DEBUGGING & (0)
-  fprintf(stderr, "%s: %s -> ", __func__, display(old_data));
-  unstack_gc_protect(sc);
-  fprintf(stderr, "%s\n", display(slot_value(symbol_to_local_slot(sc, make_symbol(sc, "stats:0|1|2|n|max", 17), hash_table_to_let(sc, table)))));
-#endif
 }
 
 
@@ -47878,8 +47857,8 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
 				       bool simple, s7_function bool_setter)
 {
   s7_pointer bfunc;
-  s7_pointer func = s7_make_typed_function(sc, name, fnc, 1, optional_args, false, doc, signature); /* includes "safe" bit */
-  s7_pointer sym = T_Sym(c_function_symbol(func));
+  const s7_pointer func = s7_make_typed_function(sc, name, fnc, 1, optional_args, false, doc, signature); /* includes "safe" bit */
+  const s7_pointer sym = T_Sym(c_function_symbol(func));
   s7_define(sc, sc->rootlet, sym, func);
   if (sym_to_type != T_FREE) symbol_set_type(sym, sym_to_type);
   c_function_set_marker(func, marker);
@@ -47957,7 +47936,7 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
 
       for (s7_int i = 0; i < n_args; p = cdr(p), i++)
 	{
-	  s7_pointer arg = car(p);
+	  const s7_pointer arg = car(p);
 	  if (arg == sc->allow_other_keys_keyword)
 	    {
 	      if (is_not_null(cdr(p)))
@@ -48704,7 +48683,7 @@ s7_pointer s7_c_object_set_let(s7_scheme *sc, s7_pointer obj, s7_pointer e)
 
 static s7_pointer g_c_object_set_let(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer obj = car(args), e = cadr(args);
+  const s7_pointer obj = car(args), e = cadr(args);
   if (is_immutable(obj))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set ~S's let: it is immutable", 35), obj));
   if (!is_let(e))
@@ -53015,7 +52994,7 @@ static s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer obj)
   else hash_table_checker_to_let(sc, let, obj);
 
 #if S7_DEBUGGING
-  s7_varlet(sc, let, make_symbol(sc, "mask", 4), make_integer(sc, hash_table_mask(obj)));
+  /* s7_varlet(sc, let, make_symbol(sc, "mask", 4), make_integer(sc, hash_table_mask(obj))); */
   if (hash_table_entries(obj) > 0)
     {
       s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
@@ -53123,9 +53102,9 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer obj)
 	    const s7_int gc_loc1 = gc_protect_1(sc, iter);
 	    while (true)
 	      {
-		s7_pointer x = s7_iterate(sc, iter);
+		s7_pointer p = s7_iterate(sc, iter);
 		if (iterator_is_at_end(iter)) break;
-		s7_varlet(sc, let, car(x), cdr(x));
+		s7_varlet(sc, let, car(p), cdr(p));
 	      }
 	    s7_gc_unprotect_at(sc, gc_loc1);
 	  }
@@ -53255,7 +53234,6 @@ static s7_pointer closure_to_let(s7_scheme *sc, s7_pointer obj)
 	  s7_varlet(sc, let, sc->file_symbol, sc->file_names[let_file(flet)]);
 	  s7_varlet(sc, let, sc->line_symbol, make_integer(sc, let_line(flet)));
 	}}
-
   if (closure_setter_or_map_list(obj) != sc->F)
     s7_varlet(sc, let, sc->local_setter_symbol, closure_setter_or_map_list(obj));
 
@@ -53367,8 +53345,7 @@ static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
     case T_CLOSURE: case T_CLOSURE_STAR: case T_MACRO: case T_MACRO_STAR: case T_BACRO: case T_BACRO_STAR:
       return(closure_to_let(sc, obj));
 
-    case T_C_MACRO: case T_C_FUNCTION_STAR:
-    case T_C_FUNCTION: case T_C_RST_NO_REQ_FUNCTION:
+    case T_C_MACRO: case T_C_FUNCTION_STAR: case T_C_FUNCTION: case T_C_RST_NO_REQ_FUNCTION:
       return(c_function_to_let(sc, obj));
 
     default:
@@ -53926,19 +53903,21 @@ static s7_pointer g_profile_in(s7_scheme *sc, s7_pointer args) /* only external 
 
 static s7_pointer profile_info_out(s7_scheme *sc)
 {
-  s7_pointer p, pp, vs, vi, vn, vf, vl, matches;
+  s7_pointer new_list, vs, vi, vn, vf, vl, matches;
   profile_data_t *pd = sc->profile_data;
   if ((!pd) || (pd->top == 0)) return(sc->F);
-  p = make_list(sc, 7, sc->F);
-  set_car(sc->elist_7, p); /* protect p */
-  set_car(p, vs = make_simple_vector(sc, pd->top));
-  set_car(cdr(p), vi = make_simple_int_vector(sc, pd->top * pd_block_size));
-  set_car(cddr(p), make_integer(sc, ticks_per_second()));
-  pp = cdddr(p);
-  set_car(pp, vn = make_simple_vector(sc, pd->top));
-  set_car(cdr(pp), vf = make_simple_vector(sc, pd->top));
-  set_car(cddr(pp), vl = make_simple_int_vector(sc, pd->top));
-  matches = cdddr(pp);
+  new_list = make_list(sc, 7, sc->F);
+  set_car(sc->elist_7, new_list); /* protect new_list */
+  set_car(new_list, vs = make_simple_vector(sc, pd->top));
+  set_car(cdr(new_list), vi = make_simple_int_vector(sc, pd->top * pd_block_size));
+  set_car(cddr(new_list), make_integer(sc, ticks_per_second()));
+  {
+    s7_pointer mid_list = cdddr(new_list);
+    set_car(mid_list, vn = make_simple_vector(sc, pd->top));
+    set_car(cdr(mid_list), vf = make_simple_vector(sc, pd->top));
+    set_car(cddr(mid_list), vl = make_simple_int_vector(sc, pd->top));
+    matches = cdddr(mid_list);
+  }
   set_car(matches, sc->nil);
   for (s7_int i = 0; i < pd->top; i++)
     {
@@ -53958,7 +53937,7 @@ static s7_pointer profile_info_out(s7_scheme *sc)
   memcpy((void *)int_vector_ints(vl), (void *)pd->lines, pd->top * sizeof(s7_int));
   memcpy((void *)int_vector_ints(vi), (void *)pd->timing_data, pd->top * pd_block_size * sizeof(s7_int));
   set_car(sc->elist_7, sc->unused);
-  return(p);
+  return(new_list);
 }
 
 static s7_pointer clear_profile_info(s7_scheme *sc)
@@ -55652,8 +55631,8 @@ static s7_pointer set_c_function_star_args(s7_scheme *sc)
 	    }
 	  else
 	    {
-	      s7_pointer p;
-	      for (j = 0, p = call_args; j < n_args; j++, p = cdr(p))
+	      s7_pointer pars;
+	      for (j = 0, pars = call_args; j < n_args; j++, pars = cdr(pars))
 		if (df[j] == keyword_symbol(car(karg)))
 		  break;
 	      if (j == n_args)
@@ -55675,11 +55654,11 @@ static s7_pointer set_c_function_star_args(s7_scheme *sc)
 		}
 	      else
 		{
-		  if (is_checked(p))
+		  if (is_checked(pars))
 		    {
 		      if (!is_safe_procedure(func)) unstack_gc_protect(sc);
 		      error_nr(sc, sc->wrong_type_arg_symbol,
-			       set_elist_3(sc, parameter_set_twice_string, car(p), sc->args));
+			       set_elist_3(sc, parameter_set_twice_string, car(pars), sc->args));
 		    }
 		  if (!is_pair(cdr(karg)))
 		    {
@@ -55687,9 +55666,9 @@ static s7_pointer set_c_function_star_args(s7_scheme *sc)
 		      error_nr(sc, sc->syntax_error_symbol,
 			       set_elist_4(sc, wrap_string(sc, "~A: key ~S, but no value: ~S", 28), func, car(karg), sc->args));
 		    }
-		  set_checked(p);
+		  set_checked(pars);
 		  karg = cdr(karg);
-		  set_car(p, car(karg));
+		  set_car(pars, car(karg));
 		  kpar = cdr(kpar);
 		}}
 	if ((!is_null(karg)) && (!c_function_allows_other_keys(func)))
@@ -75527,7 +75506,7 @@ static bool vars_opt_ok(s7_scheme *sc, s7_pointer vars, int32_t hop, s7_pointer 
     {
       const s7_pointer init = cadar(p);
       const s7_pointer var = caar(p);  /* (define (f) (let ((+ -)) (with-let (curlet) (#_integer? (+))))) (f) */
-      if (/* (is_normal_symbol(var)) && */ (is_defined_initial(var)) &&  /* is_normal_symbol is checked above in vars_syntax_ok */
+      if ((is_defined_initial(var)) &&  /* is_normal_symbol is checked above in vars_syntax_ok */
 	  (is_slot(global_slot(var))) && (is_c_function(global_value(var))))
 	{ /* this is ridiculous TODO: vars_opt_ok needs to be smarter! */
 	  return(false);
@@ -84099,7 +84078,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
    *   we can free var_list if return(false) not after (!do_is_safe...), but it seems to make no difference, or be slightly slower
    */
   const s7_pointer code = sc->code; /* only used once, but I worry about sc->code changing */
-  /* if (DO_PRINT) fprintf(stderr, "  %s[%d]: %s, stepper: %s\n", __func__, __LINE__, display(body), display(stepper)); */
   for (s7_pointer exprs = body; is_pair(exprs); exprs = cdr(exprs))
     {
       const s7_pointer expr = car(exprs);
@@ -84302,10 +84280,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 	      }
 	    else
 	      {
-#if 0
-		if (DO_PRINT) fprintf(stderr, "%s[%d]: expr: %s, setter: %d, saver: %d, stepper: %s\n",
-				      __func__, __LINE__, display(expr), is_setter(head), is_saver(head), display(stepper));
-#endif
 		if ((is_pair(expr)) && (is_pair(cdr(expr))))
 		  {
 		    if ((is_saver(head)) && (direct_translucent_member(stepper, cdr(expr))))
@@ -84313,7 +84287,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 		    if (is_setter(head)) /* tree_inspect_stepper in tmp? */
 		      {
 			s7_pointer arg;
-			/* fprintf(stderr, "setter: %s\n", display(head)); */
 			for (arg = cdr(expr); is_pair(cdr(arg)); arg = cdr(arg));
 			if ((car(arg) == stepper) ||
 			    ((is_pair(car(arg))) &&
@@ -84328,12 +84301,8 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 		    (direct_memq(stepper, cdr(expr))))
 		  {
 		    const s7_pointer slot = s7_slot(sc, head);
-		    /* fprintf(stderr, "slot: %s\n", display(slot)); */
 		    if ((!is_slot(slot)) || (!is_applicable(slot_value(slot)))) /* expr: '(=> () ...) */
-		      {
-			/* fprintf(stderr, "  slot: %s\n", display(slot)); */
-			do_return_false(expr);
-		      }
+		      do_return_false(expr);
 		    if ((is_saver(slot_value(slot))) && /* || (is_translucent(slot_value(slot)))) && */
 			(direct_translucent_member(stepper, cdr(expr))))
 		      do_return_false(expr);
@@ -84360,7 +84329,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 		if (is_setter(head))
 		  {
 		    /* (hash-table-set! ht i 0): caddr is being saved, so this is not safe; similarly (vector-set! v 0 i) etc */
-		    /* fprintf(stderr, "head: %s, body: %s\n", display(head), display(body)); */
 		    if ((has_set) &&
 			(!direct_memq(cadr(expr), var_list)) &&   /* non-local is being changed */
 			((cadr(expr) == stepper) ||               /* stepper is being set? */
@@ -84737,7 +84705,6 @@ static s7_pointer check_do(s7_scheme *sc)
 	      set_opt1_any(code, caddr(end)); /* symbol or int(?) */
 	      set_opt2_pair(code, step_expr); /* caddr(caar(code)) */
 	      pair_set_syntax_op(form, OP_SIMPLE_DO);              /* simple_do: 1 var easy step/end */
-	      /* if (DO_PRINT) fprintf(stderr, "  %s[%d]: set op_simple_do: %s\n", __func__, __LINE__, display(code)); */
 
 	      if ((c_function_class(opt1_cfunc(step_expr)) == sc->add_class) &&  /* we check above that (car(v) == cadr(step_expr)) and (car(v) == cadr(end)) */
 		  ((c_function_class(opt1_cfunc(end)) == sc->num_eq_class) ||
@@ -86135,7 +86102,6 @@ static bool op_simple_do(s7_scheme *sc)
   const s7_pointer code = cdr(sc->code);
   const s7_pointer end = opt1_any(code);        /* caddr(caadr(code)) */
   const s7_pointer body = cddr(code);
-  /* if (DO_PRINT) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(code)); */
 
   set_curlet(sc, make_let(sc, sc->curlet));
   sc->value = fx_call(sc, cdaar(code));
@@ -94009,10 +93975,10 @@ static bool op_unknown_a(s7_scheme *sc)
     case T_HASH_TABLE:   return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_HASH_TABLE_REF_A));
     case T_GOTO:         return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_GOTO_A));
     case T_CONTINUATION: return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_CONTINUATION_A));
-    case T_BACRO: case T_MACRO:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
-    case T_BACRO_STAR: case T_MACRO_STAR:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_BACRO:
+    case T_MACRO:        return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
+    case T_BACRO_STAR:
+    case T_MACRO_STAR:   return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
 
     case T_LET:
       {
@@ -94043,11 +94009,10 @@ static bool op_unknown_gg(s7_scheme *sc)
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
 
   s1 = is_normal_symbol(cadr(code));
-  s2 = is_normal_symbol(caddr(code));
-
   if ((s1) &&
       (!is_slot(s7_slot(sc, cadr(code)))))
     return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
+  s2 = is_normal_symbol(caddr(code));
   if ((s2) &&
       (!is_slot(s7_slot(sc, caddr(code)))))
     return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
@@ -97469,7 +97434,7 @@ static s7_pointer sl_file_names(s7_scheme *sc)
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i <= sc->file_names_top; i++)
     sc->y = cons(sc, sc->file_names[i], sc->y);
-  sc->y = proper_list_reverse_in_place(sc, sc->y);  /* end_temp clobbers sc->y */
+  sc->y = proper_list_reverse_in_place(sc, sc->y);
   return_with_end_temp(sc->y);
 }
 
@@ -98646,6 +98611,12 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_pi_unchecked_function(sc, global_value(sc->vector_ref_symbol), vector_ref_p_pi_unchecked);
   s7_set_p_pip_unchecked_function(sc, global_value(sc->vector_set_symbol), vector_set_p_pip_unchecked);
   s7_set_p_ppp_function(sc, global_value(sc->vector_set_symbol), vector_set_p_ppp);
+
+  /* experiment, don't add byte-vector -- collides here with int-vector */
+  s7_set_i_7piii_function(sc, global_value(sc->vector_ref_symbol), int_vector_ref_i_7piii);
+  s7_set_d_7piid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piid);
+  s7_set_i_7piii_function(sc, global_value(sc->vector_set_symbol), int_vector_set_i_7piii);
+  s7_set_d_7piiid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piiid);
 
   s7_set_p_pp_function(sc, global_value(sc->list_ref_symbol), list_ref_p_pp);
   s7_set_p_pi_function(sc, global_value(sc->list_ref_symbol), list_ref_p_pi);
@@ -101339,4 +101310,5 @@ int main(int argc, char **argv)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * someday: clang++ export-dynamic or whatever is causing unbound symbols
+ * track down uncallable float_vector_ref|set_d_7piiid
  */
