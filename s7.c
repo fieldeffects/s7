@@ -4752,20 +4752,20 @@ static bool is_h_optimized(s7_pointer p)
 }
 
 /* if this changes, remember to change lint.scm */
-typedef enum {SL_NO_FIELD=0, SL_ACCEPT_ALL_KEYWORD_ARGUMENTS, SL_AUTOLOADING, SL_BIGNUM_PRECISION, SL_CATCHES, SL_CPU_TIME, SL_C_TYPES,
-	      SL_DEBUG, SL_DEFAULT_HASH_TABLE_LENGTH, SL_DEFAULT_RANDOM_STATE, SL_DEFAULT_RATIONALIZE_ERROR, SL_EQUIVALENT_FLOAT_EPSILON,
-	      SL_EXPANSIONS, SL_FILENAMES, SL_FILE_NAMES, SL_FLOAT_FORMAT_PRECISION, SL_FREE_HEAP_SIZE, SL_GC_FREED, SL_GC_INFO,
-	      SL_GC_PROTECTED_OBJECTS, SL_GC_RESIZE_HEAP_BY_4_FRACTION, SL_GC_RESIZE_HEAP_FRACTION, SL_GC_STATS, SL_GC_TEMPS_SIZE,
-	      SL_GC_TOTAL_FREED, SL_HASH_TABLE_FLOAT_EPSILON, SL_HEAP_SIZE, SL_HISTORY, SL_HISTORY_ENABLED, SL_HISTORY_SIZE,
-	      SL_INITIAL_STRING_PORT_LENGTH, SL_MAJOR_VERSION, SL_MAX_HEAP_SIZE, SL_MAX_LIST_LENGTH,
-	      SL_MAX_STACK_SIZE, SL_MAX_STRING_LENGTH, SL_MAX_STRING_PORT_LENGTH, SL_MAX_VECTOR_DIMENSIONS, SL_MAX_VECTOR_LENGTH,
-	      SL_MEMORY_USAGE, SL_MINOR_VERSION, SL_MOST_NEGATIVE_FIXNUM, SL_MOST_POSITIVE_FIXNUM, SL_MUFFLE_WARNINGS,
-	      SL_NUMBER_SEPARATOR, SL_OPENLETS, SL_OUTPUT_FILE_PORT_LENGTH, SL_PRINT_LENGTH, SL_PROFILE, SL_PROFILE_INFO,
-	      SL_PROFILE_PREFIX, SL_ROOTLET_SIZE, SL_SAFETY, SL_STACK, SL_STACKTRACE_DEFAULTS, SL_STACK_SIZE, SL_STACK_TOP,
-	      SL_SYMBOL_QUOTE, SL_SYMBOL_PRINTER, SL_UNDEFINED_CONSTANT_WARNINGS, SL_UNDEFINED_IDENTIFIER_WARNINGS, SL_VERSION,
-	      SL_NUM_FIELDS} starlet_t;
+typedef enum {sl_no_field=0, sl_accept_all_keyword_arguments, sl_autoloading, sl_bignum_precision, sl_catches, sl_cpu_time, sl_c_types,
+	      sl_debug, sl_default_hash_table_length, sl_default_random_state, sl_default_rationalize_error, sl_equivalent_float_epsilon,
+	      sl_expansions, sl_filenames, sl_file_names, sl_float_format_precision, sl_free_heap_size, sl_gc_freed, sl_gc_info,
+	      sl_gc_protected_objects, sl_gc_resize_heap_by_4_fraction, sl_gc_resize_heap_fraction, sl_gc_stats, sl_gc_temps_size,
+	      sl_gc_total_freed, sl_hash_table_float_epsilon, sl_heap_size, sl_history, sl_history_enabled, sl_history_size,
+	      sl_initial_string_port_length, sl_major_version, sl_max_heap_size, sl_max_list_length,
+	      sl_max_stack_size, sl_max_string_length, sl_max_string_port_length, sl_max_vector_dimensions, sl_max_vector_length,
+	      sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum, sl_muffle_warnings,
+	      sl_number_separator, sl_openlets, sl_output_file_port_length, sl_print_length, sl_profile, sl_profile_info,
+	      sl_profile_prefix, sl_rootlet_size, sl_safety, sl_stack, sl_stacktrace_defaults, sl_stack_size, sl_stack_top,
+	      sl_symbol_quote, sl_symbol_printer, sl_undefined_constant_warnings, sl_undefined_identifier_warnings, sl_version,
+	      sl_num_fields} starlet_t;
 
-static const char *starlet_names[SL_NUM_FIELDS] =
+static const char *starlet_names[sl_num_fields] =
   {"no-field", "accept-all-keyword-arguments", "autoloading?", "bignum-precision", "catches", "cpu-time", "c-types",
    "debug", "default-hash-table-length", "default-random-state", "default-rationalize-error", "equivalent-float-epsilon",
    "expansions?", "filenames", "file-names", "float-format-precision", "free-heap-size", "gc-freed", "gc-info",
@@ -11909,7 +11909,7 @@ Only the let is searched if ignore-globals is #t."
 	  sym = keyword_symbol(sym);             /* (defined? :print-length *s7*) */
 	}
       if (e == sc->starlet)
-	return(make_boolean(sc, starlet_symbol_id(sym) != SL_NO_FIELD));
+	return(make_boolean(sc, starlet_symbol_id(sym) != sl_no_field));
       if (!is_boolean(ignore_globals))
 	return(method_or_bust(sc, ignore_globals, sc->is_defined_symbol, args, a_boolean_string, 3));
       if (e == sc->rootlet) /* we checked (let? e) above */
@@ -54549,7 +54549,7 @@ static bool catch_let_temp_s7_unwind_function(s7_scheme *sc, s7_int catch_loc, s
 {
   s7_pointer symbol = T_Sym(stack_code(sc->stack, catch_loc));
   if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
-  if (starlet_symbol_id(symbol) != SL_NO_FIELD) /* we could be unwinding from an error that the symbol is not defined in *s7*! */
+  if (starlet_symbol_id(symbol) != sl_no_field) /* we could be unwinding from an error that the symbol is not defined in *s7*! */
     starlet_set_1(sc, symbol, stack_args(sc->stack, catch_loc));
   return(false);
 }
@@ -60096,8 +60096,8 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  return(fx_function[optimize_op(arg)]);
 
 	case OP_IMPLICIT_STARLET_REF_S:
-	  if (opt3_int(arg) == SL_PRINT_LENGTH) return(fx_implicit_starlet_print_length);
-	  if (opt3_int(arg) == SL_SAFETY) return(fx_implicit_starlet_safety);
+	  if (opt3_int(arg) == sl_print_length) return(fx_implicit_starlet_print_length);
+	  if (opt3_int(arg) == sl_safety) return(fx_implicit_starlet_safety);
 	  return(fx_implicit_starlet_ref_s);
 
 	case HOP_C:
@@ -73786,6 +73786,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 		       *   in a lambda form that is being exported.  See b-func in s7test for an example.
 		       *   But we can notice that embedded use?  lambda(*)/m|bacro(*), curlet
 		       * But just quitting on lambda seems over enthusiastic -- lambda is used for with-output-*, call/exit, dynwind etc
+		       *   see t861 for examples.
 		       */
 		      {
 			const s7_pointer arg_func = cadr(expr);
@@ -80162,7 +80163,7 @@ static void check_let_temporarily(s7_scheme *sc)
 		(is_null(cdar(code))))
 	      {
 		if ((is_quoted_symbol(cadar(var))) &&
-		    (starlet_symbol_id(cadr(cadar(var))) == SL_OPENLETS)) /* (cadr(cadar(var)) == make_symbol_with_strlen(sc, "openlets"))) */
+		    (starlet_symbol_id(cadr(cadar(var))) == sl_openlets)) /* (cadr(cadar(var)) == make_symbol_with_strlen(sc, "openlets"))) */
 		  {
 		    pair_set_syntax_op(form, OP_LET_TEMP_S7_OPENLETS);
 		    set_opt1_pair(form, cdr(var));
@@ -82457,7 +82458,7 @@ static void check_set(s7_scheme *sc)
 			    s7_pointer sym = (is_symbol(index)) ?
 			                       ((is_keyword(index)) ? keyword_symbol(index) : index) :
                                                ((is_quoted_symbol(index)) ? cadr(index) : index);
-			    if ((is_symbol(sym)) && (starlet_symbol_id(sym) != SL_NO_FIELD))
+			    if ((is_symbol(sym)) && (starlet_symbol_id(sym) != sl_no_field))
 			      {
 				/* perhaps preset field -> op_print_length_set[misc?]|safety[tstar] etc, most (timing test) cases are just heap-size called once */
 				set_safe_optimize_op(form, OP_IMPLICIT_STARLET_SET);
@@ -96958,7 +96959,7 @@ static s7_pointer g_is_op_stack(s7_scheme *sc, s7_pointer args)
 
 /* -------------------------------- *s7* let -------------------------------- */
 
-static s7_int starlet_length(void) {return(SL_NUM_FIELDS - 1);}
+static s7_int starlet_length(void) {return(sl_num_fields - 1);}
 
 static s7_pointer g_starlet_set_fallback(s7_scheme *sc, s7_pointer args)
 {
@@ -96987,7 +96988,7 @@ static s7_pointer make_starlet(s7_scheme *sc)  /* *s7* is semipermanent -- 20-Ma
   set_immutable_slot(slot2);
   set_immutable_let(star);
   sc->starlet_symbol = s7_define_constant(sc, "*s7*", s7_openlet(sc, star)); /* define_constant returns the symbol */
-  for (int32_t i = 1; i < (int32_t)SL_NUM_FIELDS; i++)
+  for (int32_t i = 1; i < (int32_t)sl_num_fields; i++)
     {
       s7_pointer sym = make_symbol_with_strlen(sc, starlet_names[i]);
       starlet_symbol_set(sym, (starlet_t)i); /* evaluates sym twice */
@@ -97420,7 +97421,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
   return(mu_let);
 }
 
-static s7_pointer sl_c_types(s7_scheme *sc)
+static s7_pointer sl_c_types_to_list(s7_scheme *sc)
 {
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i < sc->num_c_object_types; i++)           /* c-object type (tag) is i */
@@ -97429,7 +97430,7 @@ static s7_pointer sl_c_types(s7_scheme *sc)
   return_with_end_temp(sc->y);
 }
 
-static s7_pointer sl_file_names(s7_scheme *sc)
+static s7_pointer sl_file_names_to_list(s7_scheme *sc)
 {
   begin_temp(sc->y, sc->nil);
   for (int32_t i = 0; i <= sc->file_names_top; i++)
@@ -97447,7 +97448,7 @@ static s7_pointer sl_int_fixup(s7_scheme *sc, s7_pointer val)
 #endif
 }
 
-static s7_pointer sl_history(s7_scheme *sc)
+static s7_pointer sl_history_to_list(s7_scheme *sc)
 {
 #if WITH_HISTORY
   return(sanitize_history(sc, (sc->cur_code == sc->history_sink) ? sc->old_cur_code : sc->cur_code));
@@ -97456,7 +97457,7 @@ static s7_pointer sl_history(s7_scheme *sc)
 #endif
 }
 
-static s7_pointer sl_active_catches(s7_scheme *sc)
+static s7_pointer sl_active_catches_to_list(s7_scheme *sc)
 {
   s7_pointer lst = sc->nil;
   for (s7_int op_loc = stack_top(sc) - 1; op_loc >= 3; op_loc -= 4)
@@ -97472,7 +97473,7 @@ static s7_pointer sl_active_catches(s7_scheme *sc)
   return(reverse_in_place_unchecked(sc, sc->nil, lst));
 }
 
-static s7_pointer sl_stack_entries(s7_scheme *sc, s7_pointer stack, s7_int top)
+static s7_pointer sl_stack_entries_to_list(s7_scheme *sc, s7_pointer stack, s7_int top)
 {
   s7_pointer lst = sc->nil;       /* the stack can contain  anything (like #<unused>): this is a dangerous function */
   begin_temp(sc->y, sc->nil);
@@ -97492,7 +97493,7 @@ static s7_pointer sl_stack_entries(s7_scheme *sc, s7_pointer stack, s7_int top)
   return(reverse_in_place_unchecked(sc, sc->nil, lst));
 }
 
-static s7_pointer sl_protected_objects(s7_scheme *sc)
+static s7_pointer sl_gc_protected_objects_to_list(s7_scheme *sc)
 {
   const s7_pointer nv = s7_vector_copy(sc, sc->protected_objects);
   s7_pointer *vals = vector_elements(nv);
@@ -97507,66 +97508,66 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
 {
   switch (choice)
     {
-    case SL_ACCEPT_ALL_KEYWORD_ARGUMENTS:  return(make_boolean(sc, sc->accept_all_keyword_arguments));
-    case SL_AUTOLOADING:                   return(make_boolean(sc, sc->is_autoloading));
-    case SL_BIGNUM_PRECISION:              return(make_integer(sc, sc->bignum_precision));
-    case SL_CATCHES:                       return(sl_active_catches(sc));
-    case SL_CPU_TIME:                      return(make_real(sc, (double)clock() / (double)CLOCKS_PER_SEC)); /* cpu, not wall-clock time */
-    case SL_C_TYPES:                       return(sl_c_types(sc));
-    case SL_DEBUG:                         return(make_integer(sc, sc->debug));
-    case SL_DEFAULT_HASH_TABLE_LENGTH:     return(make_integer(sc, sc->default_hash_table_length));
-    case SL_DEFAULT_RANDOM_STATE:          return(sc->default_random_state);
-    case SL_DEFAULT_RATIONALIZE_ERROR:     return(make_real(sc, sc->default_rationalize_error));
-    case SL_EQUIVALENT_FLOAT_EPSILON:      return(make_real(sc, sc->equivalent_float_epsilon));
-    case SL_EXPANSIONS:                    return(make_boolean(sc, sc->is_expanding));
-    case SL_FILE_NAMES: case SL_FILENAMES: return(sl_file_names(sc));
-    case SL_FLOAT_FORMAT_PRECISION:        return(make_integer(sc, sc->float_format_precision));
-    case SL_FREE_HEAP_SIZE:                return(make_integer(sc, sc->free_heap_top - sc->free_heap));
-    case SL_GC_FREED:                      return(make_integer(sc, sc->gc_freed));
-    case SL_GC_INFO:                       return(list_3(sc, make_integer(sc, sc->gc_calls), make_integer(sc, sc->gc_total_time), make_integer(sc, ticks_per_second())));
-    case SL_GC_PROTECTED_OBJECTS:          return(sl_protected_objects(sc));
-    case SL_GC_RESIZE_HEAP_BY_4_FRACTION:  return(make_real(sc, sc->gc_resize_heap_by_4_fraction));
-    case SL_GC_RESIZE_HEAP_FRACTION:       return(make_real(sc, sc->gc_resize_heap_fraction));
-    case SL_GC_STATS:                      return(make_integer(sc, sc->gc_stats));
-    case SL_GC_TEMPS_SIZE:                 return(make_integer(sc, sc->gc_temps_size));
-    case SL_GC_TOTAL_FREED:                return(make_integer(sc, sc->gc_total_freed));
-    case SL_HASH_TABLE_FLOAT_EPSILON:      return(make_real(sc, sc->hash_table_float_epsilon));
-    case SL_HEAP_SIZE:                     return(make_integer(sc, sc->heap_size));
-    case SL_HISTORY:                       return(sl_history(sc));
-    case SL_HISTORY_ENABLED:               return(make_boolean(sc, s7_history_enabled(sc)));
-    case SL_HISTORY_SIZE:                  return(make_integer(sc, sc->history_size));
-    case SL_INITIAL_STRING_PORT_LENGTH:    return(make_integer(sc, sc->initial_string_port_length));
-    case SL_MAJOR_VERSION:                 return(make_integer(sc, S7_MAJOR_VERSION));
-    case SL_MINOR_VERSION:                 return(make_integer(sc, S7_MINOR_VERSION));
-    case SL_MAX_HEAP_SIZE:                 return(make_integer(sc, sc->max_heap_size));
-    case SL_MAX_LIST_LENGTH:               return(make_integer(sc, sc->max_list_length));
-    case SL_MAX_STACK_SIZE:                return(make_integer(sc, sc->max_stack_size));
-    case SL_MAX_STRING_LENGTH:             return(make_integer(sc, sc->max_string_length));
-    case SL_MAX_STRING_PORT_LENGTH:        return(make_integer(sc, sc->max_string_port_length));
-    case SL_MAX_VECTOR_DIMENSIONS:         return(make_integer(sc, sc->max_vector_dimensions));
-    case SL_MAX_VECTOR_LENGTH:             return(make_integer(sc, sc->max_vector_length));
-    case SL_MEMORY_USAGE:                  return(memory_usage(sc));
-    case SL_MOST_NEGATIVE_FIXNUM:          return(sl_int_fixup(sc, leastfix));
-    case SL_MOST_POSITIVE_FIXNUM:          return(sl_int_fixup(sc, mostfix));
-    case SL_MUFFLE_WARNINGS:               return(make_boolean(sc, sc->muffle_warnings));
-    case SL_NUMBER_SEPARATOR:              return(chars[(int)(sc->number_separator)]);
-    case SL_OPENLETS:                      return(make_boolean(sc, sc->has_openlets));
-    case SL_OUTPUT_FILE_PORT_LENGTH:       return(make_integer(sc, sc->output_file_port_length));
-    case SL_PRINT_LENGTH:                  return(make_integer(sc, sc->print_length));
-    case SL_PROFILE:                       return(make_integer(sc, sc->profile));
-    case SL_PROFILE_INFO:                  return(profile_info_out(sc));
-    case SL_PROFILE_PREFIX:                return(sc->profile_prefix);
-    case SL_ROOTLET_SIZE:                  return(make_integer(sc, let_length(sc, sc->rootlet)));
-    case SL_SAFETY:                        return(make_integer(sc, sc->safety));
-    case SL_STACK:                         return(sl_stack_entries(sc, sc->stack, stack_top(sc)));
-    case SL_STACKTRACE_DEFAULTS:           return(copy_proper_list(sc, sc->stacktrace_defaults)); /* if not copied, we can set! entries directly to garbage */
-    case SL_STACK_SIZE:                    return(make_integer(sc, sc->stack_size));
-    case SL_STACK_TOP:                     return(make_integer(sc, (sc->stack_end - sc->stack_start) / 4));
-    case SL_SYMBOL_QUOTE:                  return(make_boolean(sc, sc->symbol_quote));
-    case SL_SYMBOL_PRINTER:                return(sc->symbol_printer);
-    case SL_UNDEFINED_CONSTANT_WARNINGS:   return(make_boolean(sc, sc->undefined_constant_warnings));
-    case SL_UNDEFINED_IDENTIFIER_WARNINGS: return(make_boolean(sc, sc->undefined_identifier_warnings));
-    case SL_VERSION:                       return(s7_make_string(sc, "s7 " S7_VERSION ", " S7_DATE));
+    case sl_accept_all_keyword_arguments:  return(make_boolean(sc, sc->accept_all_keyword_arguments));
+    case sl_autoloading:                   return(make_boolean(sc, sc->is_autoloading));
+    case sl_bignum_precision:              return(make_integer(sc, sc->bignum_precision));
+    case sl_catches:                       return(sl_active_catches_to_list(sc));
+    case sl_cpu_time:                      return(make_real(sc, (double)clock() / (double)CLOCKS_PER_SEC)); /* cpu, not wall-clock time */
+    case sl_c_types:                       return(sl_c_types_to_list(sc));
+    case sl_debug:                         return(make_integer(sc, sc->debug));
+    case sl_default_hash_table_length:     return(make_integer(sc, sc->default_hash_table_length));
+    case sl_default_random_state:          return(sc->default_random_state);
+    case sl_default_rationalize_error:     return(make_real(sc, sc->default_rationalize_error));
+    case sl_equivalent_float_epsilon:      return(make_real(sc, sc->equivalent_float_epsilon));
+    case sl_expansions:                    return(make_boolean(sc, sc->is_expanding));
+    case sl_file_names: case sl_filenames: return(sl_file_names_to_list(sc));
+    case sl_float_format_precision:        return(make_integer(sc, sc->float_format_precision));
+    case sl_free_heap_size:                return(make_integer(sc, sc->free_heap_top - sc->free_heap));
+    case sl_gc_freed:                      return(make_integer(sc, sc->gc_freed));
+    case sl_gc_info:                       return(list_3(sc, make_integer(sc, sc->gc_calls), make_integer(sc, sc->gc_total_time), make_integer(sc, ticks_per_second())));
+    case sl_gc_protected_objects:          return(sl_gc_protected_objects_to_list(sc));
+    case sl_gc_resize_heap_by_4_fraction:  return(make_real(sc, sc->gc_resize_heap_by_4_fraction));
+    case sl_gc_resize_heap_fraction:       return(make_real(sc, sc->gc_resize_heap_fraction));
+    case sl_gc_stats:                      return(make_integer(sc, sc->gc_stats));
+    case sl_gc_temps_size:                 return(make_integer(sc, sc->gc_temps_size));
+    case sl_gc_total_freed:                return(make_integer(sc, sc->gc_total_freed));
+    case sl_hash_table_float_epsilon:      return(make_real(sc, sc->hash_table_float_epsilon));
+    case sl_heap_size:                     return(make_integer(sc, sc->heap_size));
+    case sl_history:                       return(sl_history_to_list(sc));
+    case sl_history_enabled:               return(make_boolean(sc, s7_history_enabled(sc)));
+    case sl_history_size:                  return(make_integer(sc, sc->history_size));
+    case sl_initial_string_port_length:    return(make_integer(sc, sc->initial_string_port_length));
+    case sl_major_version:                 return(make_integer(sc, S7_MAJOR_VERSION));
+    case sl_minor_version:                 return(make_integer(sc, S7_MINOR_VERSION));
+    case sl_max_heap_size:                 return(make_integer(sc, sc->max_heap_size));
+    case sl_max_list_length:               return(make_integer(sc, sc->max_list_length));
+    case sl_max_stack_size:                return(make_integer(sc, sc->max_stack_size));
+    case sl_max_string_length:             return(make_integer(sc, sc->max_string_length));
+    case sl_max_string_port_length:        return(make_integer(sc, sc->max_string_port_length));
+    case sl_max_vector_dimensions:         return(make_integer(sc, sc->max_vector_dimensions));
+    case sl_max_vector_length:             return(make_integer(sc, sc->max_vector_length));
+    case sl_memory_usage:                  return(memory_usage(sc));
+    case sl_most_negative_fixnum:          return(sl_int_fixup(sc, leastfix));
+    case sl_most_positive_fixnum:          return(sl_int_fixup(sc, mostfix));
+    case sl_muffle_warnings:               return(make_boolean(sc, sc->muffle_warnings));
+    case sl_number_separator:              return(chars[(int)(sc->number_separator)]);
+    case sl_openlets:                      return(make_boolean(sc, sc->has_openlets));
+    case sl_output_file_port_length:       return(make_integer(sc, sc->output_file_port_length));
+    case sl_print_length:                  return(make_integer(sc, sc->print_length));
+    case sl_profile:                       return(make_integer(sc, sc->profile));
+    case sl_profile_info:                  return(profile_info_out(sc));
+    case sl_profile_prefix:                return(sc->profile_prefix);
+    case sl_rootlet_size:                  return(make_integer(sc, let_length(sc, sc->rootlet)));
+    case sl_safety:                        return(make_integer(sc, sc->safety));
+    case sl_stack:                         return(sl_stack_entries_to_list(sc, sc->stack, stack_top(sc)));
+    case sl_stacktrace_defaults:           return(copy_proper_list(sc, sc->stacktrace_defaults)); /* if not copied, we can set! entries directly to garbage */
+    case sl_stack_size:                    return(make_integer(sc, sc->stack_size));
+    case sl_stack_top:                     return(make_integer(sc, (sc->stack_end - sc->stack_start) / 4));
+    case sl_symbol_quote:                  return(make_boolean(sc, sc->symbol_quote));
+    case sl_symbol_printer:                return(sc->symbol_printer);
+    case sl_undefined_constant_warnings:   return(make_boolean(sc, sc->undefined_constant_warnings));
+    case sl_undefined_identifier_warnings: return(make_boolean(sc, sc->undefined_identifier_warnings));
+    case sl_version:                       return(s7_make_string(sc, "s7 " S7_VERSION ", " S7_DATE));
     }
   return(sc->undefined);
 }
@@ -97577,7 +97578,7 @@ s7_pointer s7_starlet_ref(s7_scheme *sc, s7_pointer sym) /* s7.h, not used here 
     {
       if (is_keyword(sym))
 	sym = keyword_symbol(sym);
-      if (starlet_symbol_id(sym) != SL_NO_FIELD)
+      if (starlet_symbol_id(sym) != sl_no_field)
 	return(starlet(sc, starlet_symbol_id(sym)));
     }
   return(sc->undefined);
@@ -97599,13 +97600,13 @@ static s7_pointer starlet_iterate(s7_scheme *sc, s7_pointer iterator)
 {
   s7_pointer symbol, value;
   iterator_position(iterator)++;
-  if (iterator_position(iterator) >= SL_NUM_FIELDS)
+  if (iterator_position(iterator) >= sl_num_fields)
     return(iterator_quit(iterator));
   symbol = make_symbol_with_strlen(sc, starlet_names[iterator_position(iterator)]);
 
-  if ((iterator_position(iterator) == SL_STACK) ||
-      (iterator_position(iterator) == SL_GC_PROTECTED_OBJECTS) ||
-      (iterator_position(iterator) == SL_MEMORY_USAGE))
+  if ((iterator_position(iterator) == sl_stack) ||
+      (iterator_position(iterator) == sl_gc_protected_objects) ||
+      (iterator_position(iterator) == sl_memory_usage))
     value = sc->F;  /* (format #f "~W" (inlet *s7*)) or (let->list *s7*) etc */
   else
     {
@@ -97627,7 +97628,7 @@ static s7_pointer starlet_iterate(s7_scheme *sc, s7_pointer iterator)
 
 static s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter)
 {
-  iterator_position(iter) = SL_NO_FIELD;
+  iterator_position(iter) = sl_no_field;
   iterator_next(iter) = starlet_iterate;
   iterator_carrier(iter) = NULL;
   return(iter);
@@ -97916,6 +97917,13 @@ static s7_pointer sl_set_symbol_printer(s7_scheme *sc, s7_pointer sym, s7_pointe
   return(val);
 }
 
+static s7_pointer sl_set_symbol_quote(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->symbol_quote = s7_boolean(sc, val);
+  return(val);
+}
+
 static s7_pointer sl_set_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
@@ -97937,7 +97945,7 @@ static s7_pointer sl_set_max_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer
   return(val);
 }
 
-static s7_pointer sl_initial_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+static s7_pointer sl_set_initial_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv > 1048576) /* just a guess, some joker might try setting this to (*s7* 'most-positive-fixnum)... */
@@ -97946,7 +97954,7 @@ static s7_pointer sl_initial_string_port_length(s7_scheme *sc, s7_pointer sym, s
   return(val);
 }
 
-static s7_pointer sl_max_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+static s7_pointer sl_set_max_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv < sc->initial_string_port_length)
@@ -97988,6 +97996,89 @@ static s7_pointer sl_set_default_random_state(s7_scheme *sc, s7_pointer sym, s7_
   return(val);
 }
 
+static s7_pointer sl_set_float_format_precision(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  /* float-format-precision should not be huge => hangs in snprintf -- limit by bits in mantissa? */
+  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
+  sc->float_format_precision = (iv < MAX_FLOAT_FORMAT_PRECISION) ? iv : MAX_FLOAT_FORMAT_PRECISION;
+  return(val);
+}
+
+static s7_pointer sl_set_undefined_constant_warnings(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->undefined_constant_warnings = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_undefined_identifier_warnings(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->undefined_identifier_warnings = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_accept_all_keyword_arguments(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->accept_all_keyword_arguments = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_autoloading(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->is_autoloading = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_profile_prefix(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if ((!is_symbol(val)) && (val != sc->F)) starlet_wrong_type_error_nr(sc, sym, val, wrap_string(sc, "a symbol or #f", 14));
+  sc->profile_prefix = val;
+  return(val);
+}
+
+static s7_pointer sl_set_profile_info(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (val != sc->F) starlet_wrong_type_error_nr(sc, sym, val, wrap_string(sc, "#f (to clear the table)", 23));
+  return(clear_profile_info(sc));
+}
+
+static s7_pointer sl_set_muffle_warnings(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->muffle_warnings = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_openlets(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->has_openlets = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_gc_temps_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  sc->gc_temps_size = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (sc->gc_temps_size > sc->heap_size) sc->gc_temps_size = sc->heap_size;
+  return(make_integer(sc, sc->gc_temps_size));
+}
+
+static s7_pointer sl_set_expansions(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  sc->is_expanding = s7_boolean(sc, val);
+  return(val);
+}
+
+static s7_pointer sl_set_history_enabled(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
+  return(make_boolean(sc, s7_set_history_enabled(sc, s7_boolean(sc, val))));
+}
+
 static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S)", 20), sym));
@@ -98004,164 +98095,68 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 
   switch (starlet_symbol_id(sym))
     {
-    case SL_ACCEPT_ALL_KEYWORD_ARGUMENTS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->accept_all_keyword_arguments = s7_boolean(sc, val);
-      return(val);
-    case SL_AUTOLOADING:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->is_autoloading = s7_boolean(sc, val);
-      return(val);
-    case SL_BIGNUM_PRECISION:
-      return(sl_set_bignum_precision(sc, sym, val));
-
-    case SL_CATCHES:
-    case SL_CPU_TIME:
-    case SL_C_TYPES:
-      sl_unsettable_error_nr(sc, sym);
-
-    case SL_DEBUG:
-      return(sl_set_debug(sc, sym, val));
-    case SL_DEFAULT_HASH_TABLE_LENGTH:
-      return(sl_set_default_hash_table_length(sc, sym, val));
-    case SL_DEFAULT_RANDOM_STATE:
-      return(sl_set_default_random_state(sc, sym, val));
-    case SL_DEFAULT_RATIONALIZE_ERROR:
-      sc->default_rationalize_error = sl_real_geq_0(sc, sym, val);
-      return(val);
-
-    case SL_EQUIVALENT_FLOAT_EPSILON:
-      sc->equivalent_float_epsilon = sl_real_geq_0(sc, sym, val);
-      return(val);
-    case SL_EXPANSIONS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->is_expanding = s7_boolean(sc, val);
-      return(val);
-    case SL_FILE_NAMES: case SL_FILENAMES:
-      sl_unsettable_error_nr(sc, sym);
-    case SL_FLOAT_FORMAT_PRECISION: /* float-format-precision should not be huge => hangs in snprintf -- limit by bits in mantissa? */
-      {
-	s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
-	sc->float_format_precision = (iv < MAX_FLOAT_FORMAT_PRECISION) ? iv : MAX_FLOAT_FORMAT_PRECISION;
-	return(val);
-      }
-    case SL_FREE_HEAP_SIZE:
-    case SL_GC_FREED:
-    case SL_GC_TOTAL_FREED:
-    case SL_GC_PROTECTED_OBJECTS:
-      sl_unsettable_error_nr(sc, sym);
-
-    case SL_GC_TEMPS_SIZE:
-      sc->gc_temps_size = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      if (sc->gc_temps_size > sc->heap_size) sc->gc_temps_size = sc->heap_size;
-      return(make_integer(sc, sc->gc_temps_size));
-    case SL_GC_RESIZE_HEAP_FRACTION:
-      sc->gc_resize_heap_fraction = sl_real_0_to_1(sc, sym, val);
-      return(val);
-    case SL_GC_RESIZE_HEAP_BY_4_FRACTION:
-      sc->gc_resize_heap_by_4_fraction = sl_real_0_to_1(sc, sym, val);
-      return(val);
-    case SL_GC_STATS:
-      return(sl_set_gc_stats(sc, sym, val));
-    case SL_GC_INFO:
-      return(sl_set_gc_info(sc, sym, val));
-
-    case SL_HASH_TABLE_FLOAT_EPSILON:
-      sc->hash_table_float_epsilon = sl_real_geq_0(sc, sym, val);
-      return(val);
-    case SL_HEAP_SIZE:
-      return(sl_set_heap_size(sc, sym, val));
-    case SL_HISTORY:               /* (set! (*s7* 'history) val) -- when does this seem like a good idea? */
-      replace_current_code(sc, val);
-      return(val);
-    case SL_HISTORY_ENABLED:       /* (set! (*s7* 'history-enabled) #f|#t) */
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      return(make_boolean(sc, s7_set_history_enabled(sc, s7_boolean(sc, val))));
-    case SL_HISTORY_SIZE:
-      return(sl_set_history_size(sc, sym, val));
-    case SL_INITIAL_STRING_PORT_LENGTH:
-      return(sl_initial_string_port_length(sc, sym, val));
-    case SL_MAJOR_VERSION:
-    case SL_MINOR_VERSION:
-      sl_unsettable_error_nr(sc, sym);
-    case SL_MAX_HEAP_SIZE:
-      return(sl_set_max_heap_size(sc, sym, val));
-    case SL_MAX_LIST_LENGTH:
-      sc->max_list_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      return(val);
-    case SL_MAX_STACK_SIZE:
-      return(sl_set_max_stack_size(sc, sym, val));
-    case SL_MAX_STRING_LENGTH:
-      sc->max_string_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      return(val);
-    case SL_MAX_STRING_PORT_LENGTH:
-      return(sl_max_string_port_length(sc, sym, val));
-    case SL_MAX_VECTOR_DIMENSIONS:
-      sc->max_vector_dimensions = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      return(val);
-    case SL_MAX_VECTOR_LENGTH:
-      sc->max_vector_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      return(val);
-
-    case SL_MEMORY_USAGE:
-    case SL_MOST_NEGATIVE_FIXNUM:
-    case SL_MOST_POSITIVE_FIXNUM:
-      sl_unsettable_error_nr(sc, sym);
-    case SL_MUFFLE_WARNINGS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->muffle_warnings = s7_boolean(sc, val);
-      return(val);
-    case SL_NUMBER_SEPARATOR:   /* I think no PL uses the separator in output */
-      return(sl_set_number_separator(sc, sym, val));
-    case SL_OPENLETS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->has_openlets = s7_boolean(sc, val);
-      return(val);
-    case SL_OUTPUT_FILE_PORT_LENGTH:
-      sc->output_file_port_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-      return(val);
-    case SL_PRINT_LENGTH: /* for pairs and vectors this affects how many elements are printed -- confusing */
-      sc->print_length = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val));
-      return(val);
-    case SL_PROFILE:
-      return(sl_set_profile(sc,  sym, val));
-    case SL_PROFILE_INFO:
-      if (val != sc->F) starlet_wrong_type_error_nr(sc, sym, val, wrap_string(sc, "#f (to clear the table)", 23));
-      return(clear_profile_info(sc));
-    case SL_PROFILE_PREFIX:
-      if ((is_symbol(val)) || val == sc->F) {sc->profile_prefix = val; return(val);}
-      starlet_wrong_type_error_nr(sc, sym, val, wrap_string(sc, "a symbol or #f", 14));
-    case SL_ROOTLET_SIZE:
-      sl_unsettable_error_nr(sc, sym);
-    case SL_SAFETY:
-      return(sl_set_safety(sc, sym, val));
-    case SL_STACKTRACE_DEFAULTS:
-      return(sl_set_stacktrace_defaults(sc, sym,val));
-    case SL_STACK:
-    case SL_STACK_SIZE:
-    case SL_STACK_TOP:
-      sl_unsettable_error_nr(sc, sym);
-
-    case SL_SYMBOL_PRINTER:
-      return(sl_set_symbol_printer(sc, sym, val));
-    case SL_SYMBOL_QUOTE:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->symbol_quote = s7_boolean(sc, val);
-      return(val);
-    case SL_UNDEFINED_CONSTANT_WARNINGS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->undefined_constant_warnings = s7_boolean(sc, val);
-      return(val);
-    case SL_UNDEFINED_IDENTIFIER_WARNINGS:
-      if (!is_boolean(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_BOOLEAN]);
-      sc->undefined_identifier_warnings = s7_boolean(sc, val);
-      return(val);
-    case SL_VERSION:
-      sl_unsettable_error_nr(sc, sym);
-
+    case sl_accept_all_keyword_arguments:  return(sl_set_accept_all_keyword_arguments(sc, sym, val));
+    case sl_autoloading:                   return(sl_set_autoloading(sc, sym, val));
+    case sl_bignum_precision:              return(sl_set_bignum_precision(sc, sym, val));
+    case sl_catches:                       sl_unsettable_error_nr(sc, sym);
+    case sl_cpu_time:                      sl_unsettable_error_nr(sc, sym);
+    case sl_c_types:                       sl_unsettable_error_nr(sc, sym);
+    case sl_debug:                         return(sl_set_debug(sc, sym, val));
+    case sl_default_hash_table_length:     return(sl_set_default_hash_table_length(sc, sym, val));
+    case sl_default_random_state:          return(sl_set_default_random_state(sc, sym, val));
+    case sl_default_rationalize_error:     sc->default_rationalize_error = sl_real_geq_0(sc, sym, val); return(val);
+    case sl_equivalent_float_epsilon:      sc->equivalent_float_epsilon = sl_real_geq_0(sc, sym, val); return(val);
+    case sl_expansions:                    return(sl_set_expansions(sc, sym, val));
+    case sl_file_names: case sl_filenames: sl_unsettable_error_nr(sc, sym);
+    case sl_float_format_precision:        return(sl_set_float_format_precision(sc, sym, val));
+    case sl_free_heap_size:                sl_unsettable_error_nr(sc, sym);
+    case sl_gc_freed:                      sl_unsettable_error_nr(sc, sym);
+    case sl_gc_total_freed:                sl_unsettable_error_nr(sc, sym);
+    case sl_gc_protected_objects:          sl_unsettable_error_nr(sc, sym);
+    case sl_gc_temps_size:                 return(sl_set_gc_temps_size(sc, sym, val));
+    case sl_gc_resize_heap_fraction:       sc->gc_resize_heap_fraction = sl_real_0_to_1(sc, sym, val); return(val);
+    case sl_gc_resize_heap_by_4_fraction:  sc->gc_resize_heap_by_4_fraction = sl_real_0_to_1(sc, sym, val); return(val);
+    case sl_gc_stats:                      return(sl_set_gc_stats(sc, sym, val));
+    case sl_gc_info:                       return(sl_set_gc_info(sc, sym, val));
+    case sl_hash_table_float_epsilon:      sc->hash_table_float_epsilon = sl_real_geq_0(sc, sym, val); return(val);
+    case sl_heap_size:                     return(sl_set_heap_size(sc, sym, val));
+    case sl_history:                       replace_current_code(sc, val); return(val);
+    case sl_history_enabled:               return(sl_set_history_enabled(sc, sym, val));
+    case sl_history_size:                  return(sl_set_history_size(sc, sym, val));
+    case sl_initial_string_port_length:    return(sl_set_initial_string_port_length(sc, sym, val));
+    case sl_major_version:                 sl_unsettable_error_nr(sc, sym);
+    case sl_minor_version:                 sl_unsettable_error_nr(sc, sym);
+    case sl_max_heap_size:                 return(sl_set_max_heap_size(sc, sym, val));
+    case sl_max_list_length:               sc->max_list_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); return(val);
+    case sl_max_stack_size:                return(sl_set_max_stack_size(sc, sym, val));
+    case sl_max_string_length:             sc->max_string_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); return(val);
+    case sl_max_string_port_length:        return(sl_set_max_string_port_length(sc, sym, val));
+    case sl_max_vector_dimensions:         sc->max_vector_dimensions = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); return(val);
+    case sl_max_vector_length:             sc->max_vector_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); return(val);
+    case sl_memory_usage:                  sl_unsettable_error_nr(sc, sym);
+    case sl_most_negative_fixnum:          sl_unsettable_error_nr(sc, sym);
+    case sl_most_positive_fixnum:          sl_unsettable_error_nr(sc, sym);
+    case sl_muffle_warnings:               return(sl_set_muffle_warnings(sc, sym, val));
+    case sl_number_separator:              return(sl_set_number_separator(sc, sym, val));    /* I think no PL uses the separator in output */
+    case sl_openlets:                      return(sl_set_openlets(sc, sym, val));
+    case sl_output_file_port_length:       sc->output_file_port_length = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); return(val);
+    case sl_print_length:                  sc->print_length = s7_integer_clamped_if_gmp(sc, sl_integer_geq_0(sc, sym, val)); return(val);
+    case sl_profile:                       return(sl_set_profile(sc, sym, val));
+    case sl_profile_info:                  return(sl_set_profile_info(sc, sym, val));
+    case sl_profile_prefix:                return(sl_set_profile_prefix(sc, sym, val));
+    case sl_rootlet_size:                  sl_unsettable_error_nr(sc, sym);
+    case sl_safety:                        return(sl_set_safety(sc, sym, val));
+    case sl_stacktrace_defaults:           return(sl_set_stacktrace_defaults(sc, sym,val));
+    case sl_stack:                         sl_unsettable_error_nr(sc, sym);
+    case sl_stack_size:                    sl_unsettable_error_nr(sc, sym);
+    case sl_stack_top:                     sl_unsettable_error_nr(sc, sym);
+    case sl_symbol_printer:                return(sl_set_symbol_printer(sc, sym, val));
+    case sl_symbol_quote:                  return(sl_set_symbol_quote(sc, sym, val));
+    case sl_undefined_constant_warnings:   return(sl_set_undefined_constant_warnings(sc, sym, val));
+    case sl_undefined_identifier_warnings: return(sl_set_undefined_identifier_warnings(sc, sym, val));
+    case sl_version:                       sl_unsettable_error_nr(sc, sym);
     default:
-      error_nr(sc, sc->out_of_range_symbol,
-	       set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym));
+      error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym));
     }
   return(sc->undefined);
 }
@@ -98172,7 +98167,7 @@ s7_pointer s7_starlet_set(s7_scheme *sc, s7_pointer sym, s7_pointer new_value)
     {
       if (is_keyword(sym))
 	sym = keyword_symbol(sym);
-      if (starlet_symbol_id(sym) != SL_NO_FIELD)
+      if (starlet_symbol_id(sym) != sl_no_field)
 	return(starlet_set_1(sc, sym, new_value));
     }
   return(sc->undefined);
@@ -98183,11 +98178,11 @@ s7_pointer s7_let_field_set(s7_scheme *sc, s7_pointer sym, s7_pointer new_value)
 static void init_starlet_immutable_field(void)
 {
   const int32_t unsettable_fields[19] = {
-    SL_CATCHES, SL_CPU_TIME, SL_C_TYPES, SL_FILENAMES, SL_FILE_NAMES, SL_FREE_HEAP_SIZE, SL_GC_FREED, SL_GC_PROTECTED_OBJECTS,
-    SL_GC_TOTAL_FREED, SL_MAJOR_VERSION, SL_MEMORY_USAGE, SL_MINOR_VERSION, SL_MOST_NEGATIVE_FIXNUM, SL_MOST_POSITIVE_FIXNUM,
-    SL_ROOTLET_SIZE, SL_STACK, SL_STACK_SIZE, SL_STACK_TOP, SL_VERSION};
+    sl_catches, sl_cpu_time, sl_c_types, sl_filenames, sl_file_names, sl_free_heap_size, sl_gc_freed, sl_gc_protected_objects,
+    sl_gc_total_freed, sl_major_version, sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum,
+    sl_rootlet_size, sl_stack, sl_stack_size, sl_stack_top, sl_version};
 
-  starlet_immutable_field = (bool *)Calloc(SL_NUM_FIELDS, sizeof(bool));
+  starlet_immutable_field = (bool *)Calloc(sl_num_fields, sizeof(bool));
   for (int32_t i = 0; i < 19; i++) starlet_immutable_field[unsettable_fields[i]] = true;
 }
 
