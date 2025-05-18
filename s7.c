@@ -8846,9 +8846,25 @@ static inline uint64_t raw_string_hash(const uint8_t *key, s7_int len) /* used i
     }
   else
     {
+#if 0
       uint64_t xs[2] = {0, 0};
-      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);  /* compiler complaint here is bogus */
+      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
       return(xs[0] + xs[1]);
+#else
+      /* this seems to be slightly faster.  Using start and end portions is worse. */
+      if (len <= 16)
+	{
+	  uint64_t xs[2] = {0, 0};
+	  memcpy((void *)xs, (const void *)key, len);
+	  return(xs[0] + xs[1]);
+	}
+      else
+	{
+	  uint64_t xs[3] = {0, 0, 0};
+	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
+	  return(xs[0] + xs[1] + xs[2]);
+	}
+#endif
     }
 }
 
@@ -98607,10 +98623,10 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_pip_unchecked_function(sc, global_value(sc->vector_set_symbol), vector_set_p_pip_unchecked);
   s7_set_p_ppp_function(sc, global_value(sc->vector_set_symbol), vector_set_p_ppp);
 
-  /* experiment, don't add byte-vector -- collides here with int-vector */
+  /* experiment, don't add byte-vector -- collides here with int-vector, this works only for "iii" case */
   s7_set_i_7piii_function(sc, global_value(sc->vector_ref_symbol), int_vector_ref_i_7piii);
-  s7_set_d_7piid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piid);
   s7_set_i_7piii_function(sc, global_value(sc->vector_set_symbol), int_vector_set_i_7piii);
+  s7_set_d_7piid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piid);
   s7_set_d_7piiid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piiid);
 
   s7_set_p_pp_function(sc, global_value(sc->list_ref_symbol), list_ref_p_pp);
@@ -101306,4 +101322,6 @@ int main(int argc, char **argv)
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * someday: clang++ export-dynamic or whatever is causing unbound symbols
  * track down uncallable float_vector_ref|set_d_7piiid
+ * check #_:key et al (#_:abs to itself because (symbol-initial-value :abs) is #<undefined>?? should it be :abs?)
+ * rewrite method stuff see ex2 etc
  */

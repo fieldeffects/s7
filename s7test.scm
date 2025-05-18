@@ -613,7 +613,7 @@ static s7_pointer g_block_methods, g_tag1_methods;
 
 static s7_pointer g_block_let(s7_scheme *sc, s7_pointer args)
 {
-  #define g_block_let_help \"(block-let block) returns the block'e let.\"
+  #define g_block_let_help \"(block-let block) returns the block's let.\"
   if (s7_c_object_type(s7_car(args)) != g_block_type)
     return(s7_wrong_type_arg_error(sc, \"block-let\", 1, s7_car(args), \"a block\"));
   return(s7_c_object_let(s7_car(args)));
