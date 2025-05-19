@@ -2872,8 +2872,8 @@ s7_pointer s7_read(s7_scheme *sc, s7_pointer port);
 <p>Most of these correspond closely to the similarly named scheme function.  s7_port_filename
 returns the file associated with a file port.  s7_port_line_number returns position of the
 reader in an input file port.  The "use_write" parameter to s7_object_to_string refers
-to the write/display choice in scheme.  The string returned by s7_object_to_c_string
-should be freed by the caller.
+to the write/display choice in scheme.  It can be #t == write, #f == display, or :readable.
+The string returned by s7_object_to_c_string should be freed by the caller.
 s7_output_string is the same as s7_get_output_string except that it returns an s7 string,
 not a C string.
 </p>
