@@ -2198,10 +2198,14 @@ if the comparison function raises an error, this internal array will probably no
 </pre>
 
 <p><b>make-iterator</b> takes a sequence argument and returns an iterator object that traverses
-that sequence as it is called.  The iterator itself can be treated as a function of no arguments,
+that sequence as it is called.  A sequence is a list, let, vector (of any type), string, hash-table,
+or c-object, or a function of macro that declares itself to be iterable (via +iterator+).
+The iterator returned by make-iterator can be treated as a function of no arguments,
 or (for code clarity) it can be the argument to <b>iterate</b>, which does the same thing.
 That is <code>(iter)</code> is the same as <code>(iterate iter)</code>.  The sequence that an iterator is traversing
-is <b>iterator-sequence</b>.
+is <b>iterator-sequence</b>.  
+A c-object iterator iterates by calling c-object-ref (s7_c_type_set_ref) until
+it reaches c-object-length (s7_c_type_set_length) (for array traversal etc).
 </p>
 <p>
 If the sequence is a hash-table or let, the iterator normally returns a cons of the key and value.
@@ -6544,12 +6548,12 @@ of the difference (I'm using guile because it is available on this machine):
 Perhaps these simple examples will clarify s7's way of handling the apostrophe.
 </p>
 <pre class="indented">
-(syntax? #_quote) -> #t
-(syntax? 'quote) -> #f      ; the symbol quote
-(equal? quote #_quote) -> #t
-(equal? 'quote quote) -> #f ; quote is not self-evaluating
-(equal? 'quote #_quote) -> #f
-(equal? '#f (quote #f)) -> #t
+(syntax? #_quote) -&gt; #t
+(syntax? 'quote) -&gt; #f      ; the symbol quote
+(equal? quote #_quote) -&gt; #t
+(equal? 'quote quote) -&gt; #f ; quote is not self-evaluating
+(equal? 'quote #_quote) -&gt; #f
+(equal? '#f (quote #f)) -&gt; #t
 </pre>
 <p>If you want the standard scheme approach, <code>(set! (*s7* 'symbol-quote?) #t)</code>.</p>
 </div>

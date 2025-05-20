@@ -16972,8 +16972,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (hash-code) 'error)
 (unless with-bignums
   (test (hash-code (cosh 128)) 0)
-  (test (hash-code 1.0e17) 0)
-  (test (hash-code -1.0e17) 0))
+  (test (hash-code 1.0e17) 100000000000000000)
+  (test (hash-code -1.0e17) 100000000000000000)) ; these two were 0 19-May-2025
 (test (hash-code +nan.0) 0)
 (test (hash-code +inf.0) 0)
 (test (hash-code 1.0e15) 1000000000000000)
@@ -17677,7 +17677,6 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (hash-table-ref (let ((h (make-hash-table 8 equivalent?))) (set! (h 1+1.0e-10i) 'a) h) 1.0) 'a)
   (test (hash-table-ref (let ((h (make-hash-table 8 equivalent?))) (set! (h 1+1.0e-10i) 'a) h) 1.0-1.0e-10i) 'a))
 
-#|
 (let-temporarily (((*s7* 'hash-table-float-epsilon) 1.0e-9))
   (let ((eps5 5.0e-10)
 	(eps1 1.0e-10)
@@ -17862,7 +17861,6 @@ i" (lambda (p) (eval (read p)))) pi)
 	   (test (hash-table-ref h (- key eps9)) #f)
 	   (test (hash-table-ref h (- key (* (max (real-part key) 1.0) eps10))) #f)))
        keys)))
-
 
   (define (big-hash-table-ref table key)
     (hash-table-ref table (bignum key)))
@@ -18089,7 +18087,7 @@ i" (lambda (p) (eval (read p)))) pi)
 	 (test (hash-table-ref h (- key eps9)) (and (infinite? (real-part key)) val))
 	 ))
      keys)))
-|#
+
 
 (when with-bignums
  (let-temporarily (((*s7* 'hash-table-float-epsilon) 1.0e-9))

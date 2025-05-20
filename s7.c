@@ -481,8 +481,10 @@
 #else
   typedef long double long_double;
 #endif
+typedef uint64_t s7_uint;
 
 #define ld64 PRId64
+#define lu64 PRIu64
 #define p64 PRIdPTR
 
 #define MAX_FLOAT_FORMAT_PRECISION 128 /* does this make any sense? 53 bits in mantissa: 16 digits, are the extra digits just garbage? */
@@ -533,14 +535,14 @@ typedef struct block_t {
   } ln;
   union {
     s7_int size;
-    uint64_t usize;
+    s7_uint usize;
   } sz;
   union {
     struct block_t *next;
     char *documentation;
     s7_pointer ksym;
     s7_int nx_int;
-    uint64_t nx_uint;
+    s7_uint nx_uint;
     s7_int *ix_ptr;
     struct {
       uint32_t i1, i2;
@@ -680,7 +682,7 @@ typedef struct {
 } c_object_t;
 
 
-typedef uint64_t (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);        /* hash-table object->location mapper */
+typedef s7_uint (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);        /* hash-table object->location mapper */
 typedef hash_entry_t *(*hash_check_t)(s7_scheme *sc, s7_pointer table, s7_pointer key); /* hash-table object equality function */
 static hash_map_t default_hash_map[NUM_TYPES];
 
@@ -822,7 +824,7 @@ typedef struct unlet_entry_t {
 
 typedef struct s7_cell {
   union {
-    uint64_t u64_type;            /* type info */
+    s7_uint u64_type;             /* type info */
     s7_int s64_type;
     uint8_t type_field;
     struct {
@@ -910,7 +912,7 @@ typedef struct s7_cell {
     } stk;
 
     struct {                        /* hash-tables */
-      uint64_t mask;
+      s7_uint mask;
       hash_entry_t **elements;      /* a pointer into block below: takes up a field in object.hasher but is faster (50 in thash) */
       hash_check_t hash_func;
       hash_map_t *loc;
@@ -951,22 +953,22 @@ typedef struct s7_cell {
       } o3;
     } cons;
 
-    struct {                         /* special purpose pairs (symbol-table etc) */
+    struct {                       /* special purpose pairs (symbol-table etc) */
       s7_pointer unused_car, unused_cdr;
-      uint64_t hash;
+      s7_uint hash;
       const char *fstr;
-      uint64_t location;            /* line/file/position, also used in symbol_table as raw_len */
+      s7_uint location;            /* line/file/position, also used in symbol_table as raw_len */
     } sym_cons;
 
-    struct {                        /* scheme functions */
+    struct {                       /* scheme functions */
       s7_pointer args, body, env, setter; /* args can be a symbol, as well as a list, setter can be #f as well as a procedure/closure */
       int32_t arity;
     } func;
 
-    struct {                        /* strings */
+    struct {                       /* strings */
       s7_int length;
       char *svalue;
-      uint64_t hash;                /* string hash-index */
+      s7_uint hash;                /* string hash-index */
       block_t *block;
       block_t *gensym_block;
     } string;
@@ -1005,8 +1007,8 @@ typedef struct s7_cell {
       } edat;
     } envr;
 
-    struct {                        /* special stuff like #<unspecified> */
-      s7_pointer car, cdr;          /* unique_car|cdr, for sc->nil these are sc->unspecified for faster assoc etc */
+    struct {                       /* special stuff like #<unspecified> */
+      s7_pointer car, cdr;         /* unique_car|cdr, for sc->nil these are sc->unspecified for faster assoc etc */
       s7_int unused_let_id;
       const char *name;
       s7_int len;
@@ -1026,14 +1028,14 @@ typedef struct s7_cell {
 
     struct {                        /* counter (internal) */
       s7_pointer result, list, env, slots; /* env = counter_let (curlet after map/for-each let created) */
-      uint64_t cap;                 /* sc->capture_let_counter for let reuse */
+      s7_uint cap;                 /* sc->capture_let_counter for let reuse */
     } ctr;
 
     struct {                        /* random-state */
 #if WITH_GMP
       gmp_randstate_t state;
 #else
-      uint64_t seed, carry;
+      s7_uint seed, carry;
       /* for 64-bit floats we probably need 4 state fields */
 #endif
     } rng;
@@ -1053,20 +1055,20 @@ typedef struct s7_cell {
     } cwcc;
 
     struct {                        /* call-with-exit */
-      uint64_t goto_loc, op_stack_loc;
+      s7_uint goto_loc, op_stack_loc;
       bool active;
       s7_pointer name;
       /* 1 unused */
     } rexit;
 
     struct {                        /* catch */
-      uint64_t goto_loc, op_stack_loc;
+      s7_uint goto_loc, op_stack_loc;
       s7_pointer tag;
       s7_pointer handler;
       Jmp_Buf *cstack;
     } rcatch; /* C++ reserves "catch" I guess */
 
-    struct {                        /* dynamic-wind */
+    struct {                       /* dynamic-wind */
       s7_pointer in, out, body;
       dwind_t state;
       /* 1 unused */
@@ -1179,7 +1181,7 @@ struct s7_scheme {
 
   s7_pointer symbol_table;
   s7_pointer rootlet, rootlet_slots, shadow_rootlet;
-  unlet_entry_t *unlet_entries;         /* original bindings of predefined functions */
+  unlet_entry_t *unlet_entries;       /* original bindings of predefined functions */
 
   s7_pointer input_port;              /* current-input-port */
   s7_pointer *input_port_stack;       /*   input port stack (load and read internally) */
@@ -1200,7 +1202,7 @@ struct s7_scheme {
   bool gc_off, gc_in_progress;        /* gc_off: if true, the GC won't run */
   uint32_t gc_stats, gensym_counter, f_class, add_class, multiply_class, subtract_class, num_eq_class;
   int32_t format_column, error_argnum;
-  uint64_t capture_let_counter;
+  s7_uint capture_let_counter;
   bool short_print, is_autoloading, in_with_let, object_out_locked, has_openlets, is_expanding, accept_all_keyword_arguments, muffle_warnings, symbol_quote, reset_error_hook;
   bool got_tc, got_rec, not_tc;
   s7_int rec_tc_args;
@@ -2041,7 +2043,7 @@ static void init_types(void)
   static s7_pointer check_ref_sln(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, int32_t line);
-  static s7_pointer check_let_ref(s7_pointer p, uint64_t role, const char *func, int32_t line);
+  static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line);
   static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
   #define unchecked_type(p) ((p)->tf.type_field)
 #if WITH_GCC
@@ -3248,7 +3250,7 @@ static void init_types(void)
 #define symbol_name(p)                 string_value(symbol_name_cell(p))
 #define symbol_name_length(p)          string_length(symbol_name_cell(p))
 #define gensym_block(p)                symbol_name_cell(p)->object.string.gensym_block
-#define pointer_map(p)                 (s7_int)((intptr_t)(p) >> 8)
+#define pointer_map(p)                 (s7_uint)((intptr_t)(p))
 #define symbol_id(p)                   (T_Sym(p))->object.sym.id
 #define symbol_set_id_unchecked(p, X)  (T_Sym(p))->object.sym.id = X
 #if S7_DEBUGGING
@@ -3860,7 +3862,7 @@ static void check_mutable_bit(s7_pointer p)
     fprintf(stderr, "%s[%d]: mutable cleared already?\n", p->gc_func, p->gc_line);
 }
 
-static void set_type_1(s7_pointer p, uint64_t f, const char *func, int32_t line)
+static void set_type_1(s7_pointer p, s7_uint f, const char *func, int32_t line)
 {
   p->alloc_line = line;
   p->alloc_func = func;
@@ -3874,7 +3876,7 @@ static void set_type_1(s7_pointer p, uint64_t f, const char *func, int32_t line)
       fprintf(stderr, "%d: set invalid type, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(f));
     else
       {
-	if (((full_type(p) & T_IMMUTABLE) != 0) && ((full_type(p) != (uint64_t)(f))))
+	if (((full_type(p) & T_IMMUTABLE) != 0) && ((full_type(p) != (s7_uint)(f))))
 	  {
 	    fprintf(stderr, "%s[%d]: set immutable %p type %d to %" ld64 "\n", __func__, __LINE__, p, unchecked_type(p), (s7_int)(f));
 	    abort();
@@ -4168,8 +4170,8 @@ static void local_memset(void *s, uint8_t val, size_t n)
     {
       s7_int *s1 = (s7_int *)s;
       size_t n8 = n >> 3;
-      s7_int ival = val | (val << 8) | (val << 16) | (((uint64_t)val) << 24); /* uint64_t casts make gcc/clang/fsanitize happy */
-      ival = (((uint64_t)ival) << 32) | ival;
+      s7_int ival = val | (val << 8) | (val << 16) | (((s7_uint)val) << 24); /* s7_uint casts make gcc/clang/fsanitize happy */
+      ival = (((s7_uint)ival) << 32) | ival;
       if ((n8 & 0x3) == 0)
 	while (n8 > 0) {LOOP_4(*s1++ = ival); n8 -= 4;}
       else do {*s1++ = ival;} while (--n8 > 0);
@@ -4883,7 +4885,7 @@ void s7_show_history(s7_scheme *sc)
 
 static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 {
-  const uint64_t full_typ = full_type(obj);
+  const s7_uint full_typ = full_type(obj);
   const uint8_t typ = unchecked_type(obj);
   char *buf;
   char str[900];
@@ -5111,7 +5113,7 @@ static void init_never_unheaped(void)
 
 static bool has_odd_bits(s7_pointer obj)
 {
-  const uint64_t full_typ = full_type(obj);
+  const s7_uint full_typ = full_type(obj);
   if ((full_typ & UNUSED_BITS) != 0) return(true);
   if (((full_typ & T_MULTIFORM) != 0) && (!is_any_closure(obj))) return(true);
   if (((full_typ & T_KEYWORD) != 0) && (!is_symbol(obj)) && (!is_pair(obj))) return(true);
@@ -5337,7 +5339,7 @@ static void check_let_set_slots(s7_scheme *sc, s7_pointer p, s7_pointer slot, co
   T_Let(p)->object.envr.slots = T_Sln(slot);
 }
 
-static s7_pointer check_let_ref(s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_ref_one(p, T_LET, func, line, NULL, NULL);
   if ((p->debugger_bits & L_HIT) == 0) fprintf(stderr, "%s[%d]: let not set\n", func, line);
@@ -5345,7 +5347,7 @@ static s7_pointer check_let_ref(s7_pointer p, uint64_t role, const char *func, i
   return(p);
 }
 
-static s7_pointer check_let_set(s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_pointer check_let_set(s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_ref_one(p, T_LET, func, line, NULL, NULL);
   p->debugger_bits &= (~L_MASK);
@@ -5648,7 +5650,7 @@ static void check_set_cdr(s7_pointer p, s7_pointer val, const char *func, int32_
   cdr(p) = val;
 }
 
-static const char *opt1_role_name(uint64_t role)
+static const char *opt1_role_name(s7_uint role)
 {
   if (role == OPT1_FAST) return("opt1_fast");
   if (role == OPT1_CFUNC) return("opt1_cfunc");
@@ -5661,7 +5663,7 @@ static const char *opt1_role_name(uint64_t role)
   return((role == OPT1_HASH) ? "opt1_hash" : "opt1_unknown");
 }
 
-static const char *opt2_role_name(uint64_t role)
+static const char *opt2_role_name(s7_uint role)
 {
   if (role == OPT2_FX) return("opt2_fx");
   if (role == OPT2_FN) return("opt2_fn");
@@ -5676,7 +5678,7 @@ static const char *opt2_role_name(uint64_t role)
   return((role == OPT2_NAME) ? "opt2_raw_name" : "opt2_unknown");
 }
 
-static const char *opt3_role_name(uint64_t role)
+static const char *opt3_role_name(s7_uint role)
 {
   if (role == OPT3_ARGLEN) return("opt3_arglen");
   if (role == OPT3_SYM) return("opt3_sym");
@@ -5691,7 +5693,7 @@ static const char *opt3_role_name(uint64_t role)
   return((role == OPT3_LOCATION) ? "opt3_location" : "opt3_unknown");
 }
 
-static void show_opt1_bits(s7_pointer p, const char *func, int32_t line, uint64_t role)
+static void show_opt1_bits(s7_pointer p, const char *func, int32_t line, s7_uint role)
 {
   char *bits = show_debugger_bits(p);
   fprintf(stderr, "%s%s[%d]%s: opt1: %p->%p wants %s, debugger bits are #x%" PRIx64 "%s but expects #x%" PRIx64,
@@ -5700,7 +5702,7 @@ static void show_opt1_bits(s7_pointer p, const char *func, int32_t line, uint64_
   free(bits);
 }
 
-static s7_pointer opt1_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_pointer opt1_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   if ((!opt1_is_set(p)) ||
       ((!opt1_role_matches(p, role)) &&
@@ -5712,13 +5714,13 @@ static s7_pointer opt1_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char 
   return(p->object.cons.opt1);
 }
 
-static void base_opt1(s7_pointer p, uint64_t role)
+static void base_opt1(s7_pointer p, s7_uint role)
 {
   set_opt1_role(p, role);
   set_opt1_is_set(p);
 }
 
-static s7_pointer set_opt1_1(s7_pointer p, s7_pointer x, uint64_t role, const char *func, int32_t line)
+static s7_pointer set_opt1_1(s7_pointer p, s7_pointer x, s7_uint role, const char *func, int32_t line)
 {
   if (((p->debugger_bits & OPT1_MASK) != role) &&
       ((p->debugger_bits & OPT1_MASK) == OPT1_LAMBDA) &&
@@ -5732,23 +5734,23 @@ static s7_pointer set_opt1_1(s7_pointer p, s7_pointer x, uint64_t role, const ch
   return(x);
 }
 
-static uint64_t opt1_hash_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
+static s7_uint opt1_hash_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
 {
   if ((!opt1_is_set(p)) || (!opt1_role_matches(p, OPT1_HASH)))
     {
-      show_opt1_bits(p, func, line, (uint64_t)OPT1_HASH);
+      show_opt1_bits(p, func, line, (s7_uint)OPT1_HASH);
       if (sc->stop_at_error) abort();
     }
   return(p->object.sym_cons.hash);
 }
 
-static void set_opt1_hash_1(s7_pointer p, uint64_t x)
+static void set_opt1_hash_1(s7_pointer p, s7_uint x)
 {
   p->object.sym_cons.hash = x;
   base_opt1(p, OPT1_HASH);
 }
 
-static void show_opt2_bits(s7_pointer p, const char *func, int32_t line, uint64_t role)
+static void show_opt2_bits(s7_pointer p, const char *func, int32_t line, s7_uint role)
 {
   char *bits = show_debugger_bits(p);
   fprintf(stderr, "%s%s[%d]%s: %s opt2: %p->%p wants %s, debugger bits are #x%" PRIx64 "%s but expects #x%" PRIx64 " %s",
@@ -5772,7 +5774,7 @@ static bool f_call_func_mismatch(const char *func)
 	 (!safe_strcmp(func, "op_map_for_each_faa")));
 }
 
-static void check_opt2_bits(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static void check_opt2_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   if (!p)
     {
@@ -5787,25 +5789,25 @@ static void check_opt2_bits(s7_scheme *sc, s7_pointer p, uint64_t role, const ch
     }
 }
 
-static s7_pointer opt2_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_pointer opt2_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_opt2_bits(sc, p, role, func, line);
   return(p->object.cons.o2.opt2);
 }
 
-static s7_int opt2_n_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_int opt2_n_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_opt2_bits(sc, p, role, func, line);
   return(p->object.cons.o2.n);
 }
 
-static void base_opt2(s7_pointer p, uint64_t role)
+static void base_opt2(s7_pointer p, s7_uint role)
 {
   set_opt2_role(p, role);
   set_opt2_is_set(p);
 }
 
-static void set_opt2_1(s7_scheme *sc, s7_pointer p, s7_pointer x, uint64_t role, const char *func, int32_t line)
+static void set_opt2_1(s7_scheme *sc, s7_pointer p, s7_pointer x, s7_uint role, const char *func, int32_t line)
 {
   if ((role == OPT2_FX) &&
       (x == NULL) &&
@@ -5829,7 +5831,7 @@ static void set_opt2_1(s7_scheme *sc, s7_pointer p, s7_pointer x, uint64_t role,
   base_opt2(p, role);
 }
 
-static void set_opt2_n_1(s7_scheme *unused_sc, s7_pointer p, s7_int x, uint64_t role, const char *unused_func, int32_t unused_line)
+static void set_opt2_n_1(s7_scheme *unused_sc, s7_pointer p, s7_int x, s7_uint role, const char *unused_func, int32_t unused_line)
 {
   p->object.cons.o2.n = x;
   base_opt2(p, role);
@@ -5840,7 +5842,7 @@ static const char *opt2_name_1(s7_scheme *sc, s7_pointer p, const char *func, in
   if ((!opt2_is_set(p)) ||
       (!opt2_role_matches(p, OPT2_NAME)))
     {
-      show_opt2_bits(p, func, line, (uint64_t)OPT2_NAME);
+      show_opt2_bits(p, func, line, (s7_uint)OPT2_NAME);
       if (sc->stop_at_error) abort();
     }
   return(p->object.sym_cons.fstr);
@@ -5852,14 +5854,14 @@ static void set_opt2_name_1(s7_pointer p, const char *str)
   base_opt2(p, OPT2_NAME);
 }
 
-static void show_opt3_bits(s7_pointer p, const char *func, int32_t line, uint64_t role)
+static void show_opt3_bits(s7_pointer p, const char *func, int32_t line, s7_uint role)
 {
   char *bits = show_debugger_bits(p);
   fprintf(stderr, "%s%s[%d]%s: opt3: %s #x%" PRIx64 "%s", bold_text, func, line, unbold_text, opt3_role_name(role), p->debugger_bits, bits);
   free(bits);
 }
 
-static void check_opt3_bits(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static void check_opt3_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   if (!p)
     {
@@ -5874,83 +5876,83 @@ static void check_opt3_bits(s7_scheme *sc, s7_pointer p, uint64_t role, const ch
     }
 }
 
-static s7_pointer opt3_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_pointer opt3_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_opt3_bits(sc, p, role, func, line);
   return(p->object.cons.o3.opt3);
 }
 
-static s7_int opt3_n_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static s7_int opt3_n_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_opt3_bits(sc, p, role, func, line);
   return(p->object.cons.o3.n);
 }
 
-static void base_opt3(s7_pointer p, uint64_t role)
+static void base_opt3(s7_pointer p, s7_uint role)
 {
   set_opt3_role(p, role);
   set_opt3_is_set(p);
 }
 
-static void set_opt3_1(s7_pointer p, s7_pointer x, uint64_t role)
+static void set_opt3_1(s7_pointer p, s7_pointer x, s7_uint role)
 {
   clear_type_bit(p, T_LOCATION);
   p->object.cons.o3.opt3 = x;
   base_opt3(p, role);
 }
 
-static void set_opt3_n_1(s7_pointer p, s7_int x, uint64_t role)
+static void set_opt3_n_1(s7_pointer p, s7_int x, s7_uint role)
 {
   clear_type_bit(p, T_LOCATION);
   p->object.cons.o3.n = x;
   base_opt3(p, role);
 }
 
-static uint8_t opt3_byte_1(s7_scheme *sc, s7_pointer p, uint64_t role, const char *func, int32_t line)
+static uint8_t opt3_byte_1(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   check_opt3_bits(sc, p, role, func, line);
   return(p->object.cons.o3.opt_type);
 }
 
-static void set_opt3_byte_1(s7_pointer p, uint8_t x, uint64_t role, const char *unused_func, int32_t unused_line)
+static void set_opt3_byte_1(s7_pointer p, uint8_t x, s7_uint role, const char *unused_func, int32_t unused_line)
 {
   clear_type_bit(p, T_LOCATION);
   p->object.cons.o3.opt_type = x;
   base_opt3(p, role);
 }
 
-static uint64_t opt3_location_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
+static s7_uint opt3_location_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
 {
   if ((!opt3_is_set(p)) ||
       ((p->debugger_bits & OPT3_LOCATION) == 0) ||
       (!has_location(p)))
     {
-      show_opt3_bits(p, func, line, (uint64_t)OPT3_LOCATION);
+      show_opt3_bits(p, func, line, (s7_uint)OPT3_LOCATION);
       if (sc->stop_at_error) abort();
     }
   return(p->object.sym_cons.location); /* don't use pair_location macro here or below (infinite recursion if S7_DEBUGGING via opt3_location_1) */
 }
 
-static void set_opt3_location_1(s7_pointer p, uint64_t x)
+static void set_opt3_location_1(s7_pointer p, s7_uint x)
 {
   p->object.sym_cons.location = x;
   (p)->debugger_bits = (OPT3_LOCATION | (p->debugger_bits & ~OPT3_LEN)); /* turn on line, cancel len */
   set_opt3_is_set(p);
 }
 
-static uint64_t opt3_len_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
+static s7_uint opt3_len_1(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
 {
   if ((!opt3_is_set(p)) ||
       ((p->debugger_bits & OPT3_LEN) == 0) ||
       (has_location(p)))
     {
-      show_opt3_bits(p, func, line, (uint64_t)OPT3_LEN);
+      show_opt3_bits(p, func, line, (s7_uint)OPT3_LEN);
       if (sc->stop_at_error) abort();
     }
   return(p->object.sym_cons.location);
 }
 
-static void set_opt3_len_1(s7_pointer p, uint64_t x)
+static void set_opt3_len_1(s7_pointer p, s7_uint x)
 {
   clear_type_bit(p, T_LOCATION);
   p->object.sym_cons.location = x;
@@ -7313,7 +7315,7 @@ static void init_gc_caches(s7_scheme *sc)
   sc->setters = (s7_pointer *)Malloc(sc->setters_size * sizeof(s7_pointer));
 }
 
-static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, uint64_t type);
+static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type);
 
 static void add_setter(s7_scheme *sc, s7_pointer p, s7_pointer setter)
 {
@@ -7633,7 +7635,7 @@ static void mark_hash_table(s7_pointer p)
     }
   if (hash_table_entries(p) > 0)
     {
-      const s7_int len = hash_table_size(p);
+      const s7_int len = (s7_int)hash_table_size(p);
       hash_entry_t **entries = hash_table_elements(p);
       hash_entry_t **last = (hash_entry_t **)(entries + len);
 
@@ -8664,7 +8666,7 @@ static void stack_reset(s7_scheme *sc)
 
 static uint32_t resize_stack_unchecked(s7_scheme *sc)
 {
-  const uint64_t loc = stack_top(sc);
+  const s7_uint loc = stack_top(sc);
   const uint32_t new_size = sc->stack_size * 2;
   block_t *ob = stack_block(sc->stack);
   block_t *nb = reallocate(sc, ob, new_size * sizeof(s7_pointer));
@@ -8693,7 +8695,7 @@ void s7_show_stack(s7_scheme *sc)
   if (sc->stack_end >= sc->stack_resize_trigger)
     resize_stack_unchecked(sc);
   fprintf(stderr, "stack:\n");
-  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++) /* s7_int (or uint64_t?) is correct -- not uint32_t */
+  for (s7_int op_loc = stack_top(sc) - 1, j = 0; (op_loc >= 3) && (j < sc->max_show_stack_frames); op_loc -= 4, j++) /* s7_int (or s7_uint?) is correct -- not uint32_t */
     fprintf(stderr, "  %s\n", op_names[stack_op(sc->stack, op_loc)]);
 }
 
@@ -8840,31 +8842,31 @@ s7_pointer s7_gc_unprotect_via_stack(s7_scheme *sc, s7_pointer x)
 
 
 /* -------------------------------- symbols -------------------------------- */
-static inline uint64_t raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
+static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in symbols, hash-tables */
 {
   if (len <= 8)
     {
-      uint64_t xs[1] = {0};
+      s7_uint xs[1] = {0};
       memcpy((void *)xs, (const void *)key, len);
       return(xs[0]);
     }
   else
     {
 #if 0
-      uint64_t xs[2] = {0, 0};
+      s7_uint xs[2] = {0, 0};
       memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
       return(xs[0] + xs[1]);
 #else
       /* this seems to be slightly faster.  Using start and end portions is worse. */
       if (len <= 16)
 	{
-	  uint64_t xs[2] = {0, 0};
+	  s7_uint xs[2] = {0, 0};
 	  memcpy((void *)xs, (const void *)key, len);
 	  return(xs[0] + xs[1]);
 	}
       else
 	{
-	  uint64_t xs[3] = {0, 0, 0};
+	  s7_uint xs[3] = {0, 0, 0};
 	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
 	  return(xs[0] + xs[1] + xs[2]);
 	}
@@ -8896,7 +8898,7 @@ static s7_pointer make_semipermanent_slot(s7_scheme *sc, s7_pointer symbol, s7_p
   return(slot);
 }
 
-static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_int len, uint64_t hash, uint32_t location) /* inline useless here 20-Oct-22 */
+static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_int len, s7_uint hash, uint32_t location) /* inline useless here 20-Oct-22 */
 {
   /* name might not be null-terminated, these are semipermanent symbols even in s7_gensym; g_gensym handles everything separately */
   uint8_t *base = alloc_symbol(sc);
@@ -8948,27 +8950,27 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   unchecked_set_cdr(p, vector_element(sc->symbol_table, location));
   vector_element(sc->symbol_table, location) = p;
   pair_set_raw_hash(p, hash);
-  pair_set_raw_len(p, (uint64_t)len); /* symbol name length, so it ought to fit! */
+  pair_set_raw_len(p, (s7_uint)len); /* symbol name length, so it ought to fit! */
   pair_set_raw_name(p, string_value(str));
   return(new_sym);
 }
 
 static Inline s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
 { /* name here might not be null-terminated */
-  uint64_t hash = raw_string_hash((const uint8_t *)name, len);
+  s7_uint hash = raw_string_hash((const uint8_t *)name, len);
   const uint32_t location = hash % SYMBOL_TABLE_SIZE;
 
   if (len <= 8)
     {
       for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
 	if ((hash == pair_raw_hash(syms)) &&
-	    ((uint64_t)len == pair_raw_len(syms)))
+	    ((s7_uint)len == pair_raw_len(syms)))
 	  return(car(syms));
     }
   else /* checking name[len=='\0' and using strcmp if so was not a big win */
     for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
       if ((hash == pair_raw_hash(syms)) &&
-	  ((uint64_t)len == pair_raw_len(syms)) &&
+	  ((s7_uint)len == pair_raw_len(syms)) &&
 	  (strings_are_equal_with_length(name, pair_raw_name(syms), len))) /* length here because name might not be null-terminated */
 	return(car(syms));
   return(new_symbol(sc, name, len, hash, location));
@@ -8978,7 +8980,7 @@ static s7_pointer make_symbol(s7_scheme *sc, const char *name, s7_int len) {retu
 
 s7_pointer s7_make_symbol(s7_scheme *sc, const char *name) {return(inline_make_symbol(sc, name, safe_strlen(name)));}
 
-static s7_pointer symbol_table_find_by_name(s7_scheme *sc, const char *name, uint64_t hash, uint32_t location, s7_int len)
+static s7_pointer symbol_table_find_by_name(s7_scheme *sc, const char *name, s7_uint hash, uint32_t location, s7_int len)
 {
   for (s7_pointer syms = vector_element(sc->symbol_table, location); is_pair(syms); syms = cdr(syms))
     if ((hash == pair_raw_hash(syms)) &&
@@ -8990,7 +8992,7 @@ static s7_pointer symbol_table_find_by_name(s7_scheme *sc, const char *name, uin
 s7_pointer s7_symbol_table_find_name(s7_scheme *sc, const char *name)
 {
   s7_int len = safe_strlen(name);
-  uint64_t hash = raw_string_hash((const uint8_t *)name, len);
+  s7_uint hash = raw_string_hash((const uint8_t *)name, len);
   s7_pointer result = symbol_table_find_by_name(sc, name, hash, hash % SYMBOL_TABLE_SIZE, len);
   return((is_null(result)) ? NULL : result);
 }
@@ -9080,7 +9082,7 @@ s7_pointer s7_gensym(s7_scheme *sc, const char *prefix)
   name[0] = '\0';
   {
     s7_int slen = catstrs(name, len, "{", (prefix) ? prefix : "", "}-", pos_int_to_str_direct(sc, sc->gensym_counter++), (char *)NULL);
-    uint64_t hash = raw_string_hash((const uint8_t *)name, slen);
+    s7_uint hash = raw_string_hash((const uint8_t *)name, slen);
     int32_t location = hash % SYMBOL_TABLE_SIZE;
     s7_pointer x = new_symbol(sc, name, slen, hash, location);  /* not T_GENSYM -- might be called from outside so should not be GC'd(?) */
     liberate(sc, b);
@@ -9106,7 +9108,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
   char *name, *base;
   s7_int len, plen, nlen;
   uint32_t location;
-  uint64_t hash;
+  s7_uint hash;
   s7_pointer new_gensym, str, stc;
   block_t *b, *ib;
 
@@ -9180,7 +9182,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
   unchecked_set_cdr(stc, vector_element(sc->symbol_table, location));
   vector_element(sc->symbol_table, location) = stc;
   pair_set_raw_hash(stc, hash);
-  pair_set_raw_len(stc, (uint64_t)string_length(str));
+  pair_set_raw_len(stc, (s7_uint)string_length(str));
   pair_set_raw_name(stc, string_value(str));
 
   add_gensym(sc, new_gensym);
@@ -9579,7 +9581,7 @@ static s7_pointer make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let, s7_
 }
 
 /* in all these functions, symbol_set_local_slot should follow slot_set_value so that we can evaluate the slot's value in its old state */
-static inline void add_slot_unchecked(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value, uint64_t id)
+static inline void add_slot_unchecked(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value, s7_uint id)
 {
   s7_pointer slot;
   new_cell_no_check(sc, slot, T_SLOT);
@@ -9650,7 +9652,7 @@ static s7_pointer add_slot_unchecked_with_id(s7_scheme *sc, s7_pointer let, s7_p
   return(slot);
 }
 
-static inline s7_pointer add_slot_at_end(s7_scheme *sc, uint64_t id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
+static inline s7_pointer add_slot_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
   new_cell_no_check(sc, slot, T_SLOT);
@@ -9661,7 +9663,7 @@ static inline s7_pointer add_slot_at_end(s7_scheme *sc, uint64_t id, s7_pointer 
   return(slot);
 }
 
-static s7_pointer add_slot_checked_at_end(s7_scheme *sc, uint64_t id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
+static s7_pointer add_slot_checked_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
 { /* same as above but new_cell is checked */
   s7_pointer slot;
   new_cell(sc, slot, T_SLOT);
@@ -11592,7 +11594,7 @@ static opt_t optimize(s7_scheme *sc, s7_pointer code, int32_t hop, s7_pointer e)
 static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 {
   s7_pointer mac, body, mac_name = NULL;
-  uint64_t typ;
+  s7_uint typ;
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: %d, %s\n", __func__, __LINE__, named, display_truncated(sc->code));
   switch (op)
     {
@@ -11671,7 +11673,7 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
   return(mac);
 }
 
-static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_pointer code, uint64_t type, int32_t arity)
+static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity)
 {
   s7_pointer new_func;
   new_cell_no_check(sc, new_func, (type | closure_bits(code)));
@@ -11685,7 +11687,7 @@ static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_poin
   return(new_func);
 }
 
-static inline s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, uint64_t type, int32_t arity) /* inline 100>1% tgc, 35=2% texit */
+static inline s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity) /* inline 100>1% tgc, 35=2% texit */
 { /* used in op_lambda_unchecked to avoid enormous call overhead if using make_closure */
   s7_pointer new_func;
   new_cell(sc, new_func, (type | closure_bits(code)));
@@ -11699,7 +11701,7 @@ static inline s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args,
   return(new_func);
 }
 
-static s7_pointer make_closure(s7_scheme *sc, s7_pointer args, s7_pointer code, uint64_t type, int32_t arity)
+static s7_pointer make_closure(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity)
 {
   /* this is called (almost?) every time a lambda form is evaluated, or during letrec, etc */
   s7_pointer new_func;
@@ -26568,7 +26570,7 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   if (is_null(cdr(args)))
     {
       new_cell(sc, rs, T_RANDOM_STATE);
-      random_seed(rs) = (uint64_t)i1;
+      random_seed(rs) = (s7_uint)i1;
       random_carry(rs) = 1675393560;                          /* should this be dependent on the seed? */
       return(rs);
     }
@@ -26581,8 +26583,8 @@ Pass this as the second argument to 'random' to get a repeatable random number s
     out_of_range_error_nr(sc, sc->random_state_symbol, int_two, r2, it_is_negative_string);
 
   new_cell(sc, rs, T_RANDOM_STATE);
-  random_seed(rs) = (uint64_t)i1;
-  random_carry(rs) = (uint64_t)i2;
+  random_seed(rs) = (s7_uint)i1;
+  random_carry(rs) = (s7_uint)i2;
   return(rs);
 #endif
 }
@@ -26592,10 +26594,10 @@ Pass this as the second argument to 'random' to get a repeatable random number s
     #define MWC_A1 0xffebb71d94fcdaf9
       /* The state must be initialized so that 0 < c < MWC_A1 - 1.
 	 For simplicity, we suggest to set c = 1 and x to a 64-bit seed. */
-      uint64_t x, c;
+      s7_uint x, c;
 
-      uint64_t inline next() {
-	const uint64_t result = x; // Or, result = x ^ (x << 32) (see above)
+      s7_uint inline next() {
+	const s7_uint result = x; // Or, result = x ^ (x << 32) (see above)
 	const __uint128_t t = MWC_A1 * (__uint128_t)x + c;
 	x = t;
 	c = t >> 64;
@@ -26666,8 +26668,8 @@ void s7_set_default_random_state(s7_scheme *sc, s7_int seed, s7_int carry)
 #if !WITH_GMP
   s7_pointer rs;
   new_cell(sc, rs, T_RANDOM_STATE);
-  random_seed(rs) = (uint64_t)seed;
-  random_carry(rs) = (uint64_t)carry;
+  random_seed(rs) = (s7_uint)seed;
+  random_carry(rs) = (s7_uint)carry;
   sc->default_random_state = rs;
 #endif
 }
@@ -26693,7 +26695,7 @@ static double next_random(s7_pointer r)
   #define RAN_MULT 2131995753UL
 
   double result;
-  uint64_t temp = random_seed(r) * RAN_MULT + random_carry(r);
+  s7_uint temp = random_seed(r) * RAN_MULT + random_carry(r);
   random_seed(r) = (temp & 0xffffffffUL);
   random_carry(r) = (temp >> 32);
   result = (double)((uint32_t)(random_seed(r))) / 4294967295.5;
@@ -32847,7 +32849,7 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
       return(hash_entry_to_cons(sc, lst, iterator_carrier(iterator)));
     }
   table = iterator_sequence(iterator); /* using iterator_length and hash_table_entries here was slightly slower */
-  len = hash_table_size(table);
+  len = (s7_int)hash_table_size(table);
   elements = hash_table_elements(table);
 
   for (s7_int loc = iterator_position(iterator) + 1; loc < len;  loc++)
@@ -33514,7 +33516,7 @@ static bool collect_shared_info(s7_scheme *sc, shared_info_t *ci, s7_pointer top
     case T_HASH_TABLE:
       if (hash_table_entries(top) > 0)
 	{
-	  const s7_int len = hash_table_size(top);
+	  const s7_int len = (s7_int)hash_table_size(top);
 	  hash_entry_t **entries = hash_table_elements(top);
 	  const bool keys_safe = hash_keys_not_cyclic(sc, top);
 	  for (s7_int i = 0; i < len; i++)
@@ -33704,7 +33706,7 @@ static shared_info_t *load_shared_info(s7_scheme *sc, s7_pointer top, bool stop_
       else
 	if (is_hash_table(top))
 	  {
-	    s7_int len = hash_table_size(top);
+	    s7_int len = (s7_int)hash_table_size(top);
 	    hash_entry_t **entries = hash_table_elements(top);
 	    bool keys_safe = hash_keys_not_cyclic(sc, top);
 	    if (hash_table_entries(top) == 0) return(NULL);
@@ -38519,7 +38521,7 @@ static s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b)
   return(p);
 }
 
-static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, uint64_t type)
+static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type)
 {
   s7_pointer p = alloc_pointer(sc);
   set_full_type(p, type | T_UNHEAP);
@@ -45384,7 +45386,7 @@ static void free_hash_table(s7_scheme *sc, s7_pointer table)
   if (hash_table_entries(table) > 0)
     {
       hash_entry_t **entries = hash_table_elements(table);
-      const s7_int len = hash_table_size(table);
+      const s7_int len = (s7_int)hash_table_size(table);
       for (s7_int i = 0; i < len; i++)
 	{
 	  hash_entry_t *n;
@@ -45635,11 +45637,11 @@ static hash_entry_t *(*equal_hash_checks[NUM_TYPES])(s7_scheme *sc, s7_pointer t
 static hash_entry_t *hash_empty(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(sc->unentry);}
 
 /* ---------------- hash syntax ---------------- */
-static uint64_t hash_map_syntax(s7_scheme *sc, s7_pointer table, s7_pointer key)  {return(pointer_map(syntax_symbol(key)));}
+static s7_uint hash_map_syntax(s7_scheme *sc, s7_pointer table, s7_pointer key)  {return(pointer_map(syntax_symbol(key)));}
 
 static hash_entry_t *hash_equal_syntax(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc = hash_loc(sc, table, key) % hash_table_mask(table);
+  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if ((is_syntax(hash_entry_key(entry))) &&
 	(syntax_symbol(hash_entry_key(entry)) == syntax_symbol(key))) /* the opcodes might differ, but the symbols should not */
@@ -45648,11 +45650,12 @@ static hash_entry_t *hash_equal_syntax(s7_scheme *sc, s7_pointer table, s7_point
 }
 
 /* ---------------- hash symbols ---------------- */
-static uint64_t hash_map_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key)  {return(pointer_map(key));}
+static s7_uint hash_map_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key)  {return(pointer_map(key));}
 
 static hash_entry_t *hash_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  for (hash_entry_t *entry = hash_table_element(table, pointer_map(key) % hash_table_mask(table)); entry; entry = hash_entry_next(entry))
+  s7_uint loc = pointer_map(key) % hash_table_mask(table);
+  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (key == hash_entry_key(entry))
       return(entry);
   return(sc->unentry);
@@ -45660,13 +45663,13 @@ static hash_entry_t *hash_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key
 
 
 /* ---------------- hash numbers ---------------- */
-static uint64_t hash_map_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_int k = integer(key);
   return((k >= 0) ? k : ((k == S7_INT64_MIN) ? S7_INT64_MAX : -k));
 }
 
-static uint64_t hash_map_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* if numerator is -9223372036854775808, s7_int_abs overflows -- need to divide, then abs:  -9223372036854775808/3: -3074457345618258602 3074457345618258602
    * (s7_int)floorl(fabsl(fraction(key))) is no good here, 3441313796169221281/1720656898084610641: 1 2 (in valgrind),
@@ -45676,7 +45679,7 @@ static uint64_t hash_map_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
   return(s7_int_abs(numerator(key) / denominator(key))); /* needs to be compatible with default-hash-table-float-epsilon which is unfortunate */
 }
 
-static s7_int hash_float_location(s7_double x)
+static s7_uint hash_float_location(s7_double x)
 {
 #if 0
   s7_double dx;
@@ -45685,45 +45688,51 @@ static s7_int hash_float_location(s7_double x)
   if (dx > DOUBLE_TO_INT64_LIMIT) return(0);
   return((s7_int)floor(dx));
 #else
-  if ((x > 1.0e16) || (x < -1.0e16) || (is_NaN(x)) || (is_inf(x))) return(0); /* log(DOUBLE_TO_INT64_LIMIT, 10) is about 16 */
-  return((s7_int)floor(fabs(x)));
+  /* if ((x > 1.0e16) || (x < -1.0e16) || (is_NaN(x)) || (is_inf(x))) return(0); */ /* log(DOUBLE_TO_INT64_LIMIT, 10) is about 16 */
+  if ((is_NaN(x)) || (is_inf(x))) return(0);
+  return((s7_uint)floor(fabs(x)));
+#if 0
+  decode_float_t num;
+  num.fx = x;
+  return((s7_uint)(num.ix));
+#endif
 #endif
 }
   /* isnormal here in place of is_NaN and is_inf is slower.
    *   using x*100 to expand small float bin range runs afoul of the hash-table-float-epsilon bin calcs
    */
 
-static uint64_t hash_map_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(hash_float_location(real(key)));
 }
 
-static uint64_t hash_complex_location(s7_double x)
+static s7_uint hash_complex_location(s7_double x)
 {
   return(hash_float_location(x)); /* + hash_float_location(imag_part(key)) -- imag-part confuses epsilon distance calcs */
 }
 
-static uint64_t hash_map_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(hash_complex_location(real_part(key)));
 }
 
 #if WITH_GMP
-static uint64_t hash_map_big_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_big_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* may need to use quotient here */
   mpz_abs(sc->mpz_1, big_integer(key));
   return(mpz_get_si(sc->mpz_1)); /* returns the bits that fit */
 }
 
-static uint64_t hash_map_big_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_big_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   mpq_abs(sc->mpq_1, big_ratio(key));
   mpz_fdiv_q(sc->mpz_1, mpq_numref(sc->mpq_1), mpq_denref(sc->mpq_1));
   return(mpz_get_si(sc->mpz_1));
 }
 
-static uint64_t hash_map_big_real_1(s7_scheme *sc, s7_pointer table, mpfr_t key)
+static s7_uint hash_map_big_real_1(s7_scheme *sc, s7_pointer table, mpfr_t key)
 {
   if ((mpfr_nan_p(key)) || (mpfr_inf_p(key))) return(0);
   mpfr_abs(sc->mpfr_1, key, MPFR_RNDN);
@@ -45732,12 +45741,12 @@ static uint64_t hash_map_big_real_1(s7_scheme *sc, s7_pointer table, mpfr_t key)
   return(mpz_get_si(sc->mpz_1));
 }
 
-static uint64_t hash_map_big_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_big_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(hash_map_big_real_1(sc, table, big_real(key)));
 }
 
-static uint64_t hash_map_big_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_big_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(hash_map_big_real_1(sc, table, mpc_realref(big_complex(key))));
 }
@@ -45754,8 +45763,7 @@ static hash_entry_t *find_number_in_bin(s7_scheme *sc, hash_entry_t *bin, s7_poi
 	sc->equivalent_float_epsilon = old_eps;
 	return(bin);
       }
-    /* else   fprintf(stderr, "%s != %s\n", display(key), display(hash_entry_key(bin))); */
-
+    /* else fprintf(stderr, "%s[%d]: %s != %s\n", __func__, __LINE__, display(key), display(hash_entry_key(bin))); */
   sc->equivalent_float_epsilon = old_eps;
   return(NULL);
 }
@@ -45767,10 +45775,10 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
   /* first try loc from hash_loc, then get key-floor(key) [with abs], and check against
    *   epsilon: diff < eps call find big in bin-1, diff > 1.0-eps call same in bin+1
    */
-  uint64_t loc1;
-  const uint64_t hash_mask = hash_table_mask(table);
-  const uint64_t loc = hash_loc(sc, table, key);
-  uint64_t hash_loc = loc % hash_mask;
+  s7_uint loc1;
+  const s7_uint hash_mask = hash_table_mask(table);
+  const s7_uint loc = hash_loc(sc, table, key);
+  s7_uint hash_loc = loc % hash_mask;
   hash_entry_t *i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
   if (i1) return(i1);
 
@@ -45810,9 +45818,13 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
 #else
   s7_double keyval = (is_real(key)) ? s7_real(key) : real_part(key);
   s7_double fprobe = fabs(keyval);
-  s7_int iprobe = (s7_int)floor(fprobe);
+  s7_uint iprobe = (s7_uint)floor(fprobe);
   s7_double bin_dist = fprobe - iprobe;
-  uint64_t loc = iprobe % hash_table_mask(table);
+#if defined(__clang__)
+  s7_uint loc = ((is_NaN(keyval)) || (is_inf(keyval))) ? 0 : iprobe % hash_table_mask(table);
+#else
+  s7_uint loc = iprobe % hash_table_mask(table);
+#endif
   hash_entry_t *i1 = find_number_in_bin(sc, hash_table_element(table, loc), key);
   if (i1) return(i1);
 
@@ -45833,14 +45845,14 @@ static hash_entry_t *hash_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
   if (is_t_integer(key))
 #endif
     {
-      const uint64_t hash_mask = hash_table_mask(table);
+      const s7_uint hash_mask = hash_table_mask(table);
       hash_entry_t *entry;
 #if WITH_GMP
       const s7_int kv = (is_t_integer(key)) ? integer(key) : mpz_get_si(big_integer(key));
 #else
       const s7_int kv = integer(key);
 #endif
-      const uint64_t loc = s7_int_abs(kv) % hash_mask;
+      const s7_uint loc = s7_int_abs(kv) % hash_mask;
       for (entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 #if WITH_GMP
 	if (is_t_integer(hash_entry_key(entry)))
@@ -45870,7 +45882,7 @@ static hash_entry_t *hash_float(s7_scheme *sc, s7_pointer table, s7_pointer key)
 #endif
     {
       s7_double keyval;
-      uint64_t loc, hash_mask;
+      s7_uint loc, hash_mask;
 #if WITH_GMP
       if (is_t_real(key))
 	{
@@ -45906,8 +45918,8 @@ static hash_entry_t *hash_float(s7_scheme *sc, s7_pointer table, s7_pointer key)
 
 static hash_entry_t *hash_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t hash_mask = hash_table_mask(table);
-  uint64_t loc = hash_loc(sc, table, key) % hash_mask;
+  s7_uint hash_mask = hash_table_mask(table);
+  s7_uint loc = hash_loc(sc, table, key) % hash_mask;
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (num_eq_b_7pp(sc, key, hash_entry_key(entry)))
       return(entry);
@@ -45941,12 +45953,12 @@ static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_poin
   if (is_number(key))
     {
 #if !WITH_GMP
-      const s7_int hash_mask = hash_table_mask(table);
+      const s7_uint hash_mask = hash_table_mask(table);
       hash_map_t map = hash_table_mapper(table)[type(key)];
       if (hash_table_checker(table) == hash_int)    /* surely by far the most common case? only ints */
 	{
 	  s7_int keyi = integer(key);
-	  uint64_t loc = map(sc, table, key) % hash_mask;
+	  s7_uint loc = map(sc, table, key) % hash_mask;
 	  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	    if (keyi == integer(hash_entry_key(entry))) /* not in gmp, hash_int as eq_func, what else can key be but t_integer? */
 	      return(entry);
@@ -45960,7 +45972,7 @@ static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_poin
 
 
 /* ---------------- hash characters ---------------- */
-static uint64_t hash_map_char(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(character(key));}
+static s7_uint hash_map_char(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(character(key));}
 
 static hash_entry_t *hash_char(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
@@ -45969,7 +45981,7 @@ static hash_entry_t *hash_char(s7_scheme *sc, s7_pointer table, s7_pointer key)
       /* return(hash_eq(sc, table, key));
        *   but I think if we get here at all, we have to be using default_hash_checks|maps -- see hash_symbol above.
        */
-      uint64_t loc = character(key) % hash_table_mask(table);
+      s7_uint loc = character(key) % hash_table_mask(table);
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if (key == hash_entry_key(entry))
 	  return(entry);
@@ -45978,14 +45990,14 @@ static hash_entry_t *hash_char(s7_scheme *sc, s7_pointer table, s7_pointer key)
 }
 
 #if !WITH_PURE_S7
-static uint64_t hash_map_ci_char(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(upper_character(key));}
+static s7_uint hash_map_ci_char(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(upper_character(key));}
 
 static hash_entry_t *hash_ci_char(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   if (is_character(key))
     {
-      s7_int hash_mask = hash_table_mask(table);
-      uint64_t loc = hash_loc(sc, table, key) % hash_mask;
+      s7_uint hash_mask = hash_table_mask(table);
+      s7_uint loc = hash_loc(sc, table, key) % hash_mask;
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if (upper_character(key) == upper_character(hash_entry_key(entry)))
 	  return(entry);
@@ -45996,7 +46008,7 @@ static hash_entry_t *hash_ci_char(s7_scheme *sc, s7_pointer table, s7_pointer ke
 
 
 /* ---------------- hash strings ---------------- */
-static uint64_t hash_map_string(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_string(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   if (string_hash(key) == 0)
     string_hash(key) = raw_string_hash((const uint8_t *)string_value(key), string_length(key));
@@ -46009,13 +46021,13 @@ static hash_entry_t *hash_string(s7_scheme *sc, s7_pointer table, s7_pointer key
     {
       hash_entry_t *entry;
       const s7_int key_len = string_length(key);
-      const uint64_t hash_mask = hash_table_mask(table);
-      uint64_t hash;
+      const s7_uint hash_mask = hash_table_mask(table);
+      s7_uint hash;
       const char *key_str = string_value(key);
 
       if (string_hash(key) == 0)
 	string_hash(key) = raw_string_hash((const uint8_t *)string_value(key), string_length(key));
-      hash = string_hash(key); /* keep uint64_t */
+      hash = string_hash(key); /* keep s7_uint */
 
       if (key_len <= 8)
 	{
@@ -46035,7 +46047,7 @@ static hash_entry_t *hash_string(s7_scheme *sc, s7_pointer table, s7_pointer key
 }
 
 #if !WITH_PURE_S7
-static uint64_t hash_map_ci_string(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_ci_string(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_int len = string_length(key);
   return((len == 0) ? 0 : (len + (uppers[(int32_t)(string_value(key)[0])] << 4)));
@@ -46045,8 +46057,8 @@ static hash_entry_t *hash_ci_string(s7_scheme *sc, s7_pointer table, s7_pointer 
 {
   if (is_string(key))
     {
-      s7_int hash_mask = hash_table_mask(table);
-      s7_int hash = hash_map_ci_string(sc, table, key);
+      s7_uint hash_mask = hash_table_mask(table);
+      s7_uint hash = hash_map_ci_string(sc, table, key);
       for (hash_entry_t *entry = hash_table_element(table, hash % hash_mask); entry; entry = hash_entry_next(entry))
 	if (scheme_strequal_ci(key, hash_entry_key(entry)))
 	  return(entry);
@@ -46057,15 +46069,15 @@ static hash_entry_t *hash_ci_string(s7_scheme *sc, s7_pointer table, s7_pointer 
 
 
 /* ---------------- hash eq? ---------------- */
-static uint64_t hash_map_nil(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(type(key));}
+static s7_uint hash_map_nil(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(type(key));}
 
-static uint64_t hash_map_eq(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(pointer_map(key));}
+static s7_uint hash_map_eq(s7_scheme *sc, s7_pointer table, s7_pointer key) {return(pointer_map(key));}
 
 static hash_entry_t *hash_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* explicit eq? as hash equality func for (for example) symbols as keys */
-  uint64_t hash_mask = hash_table_mask(table);
-  s7_int loc = pointer_map(key) % hash_mask; /* hash_map_eq */
+  s7_uint hash_mask = hash_table_mask(table);
+  s7_uint loc = pointer_map(key) % hash_mask; /* hash_map_eq */
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (key == hash_entry_key(entry))
       return(entry);
@@ -46076,8 +46088,8 @@ static hash_entry_t *hash_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 static hash_entry_t *hash_eqv(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   hash_entry_t *entry;
-  const uint64_t hash_mask = hash_table_mask(table);
-  const uint64_t loc = hash_loc(sc, table, key) % hash_mask;
+  const s7_uint hash_mask = hash_table_mask(table);
+  const s7_uint loc = hash_loc(sc, table, key) % hash_mask;
   if (is_number(key))
     {
 #if WITH_GMP
@@ -46100,7 +46112,7 @@ static hash_entry_t *hash_eqv(s7_scheme *sc, s7_pointer table, s7_pointer key)
 }
 
 /* ---------------- hash equal? ---------------- */
-static uint64_t hash_map_hash_table(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_hash_table(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* hash-tables are equal if key/values match independent of table size and entry order.
    * if not using equivalent?, hash_table_checker|mapper must also be the same.
@@ -46113,7 +46125,7 @@ static uint64_t hash_map_hash_table(s7_scheme *sc, s7_pointer table, s7_pointer 
   {
     s7_pointer key1 = NULL, val1;
     hash_entry_t **els = hash_table_elements(key);
-    const s7_int size = hash_table_size(key);
+    const s7_int size = (s7_int)hash_table_size(key);
     for (s7_int i = 0; i < size; i++)
       for (hash_entry_t *entry = els[i]; entry; entry = hash_entry_next(entry))
 	{
@@ -46134,7 +46146,7 @@ static uint64_t hash_map_hash_table(s7_scheme *sc, s7_pointer table, s7_pointer 
   return(0); /* placate the compiler */
 }
 
-static uint64_t hash_map_int_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_int_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   if (vector_length(key) == 0)
     return(0);
@@ -46143,7 +46155,7 @@ static uint64_t hash_map_int_vector(s7_scheme *sc, s7_pointer table, s7_pointer 
   return(vector_length(key) + s7_int_abs(int_vector(key, 0)) + s7_int_abs(int_vector(key, 1))); /* overflow is ok here (in + or abs), as long as it's consistent */
 }
 
-static uint64_t hash_map_byte_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_byte_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   if (byte_vector_length(key) == 0)
     return(0);
@@ -46152,21 +46164,21 @@ static uint64_t hash_map_byte_vector(s7_scheme *sc, s7_pointer table, s7_pointer
   return(byte_vector_length(key) + byte_vector(key, 0) + byte_vector(key, 1));
 }
 
-static uint64_t hash_map_float_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_float_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc1, loc2;
+  s7_uint loc1, loc2;
   if (vector_length(key) == 0) return(0);
-  /* fprintf(stderr, "mask: %lu, val: %f, loc: %lu\n", mask, float_vector(key, 0), hash_float_location(float_vector(key, 0))); */
+  /* fprintf(stderr, "mask: %" lu64 ", val: %f, loc: %" lu64 "\n", mask, float_vector(key, 0), hash_float_location(float_vector(key, 0))); */
   loc1 = hash_float_location(float_vector(key, 0));
-  /* fprintf(stderr, "%s[%d]: loc1: %lu\n", __func__, __LINE__, loc1); */
+  /* fprintf(stderr, "%s[%d]: loc1: %" lu64 "\n", __func__, __LINE__, loc1); */
   if (vector_length(key) == 1) return(loc1);
   loc2 = hash_float_location(float_vector(key, 1));
   return(vector_length(key) + loc1 + loc2);
 }
 
-static uint64_t hash_map_complex_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_complex_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc1, loc2;
+  s7_uint loc1, loc2;
   if (vector_length(key) == 0) return(0);
   loc1 = hash_complex_location(creal(complex_vector(key, 0)));
   if (vector_length(key) == 1) return(loc1);
@@ -46174,9 +46186,9 @@ static uint64_t hash_map_complex_vector(s7_scheme *sc, s7_pointer table, s7_poin
   return(vector_length(key) + loc1 + loc2);
 }
 
-static uint64_t hash_map_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc1, loc2;
+  s7_uint loc1, loc2;
   if ((vector_length(key) == 0) ||
       (is_sequence_or_iterator(vector_element(key, 0))))
     return(vector_length(key));
@@ -46189,7 +46201,7 @@ static uint64_t hash_map_vector(s7_scheme *sc, s7_pointer table, s7_pointer key)
 }
 
 
-static uint64_t hash_map_closure(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_closure(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   const s7_pointer f = hash_table_procedures_mapper(table);
   if (f == sc->unused)
@@ -46207,7 +46219,7 @@ static uint64_t hash_map_closure(s7_scheme *sc, s7_pointer table, s7_pointer key
   return(integer(sc->value));
 }
 
-static uint64_t hash_map_let(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_let(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* lets are equal if same symbol/value pairs, independent of order, taking into account shadowing. equal? follows outlet, but that is ridiculous here. */
   s7_pointer slot, slot1 = NULL, slot2 = NULL;
@@ -46236,7 +46248,7 @@ static uint64_t hash_map_let(s7_scheme *sc, s7_pointer table, s7_pointer key)
 
 static hash_entry_t *hash_equal_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc = hash_loc(sc, table, key) % hash_table_mask(table);
+  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (hash_entry_key(entry) == key)
       return(entry);
@@ -46248,7 +46260,7 @@ static hash_entry_t *hash_equal_eq(s7_scheme *sc, s7_pointer table, s7_pointer k
 static hash_entry_t *hash_equal_integer(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_int keyint = integer(key);
-  uint64_t loc = hash_int_abs(keyint) % hash_table_mask(table);  /* hash_loc -> hash_map_integer */
+  s7_uint loc = hash_int_abs(keyint) % hash_table_mask(table);  /* hash_loc -> hash_map_integer */
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
       if ((is_t_integer(hash_entry_key(entry))) &&
@@ -46266,7 +46278,7 @@ static hash_entry_t *hash_equal_integer(s7_scheme *sc, s7_pointer table, s7_poin
 static hash_entry_t *hash_equal_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_int keynum = numerator(key), keyden = denominator(key);
-  uint64_t loc = s7_int_abs(keynum / keyden) % hash_table_mask(table);  /* hash_loc -> hash_map_ratio */
+  s7_uint loc = s7_int_abs(keynum / keyden) % hash_table_mask(table);  /* hash_loc -> hash_map_ratio */
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
       if ((is_t_ratio(hash_entry_key(entry))) &&
@@ -46285,7 +46297,7 @@ static hash_entry_t *hash_equal_ratio(s7_scheme *sc, s7_pointer table, s7_pointe
 
 static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc;
+  s7_uint loc;
   s7_double keydbl = real(key);
   if (is_NaN(keydbl)) return(sc->unentry);
   loc = hash_float_location(keydbl) % hash_table_mask(table);
@@ -46306,7 +46318,7 @@ static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer
 
 static hash_entry_t *hash_equal_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  uint64_t loc;
+  s7_uint loc;
   s7_double keyrl = real_part(key);
   s7_double keyim = imag_part(key);
 
@@ -46335,8 +46347,8 @@ static hash_entry_t *hash_equal_complex(s7_scheme *sc, s7_pointer table, s7_poin
 static hash_entry_t *hash_equal_any(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   bool (*equal)(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) = equals[type(key)];
-  uint64_t hash = hash_loc(sc, table, key);
-  uint64_t loc = hash % hash_table_mask(table);
+  s7_uint hash = hash_loc(sc, table, key);
+  s7_uint loc = hash % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (key == hash_entry_key(entry)) /* avoid the equal funcs if possible -- this saves in both hash timing tests */
       return(entry);
@@ -46349,24 +46361,24 @@ static hash_entry_t *hash_equal_any(s7_scheme *sc, s7_pointer table, s7_pointer 
 
 
 /* ---------------- hash c_functions ---------------- */
-static uint64_t hash_map_c_function(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_c_function(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_function f = c_function_call(hash_table_procedures_mapper(table));
   return(integer(f(sc, with_list_t1(key))));
 }
 
-static uint64_t hash_map_c_pointer(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_c_pointer(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(pointer_map(c_pointer(key)));
 }
 
-static uint64_t hash_map_undefined(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_undefined(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   return(raw_string_hash((const uint8_t *)(undefined_name(key) + 1), undefined_name_length(key) - 1) + undefined_name_length(key));
   /* undefined_name always starts with "#", so we omit it above */
 }
 
-static uint64_t hash_map_iterator(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_iterator(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* cycles can happen here if the iterator_sequence contains the iterator and hash_loc checks that element */
   return(type(iterator_sequence(key)) + hash_loc(sc, table, iterator_sequence(key)));
@@ -46378,10 +46390,10 @@ static hash_entry_t *hash_c_function(s7_scheme *sc, s7_pointer table, s7_pointer
 {
   if (is_pair(hash_table_procedures(table)))
     {
-      const uint64_t hash_mask = hash_table_mask(table);
+      const s7_uint hash_mask = hash_table_mask(table);
       const s7_function f = c_function_call(hash_table_procedures_checker(table));
-      const uint64_t hash = hash_loc(sc, table, key);
-      const uint64_t loc = hash % hash_mask;
+      const s7_uint hash = hash_loc(sc, table, key);
+      const s7_uint loc = hash % hash_mask;
       set_car(sc->t2_1, key);
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if (hash_entry_raw_hash(entry) == hash)
@@ -46402,7 +46414,7 @@ static int32_t len_upto_100(s7_pointer p)
   return(i);
 }
 
-static uint64_t hash_map_pair(s7_scheme *sc, s7_pointer table, s7_pointer key)
+static s7_uint hash_map_pair(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* len+loc(car) is not horrible, but it means (for example) every list '(set! ...) is hashed to the same location,
    *   so at least we need to take cadr into account if possible.  Better would combine the list_length (or tree-leaves == tree_len(sc, p))
@@ -46410,7 +46422,7 @@ static uint64_t hash_map_pair(s7_scheme *sc, s7_pointer table, s7_pointer key)
    *   key can be cyclic, so tree_len would need to check for cycles.
    */
   const s7_pointer p1 = cdr(key);
-  uint64_t loc = 0;
+  s7_uint loc = 0;
 
   if (!is_sequence_or_iterator(car(key)))
     loc = hash_loc(sc, table, car(key)) + 1;
@@ -46437,10 +46449,10 @@ static hash_entry_t *hash_closure(s7_scheme *sc, s7_pointer table, s7_pointer ke
 {
   if (is_pair(hash_table_procedures(table)))
     {
-      const uint64_t hash_mask = hash_table_mask(table);
+      const s7_uint hash_mask = hash_table_mask(table);
       const s7_pointer f = hash_table_procedures_checker(table);
-      const uint64_t hash = hash_loc(sc, table, key);
-      const uint64_t loc = hash % hash_mask;
+      const s7_uint hash = hash_loc(sc, table, key);
+      const s7_uint loc = hash % hash_mask;
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if ((hash_entry_raw_hash(entry) == hash) &&
 	    (is_true(sc, s7_call(sc, f, set_plist_2(sc, key, hash_entry_key(entry))))))
@@ -46459,7 +46471,7 @@ static hash_entry_t *hash_equal(s7_scheme *sc, s7_pointer table, s7_pointer key)
 static hash_entry_t *hash_equivalent(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   hash_entry_t *entry;
-  uint64_t hash, loc;
+  s7_uint hash, loc;
 
   if (is_number(key))
     {
@@ -46918,27 +46930,27 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
   const s7_int entries = hash_table_entries(table);
   hash_entry_t **old_els = hash_table_elements(table);
   const s7_pointer dproc = hash_table_procedures(table); /* new block_t so we need to pass this across */
-  const uint64_t old_size = hash_table_size(table);
-  const uint64_t new_size = old_size * 4;
-  const uint64_t hash_mask = new_size - 1;
+  const s7_uint old_size = hash_table_size(table);
+  const s7_uint new_size = old_size * 4; /* perhaps (old_size < 524288) ? (old_size * 4) : (old_size * 2) */
+  const s7_uint hash_mask = new_size - 1;
   block_t *np = (block_t *)callocate(sc, new_size * sizeof(hash_entry_t *));
   hash_entry_t **new_els = (hash_entry_t **)(block_data(np));
 
   hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
 
-  /* fprintf(stderr, "resize new: %lu\n", new_size); */
-  for (uint64_t i = 0; i < old_size; i++)
+  /* fprintf(stderr, "resize new: %" lu64 "\n", new_size); */
+  for (s7_uint i = 0; i < old_size; i++)
     {
       hash_entry_t *n;
       for (hash_entry_t *entry = old_els[i]; entry; entry = n)
 	{
-	  uint64_t loc = hash_loc(sc, table, hash_entry_key(entry));
+	  s7_uint loc = hash_loc(sc, table, hash_entry_key(entry));
 	  hash_entry_set_raw_hash(entry, loc);
 	  loc %= hash_mask;
 	  n = hash_entry_next(entry);
 	  hash_entry_next(entry) = new_els[loc];
 	  new_els[loc] = entry;
-	  /* fprintf(stderr, "resize puts %s at %lu\n", display(hash_entry_key(entry)), loc); */
+	  /* fprintf(stderr, "resize puts %s at %" lu64 "\n", display(hash_entry_key(entry)), loc); */
 	}}
   liberate(sc, hash_table_block(table));
   hash_table_set_block(table, np);
@@ -46963,7 +46975,6 @@ static s7_pointer g_hash_table_ref(s7_scheme *sc, s7_pointer args)
   if (!is_hash_table(table))
     return(method_or_bust(sc, table, sc->hash_table_ref_symbol, args, sc->type_names[T_HASH_TABLE], 1));
   nt = s7_hash_table_ref(sc, table, cadr(args));
-
   if (is_pair(cddr(args)))
     return(ref_index_checked(sc, global_value(sc->hash_table_ref_symbol), nt, args));
   return(nt);
@@ -47030,7 +47041,7 @@ static s7_pointer hash_table_ref_chooser(s7_scheme *sc, s7_pointer f, int32_t ar
 static s7_pointer remove_from_hash_table(s7_scheme *sc, s7_pointer table, const hash_entry_t *p)
 {
   hash_entry_t *entry;
-  uint64_t hash_mask, loc;
+  s7_uint hash_mask, loc;
 
   if (p == sc->unentry) return(sc->F);
   hash_mask = hash_table_mask(table);
@@ -47060,7 +47071,7 @@ static s7_pointer remove_from_hash_table(s7_scheme *sc, s7_pointer table, const 
 
 static void cull_weak_hash_table(s7_scheme *sc, s7_pointer table)
 {
-  const s7_int len = hash_table_size(table);
+  const s7_int len = (s7_int)hash_table_size(table);
   hash_entry_t **entries = hash_table_elements(table);
   for (s7_int i = 0; i < len; i++)
     {
@@ -47205,7 +47216,7 @@ static void check_hash_table_checker(s7_scheme *sc, s7_pointer table, s7_pointer
 
 s7_pointer s7_hash_table_set(s7_scheme *sc, s7_pointer table, s7_pointer key, s7_pointer value)
 {
-  uint64_t hash_mask, loc;
+  s7_uint hash_mask, loc;
   hash_entry_t *entry;
 
   if (value == sc->F)
@@ -47289,9 +47300,9 @@ static s7_pointer hash_table_set_chooser(s7_scheme *sc, s7_pointer f, int32_t ar
 /* -------------------------------- hash-table -------------------------------- */
 static inline s7_pointer hash_table_add(s7_scheme *sc, s7_pointer table, s7_pointer key, s7_pointer value)
 {
-  const uint64_t hash_mask = hash_table_mask(table);
-  const uint64_t hash = hash_loc(sc, table, key);
-  const uint64_t loc = hash % hash_mask;
+  const s7_uint hash_mask = hash_table_mask(table);
+  const s7_uint hash = hash_loc(sc, table, key);
+  const s7_uint loc = hash % hash_mask;
   hash_entry_t *entry;
 
   if (!hash_chosen(table))
@@ -47376,7 +47387,7 @@ static s7_pointer hash_table_chooser(s7_scheme *sc, s7_pointer f, int32_t args, 
 static void check_old_hash(s7_scheme *sc, s7_pointer old_hash, s7_pointer new_hash, s7_int start, s7_int end)
 {
   s7_int count = 0;
-  const s7_int old_len = hash_table_size(old_hash);
+  const s7_int old_len = (s7_int)hash_table_size(old_hash);
   hash_entry_t **old_lists = hash_table_elements(old_hash);
   for (s7_int i = 0; i < old_len; i++)
     for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
@@ -47390,8 +47401,8 @@ static void check_old_hash(s7_scheme *sc, s7_pointer old_hash, s7_pointer new_ha
 
 static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer new_hash, s7_int start, s7_int end)
 {
-  const uint64_t old_len = hash_table_size(old_hash);
-  const uint64_t new_mask = hash_table_mask(new_hash);
+  const s7_uint old_len = hash_table_size(old_hash);
+  const s7_uint new_mask = hash_table_mask(new_hash);
   s7_int count = 0;
   hash_entry_t **old_lists, **new_lists;
 
@@ -47404,11 +47415,11 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
   if (hash_table_entries(new_hash) == 0)
     {
       if ((start == 0) &&
-	  ((uint64_t)end >= hash_table_entries(old_hash)))
+	  ((s7_uint)end >= hash_table_entries(old_hash)))
 	{
 	  if (old_len == hash_table_size(new_hash))
 	    {
-	      for (uint64_t i = 0; i < old_len; i++)
+	      for (s7_uint i = 0; i < old_len; i++)
 		for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
 		  {
 		    hash_entry_t *p = (hash_entry_t *)mallocate_block(sc);
@@ -47420,10 +47431,10 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 		    new_lists[i] = p;
 		  }}
 	  else
-	    for (uint64_t i = 0; i < old_len; i++)
+	    for (s7_uint i = 0; i < old_len; i++)
 	      for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
 		{
-		  uint64_t loc = hash_entry_raw_hash(entry) % new_mask;
+		  s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
 		  hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		  hash_entry_next(p) = new_lists[loc];
 		  new_lists[loc] = p;
@@ -47431,7 +47442,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 	  hash_table_entries(new_hash) = hash_table_entries(old_hash);
 	  return(new_hash);
 	}
-      for (uint64_t i = 0; i < old_len; i++)
+      for (s7_uint i = 0; i < old_len; i++)
 	for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
 	  {
 	    if (count >= end)
@@ -47441,7 +47452,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 	      }
 	    if (count >= start)
 	      {
-		uint64_t loc = hash_entry_raw_hash(entry) % new_mask;
+		s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
 		hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		hash_entry_next(p) = new_lists[loc];
 		new_lists[loc] = p;
@@ -47453,7 +47464,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
     }
 
   /* this can't be optimized much because we have to look for key matches (we're copying old_hash into the existing, non-empty new_hash) */
-  for (uint64_t i = 0; i < old_len; i++)
+  for (s7_uint i = 0; i < old_len; i++)
     for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
       {
 	if (count >= end)
@@ -47465,7 +47476,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 	      hash_entry_set_value(y, hash_entry_value(entry));
 	    else
 	      {
-		uint64_t loc = hash_entry_raw_hash(entry) % new_mask;
+		s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
 		hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		hash_entry_next(p) = new_lists[loc];
 		new_lists[loc] = p;
@@ -47487,7 +47498,7 @@ static s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args)
   if (hash_table_entries(table) > 0)
     {
       hash_entry_t **entries = hash_table_elements(table);
-      const s7_int len = hash_table_size(table);   /* minimum len is 2 (see s7_make_hash_table) */
+      const s7_int len = (s7_int)hash_table_size(table);   /* minimum len is 2 (see s7_make_hash_table) */
       if (val == sc->F)                            /* hash-table-ref returns #f if it can't find a key, so val == #f here means empty the table */
 	{
 	  hash_entry_t **hp = entries;
@@ -47545,7 +47556,7 @@ static s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer hash_table_reverse(s7_scheme *sc, s7_pointer old_hash)
 {
-  const s7_int len = hash_table_size(old_hash);
+  const s7_int len = (s7_int)hash_table_size(old_hash);
   hash_entry_t **old_lists = hash_table_elements(old_hash);
   s7_pointer new_hash = s7_make_hash_table(sc, len);
   gc_protect_via_stack(sc, new_hash);
@@ -49862,7 +49873,7 @@ static bool hash_table_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
 	return(false);
     }
 
-  len = hash_table_size(x);
+  len = (s7_int)hash_table_size(x);
   lists = hash_table_elements(x);
   if (!nci) nci = clear_shared_info(sc->circle_info);
   eqf = (equivalent) ? is_equivalent_1 : is_equal_1;
@@ -49892,8 +49903,8 @@ static bool hash_table_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
     for (hash_entry_t *p = lists[i]; p; p = hash_entry_next(p))
       {
 	s7_pointer key = hash_entry_key(p);
-	uint64_t hash = hash_loc(sc, y, key);
-	uint64_t loc = hash % hash_table_mask(y);
+	s7_uint hash = hash_loc(sc, y, key);
+	s7_uint loc = hash % hash_table_mask(y);
 	hash_entry_t *entry;
 
 	for (entry = hash_table_element(y, loc); entry; entry = hash_entry_next(entry))
@@ -53026,7 +53037,7 @@ static s7_pointer hash_table_to_let(s7_scheme *sc, s7_pointer obj)
   if (hash_table_entries(obj) > 0)
     {
       s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
-      const s7_int hash_len = hash_table_size(obj);
+      const s7_int hash_len = (s7_int)hash_table_size(obj);
       for (s7_int i = 0; i < hash_len; i++)
 	{
 	  hash_entry_t *entry = hash_table_element(obj, i);
@@ -54340,7 +54351,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
       const opcode_t op = stack_op(sc->stack, catch_loc);
       s7_pointer error_body, error_args;
       const s7_pointer error_func = catch_handler(catcher);
-      const uint64_t loc = catch_goto_loc(catcher);
+      const s7_uint loc = catch_goto_loc(catcher);
 
       begin_temp(sc->y, type);
       sc->value = info;
@@ -56766,7 +56777,7 @@ static s7_pointer fx_num_eq_length_i(s7_scheme *sc, s7_pointer arg)
     case T_PAIR:       return(make_boolean(sc, s7_list_length(sc, val) == ilen));
     case T_NIL:        return(make_boolean(sc, ilen == 0));
     case T_STRING:     return(make_boolean(sc, string_length(val) == ilen));
-    case T_HASH_TABLE: return(make_boolean(sc, (hash_table_size(val)) == (uint64_t)ilen));
+    case T_HASH_TABLE: return(make_boolean(sc, (hash_table_size(val)) == (s7_uint)ilen));
     case T_C_OBJECT:   return(make_boolean(sc, c_object_length_to_int(sc, val) == ilen));
     case T_LET:        return(make_boolean(sc, let_length(sc, val) == ilen));
     case T_ITERATOR:
@@ -56797,7 +56808,7 @@ static s7_pointer fx_less_length_i(s7_scheme *sc, s7_pointer arg)
     case T_PAIR:       return(make_boolean(sc, s7_list_length(sc, val) < ilen));
     case T_NIL:        return(make_boolean(sc, ilen > 0));
     case T_STRING:     return(make_boolean(sc, string_length(val) < ilen));
-    case T_HASH_TABLE: return(make_boolean(sc, (hash_table_size(val)) < (uint64_t)ilen)); /* was <=? -- changed 15-Dec-15, then again 6-Jan-17: mask is len-1 */
+    case T_HASH_TABLE: return(make_boolean(sc, (hash_table_size(val)) < (s7_uint)ilen)); /* was <=? -- changed 15-Dec-15, then again 6-Jan-17: mask is len-1 */
     case T_C_OBJECT:   return(make_boolean(sc, c_object_length_to_int(sc, val) < ilen));
     case T_LET:        return(make_boolean(sc, let_length(sc, val) < ilen));  /* this works because let_length handles the length method itself! */
     case T_ITERATOR:
@@ -79797,7 +79808,7 @@ static bool op_let_star_shadowed(s7_scheme *sc)
 
 static /* inline */ bool op_let_star1(s7_scheme *sc)
 {
-  uint64_t let_counter = S7_INT64_MAX;
+  s7_uint let_counter = S7_INT64_MAX;
   s7_pointer sp = NULL;
   while (true)
     {
@@ -79858,7 +79869,7 @@ static void op_let_star_na(s7_scheme *sc)
 {
   /* fx safe does not mean we can dispense with the inner lets (curlet is safe for example) */
   s7_pointer sp = NULL;
-  uint64_t let_counter = S7_INT64_MAX;
+  s7_uint let_counter = S7_INT64_MAX;
   sc->code = cdr(sc->code);
   for (s7_pointer p = car(sc->code); is_pair(p); p = cdr(p))
     {
@@ -79884,7 +79895,7 @@ static void op_let_star_na(s7_scheme *sc)
 static void op_let_star_na_a(s7_scheme *sc)
 {
   s7_pointer sp = NULL;
-  uint64_t let_counter = S7_INT64_MAX;
+  s7_uint let_counter = S7_INT64_MAX;
   sc->code = cdr(sc->code);
   for (s7_pointer p = car(sc->code); is_pair(p); p = cdr(p))
     {
@@ -87308,7 +87319,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
 {             /* load up the current args into the ((args) (lambda)) layout [via the current environment] */
   s7_pointer pars, args, last_slot = slot_end;
   const s7_pointer e = sc->curlet;
-  const uint64_t id = let_id(sc->curlet);
+  const s7_uint id = let_id(sc->curlet);
 
   for (pars = closure_args(sc->code), args = T_Lst(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args)) /* closure_args can be a symbol, for example */
     {
@@ -96638,7 +96649,7 @@ static void mark_hash_table_holdees(s7_scheme *sc, s7_pointer table)
     }
   if (hash_table_entries(table) > 0)
     {
-      const s7_int len = hash_table_size(table);
+      const s7_int len = (s7_int)hash_table_size(table);
       hash_entry_t **entries = hash_table_elements(table);
       hash_entry_t **last = (hash_entry_t **)(entries + len);
       if ((is_weak_hash_table(table)) && (weak_hash_iters(table) == 0))
@@ -99319,7 +99330,7 @@ static void init_wrappers(s7_scheme *sc)
 static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointer min_args, s7_pointer max_args, const char *doc)
 {
   const s7_int len = safe_strlen(name);
-  const uint64_t hash = raw_string_hash((const uint8_t *)name, len);
+  const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
   const uint32_t loc = hash % SYMBOL_TABLE_SIZE;
   const s7_pointer symbol = new_symbol(sc, name, len, hash, loc);
   const s7_pointer syn = alloc_pointer(sc);
@@ -99361,7 +99372,7 @@ static s7_pointer copy_args_syntax(s7_scheme *sc, const char *name, opcode_t op,
   return(symbol);
 }
 
-static s7_pointer make_unique(s7_scheme *sc, const char *name, uint64_t typ)
+static s7_pointer make_unique(s7_scheme *sc, const char *name, s7_uint typ)
 {
   const s7_pointer p = alloc_pointer(sc);
   set_full_type(p, typ | T_IMMUTABLE | T_UNHEAP);
@@ -101146,7 +101157,7 @@ void s7_repl(s7_scheme *sc)
   if (val)
     {
       s7_pointer libs = global_slot(sc->libraries_symbol);
-      uint64_t hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
+      s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
       s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE), e);
       slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), e), slot_value(libs)));
     }
@@ -101261,9 +101272,9 @@ int main(int argc, char **argv)
  *             19.0   21.0   23.0   25.0   25.3
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
- * tref        1081    687    459    412    413   [405]
+ * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    776
- * index              1016    967    988    990   [984]
+ * index              1016    967    988    984
  * tmock              1145   1042   1031   1030
  * tvect       3408   2464   1669   1457   1451
  * thook       7651   ----   2030   1731   1742
@@ -101271,15 +101282,15 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1824
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
- * dup                3788   2239   2012   1990   [1996]
+ * dup                3788   2239   2012   1996
  * tread              2421   2408   2241   2245
- * tcopy              5546   2375   2352   2342   [2355 hash_symbol]
+ * tcopy              5546   2375   2352   2348
  * tload                     2404   2506   2465
  * trclo       8248   2782   2634   2499   2475
  * fbench      2933   2583   2430   2536   2536
  * tmat               3042   2578   2522   2614 [do_is_safe 30]
  * tsort       3683   3104   2804   2858   2858
- * titer       4550   3349   2985   2917   2908   [2905]
+ * titer       4550   3349   2985   2917   2906
  * tio                3752   3620   3127   3132
  * tbit        3836   3305   3261   3181   3173 [g_ash->c_ash 10]
  * tobj               3970   3577   3434   3441 [find_let + 8]
@@ -101293,28 +101304,28 @@ int main(int argc, char **argv)
  * tshoot             5447   5055   4833   4780
  * tstar              6705   5278   5059   5067 [let_set_2 +10, setter_p_pp +12, starlet_set_1 +9]
  * tnum               6013   5396   5402   5368
- * concordance 10.0   6095   5165   5345   5398   [5375]
+ * concordance 10.0   6095   5165   5345   5375
  * tlist       9219   7546   6240   5770   5785
  * tari        14.3   12.5   6662   6292   5986
  * trec        19.6   6980   6656   6015   6015
  * tgsl               7802   6282   6208   6216
  * tset                      6260   6278   6304 [setter_p_pp +7]
  * tleft       12.2   9753   7331   6393   6393
- * tmisc                     7614   7130   7094   [7105 hash_symbol]
+ * tmisc                     7614   7130   7101
  * tclo               8025   8809   7627   7626
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
- * thash              11.7   9479   9283   9273   [9278 new hash]
+ * thash              11.7   9479   9283   9231
  * tform                     9992   9626   9444
  * cb          12.9   11.0   9564   9657   9660
- * tmap-hash                        10.3   10.3   [10.2 % hash]
+ * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5 [do_is_safe 78 called from op_let_temp in do_is_safe?]
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.5
  * tmv                21.9   20.7   16.6   17.6
  * calls              37.5   37.5   37.1   37.3
  * sg                        55.8   55.3   55.3
- * tbig              175.8  148.1  145.5  144.8   [144.9 hash_symbol]
+ * tbig              175.8  148.1  145.5  144.8
  * ----------------------------------------------
  *
  * fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
@@ -101334,8 +101345,7 @@ int main(int argc, char **argv)
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * someday: clang++ export-dynamic or whatever is causing unbound symbols
  * track down uncallable float_vector_ref|set_d_7piiid
- * check #_:key et al (#_:abs to itself because (symbol-initial-value :abs) is #<undefined>?? should it be :abs?)
- * rewrite method stuff see ex2 etc, check c-obj->str second arg, smsg1/ex3
  * function|format-match
- * hash float-vector equiv s7test (bins are no longer guaranteed to be neighbors), tests7, check if 3-arg still needed, hash_symbol?
+ * c-object throughout *.html needs rewrite and the rest as well
+ * hash_code -> -1 bug in clang
  */
