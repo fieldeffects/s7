@@ -12,7 +12,7 @@
 ;;;     #<label:>     any expr matches, and is saved under "label"
 ;;;     #<label>      expr must match value saved under "label"
 ;;;     #<...>        skip exprs covered by the ellipsis
-;;;     #<label:...>  skip as above, saved skipped exprs under "label" as a quoted list
+;;;     #<label:...>  skip as above, save skipped exprs under "label" as a quoted list
 ;;;                   a pattern can have any number of labelled ellipses overall, but just one unnamed ellipsis, and only one ellipsis per pair or vector
 ;;;     #<label,func:...> labelled ellipsis which matches if (func expr) -- expr is the ellipsis list
 ;;;                   label is not optional in this case

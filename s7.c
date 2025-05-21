@@ -621,7 +621,7 @@ typedef struct {
   void (*output_function)(s7_scheme *sc, uint8_t c, s7_pointer port);
 } port_t;
 
-typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid, o_d_7piii, o_d_7piiid,
+typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid,
 	      o_d_ip, o_d_pd, o_d_7p, o_d_7pid, o_d, o_d_d, o_d_dd, o_d_7dd, o_d_ddd, o_d_dddd,
 	      o_i_i, o_i_7i, o_i_ii, o_i_7ii, o_i_iii, o_i_7pi, o_i_7pii, o_i_7piii, o_d_p,
 	      o_b_p, o_b_7p, o_b_pp, o_b_7pp, o_b_pp_unchecked, o_b_pi, o_b_ii, o_b_7ii, o_b_dd,
@@ -715,8 +715,6 @@ typedef s7_double (*s7_d_7dd_t)(s7_scheme *sc, s7_double p1, s7_double p2);
 typedef s7_double (*s7_d_7p_t)(s7_scheme *sc, s7_pointer p1);
 typedef s7_double (*s7_d_7pii_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2);
 typedef s7_double (*s7_d_7piid_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_double x1);
-typedef s7_double (*s7_d_7piii_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_int i3);
-typedef s7_double (*s7_d_7piiid_t)(s7_scheme *sc, s7_pointer p1, s7_int i1, s7_int i2, s7_int i3, s7_double x1);
 
 typedef struct opt_info opt_info;
 
@@ -743,8 +741,6 @@ typedef union {
   s7_double (*d_7pid_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_double x);
   s7_double (*d_7pii_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2);
   s7_double (*d_7piid_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2, s7_double x);
-  s7_double (*d_7piii_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2, s7_int i3);
-  s7_double (*d_7piiid_f)(s7_scheme *sc, s7_pointer obj, s7_int i1, s7_int i2, s7_int i3, s7_double x);
   s7_double (*d_ip_f)(s7_int i1, s7_pointer p);
   s7_double (*d_pd_f)(s7_pointer obj, s7_double x);
   s7_double (*d_p_f)(s7_pointer p);
@@ -4409,7 +4405,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_IMPLICIT_VECTOR_REF_A, OP_IMPLICIT_VECTOR_REF_AA,
       OP_IMPLICIT_STRING_REF_A, OP_IMPLICIT_C_OBJECT_REF_A, OP_IMPLICIT_PAIR_REF_A, OP_IMPLICIT_PAIR_REF_AA,
       OP_IMPLICIT_HASH_TABLE_REF_A, OP_IMPLICIT_HASH_TABLE_REF_AA,
-      OP_IMPLICIT_LET_REF_C, OP_IMPLICIT_LET_REF_A, OP_IMPLICIT_STARLET_REF_S, OP_IMPLICIT_STARLET_SET,
+      OP_IMPLICIT_LET_REF_C, OP_IMPLICIT_LET_REF_A, OP_IMPLICIT_STARLET_REF_S, OP_IMPLICIT_STARLET_SET_S,
       OP_UNKNOWN, OP_UNKNOWN_NS, OP_UNKNOWN_NA, OP_UNKNOWN_S, OP_UNKNOWN_GG, OP_UNKNOWN_A, OP_UNKNOWN_AA, OP_UNKNOWN_NP,
 
       OP_SYMBOL, OP_CONSTANT, OP_PAIR_SYM, OP_PAIR_PAIR, OP_PAIR_ANY, HOP_HASH_TABLE_INCREMENT, OP_CLEAR_OPTS,
@@ -4621,7 +4617,7 @@ static const char *op_names[NUM_OPS] =
       "implicit_vector_ref_a", "implicit_vector_ref_aa",
       "implicit_string_ref_a", "implicit_c_object_ref_a", "implicit_pair_ref_a", "implicit_pair_ref_aa",
       "implicit_hash_table_ref_a", "implicit_hash_table_ref_aa",
-      "implicit_let_ref_c", "implicit_let_ref_a", "implicit_*s7*_ref_s", "implicit_*s7*_set",
+      "implicit_let_ref_c", "implicit_let_ref_a", "implicit_*s7*_ref_s", "implicit_*s7*_set_s",
       "unknown_thunk", "unknown_ns", "unknown_na", "unknown_s", "unknown_gg", "unknown_a", "unknown_aa", "unknown_np",
 
       "symbol", "constant", "pair_sym", "pair_pair", "pair_any", "h_hash_table_increment", "clear_opts",
@@ -44050,8 +44046,7 @@ static inline s7_double float_vector_ref_d_7pii(s7_scheme *sc, s7_pointer v, s7_
 }
 
 static s7_double float_vector_ref_d_7piii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3)
-{ /* uncallable? */
-  if (S7_DEBUGGING) fprintf(stderr, "%s called?\n", __func__);
+{
   if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
   if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
@@ -44166,8 +44161,7 @@ static s7_double float_vector_set_d_7piid(s7_scheme *sc, s7_pointer v, s7_int i1
 }
 
 static s7_double float_vector_set_d_7piiid(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3, s7_double x)
-{ /* uncallable? */
-  if (S7_DEBUGGING) fprintf(stderr, "%s called?\n", __func__);
+{ 
   if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
   if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
@@ -45618,11 +45612,16 @@ static s7_pointer g_hash_code(s7_scheme *sc, s7_pointer args)
   #define H_hash_code "(hash-code obj (eqfunc)) returns an integer suitable for use as a hash code for obj."
   #define Q_hash_code s7_make_signature(sc, 3, sc->is_integer_symbol, sc->T, sc->T)
   s7_pointer obj = car(args);
+  s7_int code;
   if ((is_pair(cdr(args))) &&
       (!is_procedure(cadr(args))))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_2(sc, wrap_string(sc, "hash-code second argument (currently ignored) should be a function: ~S", 70), cadr(args)));
-  return(make_integer(sc, default_hash_map[type(obj)](sc, sc->dummy_equal_hash_table, obj)));
+  code = default_hash_map[type(obj)](sc, sc->dummy_equal_hash_table, obj);
+#ifdef __clang__
+  if (code < 0) code = 0;
+#endif
+  return(make_integer(sc, code));
 }
 
 
@@ -45820,7 +45819,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
   s7_double fprobe = fabs(keyval);
   s7_uint iprobe = (s7_uint)floor(fprobe);
   s7_double bin_dist = fprobe - iprobe;
-#if defined(__clang__)
+#ifdef __clang__
   s7_uint loc = ((is_NaN(keyval)) || (is_inf(keyval))) ? 0 : iprobe % hash_table_mask(table);
 #else
   s7_uint loc = iprobe % hash_table_mask(table);
@@ -59349,7 +59348,6 @@ static inline s7_pointer fx_cond_na_na(s7_scheme *sc, s7_pointer code)  /* all t
 }
 
 static s7_pointer starlet(s7_scheme *sc, s7_int choice);
-
 static s7_pointer fx_implicit_starlet_ref_s(s7_scheme *sc, s7_pointer arg) {return(starlet(sc, opt3_int(arg)));}
 static s7_pointer fx_implicit_starlet_print_length(s7_scheme *sc, s7_pointer arg) {return(make_integer(sc, sc->print_length));}
 static s7_pointer fx_implicit_starlet_safety(s7_scheme *sc, s7_pointer arg) {return(make_integer(sc, sc->safety));}
@@ -60949,7 +60947,7 @@ static void add_opt_func(s7_scheme *sc, s7_pointer f, opt_func_t typ, void *func
   opt_funcs_t *op;
 #if S7_DEBUGGING
   static const char *o_names[] =
-    {"o_d_v", "o_d_vd", "o_d_vdd", "o_d_vid", "o_d_id", "o_d_7pi", "o_d_7pii", "o_d_7piid", "o_d_7piii", "o_d_7piiid",
+    {"o_d_v", "o_d_vd", "o_d_vdd", "o_d_vid", "o_d_id", "o_d_7pi", "o_d_7pii", "o_d_7piid",
      "o_d_ip", "o_d_pd", "o_d_7p", "o_d_7pid", "o_d", "o_d_d", "o_d_dd", "o_d_7dd", "o_d_ddd", "o_d_dddd",
      "o_i_i", "o_i_7i", "o_i_ii", "o_i_7ii", "o_i_iii", "o_i_7pi", "o_i_7pii", "o_i_7_piii", "o_d_p",
      "o_b_p", "o_b_7p", "o_b_pp", "o_b_7pp", "o_b_pp_unchecked", "o_b_pi", "o_b_ii", "o_b_7ii", "o_b_dd",
@@ -61036,9 +61034,6 @@ s7_d_7pi_t s7_d_7pi_function(s7_pointer f) {return((s7_d_7pi_t)opt_func(f, o_d_7
 
 static void s7_set_d_7pii_function(s7_scheme *sc, s7_pointer f, s7_d_7pii_t df) {add_opt_func(sc, f, o_d_7pii, (void *)df);}
 static s7_d_7pii_t s7_d_7pii_function(s7_pointer f) {return((s7_d_7pii_t)opt_func(f, o_d_7pii));}
-
-static void s7_set_d_7piii_function(s7_scheme *sc, s7_pointer f, s7_d_7piii_t df) {add_opt_func(sc, f, o_d_7piii, (void *)df);}
-static s7_d_7piii_t s7_d_7piii_function(s7_pointer f) {return((s7_d_7piii_t)opt_func(f, o_d_7piii));}
 
 void s7_set_i_7p_function(s7_scheme *sc, s7_pointer f, s7_i_7p_t df) {add_opt_func(sc, f, o_i_7p, (void *)df);}
 s7_i_7p_t s7_i_7p_function(s7_pointer f) {return((s7_i_7p_t)opt_func(f, o_i_7p));}
@@ -61158,9 +61153,6 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f) {return((s7_p_ii_t)opt_func(f, o
 
 static void s7_set_d_7piid_function(s7_scheme *sc, s7_pointer f, s7_d_7piid_t df) {add_opt_func(sc, f, o_d_7piid, (void *)df);}
 static s7_d_7piid_t s7_d_7piid_function(s7_pointer f) {return((s7_d_7piid_t)opt_func(f, o_d_7piid));}
-
-static void s7_set_d_7piiid_function(s7_scheme *sc, s7_pointer f, s7_d_7piiid_t df) {add_opt_func(sc, f, o_d_7piiid, (void *)df);}
-static s7_d_7piiid_t s7_d_7piiid_function(s7_pointer f) {return((s7_d_7piiid_t)opt_func(f, o_d_7piiid));}
 
 static void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df) {add_opt_func(sc, f, o_p_dd, (void *)df);}
 static s7_p_dd_t s7_p_dd_function(s7_pointer f) {return((s7_p_dd_t)opt_func(f, o_p_dd));}
@@ -64080,8 +64072,7 @@ static s7_double opt_d_7piii_ssss_unchecked(opt_info *o)
 
 static bool d_7piii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
 {
-  const s7_d_7piii_t ifunc = s7_d_7piii_function(s_func);
-  if ((ifunc == float_vector_ref_d_7piii) &&
+  if ((s_func == global_value(sc->float_vector_ref_symbol)) &&
       (is_symbol(cadr(expr))))
     {
       s7_pointer slot;
@@ -64090,8 +64081,6 @@ static bool d_7piii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, co
 	  (!is_float_vector(slot_value(opc->v[1].p))) ||
 	  (vector_rank(slot_value(opc->v[1].p)) != 3))
 	return_false(sc, expr);
-
-      opc->v[4].d_7piii_f = ifunc; /* currently ignored */
       slot = opt_integer_symbol(sc, car(cddddr(expr)));
       if (slot)
 	{
@@ -64135,11 +64124,9 @@ static s7_double opt_d_7piiid_ssssf_unchecked(opt_info *o)
 
 static bool d_7piiid_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
 {
-  const s7_d_7piiid_t f = s7_d_7piiid_function(s_func);
-  if ((f == float_vector_set_d_7piiid) &&
+  if ((s_func == global_value(sc->float_vector_set_symbol)) &&
       (is_symbol(cadr(expr))))
     {
-      opc->v[4].d_7piiid_f = f;
       if (is_target_or_its_alias(car(expr), s_func, sc->float_vector_set_symbol))
 	return(opt_float_vector_set(sc, opc, cadr(expr), cddr(expr), cdddr(expr), cddddr(expr), cdr(cddddr(expr))));
     }
@@ -64264,7 +64251,6 @@ static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_
       if ((indexp3) &&
 	  (vector_rank(vect) == 3))
 	{
-	  opc->v[4].d_7piiid_f = float_vector_set_d_7piiid;
 	  slot = opt_integer_symbol(sc, car(indexp3));
 	  if (slot)
 	    {
@@ -64617,7 +64603,6 @@ static bool d_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 	{
 	  opt_info *opc = alloc_opt_info(sc);
 	  opc->v[1].p = s_slot;
-	  opc->v[4].d_7piii_f = float_vector_ref_d_7piii;
 	  slot = opt_integer_symbol(sc, cadr(expr));
 	  if (slot)
 	    {
@@ -82499,8 +82484,8 @@ static void check_set(s7_scheme *sc)
                                                ((is_quoted_symbol(index)) ? cadr(index) : index);
 			    if ((is_symbol(sym)) && (starlet_symbol_id(sym) != sl_no_field))
 			      {
-				/* perhaps preset field -> op_print_length_set[misc?]|safety[tstar] etc, most (timing test) cases are just heap-size called once */
-				set_safe_optimize_op(form, OP_IMPLICIT_STARLET_SET);
+				/* perhaps preset field -> op_print_length_set[misc?]|safety[tstar] etc */
+				set_safe_optimize_op(form, OP_IMPLICIT_STARLET_SET_S);
 				set_opt3_sym(form, sym);
 			      }}}
 		    else pair_set_syntax_op(form, OP_SET_opSAq_P);  /* (set! (symbol fxable) any) */
@@ -95459,7 +95444,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_IMPLICIT_GOTO:              if (!op_implicit_goto(sc))              {if (op_unknown(sc))    goto EVAL;} continue;
 	case OP_IMPLICIT_GOTO_A:            if (!op_implicit_goto_a(sc))            {if (op_unknown_a(sc))  goto EVAL;} continue;
 	case OP_IMPLICIT_STARLET_REF_S:     sc->value = starlet(sc, opt3_int(sc->code)); continue;
-	case OP_IMPLICIT_STARLET_SET:       sc->value = starlet_set_1(sc, opt3_sym(sc->code), fx_call(sc, cddr(sc->code))); continue;
+	case OP_IMPLICIT_STARLET_SET_S:     sc->value = starlet_set_1(sc, opt3_sym(sc->code), fx_call(sc, cddr(sc->code))); continue;
 
 	case OP_SYMBOL:      sc->value = lookup_checked(sc, sc->code);     continue;
 	case OP_CONSTANT:    sc->value = sc->code;                         continue;
@@ -98616,12 +98601,10 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_pp_function(sc, global_value(sc->float_vector_ref_symbol), float_vector_ref_p_pp);
   s7_set_d_7pi_function(sc, global_value(sc->float_vector_ref_symbol), float_vector_ref_d_7pi);
   s7_set_d_7pii_function(sc, global_value(sc->float_vector_ref_symbol), float_vector_ref_d_7pii);
-  s7_set_d_7piii_function(sc, global_value(sc->float_vector_ref_symbol), float_vector_ref_d_7piii);
   s7_set_p_pip_function(sc, global_value(sc->float_vector_set_symbol), float_vector_set_p_pip);
   s7_set_p_ppp_function(sc, global_value(sc->float_vector_set_symbol), float_vector_set_p_ppp);
   s7_set_d_7pid_function(sc, global_value(sc->float_vector_set_symbol), float_vector_set_d_7pid);
   s7_set_d_7piid_function(sc, global_value(sc->float_vector_set_symbol), float_vector_set_d_7piid);
-  s7_set_d_7piiid_function(sc, global_value(sc->float_vector_set_symbol), float_vector_set_d_7piiid);
 
   s7_set_p_pp_function(sc, global_value(sc->int_vector_ref_symbol), int_vector_ref_p_pp);
   s7_set_i_7pi_function(sc, global_value(sc->int_vector_ref_symbol), int_vector_ref_i_7pi);
@@ -98646,11 +98629,10 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_pip_unchecked_function(sc, global_value(sc->vector_set_symbol), vector_set_p_pip_unchecked);
   s7_set_p_ppp_function(sc, global_value(sc->vector_set_symbol), vector_set_p_ppp);
 
-  /* experiment, don't add byte-vector -- collides here with int-vector, this works only for "iii" case */
+  /* experiment, don't add byte-vector -- collides here with int-vector, this works only for these cases */
   s7_set_i_7piii_function(sc, global_value(sc->vector_ref_symbol), int_vector_ref_i_7piii);
   s7_set_i_7piii_function(sc, global_value(sc->vector_set_symbol), int_vector_set_i_7piii);
   s7_set_d_7piid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piid);
-  s7_set_d_7piiid_function(sc, global_value(sc->vector_set_symbol), float_vector_set_d_7piiid);
 
   s7_set_p_pp_function(sc, global_value(sc->list_ref_symbol), list_ref_p_pp);
   s7_set_p_pi_function(sc, global_value(sc->list_ref_symbol), list_ref_p_pi);
@@ -101288,28 +101270,28 @@ int main(int argc, char **argv)
  * tload                     2404   2506   2465
  * trclo       8248   2782   2634   2499   2475
  * fbench      2933   2583   2430   2536   2536
- * tmat               3042   2578   2522   2614 [do_is_safe 30]
+ * tmat               3042   2578   2522   2614
  * tsort       3683   3104   2804   2858   2858
  * titer       4550   3349   2985   2917   2906
  * tio                3752   3620   3127   3132
- * tbit        3836   3305   3261   3181   3173 [g_ash->c_ash 10]
- * tobj               3970   3577   3434   3441 [find_let + 8]
+ * tbit        3836   3305   3261   3181   3173
+ * tobj               3970   3577   3434   3441
  * teq                4045   3486   3556   3570
  * tmac               4373   4193   4024   3932
  * tcomplex           3869   3844   4215   4192
  * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4378
  * tlet        11.0   6974   5980   4470   4465
- * tfft               7729   4476   4538   4568 [do_is_safe 8]
+ * tfft               7729   4476   4538   4568
  * tshoot             5447   5055   4833   4780
- * tstar              6705   5278   5059   5067 [let_set_2 +10, setter_p_pp +12, starlet_set_1 +9]
+ * tstar              6705   5278   5059   5067
  * tnum               6013   5396   5402   5368
  * concordance 10.0   6095   5165   5345   5375
  * tlist       9219   7546   6240   5770   5785
  * tari        14.3   12.5   6662   6292   5986
  * trec        19.6   6980   6656   6015   6015
  * tgsl               7802   6282   6208   6216
- * tset                      6260   6278   6304 [setter_p_pp +7]
+ * tset                      6260   6278   6304
  * tleft       12.2   9753   7331   6393   6393
  * tmisc                     7614   7130   7101
  * tclo               8025   8809   7627   7626
@@ -101319,7 +101301,7 @@ int main(int argc, char **argv)
  * tform                     9992   9626   9444
  * cb          12.9   11.0   9564   9657   9660
  * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.5 [do_is_safe 78 called from op_let_temp in do_is_safe?]
+ * tgen               11.4   12.1   12.4   12.5
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.5
  * tmv                21.9   20.7   16.6   17.6
@@ -101344,8 +101326,7 @@ int main(int argc, char **argv)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * someday: clang++ export-dynamic or whatever is causing unbound symbols
- * track down uncallable float_vector_ref|set_d_7piiid
  * function|format-match
  * c-object throughout *.html needs rewrite and the rest as well
- * hash_code -> -1 bug in clang
+ * fxable/optable set! (i.e. vector/*s7* etc)?  print-length/safety in particular, opt_set_starlet_symbol in opt_cell_set
  */

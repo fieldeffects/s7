@@ -12453,6 +12453,29 @@ i" (lambda (p) (eval (read p)))) pi)
       (set! vct-hash #f)))
   (f 8))
 
+(let ((size3 10))
+  (define (f1111)
+    (let ((v (make-float-vector (list size3 size3 size3))))
+      (do ((k 0 (+ k 1)))
+	  ((= k size3) v)
+	(do ((i 0 (+ i 1))
+	     (n 0 i))
+	    ((= i size3))
+	  (float-vector-set! v k i n (+ 0.0 i n)))))) ; float_vector_set_d_7piiid
+  
+  (define (sum-f1111)
+    (let ((sum 0.0)
+	  (v (f1111)))
+      (do ((k 0 (+ k 1)))
+	  ((= k size3) sum) 
+	(do ((i 0 (+ i 1))
+	     (n 0 i))
+	    ((= i size3))
+	  (set! sum (+ sum (float-vector-ref v k i n))))))) ; opt_d_7piii_ssss -> float_vector_ref_d_7piii
+  
+  (unless (= (sum-f1111) 810.0)
+    (format *stderr* "f1111: ~S~%" (sum-f1111))))
+
 ;;; make-int-vector
 (test (int-vector? (make-int-vector 3)) #t)
 (test (int-vector? (make-int-vector 3 2)) #t)
