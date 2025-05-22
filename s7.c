@@ -465,14 +465,10 @@
 
 #ifndef POINTER_32 /* for testing */
 #if (((defined(SIZEOF_VOID_P)) && (SIZEOF_VOID_P == 4)) || ((defined(__SIZEOF_POINTER__)) && (__SIZEOF_POINTER__ == 4)) || (!defined(__LP64__)))
-  #define NUMBER_NAME_SIZE 2 /* pointless */
   #define POINTER_32 true
 #else
-  #define NUMBER_NAME_SIZE 22 /* leave 1 for uint8_t name len (byte 0), 1 for terminating nul */
   #define POINTER_32 false
 #endif
-#else
-  #define NUMBER_NAME_SIZE 2
 #endif
 
 #define WRITE_REAL_PRECISION 16
@@ -858,11 +854,6 @@ typedef struct s7_cell {
       bigcmp *bgc;                /*         (complex) */
 #endif
     } number;
-
-    struct {
-      s7_int unused1, unused2;    /* 16 bytes */
-      uint8_t name[24];
-    } number_name;
 
     struct {                      /* ports */
       port_t *port;
@@ -2548,11 +2539,6 @@ static void init_types(void)
 #define set_no_bool_opt(p)             set_mid_type_bit(T_Pair(p), T_NO_BOOL_OPT)
 #define no_bool_opt(p)                 has_mid_type_bit(T_Pair(p), T_NO_BOOL_OPT)
 
-#define T_NUMBER_NAME                  T_MID_SAFE_STEPPER
-#define has_number_name(p)             has_mid_type_bit(T_Num(p), T_NUMBER_NAME)
-#define set_has_number_name(p)         set_mid_type_bit(T_Num(p), T_NUMBER_NAME)
-/* marks numbers that have a saved version of their string representation; this only matters in teq.scm, maybe tread.scm */
-
 #define T_MAYBE_SAFE                   T_MID_SAFE_STEPPER
 #define is_maybe_safe(p)               has_mid_type_bit(T_Fnc(p), T_MAYBE_SAFE)
 #define set_maybe_safe(p)              set_mid_type_bit(T_Fnc(p), T_MAYBE_SAFE)
@@ -3884,21 +3870,6 @@ static void set_type_1(s7_pointer p, s7_uint f, const char *func, int32_t line)
 }
 #endif
 
-#define number_name(p)        (char *)((T_Num(p))->object.number_name.name + 1)
-#define number_name_length(p) (T_Num(p))->object.number_name.name[0]
-
-static void set_number_name(s7_pointer p, const char *name, int32_t len)
-{
-  /* if no number name: teq +110 tread +30 tform +90 */
-  if ((len >= 0) && (len < NUMBER_NAME_SIZE) && (!is_mutable_number(p)))
-    {
-      set_has_number_name(p);
-      number_name_length(p) = (uint8_t)len;
-      memcpy((void *)number_name(p), (const void *)name, len);
-      (number_name(p))[len] = 0;
-    }
-}
-
 static int32_t s7_int_digits_by_radix[17];
 
 #define S7_INT_BITS 63
@@ -3950,8 +3921,6 @@ static s7_pointer *small_ints = NULL;
 static s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not_set, max_arity, real_infinity, real_minus_infinity;
 static s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, mostfix, leastfix;
 
-static const char *ones[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
-
 static void init_small_ints(void)
 {
   s7_cell *cells = (s7_cell *)Malloc(NUM_SMALL_INTS * sizeof(s7_cell)); /* was calloc 14-Apr-22 */
@@ -3964,34 +3933,29 @@ static void init_small_ints(void)
       full_type(p) = T_IMMUTABLE | T_INTEGER | T_UNHEAP;
       set_integer(p, i);
     }
-  for (int32_t i = 0; i < 10; i++)
-    set_number_name(small_ints[i], ones[i], 1);
-
   /* setup a few other numbers while we're here */
   #define EXTRA_NUMBERS 11
   cells = (s7_cell *)Calloc(EXTRA_NUMBERS, sizeof(s7_cell));
 
-  #define init_integer(Ptr, Num, Name, Name_Len) \
-    do {set_full_type(Ptr, T_INTEGER | T_IMMUTABLE | T_UNHEAP); set_integer(Ptr, Num); set_number_name(Ptr, Name, Name_Len);} while (0)
-  #define init_integer_no_name(Ptr, Num) \
+  #define init_integer(Ptr, Num) \
     do {set_full_type(Ptr, T_INTEGER | T_IMMUTABLE | T_UNHEAP); set_integer(Ptr, Num);} while (0)
-  #define init_real(Ptr, Num, Name, Name_Len) \
-    do {set_full_type(Ptr, T_REAL | T_IMMUTABLE | T_UNHEAP); set_real(Ptr, Num); set_number_name(Ptr, Name, Name_Len);} while (0)
-  #define init_complex(Ptr, Real, Imag, Name, Name_Len) \
-    do {set_full_type(Ptr, T_COMPLEX | T_IMMUTABLE | T_UNHEAP); set_real_part(Ptr, Real); set_imag_part(Ptr, Imag); set_number_name(Ptr, Name, Name_Len);} while (0)
+  #define init_real(Ptr, Num) \
+    do {set_full_type(Ptr, T_REAL | T_IMMUTABLE | T_UNHEAP); set_real(Ptr, Num);} while (0)
+  #define init_complex(Ptr, Real, Imag) \
+    do {set_full_type(Ptr, T_COMPLEX | T_IMMUTABLE | T_UNHEAP); set_real_part(Ptr, Real); set_imag_part(Ptr, Imag);} while (0)
 
-  real_zero = &cells[0]; init_real(real_zero, 0.0, "0.0", 3);
-  real_one = &cells[1]; init_real(real_one, 1.0, "1.0", 3);
-  real_NaN = &cells[2]; init_real(real_NaN, NAN, "+nan.0", 6);
-  complex_NaN = &cells[10]; init_complex(complex_NaN, NAN, NAN, "+nan.0+nan.0i", 13);
-  real_infinity = &cells[3]; init_real(real_infinity, INFINITY, "+inf.0", 6);
-  real_minus_infinity = &cells[4]; init_real(real_minus_infinity, -INFINITY, "-inf.0", 6);
-  real_pi = &cells[5]; init_real(real_pi, 3.1415926535897932384626433832795029L, "pi", 2);
+  real_zero = &cells[0]; init_real(real_zero, 0.0);
+  real_one = &cells[1]; init_real(real_one, 1.0);
+  real_NaN = &cells[2]; init_real(real_NaN, NAN);
+  complex_NaN = &cells[10]; init_complex(complex_NaN, NAN, NAN);
+  real_infinity = &cells[3]; init_real(real_infinity, INFINITY);
+  real_minus_infinity = &cells[4]; init_real(real_minus_infinity, -INFINITY);
+  real_pi = &cells[5]; init_real(real_pi, 3.1415926535897932384626433832795029L);
 
-  arity_not_set = &cells[6]; init_integer_no_name(arity_not_set, CLOSURE_ARITY_NOT_SET);
-  max_arity = &cells[7]; init_integer_no_name(max_arity, MAX_ARITY);
-  minus_one = &cells[8]; init_integer(minus_one, -1, "-1", 2);
-  minus_two = &cells[9]; init_integer(minus_two, -2, "-2", 2);
+  arity_not_set = &cells[6]; init_integer(arity_not_set, CLOSURE_ARITY_NOT_SET);
+  max_arity = &cells[7]; init_integer(max_arity, MAX_ARITY);
+  minus_one = &cells[8]; init_integer(minus_one, -1);
+  minus_two = &cells[9]; init_integer(minus_two, -2);
   int_zero = small_ints[0];
   int_one = small_ints[1];
   int_two = small_ints[2];
@@ -3999,9 +3963,6 @@ static void init_small_ints(void)
 
   mostfix = make_permanent_integer(S7_INT64_MAX);
   leastfix = make_permanent_integer(S7_INT64_MIN);
-  set_number_name(mostfix, "9223372036854775807", 19);
-  set_number_name(leastfix, "-9223372036854775808", 20);
-
   for (int32_t i = 0; i < NUM_CHARS; i++) t_number_separator_p[i] = true;
   t_number_separator_p[(uint8_t)'i'] = false;
   t_number_separator_p[(uint8_t)'+'] = false;
@@ -4966,12 +4927,11 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	  ((full_typ & T_SAFE_STEPPER) != 0) ?   ((is_let(obj)) ? " set-fallback" :
 						  ((is_slot(obj)) ? " safe-stepper" :
 						   ((is_c_function(obj)) ? " maybe-safe" :
-						    ((is_number(obj)) ? " print-name" :
-						     ((is_pair(obj)) ? " direct-opt" :
-						      ((is_hash_table(obj)) ? " weak-hash" :
-						       ((is_any_macro(obj)) ? " pair-macro-set" :
-							((is_symbol(obj)) ? " all-float" :
-							 " ?19?")))))))) : "",
+						    ((is_pair(obj)) ? " direct-opt" :
+						     ((is_hash_table(obj)) ? " weak-hash" :
+						      ((is_any_macro(obj)) ? " pair-macro-set" :
+						       ((is_symbol(obj)) ? " all-float" :
+							" ?19?"))))))) : "",
 	  /* bit 28, for c_function case see sc->apply */
 	  ((full_typ & T_COPY_ARGS) != 0) ?      (((is_pair(obj)) || (is_any_macro(obj)) || (is_syntax(obj)) ||
 						   (is_any_closure(obj)) || (is_c_function(obj))) ? " copy-args" :
@@ -5149,7 +5109,7 @@ static bool has_odd_bits(s7_pointer obj)
       (!is_slot(obj)) && (!is_pair(obj)) && (!is_closure_star(obj)))
     return(true);
   if (((full_typ & T_SAFE_STEPPER) != 0) &&
-      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_number(obj)) &&
+      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) &&
       (!is_pair(obj)) && (!is_hash_table(obj)) && (!is_any_macro(obj)) && (!is_symbol(obj)))
     return(true);
   if (((full_typ & T_FULL_ALLOW_OTHER_KEYS) != 0) &&
@@ -13143,12 +13103,7 @@ static double nan_with_payload(s7_int payload)
 
 static s7_pointer make_nan_with_payload(s7_scheme *sc, s7_int payload)
 {
-  s7_pointer new_nan = make_real(sc, nan_with_payload(payload));
-  char buf[32];
-  s7_int nlen = 0;
-  nlen = snprintf(buf, 32, "+nan.%" ld64, payload);
-  set_number_name(new_nan, buf, nlen);
-  return(new_nan);
+  return(make_real(sc, nan_with_payload(payload)));
 }
 
 static s7_pointer g_nan(s7_scheme *sc, s7_pointer args)
@@ -15041,7 +14996,7 @@ static const char *integer_to_string_no_length(s7_scheme *sc, s7_int num) /* do 
   if (sign)
     {
       if (num == S7_INT64_MIN)
-	return(number_name(leastfix)); /* "-9223372036854775808" but avoids a compiler complaint */
+	return("-9223372036854775808");
       num = -num;
     }
   p = (char *)(sc->int_to_str2 + INT_TO_STR_SIZE - 1);
@@ -15117,14 +15072,7 @@ static char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int widt
     {
       const char *p;
       if (width == 0)
-	{
-	  if (has_number_name(obj))
-	    {
-	      (*nlen) = number_name_length(obj);
-	      return((char *)number_name(obj));
-	    }
-	  return((char *)integer_to_string(sc, integer(obj), nlen));
-	}
+	return((char *)integer_to_string(sc, integer(obj), nlen));
       p = integer_to_string(sc, integer(obj), &len);
       if (width > len)
 	{
@@ -15147,6 +15095,11 @@ static char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int widt
 	      /* (number->string 0.0000001) is sensitive to (*s7* 'float-format-precision) and inconsistent: either 1e-7 or 0.0000001
 	       *    because fpconv_dtoa has some complicated decision about 'g' vs 'f' -- not sure if this is a bug.
 	       */
+	      if (obj == real_pi)
+		{
+		  *nlen = 2;
+		  return("pi");
+		}
 	      len = fpconv_dtoa(real(obj), sc->num_to_str);
 	      sc->num_to_str[len] = '\0';
 	      (*nlen) = len;
@@ -15418,14 +15371,7 @@ static s7_pointer g_number_to_string(s7_scheme *sc, s7_pointer args)
   result = number_to_string_base_10(sc, x, 0, sc->float_format_precision, 'g', &nlen, p_write);
 #else
   if (is_t_integer(x))
-    {
-      if (has_number_name(x))
-	{
-	  nlen = number_name_length(x);
-	  result = (const char *)number_name(x);
-	}
-      else result = integer_to_string(sc, integer(x), &nlen);
-    }
+    result = integer_to_string(sc, integer(x), &nlen);
   else result = number_to_string_base_10(sc, x, 0, sc->float_format_precision, 'g', &nlen, p_write);
 #endif
   return(inline_make_string_with_length(sc, result, nlen));
@@ -36303,6 +36249,7 @@ static void counter_to_port(s7_scheme *sc, s7_pointer unused_obj, s7_pointer por
 static void integer_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t unused_use_write, shared_info_t *unused_ci)
 {
   /* killer overhead here; breaking it into named/unnamed funcs helps only slightly -- still ridiculous overhead according to callgrind */
+  static const char *ones[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
   const s7_int num = integer(obj);
   if ((num < 10) && (num >= 0))
     {
@@ -36318,43 +36265,18 @@ static void integer_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_
       else port_write_string(port)(sc, ones[num], 1, port);
     }
   else
-    if (has_number_name(obj))
-      {
-	if (is_string_port(port))
-	  {
-	    if (port_position(port) + number_name_length(obj) < port_data_size(port))
-	      {
-		memcpy((void *)(port_data(port) + port_position(port)), (void *)number_name(obj), number_name_length(obj));
-		port_position(port) += number_name_length(obj);
-	      }
-	    else string_write_string_resized(sc, number_name(obj), number_name_length(obj), port);
-	  }
-	else port_write_string(port)(sc, number_name(obj), number_name_length(obj), port);
-      }
-    else
-      {
-	s7_int nlen = 0;
-	const char *str = integer_to_string(sc, integer(obj), &nlen);
-	set_number_name(obj, str, nlen);
-	port_write_string(port)(sc, str, nlen, port);
-      }
+    {
+      s7_int nlen = 0;
+      const char *str = integer_to_string(sc, integer(obj), &nlen);
+      port_write_string(port)(sc, str, nlen, port);
+    }
 }
 
 static void number_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *unused_ci)
 {
-  if (has_number_name(obj))
-    port_write_string(port)(sc, number_name(obj), number_name_length(obj), port);
-  else
-    {
-      s7_int nlen = 0;
-      char *str = number_to_string_base_10(sc, obj, 0, sc->float_format_precision, 'g', &nlen, use_write); /* was 14 */
-      if ((nlen < NUMBER_NAME_SIZE) &&
-	  (str[0] != 'n') && (str[0] != 'i') &&
-	  ((!is_t_complex(obj)) ||
-	   ((!is_NaN(imag_part(obj))) && (!is_inf(imag_part(obj))))))
-	set_number_name(obj, str, nlen);
-      port_write_string(port)(sc, str, nlen, port);
-    }
+  s7_int nlen = 0;
+  char *str = number_to_string_base_10(sc, obj, 0, sc->float_format_precision, 'g', &nlen, use_write); /* was 14 */
+  port_write_string(port)(sc, str, nlen, port);
 }
 
 #if WITH_GMP
@@ -46897,7 +46819,6 @@ static void init_hash_maps(void)
   default_hash_map[T_BIG_REAL] =      hash_map_big_real;
   default_hash_map[T_BIG_COMPLEX] =   hash_map_big_complex;
 #endif
-
   string_eq_hash_map[T_STRING] =      hash_map_string;
   string_eq_hash_map[T_BYTE_VECTOR] = hash_map_byte_vector;
   char_eq_hash_map[T_CHARACTER] =     hash_map_char;
@@ -46916,7 +46837,6 @@ static void init_hash_maps(void)
   equal_hash_checks[T_RATIO] =        hash_equal_ratio;
   equal_hash_checks[T_REAL] =         hash_equal_real;
   equal_hash_checks[T_COMPLEX] =      hash_equal_complex;
-
   default_hash_checks[T_STRING] =     hash_string;
   default_hash_checks[T_INTEGER] =    hash_int;
   default_hash_checks[T_REAL] =       hash_float;
@@ -46934,10 +46854,7 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
   const s7_uint hash_mask = new_size - 1;
   block_t *np = (block_t *)callocate(sc, new_size * sizeof(hash_entry_t *));
   hash_entry_t **new_els = (hash_entry_t **)(block_data(np));
-
   hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
-
-  /* fprintf(stderr, "resize new: %" lu64 "\n", new_size); */
   for (s7_uint i = 0; i < old_size; i++)
     {
       hash_entry_t *n;
@@ -46949,7 +46866,6 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
 	  n = hash_entry_next(entry);
 	  hash_entry_next(entry) = new_els[loc];
 	  new_els[loc] = entry;
-	  /* fprintf(stderr, "resize puts %s at %" lu64 "\n", display(hash_entry_key(entry)), loc); */
 	}}
   liberate(sc, hash_table_block(table));
   hash_table_set_block(table, np);
@@ -84474,16 +84390,15 @@ static bool do_vector_has_definer(s7_pointer v)
   return(false);
 }
 
-static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree, uint32_t depth)
+static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 {
   /* we can't be very fancy here because quote gloms up everything: (cond '(define x 0) ...) etc, and the tree here can
    *   be arbitrarily messed up, and we need to be reasonably fast.  So we accept some false positives: (case ((define)...)...) or '(define...)
    * but what about ((f...)...) where (f...) returns a macro that defines something? Or (for-each or ...) where for-each and or might be
    * obfuscated and the args might contain a definer?
    */
-  if (depth > 10000) return(true); /* cyclic code!? */
-
-  for (s7_pointer p = tree; is_pair(p); p = cdr(p))
+  s7_int i = 0;
+  for (s7_pointer p = tree; is_pair(p); p = cdr(p), i++)
     {
       s7_pointer pp = car(p);
       if (is_symbol(pp))
@@ -84502,7 +84417,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree, uin
       else
 	if (is_pair(pp))
 	  {
-	    if (do_tree_has_definer(sc, pp, ++depth))
+	    if (do_tree_has_definer(sc, pp))
 	      return(true);
 	  }
 	else
@@ -84511,6 +84426,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree, uin
 	       ((is_c_function(pp)) && (is_func_definer(pp))) ||
 	       ((is_syntax(pp)) && (is_syntax_definer(pp)))))
 	    return(true);
+      if (i > 10000) return(true);
     }
   return(false);
 }
@@ -84690,7 +84606,7 @@ static s7_pointer check_do(s7_scheme *sc)
 
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, form)))
     return(form);
-  if (do_tree_has_definer(sc, form, 0))         /* we don't want definers in body, vars, or end test */
+  if (do_tree_has_definer(sc, form))         /* we don't want definers in body, vars, or end test */
     return(fxify_step_exprs(sc, code));
 
   body = cddr(code);
@@ -100871,8 +100787,8 @@ s7_scheme *s7_init(void)
   if (NUM_OPS != 913) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), NUM_OPS, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 or 248 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
-  if ((POINTER_32) || (NUMBER_NAME_SIZE == 2)) fprintf(stderr, "pointer 32!?\n");
 #if 0
+  if (POINTER_32) fprintf(stderr, "pointer 32!?\n");
   /* sizes: c_proc_t 104, c_object_t[i.e. type, not the c_object] 160, vunion: 8, port_t 88, block_t 40, port_functions_t 80, s7_cell 120, s7 12264 */
   fprintf(stderr, "sizes: c_proc_t %d, c_object_t %d, vunion: %d, port_t %d, block_t %d, port_functions_t %d, s7_cell %d, s7 %d\n",
 	  (int)sizeof(c_proc_t), (int)sizeof(c_object_t), (int)sizeof(vunion), (int)sizeof(port_t),
@@ -101260,31 +101176,31 @@ int main(int argc, char **argv)
  * tmock              1145   1042   1031   1030
  * tvect       3408   2464   1669   1457   1451
  * thook       7651   ----   2030   1731   1742
- * tauto                     2048   1760   1766
- * texit                     3094   3093   1824
+ * tauto                     2048   1760   1766  1827 [number_to_string_base_10 dtoa_multiply]
+ * texit                     3094   3093   1827
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
  * dup                3788   2239   2012   1996
  * tread              2421   2408   2241   2245
  * tcopy              5546   2375   2352   2348
- * tload                     2404   2506   2465
+ * tload                     2404   2506   2465  2482
  * trclo       8248   2782   2634   2499   2475
  * fbench      2933   2583   2430   2536   2536
- * tmat               3042   2578   2522   2614
+ * tmat               3042   2578   2522   2614  2625
  * tsort       3683   3104   2804   2858   2858
  * titer       4550   3349   2985   2917   2906
  * tio                3752   3620   3127   3132
  * tbit        3836   3305   3261   3181   3173
  * tobj               3970   3577   3434   3441
- * teq                4045   3486   3556   3570
- * tmac               4373   4193   4024   3932
+ * teq                4045   3486   3556   3570  3457 [-11]
+ * tmac               4373   4193   4024   3932  3939
  * tcomplex           3869   3844   4215   4192
  * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4378
  * tlet        11.0   6974   5980   4470   4465
- * tfft               7729   4476   4538   4568
+ * tfft               7729   4476   4538   4564
  * tshoot             5447   5055   4833   4780
- * tstar              6705   5278   5059   5067
+ * tstar              6705   5278   5059   5064
  * tnum               6013   5396   5402   5368
  * concordance 10.0   6095   5165   5345   5375
  * tlist       9219   7546   6240   5770   5785
@@ -101294,11 +101210,11 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6304
  * tleft       12.2   9753   7331   6393   6393
  * tmisc                     7614   7130   7101
- * tclo               8025   8809   7627   7626
+ * tclo               8025   8809   7627   7626  7642
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
  * thash              11.7   9479   9283   9231
- * tform                     9992   9626   9444
+ * tform                     9992   9626   9444  9520
  * cb          12.9   11.0   9564   9657   9660
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
@@ -101307,7 +101223,7 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.6
  * calls              37.5   37.5   37.1   37.3
  * sg                        55.8   55.3   55.3
- * tbig              175.8  148.1  145.5  144.8
+ * tbig              175.8  148.1  145.5  144.9
  * ----------------------------------------------
  *
  * fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
@@ -101325,8 +101241,9 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * someday: clang++ export-dynamic or whatever is causing unbound symbols
+ * someday: clang++ export-dynamic or whatever is causing unbound symbols, see /Users/bil/cl/makefile for flags
  * function|format-match
  * c-object throughout *.html needs rewrite and the rest as well
- * fxable/optable set! (i.e. vector/*s7* etc)?  print-length/safety in particular, opt_set_starlet_symbol in opt_cell_set
+ * fxable/optable set! (i.e. vector|*s7* etc)?  print-length/safety in particular, opt_set_starlet_symbol in opt_cell_set
+ * possible small int cell size
  */

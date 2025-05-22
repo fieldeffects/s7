@@ -100100,7 +100100,7 @@ etc
 	(test (logbit? 1 i) #f)
 	(if with-bignums
 	    (test (map number->string nums) '("32" "3/2" "3.141592653589793238462643383279502884195E0" "1.0+1.0i"))
-	    (test (map number->string nums) '("32" "3/2" "3.141592653589793" "1.0+1.0i")))
+	    (test (map number->string nums) '("32" "3/2" "pi" "1.0+1.0i"))) ; was spelling out pi?
 	(test (every? number? (map random nums)) #t)
 	(test (quotient i r) 21)
 	(test (remainder i r) 1/2)
