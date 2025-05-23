@@ -36,10 +36,10 @@ typedef double s7_double;
 #else
   #if __cplusplus
     #include <complex>
-    #ifdef __GNUC__
-      typedef std::complex<double> s7_complex;
-    #else
+    #ifdef __clang__ /* defines __GNUC__ */
       typedef _Complex double s7_complex;
+    #else
+      typedef std::complex<double> s7_complex;
     #endif
   #else
     #include <complex.h>

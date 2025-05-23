@@ -32,7 +32,7 @@
 	(hash-table-set! H int int)))
     (when debugging (format *stderr* "ref-int: (~A ~{~A~^ ~})~%"
 			    (hash-table-entries H) ((object->let H) 'hash-stats:empty|1|2|n|most))))) ; ref-int: (6384 10000 0 0 1)
-
+;;; all these ref-* values are out-of-date
 ;(ref-int)
 
 
@@ -48,7 +48,7 @@
 	(unless (hash-table-ref H rat)
 	  (hash-table-set! H rat rat)))
       (when debugging (format *stderr* "ref-rat: (~A ~{~A~^ ~})~%"
-			      (hash-table-entries H) ((object->let H) 'hash-stats:empty|1|2|n|most)))))) ; ref-rat: (16308 36 9 31 2128)
+			      (hash-table-entries H) ((object->let H) 'hash-stats:empty|1|2|n|most)))))) ; ref-rat: (16308 36 9 31 2128) 
 
 ;(ref-rat)
 
