@@ -11813,7 +11813,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (tree-memq 'a ()) #f)
 (test (tree-memq 'a :a) 'error)
 (test (tree-memq 'a (hash-table 'a 1)) 'error)
-(test (s7-optimize '((tree-memq 'a :a))) 'error)
+(test (s7-optimize '((tree-memq 'a :a))) (if with-bignums #<undefined> 'error))
 
 ;;; tree-count --------
 (test (tree-count 'x '(a b c)) 0)
@@ -17803,7 +17803,6 @@ i" (lambda (p) (eval (read p)))) pi)
        (lambda (key)
 	 (hash-table-set! h key (number->string key)))
        keys)
-         (format *stderr* "h: ~S, key: ~S~%" h key)
       (for-each
        (lambda (key)
 	 (let ((val (number->string key)))
@@ -22665,7 +22664,7 @@ a2" 3) "132")
 (test (format #f "~W" 3-4i) "3.0-4.0i")
 (if with-bignums
     (test (format #f "~W" pi) "3.141592653589793238462643383279502884195E0")
-    (test (format #f "~W" pi) "pi"))
+    (test (format #f "~W" pi) "3.141592653589793"))
 (unless with-bignums
   (test (format #f "~W" (complex 1/0 0)) "+nan.0")
   (test (format #f "~W" (complex 1/0 1)) "+nan.0+1.0i")
@@ -26116,7 +26115,7 @@ c"
 
 (test (object->string (values) :readable) (if (provided? 'debugging) "#<no-value>" "#<unspecified>"))
 
-(test (object->string pi :readable) (if with-bignums "3.141592653589793238462643383279502884195E0" "pi"))
+(test (object->string pi :readable) (if with-bignums "3.141592653589793238462643383279502884195E0" "3.141592653589793"))
 (test (object->string +inf.0 :readable) "+inf.0")
 (test (object->string -inf.0 :readable) "-inf.0")
 (test (object->string +nan.0 :readable) "+nan.0")
@@ -100013,7 +100012,7 @@ etc
 	(test (equivalent? i 32) #t)
 	(if with-bignums
 	    (test (map object->string nums) '("32" "3/2" "3.141592653589793238462643383279502884195E0" "1.0+1.0i"))
-	    (test (map object->string nums) '("32" "3/2" "pi" "1.0+1.0i")))
+	    (test (map object->string nums) '("32" "3/2" "3.141592653589793" "1.0+1.0i")))
 	(test (equivalent? (map copy nums) (list 32 3/2 pi 1+1i)) #t)
 	(test (practically-equal? 'real-part (map real-part nums) (list 32 3/2 pi 1.0)) #t)
 	(test (map imag-part nums) '(0 0 0.0 1.0))
@@ -100100,7 +100099,7 @@ etc
 	(test (logbit? 1 i) #f)
 	(if with-bignums
 	    (test (map number->string nums) '("32" "3/2" "3.141592653589793238462643383279502884195E0" "1.0+1.0i"))
-	    (test (map number->string nums) '("32" "3/2" "pi" "1.0+1.0i"))) ; was spelling out pi?
+	    (test (map number->string nums) '("32" "3/2" "3.141592653589793" "1.0+1.0i")))
 	(test (every? number? (map random nums)) #t)
 	(test (quotient i r) 21)
 	(test (remainder i r) 1/2)

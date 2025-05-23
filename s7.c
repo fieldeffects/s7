@@ -3897,7 +3897,7 @@ static void init_int_limits(void)
 
 static s7_pointer make_permanent_integer(s7_int i)
 {
-  s7_pointer p = (s7_pointer)Calloc(1, sizeof(s7_cell)); /* Calloc to clear name */
+  s7_pointer p = (s7_pointer)Malloc(sizeof(s7_cell)); /* was using Calloc to clear name. 22-May-25 */
   full_type(p) = T_IMMUTABLE | T_INTEGER | T_UNHEAP;
   set_integer(p, i);
   return(p);
@@ -3914,8 +3914,8 @@ static s7_pointer make_permanent_integer(s7_int i)
 /* if NUM_SMALL_INTS 256, tvect: +240 trclo +200 tfft +170 trec +300 etc -- mostly gc + various adds */
 
 static bool t_number_separator_p[NUM_CHARS];
-static s7_pointer *small_ints = NULL;
-#define small_int(Val) small_ints[Val]
+static s7_cell *small_ints = NULL;
+#define small_int(Val) &small_ints[Val]
 #define is_small_int(n) ((n & ~(NUM_SMALL_INTS - 1)) == 0)   /* ((n >= 0) && (n < NUM_SMALL_INTS)) is slower */
 
 static s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not_set, max_arity, real_infinity, real_minus_infinity;
@@ -3923,26 +3923,25 @@ static s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 
 static void init_small_ints(void)
 {
-  s7_cell *cells = (s7_cell *)Malloc(NUM_SMALL_INTS * sizeof(s7_cell)); /* was calloc 14-Apr-22 */
-  small_ints = (s7_pointer *)Malloc(NUM_SMALL_INTS * sizeof(s7_pointer));
+  s7_cell *cells;
+  small_ints = (s7_cell *)Malloc(NUM_SMALL_INTS * sizeof(s7_cell)); /* was calloc 14-Apr-22, used a pointless intermediate s7_pointer array until 22-May-25 */
   for (int32_t i = 0; i < NUM_SMALL_INTS; i++)
     {
       s7_pointer p;
-      small_ints[i] = &cells[i];
-      p = small_ints[i];
+      p = &small_ints[i];
       full_type(p) = T_IMMUTABLE | T_INTEGER | T_UNHEAP;
       set_integer(p, i);
     }
   /* setup a few other numbers while we're here */
   #define EXTRA_NUMBERS 11
-  cells = (s7_cell *)Calloc(EXTRA_NUMBERS, sizeof(s7_cell));
+  cells = (s7_cell *)Malloc(EXTRA_NUMBERS * sizeof(s7_cell));
 
   #define init_integer(Ptr, Num) \
-    do {set_full_type(Ptr, T_INTEGER | T_IMMUTABLE | T_UNHEAP); set_integer(Ptr, Num);} while (0)
+    do {full_type(Ptr) = T_INTEGER | T_IMMUTABLE | T_UNHEAP; set_integer(Ptr, Num);} while (0)
   #define init_real(Ptr, Num) \
-    do {set_full_type(Ptr, T_REAL | T_IMMUTABLE | T_UNHEAP); set_real(Ptr, Num);} while (0)
+    do {full_type(Ptr) = T_REAL | T_IMMUTABLE | T_UNHEAP; set_real(Ptr, Num);} while (0)
   #define init_complex(Ptr, Real, Imag) \
-    do {set_full_type(Ptr, T_COMPLEX | T_IMMUTABLE | T_UNHEAP); set_real_part(Ptr, Real); set_imag_part(Ptr, Imag);} while (0)
+    do {full_type(Ptr) = T_COMPLEX | T_IMMUTABLE | T_UNHEAP; set_real_part(Ptr, Real); set_imag_part(Ptr, Imag);} while (0)
 
   real_zero = &cells[0]; init_real(real_zero, 0.0);
   real_one = &cells[1]; init_real(real_one, 1.0);
@@ -3956,10 +3955,10 @@ static void init_small_ints(void)
   max_arity = &cells[7]; init_integer(max_arity, MAX_ARITY);
   minus_one = &cells[8]; init_integer(minus_one, -1);
   minus_two = &cells[9]; init_integer(minus_two, -2);
-  int_zero = small_ints[0];
-  int_one = small_ints[1];
-  int_two = small_ints[2];
-  int_three = small_ints[3];
+  int_zero = &small_ints[0];
+  int_one = &small_ints[1];
+  int_two = &small_ints[2];
+  int_three = &small_ints[3];
 
   mostfix = make_permanent_integer(S7_INT64_MAX);
   leastfix = make_permanent_integer(S7_INT64_MIN);
@@ -15010,8 +15009,6 @@ static const char *integer_to_string_no_length(s7_scheme *sc, s7_int num) /* do 
   return(++p);
 }
 
-/* local_strchr is faster in a few cases, but much slower in tshoot.scm */
-
 static char *floatify(char *str, s7_int *nlen)
 {
   if ((!strchr(str, '.')) && (!strchr(str, 'e'))) /* faster than (strcspn(str, ".e") >= (size_t)(*nlen)) */
@@ -15022,14 +15019,15 @@ static char *floatify(char *str, s7_int *nlen)
 	{
 	  if (str[0] == 'n')
 	    {
-	      str[0] = '+'; str[1] = 'n'; str[2] = 'a'; str[3] = 'n';
+	      str[0] = '+'; str[1] = 'n'; str[2] = 'a'; str[3] = 'n'; /* need to retain 'str' as output */
 	      len = 4;
 	    }
-	  if (str[0] == 'i')
-	    {
-	      str[0] = '+'; str[1] = 'i'; str[2] = 'n'; str[3] = 'f';
-	      len = 4;
-	    }}
+	  else
+	    if (str[0] == 'i')
+	      {
+		str[0] = '+'; str[1] = 'i'; str[2] = 'n'; str[3] = 'f';
+		len = 4;
+	      }}
       str[len]='.';
       str[len + 1]='0';
       str[len + 2]='\0';
@@ -15097,8 +15095,10 @@ static char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int widt
 	       */
 	      if (obj == real_pi)
 		{
-		  *nlen = 2;
-		  return("pi");
+		  static char pi_name[] = "3.141592653589793"; /* array form for ISO C++ */
+		  (*nlen) = 17;
+		  memcpy((void *)(sc->num_to_str), (void *)pi_name, 17);
+		  return(sc->num_to_str); /* code below assumes we return sc->num_to_str in this case -- ugly! */
 		}
 	      len = fpconv_dtoa(real(obj), sc->num_to_str);
 	      sc->num_to_str[len] = '\0';
@@ -15440,9 +15440,9 @@ static void init_ctables(void)
   for (int32_t i = 0; i < CTABLE_SIZE; i++)
     {
       char_ok_in_a_name[i] = true;
-      white_space[i] = false;
+      /* white_space[i] = false; */
       digits[i] = 256;
-      number_table[i] = false;
+      /* number_table[i] = false; */
     }
 
   char_ok_in_a_name[0] = false;
@@ -26946,8 +26946,7 @@ static int digitp(int c) {return(((c >= '0') && (c <= '9')) ? 1 : 0);}
 static void init_chars(void)
 {
   s7_cell *cells = (s7_cell *)Calloc(NUM_CHARS + 1, sizeof(s7_cell));
-
-  chars = (s7_pointer *)Malloc((NUM_CHARS + 1) * sizeof(s7_pointer)); /* chars is declared far above */
+  chars = (s7_pointer *)Malloc((NUM_CHARS + 1) * sizeof(s7_pointer)); /* chars is declared far above */ /* TODO: pointless intermediate */
   chars[0] = &cells[0];
   eof_object = chars[0];
   set_full_type(eof_object, T_EOF | T_IMMUTABLE | T_UNHEAP);
@@ -27723,8 +27722,8 @@ s7_pointer s7_make_semipermanent_string(s7_scheme *sc, const char *str) /* for (
 
 static s7_pointer make_permanent_string(const char *str, s7_int len)     /* for (s7) strings outside all s7 GC's */
 {
-  s7_pointer new_string = (s7_pointer)Calloc(1, sizeof(s7_cell));
-  set_full_type(new_string, T_STRING | T_IMMUTABLE | T_UNHEAP);
+  s7_pointer new_string = (s7_pointer)Malloc(sizeof(s7_cell)); /* was Calloc 22-May-25 */
+  full_type(new_string) = T_STRING | T_IMMUTABLE | T_UNHEAP;   /* not set_full_type if calloc'd */
   set_optimize_op(new_string, OP_CONSTANT);
   string_length(new_string) = len;
   if ((S7_DEBUGGING) && (len != safe_strlen(str))) fprintf(stderr, "%s[%d]: strlen(%s) != %" ld64 "\n", __func__, __LINE__, str, safe_strlen(str));
@@ -34608,13 +34607,11 @@ static void complex_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer po
     {
       char *num = complex_to_string_base_10(sc, els[0], 0, sc->float_format_precision, 'g', &plen, use_write);
       port_write_string(port)(sc, "#c(", 3, port);
-      /* floatify(buf, &plen); */ /* complexify?? also below */
       port_write_string(port)(sc, num, clamp_length(plen, CV_BUFSIZE), port);
       for (s7_int i = 1; i < len; i++)
 	{
 	  num = complex_to_string_base_10(sc, els[i], 0, sc->float_format_precision, 'g', &plen, use_write);
 	  port_write_character(port)(sc, ' ', port);
-	  /* floatify((char *)(buf + 1), &plen); */
 	  port_write_string(port)(sc, num, clamp_length(plen, CV_BUFSIZE), port);
 	}
       if (too_long)
@@ -97062,7 +97059,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "gc-calls", 8), make_integer(sc, sc->gc_true_calls));
 
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "small-ints", 10),
-			     cons(sc, make_integer(sc, NUM_SMALL_INTS), kmg(sc, NUM_SMALL_INTS * (sizeof(s7_pointer) + sizeof(s7_cell)))));
+			     cons(sc, make_integer(sc, NUM_SMALL_INTS), kmg(sc, NUM_SMALL_INTS * sizeof(s7_cell))));
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "permanent-cells", 15),
 			     cons(sc, make_integer(sc, sc->semipermanent_cells), kmg(sc, sc->semipermanent_cells * sizeof(s7_cell))));
   {
@@ -98195,7 +98192,7 @@ static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
 	  return(true);
       }
   for (int32_t i = 0; i < NUM_CHARS; i++) if (ptr == chars[i]) return(true);
-  for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (ptr == small_ints[i]) return(true);
+  for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (ptr == &small_ints[i]) return(true);
 
   /* check the heap */
   while (tp < heap_top)
@@ -101214,7 +101211,7 @@ int main(int argc, char **argv)
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
  * thash              11.7   9479   9283   9231
- * tform                     9992   9626   9444  9520
+ * tform                     9992   9626   9444  9357  9044
  * cb          12.9   11.0   9564   9657   9660
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
