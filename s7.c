@@ -121,7 +121,7 @@
  * this code doesn't compile anymore in gcc 4.3
  */
 
-#if (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)) /* s7 uses PRId64 so (for example) g++ 4.4 is too old, clang defines __GNUC__ */
+#if (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)) /* s7 uses PRId64 so (for example) g++ 4.4 is too old. clang defines __GNUC__ */
   #define WITH_GCC 1
 #else
   #define WITH_GCC 0
@@ -96955,7 +96955,7 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
 static s7_pointer kmg(s7_scheme *sc, s7_int bytes)
 {
   block_t *b = mallocate(sc, 128);
-  int32_t len = 0;
+  int32_t len;
   if (bytes < 1000)
     len = snprintf((char *)block_data(b), 128, "%" ld64, bytes);
   else
@@ -97855,7 +97855,7 @@ static s7_pointer sl_set_symbol_quote(s7_scheme *sc, s7_pointer sym, s7_pointer 
 
 static s7_pointer sl_set_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv < sc->heap_size)  /* heap can't be made smaller currently */
     starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
   if (iv > sc->max_heap_size)
@@ -97867,7 +97867,7 @@ static s7_pointer sl_set_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val
 
 static s7_pointer sl_set_max_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv < sc->heap_size)  /* heap can't be made smaller currently */
     starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it can't be less than the current heap size", 43));
   else sc->max_heap_size = iv; /* else needed??? */
@@ -97876,7 +97876,7 @@ static s7_pointer sl_set_max_heap_size(s7_scheme *sc, s7_pointer sym, s7_pointer
 
 static s7_pointer sl_set_initial_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv > 1048576) /* just a guess, some joker might try setting this to (*s7* 'most-positive-fixnum)... */
     starlet_out_of_range_error_nr(sc, sym, val, wrap_string(sc, "it doesn't need to be this big", 30));
   sc->initial_string_port_length = iv;
@@ -97885,7 +97885,7 @@ static s7_pointer sl_set_initial_string_port_length(s7_scheme *sc, s7_pointer sy
 
 static s7_pointer sl_set_max_string_port_length(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv < sc->initial_string_port_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-string-port-length) ~S): new value should not be less than the initial string port length: ~D", 110),
@@ -97896,7 +97896,7 @@ static s7_pointer sl_set_max_string_port_length(s7_scheme *sc, s7_pointer sym, s
 
 static s7_pointer sl_set_max_stack_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (iv < INITIAL_STACK_SIZE)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value should not be less than the initial stack size: ~D", 94),
@@ -101158,7 +101158,7 @@ int main(int argc, char **argv)
 #endif
 
 /* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   25.3
+ *             19.0   21.0   23.0   25.0   25.4
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
@@ -101167,24 +101167,24 @@ int main(int argc, char **argv)
  * tmock              1145   1042   1031   1030
  * tvect       3408   2464   1669   1457   1451
  * thook       7651   ----   2030   1731   1742
- * tauto                     2048   1760   1766  1827 [number_to_string_base_10 dtoa_multiply]
+ * tauto                     2048   1760   1827
  * texit                     3094   3093   1827
  * s7test             1831   1829   1849   1862
  * lt          2222   2172   2185   1892   1894
  * dup                3788   2239   2012   1996
  * tread              2421   2408   2241   2245
  * tcopy              5546   2375   2352   2348
- * tload                     2404   2506   2465  2482
  * trclo       8248   2782   2634   2499   2475
+ * tload                     2404   2506   2482
  * fbench      2933   2583   2430   2536   2536
- * tmat               3042   2578   2522   2614  2625
+ * tmat               3042   2578   2522   2625
  * tsort       3683   3104   2804   2858   2858
  * titer       4550   3349   2985   2917   2906
  * tio                3752   3620   3127   3132
  * tbit        3836   3305   3261   3181   3173
  * tobj               3970   3577   3434   3441
- * teq                4045   3486   3556   3570  3457 [-11]
- * tmac               4373   4193   4024   3932  3939
+ * teq                4045   3486   3556   3457
+ * tmac               4373   4193   4024   3939
  * tcomplex           3869   3844   4215   4192
  * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4378
@@ -101201,11 +101201,11 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6304
  * tleft       12.2   9753   7331   6393   6393
  * tmisc                     7614   7130   7101
- * tclo               8025   8809   7627   7626  7642
+ * tclo               8025   8809   7627   7642
  * tgc                10.4   7579   7619   7649
  * tlamb                     8003   7920   7900
+ * tform                     9992   9626   9044
  * thash              11.7   9479   9283   9231
- * tform                     9992   9626   9444  9357  9044
  * cb          12.9   11.0   9564   9657   9660
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
@@ -101233,7 +101233,7 @@ int main(int argc, char **argv)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
- * someday: clang++ export-dynamic or whatever is causing unbound symbols, see /Users/bil/cl/makefile for flags
  * function|format-match
  * fxable/optable set! (i.e. vector|*s7* etc)?  print-length/safety in particular, opt_set_starlet_symbol in opt_cell_set
+ * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  */
