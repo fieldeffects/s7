@@ -67644,11 +67644,23 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
   return_false(sc, expr);
 }
 
+static s7_pointer opt_starlet_set(opt_info *o)
+{
+  s7_pointer val = o->v[3].fp(o->v[2].o1);
+  return(starlet_set_1(o->sc, o->v[1].p, val));
+}
+
+static s7_pointer opt_starlet_set_i(opt_info *o)
+{
+  return(starlet_set_1(o->sc, o->v[1].p, o->v[2].p));
+}
+
 static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syntax_ok) */
 {
   opt_info *opc = alloc_opt_info(sc);
   const s7_pointer target = cadr(expr);
   const s7_pointer value = caddr(expr);
+  if (OPT_PRINT) fprintf(stderr, "     opt_cell_set[%d]: %s, target: %s\n", __LINE__, display(expr), display(target));
   if (is_symbol(target))
     {
       s7_pointer settee;
@@ -67765,26 +67777,26 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
       (is_pair(cdr(target))) &&
       ((is_null(cddr(target))) || (is_null(cdddr(target))) || (is_null(cddddr(target)))))
     {
-      s7_pointer obj, index, index_type;
+      s7_pointer obj, index_type;
+      const s7_pointer index = cadr(target);
       const s7_pointer s_slot = s7_slot(sc, car(target));
       if (!is_slot(s_slot)) return_false(sc, expr);
-
       obj = slot_value(s_slot);
       opc->v[1].p = s_slot;
 
-      if (!is_mutable_sequence(obj))
+      if (!is_mutable_sequence(obj)) /* includes *s7* because *s7* itself is immutable? */
 	{
 	  /* a ridiculous experiment... */
 	  if ((car(target) == sc->port_string_symbol) &&
 	      (obj == initial_value(car(target))) &&
-	      (is_normal_symbol(cadr(target))) &&
+	      (is_normal_symbol(index)) &&
 	      (opt_arg_type(sc, cddr(expr)) == sc->is_string_symbol))
 	    {
 	      const s7_pointer port_type = opt_arg_type(sc, cdr(target));
 	      if ((port_type == sc->is_input_port_symbol) || (port_type == sc->is_output_port_symbol))
 		{
 		  const int32_t start_pc = sc->pc;
-		  opc->v[2].p = s7_slot(sc, cadr(target));
+		  opc->v[2].p = s7_slot(sc, index);
 		  if ((is_slot(opc->v[2].p)) && (is_string_port(slot_value(opc->v[2].p))) && (cell_optimize(sc, cddr(expr))))
 		    {
 		      opc->v[3].o1 = sc->opts[start_pc];
@@ -67792,10 +67804,30 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		      opc->v[0].fp = (port_type == sc->is_input_port_symbol) ? opt_set_input_port_string_p_p_f : opt_set_output_port_string_p_p_f;
 		      return_true(sc, expr);
 		    }}}
+	  if (obj == sc->starlet) /* *s7* is open (for let_set_fallback?) */
+	    {
+	      if ((is_symbol_and_keyword(index)) || (is_quoted_symbol(index)))
+		{
+		  s7_pointer sym = (is_quoted_symbol(index)) ? cadr(index) : keyword_symbol(index);
+		  if (starlet_symbol_id(sym) != sl_no_field)
+		    {
+		      opc->v[1].p = sym;
+		      if (is_t_integer(caddr(expr)))
+			{
+			  opc->v[0].fp = opt_starlet_set_i;
+			  opc->v[2].p = caddr(expr);
+			  return_true(sc, expr);
+			}
+		      opc->v[2].o1 = sc->opts[sc->pc];
+		      if (cell_optimize(sc, cddr(expr)))
+			{
+			  opc->v[0].fp = opt_starlet_set;
+			  opc->v[3].fp = opc->v[2].o1->v[0].fp;
+			  return_true(sc, expr);
+			}}}}
 	  return_false(sc, expr);
 	}
 
-      index = cadr(target);
       index_type = opt_arg_type(sc, cdr(target));
       switch (type(obj))
 	{
@@ -67865,7 +67897,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	      const s7_d_7pid_t func = s7_d_7pid_function(c_object_setf(sc, obj));
 	      if (func)
 		{
-		  const s7_pointer slot = opt_integer_symbol(sc, cadr(target));
+		  const s7_pointer slot = opt_integer_symbol(sc, index);
 		  opc->v[4].d_7pid_f = func;
 		  opc->v[10].o1 = sc->opts[sc->pc];
 		  if (slot)
@@ -67899,8 +67931,8 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 
 	  { /* an experiment -- is this ever hit in normal code? (for tref.scm) */
 	    if ((is_pair(value)) && (car(value) == sc->add_symbol) && (is_pair(cdr(value))) && (is_pair(cadr(value))) && (is_pair(cddr(value))) &&
-		(is_t_integer(caddr(value))) && (is_null(cdddr(value))) && (is_symbol(cadr(target))) &&
-		(car(target) == (caadr(value))) && (is_pair(cdadr(value))) && (is_null(cddadr(value))) && (cadr(target) == cadadr(value)))
+		(is_t_integer(caddr(value))) && (is_null(cdddr(value))) && (is_symbol(index)) &&
+		(car(target) == (caadr(value))) && (is_pair(cdadr(value))) && (is_null(cddadr(value))) && (index == cadadr(value)))
 	      {
 		const s7_pointer slot = opt_simple_symbol(sc, index);
 		if ((slot) && (is_t_integer(slot_value(slot))))
@@ -67921,8 +67953,8 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	  /* here we know the let is a covered mutable let -- ?? not true if s7-optimize called explicitly */
 	  if ((is_pair(cddr(target))) || (is_openlet(obj)))
 	    return_false(sc, expr);
-	  if ((is_symbol_and_keyword(cadr(target))) ||
-	      ((is_quoted_symbol(cadr(target)))))
+	  if ((is_symbol_and_keyword(index)) ||
+	      ((is_quoted_symbol(index))))
 	    opc->v[3].p_ppp_f = let_set_1;
 	  else opc->v[3].p_ppp_f = let_set_p_ppp_2;  /* (set! (L3 'x) (+ (L3 'x) 1)) */
 	  break;
@@ -68051,22 +68083,22 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		    }}
 	      return_false(sc, expr);
 	    }
-	  if (is_quoted_symbol(cadr(target)))
+	  if (is_quoted_symbol(index))
 	    {
 	      if (is_symbol(value))
 		{
 		  const s7_pointer val_slot = opt_simple_symbol(sc, value);
 		  if (val_slot)
 		    {
-		      opc->v[2].p = cadadr(target);
+		      opc->v[2].p = cadr(index);
 		      opc->v[4].p = val_slot;
 		      opc->v[0].fp = opt_p_ppp_scs;
 		      if ((is_let(obj)) && (opc->v[3].p_ppp_f == let_set_1))
-			use_pps_slot_set(sc, opc, obj, cadadr(target), val_slot);
+			use_pps_slot_set(sc, opc, obj, cadr(index), val_slot);
 		      return_true(sc, expr);
 		    }}
 	      if ((!is_pair(value)) && (is_let(obj)) && (opc->v[3].p_ppp_f == let_set_1) &&
-		  (use_ppc_slot_set(sc, opc, obj, cadadr(target), value)))
+		  (use_ppc_slot_set(sc, opc, obj, cadr(index), value)))
 		return_true(sc, expr);
 	    }
 	  o1 = sc->opts[sc->pc];
@@ -68088,8 +68120,8 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	      if (cell_optimize(sc, cddr(expr)))
 		{
 		  opc->v[0].fp = opt_p_ppp_sff;
-		  if ((is_let(obj)) && (is_quoted_symbol(cadr(target))) && (opc->v[3].p_ppp_f == let_set_1) && /* (set! (L3 'x) (+ (L3 'x) 1)) */
-		      (use_ppf_slot_set(sc, opc, obj, cadadr(target))))
+		  if ((is_let(obj)) && (is_quoted_symbol(index)) && (opc->v[3].p_ppp_f == let_set_1) && /* (set! (L3 'x) (+ (L3 'x) 1)) */
+		      (use_ppf_slot_set(sc, opc, obj, cadr(index))))
 		    {
 		      opc->v[4].o1 = o2;
 		      opc->v[5].fp = opc->v[4].o1->v[0].fp;
@@ -69809,6 +69841,7 @@ static bool p_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 {
   const s7_pointer func = lookup_global(sc, car(expr));
   opcode_t op;
+  if (OPT_PRINT) fprintf(stderr, "     p_syntax_ok[%d]: %s\n", __LINE__, display(expr));
   if (!is_syntax(func)) {clear_syntactic(expr); return_false(sc, expr);}
   /* I think this is the only case where we don't precede syntax_opcode with syntactic_symbol checks */
   op = syntax_opcode(func);
@@ -69847,8 +69880,7 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
   const s7_pointer expr = car(form);
   s7_pointer head, s_func, s_slot = NULL;
   s7_int len;
-
-  if (OPT_PRINT) fprintf(stderr, "     float_optimize %s\n", display(form));
+  if (OPT_PRINT) fprintf(stderr, "     float_optimize[%d] %s\n", __LINE__, display(form));
   if (WITH_GMP) return(false);
 
   if (!is_pair(expr)) /* wrap constants/symbols */
@@ -101191,7 +101223,7 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4465
  * tfft               7729   4476   4538   4564
  * tshoot             5447   5055   4833   4780
- * tstar              6705   5278   5059   5064
+ * tstar              7121   5565   5237   5148
  * tnum               6013   5396   5402   5368
  * concordance 10.0   6095   5165   5345   5375
  * tlist       9219   7546   6240   5770   5785
@@ -101234,6 +101266,6 @@ int main(int argc, char **argv)
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * function|format-match
- * fxable/optable set! (i.e. vector|*s7* etc)?  print-length/safety in particular, opt_set_starlet_symbol in opt_cell_set
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
+ * search x=cxr(y) followed by cxr(y) without set! x?
  */

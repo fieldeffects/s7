@@ -3,6 +3,18 @@
 (let ()
   (define size 1000000)
 
+  (let ((old-print (*s7* 'print-length))) ; opt_starlet_set and opt_starlet_set_i -- these could be optimized further to avoid starlet_set_1
+    (define (f)
+      (do ((i 0 (+ i 1)))
+	  ((= i size))
+	(set! (*s7* 'print-length) 32)))
+    (f)
+    (define (f1 x)
+      (do ((i 0 (+ i 1)))
+	  ((= i size))
+	(set! (*s7* 'print-length) (abs x))))
+    (f1 -31)
+    (set! (*s7* 'print-length) old-print))
 
   (define-constant (f1)
     (let-temporarily (((*s7* 'openlets) #f))

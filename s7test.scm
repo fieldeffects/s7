@@ -101972,6 +101972,32 @@ etc
   (set! (*s7* :print-length) 321)
   (test (*s7* :print-length) 321))
 
+(let ((old-print (*s7* 'print-length))) ; opt_starlet_set and opt_starlet_set_i
+  (define (f)
+    (do ((i 0 (+ i 1)))
+	((= i 2))
+      (set! (*s7* 'print-length) 32)))
+  (f)
+  (test (*s7* 'print-length) 32)
+  (define (f1 x)
+    (do ((i 0 (+ i 1)))
+	((= i 2))
+      (set! (*s7* 'print-length) (abs x))))
+  (f1 -31)
+  (test (*s7* 'print-length) 31)
+  (set! (*s7* 'print-length) old-print))
+
+(let* ((old-warn (*s7* 'muffle-warnings?)) ; opt_starlet_set for bool value
+       (new-warn (not old-warn)))
+  (define (f2)
+    (do ((i 0 (+ i 1)))
+	((= i 2))
+      (set! (*s7* 'muffle-warnings?) new-warn)))
+  (f2)
+  (test (*s7* 'muffle-warnings?) new-warn)
+  (set! (*s7* 'muffle-warnings?) old-warn))
+
+
 (test (set! #_abs 32) 'error)
 (test (define (#_abs a) (= a 1)) 'error)
 (test #|a|#|b|#|c|# 'error) ; unbound variable |b|#|c|#
