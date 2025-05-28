@@ -4118,7 +4118,9 @@ static void try_to_call_gc(s7_scheme *sc);
 static void local_memset_1(void *s, uint8_t val, size_t n, const char *func, int line)
 {
   uint8_t *s2;
+#if S7_DEBUGGING
   if ((((intptr_t)s & 0x7) != 0) && (line != 37202) && (line != 14798) && (line != 14814) && (line != 37209) && (line != 28917) && (line != 41589)) fprintf(stderr, "%s[%d]: unaligned s: %p\n", func, line, s);
+#endif
 #if S7_ALIGNED
   s2 = (uint8_t *)s;
 #else
