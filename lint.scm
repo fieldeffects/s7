@@ -10805,7 +10805,7 @@
 				        gc-freed gc-protected-objects gc-total-freed gc-info file-names filenames rootlet-size c-types safety
 					undefined-identifier-warnings undefined-constant-warnings gc-stats max-heap-size
 					max-string-port-length max-stack-size cpu-time catches stack max-string-length
-					max-list-length max-vector-length max-vector-dimensions
+					max-list-length max-vector-length max-vector-dimensions hash-table-missing-key-value
 					default-hash-table-length initial-string-port-length default-rationalize-error
 					default-random-state equivalent-float-epsilon hash-table-float-epsilon print-length
 					bignum-precision memory-usage float-format-precision history history-enabled

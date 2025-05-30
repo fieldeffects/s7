@@ -101423,7 +101423,7 @@ etc
 
 ;;; *s7* --------
 
-(define-constant *s7*-length 61)
+(define-constant *s7*-length 62)
 
 (test (let? *s7*) #t)
 (test (immutable? *s7*) #t)
@@ -101537,6 +101537,12 @@ etc
 (test (integer? (*s7* 'initial-string-port-length)) #t)
 (test (real? (*s7* 'equivalent-float-epsilon)) #t)
 (test (real? (*s7* 'hash-table-float-epsilon)) #t)
+(test (*s7* 'hash-table-missing-key-value) #f)
+(let-temporarily (((*s7* 'hash-table-missing-key-value) #<undefined>))
+  (test (*s7* 'hash-table-missing-key-value) #<undefined>)
+  (test (hash-table-ref (hash-table 'a 1) 'b) #<undefined>))
+(test (*s7* 'hash-table-missing-key-value) #f)
+(test (hash-table-ref (hash-table 'a 1) 'b) #f)
 (test (integer? (*s7* 'float-format-precision)) #t)
 (test (random-state? (*s7* 'default-random-state)) #t)
 (test (integer? (*s7* 'debug)) #t)
