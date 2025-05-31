@@ -4519,8 +4519,11 @@ void block_init(s7_scheme *sc)
   (test (f40 '(a b c) '(a d f e b c)) '(d f e))
 
   (define (f41 row dist placed) (or (null? placed) (and (not (= (car placed) (+ row dist))) (not (= (car placed) (- row dist))) (f41 row (+ dist 1) (cdr placed)))))
-  (test (f41 0 0 '(0 1 2)) #f)
+  (test (f41 0 0 '(0 1 2)) #f) ; fx_num_eq_car_v_add_tu and fx_num_eq_car_v_subtract_tu
   (test (f41 0 1 '(0 1 2)) #t)
+
+  (define (f41a row dist placed) (and (= (car placed) (* row dist)) (= (length placed) 3)))
+  (test (f41a 2 3 '(6 1 2)) #t) ; fx_c_opsq_optuq_direct
 
   (define (f42 v i j y)
     (if (and (or (> (vector-ref v i) y)
@@ -101540,7 +101543,15 @@ etc
 (test (*s7* 'hash-table-missing-key-value) #f)
 (let-temporarily (((*s7* 'hash-table-missing-key-value) #<undefined>))
   (test (*s7* 'hash-table-missing-key-value) #<undefined>)
-  (test (hash-table-ref (hash-table 'a 1) 'b) #<undefined>))
+  (let ((ht (hash-table 'a 1 'c 2)))
+    (test (hash-table-ref ht 'b) #<undefined>)
+    (set! (ht 'c) #f)
+    (test (hash-table-ref ht 'c) #f)
+    (set! (ht 'c) #<undefined>)
+    (test (hash-table-ref ht 'c) #<undefined>)
+    (test (hash-table-entries ht) 1)
+    (fill! ht #<undefined>)
+    (test (hash-table-entries ht) 0)))
 (test (*s7* 'hash-table-missing-key-value) #f)
 (test (hash-table-ref (hash-table 'a 1) 'b) #f)
 (test (integer? (*s7* 'float-format-precision)) #t)

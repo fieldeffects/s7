@@ -2734,6 +2734,8 @@ If you pass a table size that is not a power of 2, make-hash-table rounds it up 
 The table grows as needed.  length returns the current size.
 If a key is not in the table, hash-table-ref returns #f.  To remove a key,
 set its value to #f; to remove all keys, <code>(fill! table #f)</code>.
+(This #f is (*s7* 'hash-table-missing-key-value); it can be set to some
+other value such as #&lt;undefined&gt;: <code>(set! (*s7* 'hash-table-missing-key-value) #&lt;undefined&gt;)</code>.)
 </p>
 
 <pre class="indented">
