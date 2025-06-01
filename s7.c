@@ -649,7 +649,7 @@ typedef struct {
     s7_pointer call_args;
     void (*marker)(s7_pointer p, s7_int len);
   } cam;
-} c_proc_t; /* 13*8=104 */
+} c_proc_t; /* 104 = sizeof(c_proc_t) */
 
 
 typedef struct {
@@ -17076,34 +17076,27 @@ static s7_pointer big_rationalize(s7_scheme *sc, s7_pointer args)
 	  mpq_set_den(r->q, r->q0);
 	  return(mpq_to_rational(sc, r->q));
 	}
-
       mpfr_div(r->val, r->e0, r->e1, MPFR_RNDN);
       mpfr_get_z(r->r, r->val, MPFR_RNDD);         /* r = floor(e0/e1) */
       mpfr_div(r->val, r->e0p, r->e1p, MPFR_RNDN);
       mpfr_get_z(r->r1, r->val, MPFR_RNDU);        /* r1 = ceil(e0p/e1p) */
       if (mpz_cmp(r->r1, r->r) < 0)                /* if (r1 < r) */
 	mpz_set(r->r, r->r1);                      /*   r = r1 */
-
       mpz_set(r->old_p1, r->p1);                   /* old_p1 = p1 */
       mpz_set(r->p1, r->p0);                       /* p1 = p0 */
       mpz_set(r->old_q1, r->q1);                   /* old_q1 = q1 */
       mpz_set(r->q1, r->q0);                       /* q1 = q0 */
-
       mpfr_set(r->old_e0, r->e0, MPFR_RNDN);       /* old_e0 = e0 */
       mpfr_set(r->e0, r->e1p, MPFR_RNDN);          /* e0 = e1p */
       mpfr_set(r->old_e0p, r->e0p, MPFR_RNDN);     /* old_e0p = e0p */
       mpfr_set(r->e0p, r->e1, MPFR_RNDN);          /* e0p = e1 */
       mpfr_set(r->old_e1, r->e1, MPFR_RNDN);       /* old_e1 = e1 */
-
       mpz_mul(r->p0, r->p0, r->r);                 /* p0 = old_p1 + r * p0 */
       mpz_add(r->p0, r->p0, r->old_p1);
-
       mpz_mul(r->q0, r->q0, r->r);                 /* q0 = old_q1 + r * q0 */
       mpz_add(r->q0, r->q0, r->old_q1);
-
       mpfr_mul_z(r->e1, r->e1p, r->r, MPFR_RNDN);  /* e1 = old_e0p - r * e1p */
       mpfr_sub(r->e1, r->old_e0p, r->e1, MPFR_RNDN);
-
       mpfr_mul_z(r->e1p, r->old_e1, r->r, MPFR_RNDN);/* e1p = old_e0 - r * old_e1 */
       mpfr_sub(r->e1p, r->old_e0, r->e1p, MPFR_RNDN);
     }
@@ -17125,7 +17118,6 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 #endif
   if (!is_real(x))
     return(method_or_bust(sc, x, sc->rationalize_symbol, args, sc->type_names[T_REAL], 1));
-
   if (is_null(cdr(args)))
     err = sc->default_rationalize_error;
   else
@@ -17156,22 +17148,17 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	pa -= b;
 	return(make_integer(sc, (a < 0) ? -pa : pa));
       }
-
     case T_RATIO:
       if (err == 0.0)
 	return(x);
-
     case T_REAL:
       {
 	const s7_double rat = s7_real(x); /* possible fall through from above */
 	s7_int numer = 0, denom = 1;
-
 	if ((is_NaN(rat)) || (is_inf(rat)))
 	  out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, x, a_normal_real_string);
-
 	if (err >= fabs(rat))
 	  return(int_zero);
-
 #if WITH_GMP
 	if (fabs(rat) > RATIONALIZE_LIMIT)
 	  return(big_rationalize(sc, set_plist_2(sc, x, wrap_real(sc, err))));
@@ -17184,10 +17171,8 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	/* (/ 1.0 most-positive-fixnum) is 1.0842021e-19, so if we let err be less than that,
 	 * (rationalize 1e-19 1e-20) hangs, but this only affects the initial ceiling, I believe.
 	 */
-
 	if (fabs(rat) < fabs(err))
 	  return(int_zero);
-
 	return((c_rationalize(rat, err, &numer, &denom)) ? make_simpler_ratio_or_integer(sc, numer, denom) : sc->F);
       }}
   return(sc->F); /* make compiler happy */
@@ -36339,14 +36324,15 @@ static void macro_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_wr
 }
 
 static void c_function_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *unused_ci)
-{ /* includes c_function_star, so c_function_symbol can't be used */
+{                                                          /* includes c_function_star, so c_function_symbol can't be used */
   const s7_pointer sym = c_function_name_to_symbol(sc, obj);
   const s7_pointer local_val = lookup_unexamined(sc, sym); /* lookup here really needs the env where sym is defined */
   const s7_int len = c_function_name_length(obj);
 
   if ((!is_global(sym)) &&
       (initial_value(sym) != sc->undefined) &&
-      ((use_write == p_readable) || ((local_val) && (local_val != initial_value(sym)))))
+      ((use_write == p_readable) ||
+       ((local_val) && (local_val != initial_value(sym)))))
     {
       /* this is not ideal, but normally the initial_value == global_value (so we can't set a bit there), and the slot
        *   is not accessible here, so we can't tell that the #_ value was used (and probably needed) in the original code.
@@ -59880,6 +59866,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		  else
 		    if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
 		      set_opt3_direct(arg1p, (s7_pointer)multiply_p_pp_wrapped);
+
 		return(fx_c_op_opssqq_s_direct);
 	      }}
 	  return(fx_c_op_opssqq_s);
@@ -60089,7 +60076,8 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
     }
   if ((is_pair(p)) && (is_pair(cdr(p))))
     {
-      if (cadr(p) == var1)
+      const s7_pointer arg1 = cadr(p);
+      if (arg1 == var1)
 	{
 	  if ((pfunc == fx_c_s) || (pfunc == fx_c_o)) return(with_fx(tree, fx_c_T)); /* fx_c_T_direct got no hits */
 	  if ((pfunc == fx_car_s) || (pfunc == fx_car_o)) return(with_fx(tree, fx_car_T));
@@ -60107,7 +60095,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	  if ((pfunc == fx_geq_ss) && (var2 == caddr(p))) return(with_fx(tree, fx_geq_TU));
 	}
       else
-	if (cadr(p) == var2)
+	if (arg1 == var2)
 	  {
 	    if (pfunc == fx_subtract_s1) return(with_fx(tree, fx_subtract_U1));
 	    if (pfunc == fx_add_s1) return(with_fx(tree, fx_add_U1));
@@ -60115,7 +60103,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	    if ((pfunc == fx_cdr_s) || (pfunc == fx_cdr_o)) return(with_fx(tree, fx_cdr_U));
 	  }
 	else
-	  if (cadr(p) == var3)
+	  if (arg1 == var3)
 	    {
 	      if ((pfunc == fx_c_s) || (pfunc == fx_c_o)) return(with_fx(tree, fx_c_V));
 	      if (pfunc == fx_add_s1) return(with_fx(tree, fx_add_V1));
@@ -60141,7 +60129,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 		      if (pfunc == fx_num_eq_vs)   return(with_fx(tree, fx_num_eq_vU));
 		    }
 		  else
-		    if ((pfunc == fx_add_sqr_s) && (cadadr(p) == var1)) return(with_fx(tree, fx_add_sqr_T));
+		    if ((pfunc == fx_add_sqr_s) && (cadr(arg1) == var1)) return(with_fx(tree, fx_add_sqr_T));
 	      }}
   return(false);
 }
@@ -60357,91 +60345,93 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SS:
-      if (cadr(p) == var1)
-	{
-	  if (pfunc == fx_c_ss)        return(with_fx(tree, (caddr(p) == var2) ? fx_c_tu : fx_c_ts));
-	  if (pfunc == fx_c_ss_direct) return(with_fx(tree, (caddr(p) == var2) ? fx_c_tu_direct : fx_c_ts_direct));
-	  if (pfunc == fx_add_ss)      return(with_fx(tree, (caddr(p) == var2) ? fx_add_tu : fx_add_ts));
-	  if (pfunc == fx_subtract_ss) return(with_fx(tree, (caddr(p) == var2) ? fx_subtract_tu : fx_subtract_ts));
-	  if (pfunc == fx_cons_ss)     return(with_fx(tree, (caddr(p) == var2) ? fx_cons_tu : fx_cons_ts));
-	  if (caddr(p) == var2)
-	    {
-	      if (pfunc == fx_gt_ss)       return(with_fx(tree, fx_gt_tu));
-	      if (pfunc == fx_lt_ss)       return(with_fx(tree, fx_lt_tu));
-	      if (pfunc == fx_leq_ss)      return(with_fx(tree, fx_leq_tu));
-	      if (pfunc == fx_geq_ss)      return(with_fx(tree, fx_geq_tu));
-	      if (pfunc == fx_multiply_ss) return(with_fx(tree, fx_multiply_tu));
-	      if (pfunc == fx_num_eq_ss)   return(with_fx(tree, fx_num_eq_tu));
-	      if (pfunc == fx_memq_ss)     return(with_fx(tree, fx_memq_tu));
-	    }
-	  if (pfunc == fx_multiply_ss) return(with_fx(tree, fx_multiply_ts));
-	  if (pfunc == fx_num_eq_ss)
-	    {
-	      if (caddr(p) == var3) return(with_fx(tree, fx_num_eq_tv));
-	      if (is_defined_global(caddr(p))) return(with_fx(tree, fx_num_eq_tg));
-	      if ((!more_vars) && (o_var_ok(caddr(p), var1, var2, var3))) return(with_fx(tree, fx_num_eq_to));
-	      return(with_fx(tree, fx_num_eq_ts));
-	    }
-	  if (pfunc == fx_geq_ss)
-	    {
-	      if ((!more_vars) && (o_var_ok(caddr(p), var1, var2, var3))) return(with_fx(tree, fx_geq_to));
-	      return(with_fx(tree, fx_geq_ts));
-	    }
-	  if (pfunc == fx_leq_ss) return(with_fx(tree, fx_leq_ts));
-	  if (pfunc == fx_lt_ss)  return(with_fx(tree, fx_lt_ts));
-	  if (pfunc == fx_lt_sg)  return(with_fx(tree, fx_lt_tg));
-	  if (pfunc == fx_gt_ss)
-	    {
-	      if (is_defined_global(caddr(p))) return(with_fx(tree, fx_gt_tg));
-	      if ((!more_vars) && (o_var_ok(caddr(p), var1, var2, var3))) return(with_fx(tree, fx_gt_to));
-	      return(with_fx(tree, fx_gt_ts));
-	    }
-	  if (pfunc == fx_sqr_s) return(with_fx(tree, fx_sqr_t));
-	  if (pfunc == fx_is_eq_ss)
-	    {
-	      if (caddr(p) == var2) return(with_fx(tree, fx_is_eq_tu));
-	      if ((!more_vars) && (caddr(p) != var3) && (caddr(p) != var1)) return(with_fx(tree, fx_is_eq_to));
-	      return(with_fx(tree, fx_is_eq_ts));
-	    }
-	  if (pfunc == fx_vref_ss)
-	    {
-	      if (caddr(p) == var2) return(with_fx(tree, fx_vref_tu));
-	      return(with_fx(tree, fx_vref_ts));
-	    }}
-      if (caddr(p) == var1)
-	{
-	  if (pfunc == fx_c_ss) return(with_fx(tree, fx_c_st));
-	  if (pfunc == fx_c_ss_direct) {return(with_fx(tree, (is_defined_global(cadr(p))) ? fx_c_gt_direct : fx_c_st_direct));}
-	  if (pfunc == fx_hash_table_ref_ss) return(with_fx(tree, fx_hash_table_ref_st));
-	  if (pfunc == fx_cons_ss) return(with_fx(tree, fx_cons_st));
-	  if (pfunc == fx_vref_ss)
-	    {
-	      if (is_defined_global(cadr(p))) return(with_fx(tree, fx_vref_gt));
-	      if ((!more_vars) && (cadr(p) != var2) && (cadr(p) != var3)) return(with_fx(tree, fx_vref_ot));
-	      return(with_fx(tree, fx_vref_st));
-	    }
-	  if ((pfunc == fx_gt_ss) && (cadr(p) == var2)) return(with_fx(tree, fx_gt_ut));
-	  if ((pfunc == fx_lt_ss) && (cadr(p) == var2)) return(with_fx(tree, fx_lt_ut));
-	  if (pfunc == fx_geq_ss)
-	    {
-	      if ((!more_vars) && (o_var_ok(cadr(p), var1, var2, var3))) return(with_fx(tree, fx_geq_ot));
-	      return(with_fx(tree, fx_geq_st));
-	    }}
-      if (cadr(p) == var2)
-	{
-	  if (pfunc == fx_geq_ss) return(with_fx(tree, fx_geq_us));
-	  if (pfunc == fx_num_eq_ss) return(with_fx(tree, (caddr(p) == var1) ? fx_num_eq_ut : fx_num_eq_us));
-	  if (pfunc == fx_add_ss) return(with_fx(tree, (caddr(p) == var1) ? fx_add_ut : ((caddr(p) == var3) ? fx_add_uv : fx_add_us)));
-	  if (pfunc == fx_subtract_ss) return(with_fx(tree, (caddr(p) == var1) ? fx_subtract_ut : fx_subtract_us));
-	  if (caddr(p) == var3) return(with_fx(tree, fx_c_uv));
-	}
-      if ((caddr(p) == var2) && (pfunc == fx_sref_ss)) return(with_fx(tree, fx_sref_su));
-      if (cadr(p) == var3)
-	{
-	  if (pfunc == fx_num_eq_ss) return(with_fx(tree, fx_num_eq_vs));
-	  if ((pfunc == fx_add_ss) && (caddr(p) == var2)) return(with_fx(tree, fx_add_vu));
-	  if (pfunc == fx_geq_ss) return(with_fx(tree, ((!more_vars) && (o_var_ok(caddr(p), var1, var2, var3))) ? fx_geq_vo : fx_geq_vs));
-	}
+      {
+	const s7_pointer arg1 = cadr(p), arg2 = caddr(p);
+	if (arg1 == var1)
+	  {
+	    if (pfunc == fx_c_ss)        return(with_fx(tree, (arg2 == var2) ? fx_c_tu : fx_c_ts));
+	    if (pfunc == fx_c_ss_direct) return(with_fx(tree, (arg2 == var2) ? fx_c_tu_direct : fx_c_ts_direct));
+	    if (pfunc == fx_add_ss)      return(with_fx(tree, (arg2 == var2) ? fx_add_tu : fx_add_ts));
+	    if (pfunc == fx_subtract_ss) return(with_fx(tree, (arg2 == var2) ? fx_subtract_tu : fx_subtract_ts));
+	    if (pfunc == fx_cons_ss)     return(with_fx(tree, (arg2 == var2) ? fx_cons_tu : fx_cons_ts));
+	    if (arg2 == var2)
+	      {
+		if (pfunc == fx_gt_ss)       return(with_fx(tree, fx_gt_tu));
+		if (pfunc == fx_lt_ss)       return(with_fx(tree, fx_lt_tu));
+		if (pfunc == fx_leq_ss)      return(with_fx(tree, fx_leq_tu));
+		if (pfunc == fx_geq_ss)      return(with_fx(tree, fx_geq_tu));
+		if (pfunc == fx_multiply_ss) return(with_fx(tree, fx_multiply_tu));
+		if (pfunc == fx_num_eq_ss)   return(with_fx(tree, fx_num_eq_tu));
+		if (pfunc == fx_memq_ss)     return(with_fx(tree, fx_memq_tu));
+	      }
+	    if (pfunc == fx_multiply_ss) return(with_fx(tree, fx_multiply_ts));
+	    if (pfunc == fx_num_eq_ss)
+	      {
+		if (arg2 == var3) return(with_fx(tree, fx_num_eq_tv));
+		if (is_defined_global(arg2)) return(with_fx(tree, fx_num_eq_tg));
+		if ((!more_vars) && (o_var_ok(arg2, var1, var2, var3))) return(with_fx(tree, fx_num_eq_to));
+		return(with_fx(tree, fx_num_eq_ts));
+	      }
+	    if (pfunc == fx_geq_ss)
+	      {
+		if ((!more_vars) && (o_var_ok(arg2, var1, var2, var3))) return(with_fx(tree, fx_geq_to));
+		return(with_fx(tree, fx_geq_ts));
+	      }
+	    if (pfunc == fx_leq_ss) return(with_fx(tree, fx_leq_ts));
+	    if (pfunc == fx_lt_ss)  return(with_fx(tree, fx_lt_ts));
+	    if (pfunc == fx_lt_sg)  return(with_fx(tree, fx_lt_tg));
+	    if (pfunc == fx_gt_ss)
+	      {
+		if (is_defined_global(arg2)) return(with_fx(tree, fx_gt_tg));
+		if ((!more_vars) && (o_var_ok(arg2, var1, var2, var3))) return(with_fx(tree, fx_gt_to));
+		return(with_fx(tree, fx_gt_ts));
+	      }
+	    if (pfunc == fx_sqr_s) return(with_fx(tree, fx_sqr_t));
+	    if (pfunc == fx_is_eq_ss)
+	      {
+		if (arg2 == var2) return(with_fx(tree, fx_is_eq_tu));
+		if ((!more_vars) && (arg2 != var3) && (arg2 != var1)) return(with_fx(tree, fx_is_eq_to));
+		return(with_fx(tree, fx_is_eq_ts));
+	      }
+	    if (pfunc == fx_vref_ss)
+	      {
+		if (arg2 == var2) return(with_fx(tree, fx_vref_tu));
+		return(with_fx(tree, fx_vref_ts));
+	      }}
+	if (arg2 == var1)
+	  {
+	    if (pfunc == fx_c_ss) return(with_fx(tree, fx_c_st));
+	    if (pfunc == fx_c_ss_direct) {return(with_fx(tree, (is_defined_global(arg1)) ? fx_c_gt_direct : fx_c_st_direct));}
+	    if (pfunc == fx_hash_table_ref_ss) return(with_fx(tree, fx_hash_table_ref_st));
+	    if (pfunc == fx_cons_ss) return(with_fx(tree, fx_cons_st));
+	    if (pfunc == fx_vref_ss)
+	      {
+		if (is_defined_global(arg1)) return(with_fx(tree, fx_vref_gt));
+		if ((!more_vars) && (arg1 != var2) && (arg1 != var3)) return(with_fx(tree, fx_vref_ot));
+		return(with_fx(tree, fx_vref_st));
+	      }
+	    if ((pfunc == fx_gt_ss) && (arg1 == var2)) return(with_fx(tree, fx_gt_ut));
+	    if ((pfunc == fx_lt_ss) && (arg1 == var2)) return(with_fx(tree, fx_lt_ut));
+	    if (pfunc == fx_geq_ss)
+	      {
+		if ((!more_vars) && (o_var_ok(arg1, var1, var2, var3))) return(with_fx(tree, fx_geq_ot));
+		return(with_fx(tree, fx_geq_st));
+	      }}
+	if (arg1 == var2)
+	  {
+	    if (pfunc == fx_geq_ss) return(with_fx(tree, fx_geq_us));
+	    if (pfunc == fx_num_eq_ss) return(with_fx(tree, (arg2 == var1) ? fx_num_eq_ut : fx_num_eq_us));
+	    if (pfunc == fx_add_ss) return(with_fx(tree, (arg2 == var1) ? fx_add_ut : ((arg2 == var3) ? fx_add_uv : fx_add_us)));
+	    if (pfunc == fx_subtract_ss) return(with_fx(tree, (arg2 == var1) ? fx_subtract_ut : fx_subtract_us));
+	    if (arg2 == var3) return(with_fx(tree, fx_c_uv));
+	  }
+	if ((arg2 == var2) && (pfunc == fx_sref_ss)) return(with_fx(tree, fx_sref_su));
+	if (arg1 == var3)
+	  {
+	    if (pfunc == fx_num_eq_ss) return(with_fx(tree, fx_num_eq_vs));
+	    if ((pfunc == fx_add_ss) && (arg2 == var2)) return(with_fx(tree, fx_add_vu));
+	    if (pfunc == fx_geq_ss) return(with_fx(tree, ((!more_vars) && (o_var_ok(arg2, var1, var2, var3))) ? fx_geq_vo : fx_geq_vs));
+	  }}
       break;
 
     case HOP_SAFE_C_AS:
@@ -60549,67 +60539,72 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_opSq_S:
-      if (cadadr(p) == var1)
-	{
-	  if (pfunc == fx_c_opsq_s)
-	    {
-	      if ((is_global_and_has_func(car(p), s7_p_pp_function)) &&
-		  (is_global_and_has_func(caadr(p), s7_p_p_function)))
-		{
-		  set_opt2_direct(cdr(p), (s7_pointer)(s7_p_pp_function(global_value(car(p)))));
-		  set_opt3_direct(cdr(p), (s7_pointer)(s7_p_p_function(global_value(caadr(p)))));
-		  return(with_fx(tree, fx_c_optq_s_direct));
-		}
-	      return(with_fx(tree, fx_c_optq_s));
-	    }
-	  if (pfunc == fx_c_opsq_s_direct) return(with_fx(tree, fx_c_optq_s_direct));
-	  if (pfunc == fx_cons_car_s_s)
-	    {
-	      set_opt1_sym(cdr(p), var1);
-	      return(with_fx(tree, (caddr(p) == var3) ? fx_cons_car_t_v : fx_cons_car_t_s));
-	    }}
-      if (cadadr(p) == var2)
-	{
-	  if ((pfunc == fx_c_opsq_s) && (caddr(p) == var1))
-	    {
-	      if ((is_global_and_has_func(car(p), s7_p_pp_function)) &&
-		  (is_global_and_has_func(caadr(p), s7_p_p_function))) /* (memq (car sequence) items) lint */
-		{
-		  set_opt2_direct(cdr(p), (s7_pointer)(s7_p_pp_function(global_value(car(p)))));
-		  set_opt3_direct(cdr(p), (s7_pointer)(s7_p_p_function(global_value(caadr(p)))));
-		  return(with_fx(tree, (car(p) == sc->cons_symbol) ?
-				         ((caadr(p) == sc->car_symbol) ? fx_cons_car_u_t : fx_cons_opuq_t) : fx_c_opuq_t_direct));
-		}
-	      return(with_fx(tree, fx_c_opuq_t));
-	    }
-	  if (((pfunc == fx_c_opsq_s_direct) || (pfunc == fx_cons_car_s_s)) &&
-	      (caddr(p) == var1))
-	    return(with_fx(tree, (car(p) == sc->cons_symbol) ?
-			           ((caadr(p) == sc->car_symbol) ? fx_cons_car_u_t : fx_cons_opuq_t) : fx_c_opuq_t_direct));
-	}
+      {
+	const s7_pointer arg1p = cdr(p), arg1 = cadr(p), arg2 = caddr(p);
+	if (cadr(arg1) == var1)
+	  {
+	    if (pfunc == fx_c_opsq_s)
+	      {
+		if ((is_global_and_has_func(car(p), s7_p_pp_function)) &&
+		    (is_global_and_has_func(car(arg1), s7_p_p_function)))
+		  {
+		    set_opt2_direct(arg1p, (s7_pointer)(s7_p_pp_function(global_value(car(p)))));
+		    set_opt3_direct(arg1p, (s7_pointer)(s7_p_p_function(global_value(car(arg1)))));
+		    return(with_fx(tree, fx_c_optq_s_direct));
+		  }
+		return(with_fx(tree, fx_c_optq_s));
+	      }
+	    if (pfunc == fx_c_opsq_s_direct) return(with_fx(tree, fx_c_optq_s_direct));
+	    if (pfunc == fx_cons_car_s_s)
+	      {
+		set_opt1_sym(arg1p, var1);
+		return(with_fx(tree, (arg2 == var3) ? fx_cons_car_t_v : fx_cons_car_t_s));
+	      }}
+	if (cadr(arg1) == var2)
+	  {
+	    if ((pfunc == fx_c_opsq_s) && (arg2 == var1))
+	      {
+		if ((is_global_and_has_func(car(p), s7_p_pp_function)) &&
+		    (is_global_and_has_func(car(arg1), s7_p_p_function))) /* (memq (car sequence) items) lint */
+		  {
+		    set_opt2_direct(arg1p, (s7_pointer)(s7_p_pp_function(global_value(car(p)))));
+		    set_opt3_direct(arg1p, (s7_pointer)(s7_p_p_function(global_value(car(arg1)))));
+		    return(with_fx(tree, (car(p) == sc->cons_symbol) ?
+				   ((car(arg1) == sc->car_symbol) ? fx_cons_car_u_t : fx_cons_opuq_t) : fx_c_opuq_t_direct));
+		  }
+		return(with_fx(tree, fx_c_opuq_t));
+	      }
+	    if (((pfunc == fx_c_opsq_s_direct) || (pfunc == fx_cons_car_s_s)) &&
+		(arg2 == var1))
+	      return(with_fx(tree, (car(p) == sc->cons_symbol) ?
+			     ((car(arg1) == sc->car_symbol) ? fx_cons_car_u_t : fx_cons_opuq_t) : fx_c_opuq_t_direct));
+	  }}
       break;
 
     case HOP_SAFE_C_S_opSq:
-      if (cadr(p) == var1)
-	{
-	  if (cadaddr(p) == var2)
-	    {
-	      if (pfunc == fx_c_s_car_s) return(with_fx(tree, fx_c_t_car_u));
-	      if (pfunc == fx_c_s_opsq_direct) return(with_fx(tree, fx_c_t_opuq_direct));
-	    }
-	  if (cadaddr(p) == var3)
-	    {
-	      if (pfunc == fx_add_s_car_s) return(with_fx(tree, fx_add_t_car_v));
-	      if (pfunc == fx_c_s_car_s) return(with_fx(tree, fx_c_t_car_v)); /* ideally eq_p_pp not g_is_eq */
-	    }
-	  if (pfunc == fx_c_s_opsq_direct) return(with_fx(tree, fx_c_t_opsq_direct));
-	}
-      if (cadr(p) == var2)
-	{
-	  if ((pfunc == fx_add_s_car_s) && (cadaddr(p) == var1)) return(with_fx(tree, fx_add_u_car_t));
-	  if ((pfunc == fx_c_s_opsq_direct) && (cadaddr(p) == var3)) return(with_fx(tree, fx_c_u_opvq_direct));
-	}
-      if ((cadaddr(p) == var1) && (pfunc == fx_c_s_car_s)) return(with_fx(tree, fx_c_s_car_t));
+      {
+	const s7_pointer arg2_arg = cadaddr(p);
+	if (cadr(p) == var1)
+	  {
+	    if (arg2_arg == var2)
+	      {
+		if (pfunc == fx_c_s_car_s) return(with_fx(tree, fx_c_t_car_u));
+		if (pfunc == fx_c_s_opsq_direct) return(with_fx(tree, fx_c_t_opuq_direct));
+	      }
+	    if (arg2_arg == var3)
+	      {
+		if (pfunc == fx_add_s_car_s) return(with_fx(tree, fx_add_t_car_v));
+		if (pfunc == fx_c_s_car_s) return(with_fx(tree, fx_c_t_car_v)); /* ideally eq_p_pp not g_is_eq */
+	      }
+	    if (pfunc == fx_c_s_opsq_direct) return(with_fx(tree, fx_c_t_opsq_direct));
+	  }
+	if (cadr(p) == var2)
+	  {
+	    if ((pfunc == fx_add_s_car_s) && (arg2_arg == var1)) return(with_fx(tree, fx_add_u_car_t));
+	    if ((pfunc == fx_c_s_opsq_direct) && (arg2_arg == var3)) return(with_fx(tree, fx_c_u_opvq_direct));
+	  }
+	if ((arg2_arg == var1) && (pfunc == fx_c_s_car_s)) return(with_fx(tree, fx_c_s_car_t));
+      }
       break;
 
     case HOP_SAFE_C_opSq_opSq:
@@ -60814,10 +60809,11 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  (((fx_proc(cdr(p)) == fx_is_pair_t) && (fx_proc(cddr(p)) == fx_is_pair_cdr_t)) ||
 	      ((fx_proc(cdr(p)) == fx_is_pair_s) && (fx_proc(cddr(p)) == fx_is_pair_cdr_s))))
 	{
+	  const s7_pointer arg3p = cdddr(p);
 	  set_opt1_sym(cdr(p), cadadr(p));
-	  if ((fx_proc(cdddr(p)) == fx_is_null_cddr_t) || (fx_proc(cdddr(p)) == fx_is_null_cddr_s))
+	  if ((fx_proc(arg3p) == fx_is_null_cddr_t) || (fx_proc(arg3p) == fx_is_null_cddr_s))
 	    return(with_fx(tree, fx_len2_t));
-	  if ((fx_proc(cdddr(p)) == fx_is_pair_cddr_t) || (fx_proc(cdddr(p)) == fx_is_pair_cddr_s))
+	  if ((fx_proc(arg3p) == fx_is_pair_cddr_t) || (fx_proc(arg3p) == fx_is_pair_cddr_s))
 	    return(with_fx(tree, fx_len3_t));
 	}
       break;
@@ -96261,7 +96257,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  if (pop_read_list(sc)) goto READ_NEXT;
 
 	READ_LIST:
-	case OP_READ_LIST:        /* sc->args is sc->nil at first */
+	case OP_READ_LIST:       /* sc->args is sc->nil at first */
 	  sc->args = cons(sc, sc->value, sc->args);
 
 	READ_NEXT:
@@ -101278,13 +101274,10 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * #embed gcc15 __has_embed: ffitest/nrepl? strccpy in C23?
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
  * (object->string (list #_format format 'format) :readable): "(list format format 'format)"
- *   perhaps a bit is_initial_value so c_function_to_port can tell global from initial (i.e. format from #_format)?
- *   15691 make_sharp_constant returns initial_value, but it is == global_value -- 2 copies?? c_proc_t is 108 bytes!
- *   if format has local value yet we're seeing it as c_func, surely it's #_?
- *   (let ((format 123)) (object->string (list #_format format) :readable): "(list #_format 123)" -- need more context!
+ *   (define (pr format) (#_format #t format) (newline)) (display (procedure-source pr)) (newline): "(lambda (format) (format #t format) (newline))"
+ *   c_funcs are not currently freed, eq? assumes they're equal if proc same
  */
