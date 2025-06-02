@@ -2390,6 +2390,11 @@ static void init_types(void)
 #define has_tc(p)                      has_mid_type_bit(T_Pair(p), T_TC)
 #define set_has_tc(p)                  set_mid_type_bit(T_Pair(p), T_TC)
 
+#define T_INITIAL_VALUE                T_MID_LOW_COUNT
+#define is_initial_value(p)            has_mid_type_bit(p, T_INITIAL_VALUE)
+#define set_is_initial_value(p)        set_mid_type_bit(p, T_INITIAL_VALUE)
+#define initial_value_is_defined(p)    (initial_value(T_Sym(p)) != sc->undefined)
+
 #define T_SAFE_PROCEDURE               (1 << (16 + 5))
 #define T_MID_SAFE_PROCEDURE           (1 << 5)
 #define is_safe_procedure(p)           has_mid_type_bit(T_App(p), T_MID_SAFE_PROCEDURE)
@@ -2419,6 +2424,7 @@ static void init_types(void)
 #define clear_unsafe(p)                clear_mid_type_bit(T_Pair(p), T_MID_UNSAFE)
 #define is_safely_optimized(p)         ((full_type(T_Pair(p)) & (T_OPTIMIZED | T_UNSAFE)) == T_OPTIMIZED)
 /* optimizer flag saying "this expression is not completely self-contained.  It might involve the stack, etc" */
+/* see also T_NO_FLOAT_OPT below */
 
 #define T_CLEAN_SYMBOL                 T_MID_UNSAFE
 #define is_clean_symbol(p)             has_mid_type_bit(T_Sym(p), T_CLEAN_SYMBOL)
@@ -3275,7 +3281,6 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 
 #define initial_value(p)               symbol_info(p)->ex.ex_ptr
 #define set_initial_value(p, Val)      initial_value(p) = T_Ext(Val)
-#define is_defined_initial(p)          (initial_value(p) != sc->undefined)
 #define local_value(p)                 slot_value(local_slot(T_Sym(p)))
 #define unchecked_local_value(p)       local_slot(p)->object.slt.val
 #define global_value(p)                slot_value(global_slot(T_Sym(p)))
@@ -3587,6 +3592,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define is_c_function(f)               (type(f) >= T_C_FUNCTION)                   /* does not include T_C_FUNCTION_STAR */
 #define is_c_function_star(f)          (type(f) == T_C_FUNCTION_STAR)
 #define is_any_c_function(f)           (type(f) >= T_C_FUNCTION_STAR)
+#define is_any_c_function_or_macro(f)  (type(f) >= T_C_MACRO)
 #define is_safe_c_function(f)          ((is_c_function(f)) && (is_safe_procedure(f)))
 #define c_function_data(f)             (T_Fnc(f))->object.fnc.c_proc               /* not T_CFn -- this also applies to T_C_MACROs */
 #define c_function_call(f)             (T_Fnc(f))->object.fnc.ff
@@ -4892,7 +4898,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	  /* bit 19 */
 	  ((full_typ & T_SHARED) != 0) ?         ((is_sequence(obj)) ? " shared" : " ?11?") : "",
 	  /* bit 20 */
-	  ((full_typ & T_LOW_COUNT) != 0) ?      ((is_pair(obj)) ? " low-count" : " ?12?") : "",
+	  ((full_typ & T_LOW_COUNT) != 0) ?      ((is_pair(obj)) ? " low-count" : "init-value") : "",
 	  /* bit 21 */
 	  ((full_typ & T_SAFE_PROCEDURE) != 0) ? ((is_applicable(obj)) ? " safe-procedure" : " ?13?") : "",
 	  /* bit 22 */
@@ -5080,7 +5086,7 @@ static bool has_odd_bits(s7_pointer obj)
   if (((full_typ & T_MULTIPLE_VALUE) != 0) && (!is_symbol(obj)) && (!is_pair(obj))) return(true);
   if (((full_typ & T_UNSAFE_DO) != 0) && (!is_pair(obj)) && (!is_let(obj)) && (!is_any_c_function(obj)) && (!is_symbol(obj))) return(true);
   if (((full_typ & T_ITER_OK) != 0) && (!is_iterator(obj)) && (!is_pair(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_symbol(obj))) return(true);
-  if (((full_typ & T_LOW_COUNT) != 0) && (!is_pair(obj))) return(true);
+  /* if (((full_typ & T_LOW_COUNT) != 0) && (!is_pair(obj))) return(true); */
   if (((full_typ & T_UNSAFE) != 0) && (!is_symbol(obj)) && (!is_slot(obj)) && (!is_let(obj)) && (!is_pair(obj))) return(true);
   if (((full_typ & T_VERY_SAFE_CLOSURE) != 0) && (!is_pair(obj)) && (!is_any_closure(obj)) && (!is_let(obj))) return(true);
   if (((full_typ & T_FULL_CASE_KEY) != 0) && (!is_symbol(obj)) && (!is_pair(obj))) return(true);
@@ -9346,7 +9352,7 @@ static s7_pointer g_symbol_set_initial_value(s7_scheme *sc, s7_pointer args)
   const s7_pointer symbol = car(args), value = cadr(args);
   if (!is_symbol(symbol))
     wrong_type_error_nr(sc, wrap_string(sc, "set! symbol-initial-value", 25), 1, symbol, sc->type_names[T_SYMBOL]);
-  if (initial_value(symbol) != sc->undefined)
+  if (initial_value_is_defined(symbol))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value '~S); it is immutable", 54), symbol));
   set_initial_value(symbol, value);
   if (in_heap(value)) add_semipermanent_object(sc, value);
@@ -9356,11 +9362,32 @@ static s7_pointer g_symbol_set_initial_value(s7_scheme *sc, s7_pointer args)
 
 s7_pointer s7_symbol_initial_value(s7_pointer symbol) {return(initial_value(symbol));}
 
+static bool is_eq_initial_value(s7_pointer init, s7_pointer other)
+{
+  if (init == other) return(true);
+  if (is_c_function(init)) return((is_c_function(other)) && (c_function_data(init) == c_function_data(other)));
+  if (is_c_macro(init)) return((is_c_macro(other)) && (c_macro_data(init) == c_macro_data(other)));
+  if (is_syntax(init)) return((is_syntax(other)) && (syntax_symbol(init) == syntax_symbol(other)));
+  return(false); /* TODO: not correct... */
+}
+
+static s7_pointer copy_initial_value(s7_scheme *sc, s7_pointer sym) /* TODO: or void? */
+{
+  s7_pointer curval = initial_value(sym);
+  s7_pointer newval = alloc_pointer(sc);
+  memcpy((void *)newval, (void *)curval, sizeof(s7_cell));
+  set_is_initial_value(newval);
+  set_initial_value(sym, newval);
+  /* fprintf(stderr, "%s[%d]: %s %s %s\n", __func__, __LINE__, display(sym), display(newval), describe_type_bits(sc, newval)); */
+  return(newval);
+}
+
 s7_pointer s7_symbol_set_initial_value(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 {
   if (initial_value(symbol) == sc->undefined)
     {
       set_initial_value(symbol, value);
+      /* copy_initial_value(sc, symbol); */
       if (in_heap(value)) add_semipermanent_object(sc, value);
     }
   return(initial_value(symbol));
@@ -9915,7 +9942,7 @@ s7_pointer s7_make_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_poi
       if (is_global(symbol))                  /* never defined locally (symbol_id tracks let_id) */
 	{
 	  if ((!is_gensym(symbol)) &&
-	      (initial_value(symbol) == sc->undefined) &&
+	      (!initial_value_is_defined(symbol)) &&
 	      (!in_heap(value)) &&         /* else initial_value can be GC'd if symbol set! (initial != global, initial unprotected) */
 	       ((!sc->string_signature) || /* from init_signatures -- maybe need a boolean for this */
 	       (is_c_function(value))))    /* || (is_syntax(value)) -- we need 'else as a special case? */
@@ -9996,7 +10023,7 @@ static s7_pointer g_unlet(s7_scheme *sc, s7_pointer unused_args)
     {
       s7_pointer sym = p->symbol;
       s7_pointer x = initial_value(sym);
-      if ((x != global_value(sym)) ||  /* it has been changed globally */
+      if ((!is_eq_initial_value(x, global_value(sym))) ||  /* it has been changed globally */
 	  ((!is_global(sym)) &&        /* it might be shadowed locally */
 	   (s7_symbol_local_value(sc, sym, sc->curlet) != global_value(sym))))
 	add_slot_checked_with_id(sc, result, sym, x);
@@ -10836,7 +10863,7 @@ static s7_pointer let_set_1(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7
       if (is_constant_symbol(sc, symbol))  /* (let-set! (rootlet) 'pi #f) */
 	wrong_type_error_nr(sc, sc->let_set_symbol, 2, symbol, a_non_constant_symbol_string);
       /* it would be nice if safety>0 to add an error check for bad arity if a built-in method is set (set! (lt 'write) hash-table-set!),
-       *   built_in being (initial_value(sym) != sc->undefined), but this function is called a ton, and this error can't easily be
+       *   built_in being (initial_valueis_defined(sym)), but this function is called a ton, and this error can't easily be
        *   checked by the optimizer (we see the names, but not the values, so bad arity check requires assumptions about those values).
        */
       slot = global_slot(symbol);
@@ -11876,7 +11903,7 @@ Only the let is searched if ignore-globals is #t."
 	    }
 	  e = new_let;
 	}
-      /* if (is_unlet(e)) return(make_boolean(sc, initial_value(sym) != sc->undefined)); */
+      /* if (is_unlet(e)) return(make_boolean(sc, initial_value_is_defined(sym))); */
       /* this ^ is wrong: (with-let (unlet) (define xx 1) (list (defined? 'xx) (defined? 'xx (curlet)))) should be (#t #t) */
 
       if (is_keyword(sym))                       /* if no "e", is global -> #t */
@@ -11905,7 +11932,7 @@ static s7_pointer g_is_defined_in_unlet(s7_scheme *sc, s7_pointer args)
   s7_pointer sym = car(args);
   if (!is_symbol(sym))
     wrong_type_error_nr(sc, sc->is_defined_symbol, 1, car(args), a_symbol_string);
-  return(make_boolean(sc, initial_value(sym) != sc->undefined));
+  return(make_boolean(sc, initial_value_is_defined(sym)));
 }
 
 static s7_pointer g_is_defined_in_rootlet(s7_scheme *sc, s7_pointer args) /* aimed at lint.scm */
@@ -15681,13 +15708,21 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
 
   if (name[0] == '_')
     {
-      /* this needs to be unsettable via *#readers*:
+      /* we handle #_ before looking at *#readers* below (via check_sharp_readers) because #_ needs to be unsettable via *#readers*:
        *    (set! *#readers* (list (cons #\_ (lambda (str) (string->symbol (substring str 1))))))
        *    (let ((+ -)) (#_+ 1 2)): -1
        */
       s7_pointer sym = make_symbol_with_strlen(sc, (const char *)(name + 1));
-      if ((!is_gensym(sym)) && (initial_value(sym) != sc->undefined))
+      if ((!is_gensym(sym)) && (initial_value_is_defined(sym)))
+#if 0
 	return(initial_value(sym));
+#else
+	{
+	  if (!is_initial_value(initial_value(sym)))
+	    copy_initial_value(sc, sym);
+	  return(initial_value(sym));
+	}
+#endif
       /* here we should not necessarily raise an error that *_... is undefined.  reader-cond, for example, needs to
        *    read undefined #_ vals that it will eventually discard.
        */
@@ -32466,7 +32501,7 @@ static s7_pointer g_with_input_from_string(s7_scheme *sc, s7_pointer args)
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->with_input_from_string_symbol, args, sc->type_names[T_STRING], 1));
-  if (proc == initial_value(sc->read_symbol)) /* was global_value 11-June-24 */
+  if (is_eq_initial_value(sc->read_symbol, proc)) /* was global_value 11-June-24 */
     {
       if (string_length(str) == 0) return(eof_object);
       push_input_port(sc, current_input_port(sc));
@@ -36271,7 +36306,8 @@ static void big_number_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, u
 
 static void syntax_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t unused_use_write, shared_info_t *unused_ci)
 {
-  port_write_string(port)(sc, "#_", 2, port);
+  if (is_initial_value(obj))
+    port_write_string(port)(sc, "#_", 2, port);
   port_display(port)(sc, symbol_name(syntax_symbol(obj)), port);
 }
 
@@ -36329,24 +36365,14 @@ static void c_function_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, u
   const s7_pointer local_val = lookup_unexamined(sc, sym); /* lookup here really needs the env where sym is defined */
   const s7_int len = c_function_name_length(obj);
 
-  if ((!is_global(sym)) &&
-      (initial_value(sym) != sc->undefined) &&
-      ((use_write == p_readable) ||
-       ((local_val) && (local_val != initial_value(sym)))))
-    {
-      /* this is not ideal, but normally the initial_value == global_value (so we can't set a bit there), and the slot
-       *   is not accessible here, so we can't tell that the #_ value was used (and probably needed) in the original code.
-       */
-      port_write_string(port)(sc, "#_", 2, port);
-      port_write_string(port)(sc, c_function_name(obj), len, port);
-      return;
-    }
   if (is_string_port(port)) /* expand port_write_string -> string_write_string, 15 in tauto */
     {
       if (len > 0)
 	{
-	  if (port_position(port) + len < port_data_size(port))
+	  if (port_position(port) + len + 2 < port_data_size(port))
 	    {
+	      if (is_initial_value(obj))
+		port_write_string(port)(sc, "#_", 2, port);
 	      memcpy((void *)(port_data(port) + port_position(port)), (const void *)c_function_name(obj), len);
 	      port_position(port) += len;
 	    }
@@ -36356,16 +36382,20 @@ static void c_function_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, u
     }
   else
     if (len > 0)
-      port_write_string(port)(sc, c_function_name(obj), len, port);
+      {
+	if (is_initial_value(obj))
+	  port_write_string(port)(sc, "#_", 2, port);
+	port_write_string(port)(sc, c_function_name(obj), len, port);
+      }
     else port_write_string(port)(sc, "#<c-function>", 13, port);
 }
 
 static void c_macro_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t unused_use_write, shared_info_t *unused_ci)
 {
-  /* should this check initial_value and so on as in c_function_to_port above? */
   if (c_macro_name_length(obj) > 0)
     {
-      port_write_string(port)(sc, "#_", 2, port);
+      if (is_initial_value(obj))
+	port_write_string(port)(sc, "#_", 2, port);
       port_write_string(port)(sc, c_macro_name(obj), c_macro_name_length(obj), port);
     }
   else port_write_string(port)(sc, "#<c-macro>", 10, port);
@@ -49495,6 +49525,7 @@ bool s7_is_eqv(s7_scheme *sc, s7_pointer a, s7_pointer b)
     return(true);                          /* a == b means (let ((x "a")) (let ((y x)) (eqv? x y))) is #t */
   if (is_number(a)) return(numbers_are_eqv(sc, a, b));
   if (is_unspecified(a)) return(true);     /* types are the same so we know b is also unspecified */
+  /* TODO: initial_value stuff? */
   return(false);
 }
 
@@ -50728,6 +50759,9 @@ static bool random_state_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
 #endif
 }
 
+static bool c_function_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) {return((is_c_function(y)) && (c_function_data(x) == c_function_data(y)));}
+static bool c_macro_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) {return((is_c_macro(y)) && (c_macro_data(x) == c_macro_data(y)));}
+
 static void init_equals(void)
 {
   for (int32_t i = 0; i < NUM_TYPES; i++) {equals[i] = eq_equal; equivalents[i] = eq_equal;}
@@ -50743,6 +50777,9 @@ static void init_equals(void)
   equals[T_CLOSURE] =           closure_equal;
   equals[T_CLOSURE_STAR] =      closure_equal;
   equals[T_COMPLEX] =           complex_equal;
+  equals[T_C_MACRO] =           c_macro_equal;
+  equals[T_C_FUNCTION] =        c_function_equal;
+  equals[T_C_RST_NO_REQ_FUNCTION] = c_function_equal;
   equals[T_C_OBJECT] =          c_objects_are_equal;
   equals[T_C_POINTER] =         c_pointer_equal;
   equals[T_FLOAT_VECTOR] =      float_vector_equal;
@@ -50779,6 +50816,9 @@ static void init_equals(void)
   equivalents[T_CLOSURE] =      closure_equivalent;
   equivalents[T_CLOSURE_STAR] = closure_equivalent;
   equivalents[T_COMPLEX] =      complex_equivalent;
+  equivalents[T_C_MACRO] =      c_macro_equal;
+  equivalents[T_C_FUNCTION] =   c_function_equal;
+  equivalents[T_C_RST_NO_REQ_FUNCTION] = c_function_equal;
   equivalents[T_C_OBJECT] =     c_objects_are_equivalent;
   equivalents[T_C_POINTER] =    c_pointer_equivalent;
   equivalents[T_FLOAT_VECTOR] = vector_equivalent;
@@ -59245,7 +59285,7 @@ static s7_p_dd_t s7_p_dd_function(s7_pointer f);
 static s7_p_pi_t s7_p_pi_function(s7_pointer f);
 static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
-#define is_unchanged_global(P) ((is_symbol(P)) && (is_defined_global(P)) && (initial_value(P) == global_value(P)))
+#define is_unchanged_global(P) ((is_symbol(P)) && (is_defined_global(P)) && (is_eq_initial_value(P, global_value(P))))
 #define is_global_and_has_func(P, Func) ((is_unchanged_global(P)) && (Func(global_value(P)))) /* Func = s7_p_pp_function and friends */
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
@@ -61350,7 +61390,7 @@ static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
   s7_i_7pi_t pfunc = s7_i_7pi_function(s_func);
   if (!pfunc)
     {
-      if ((s_func == initial_value(sc->vector_ref_symbol)) && (is_normal_symbol(cadr(expr)))) /* (vector-ref <int-vector> <int>)? */
+      if ((is_eq_initial_value(sc->vector_ref_symbol, s_func)) && (is_normal_symbol(cadr(expr)))) /* (vector-ref <int-vector> <int>)? */
 	{
 	  const s7_pointer v_slot = s7_slot(sc, cadr(expr));
 	  if (is_slot(v_slot))
@@ -61914,7 +61954,7 @@ static bool opt_int_vector_set(s7_scheme *sc, int32_t otype, opt_info *opc, s7_p
 
 static bool is_target_or_its_alias(const s7_pointer symbol, const s7_pointer symfunc, s7_pointer target)
 {
-  return((symbol == target) || (symfunc == initial_value(target)));
+  return((symbol == target) || (is_eq_initial_value(target, symfunc)));
 }
 
 static bool i_7pii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
@@ -62190,7 +62230,7 @@ static bool i_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (!is_immutable_slot(settee)) &&
 	      ((!slot_has_setter(settee)) ||
 	       ((is_c_function(slot_setter(settee))) &&
-		((slot_setter(settee) == initial_value(sc->is_integer_symbol)) ||
+		((is_eq_initial_value(sc->is_integer_symbol, slot_setter(settee))) ||
 		 (c_function_call(slot_setter(settee)) == b_is_integer_setter)))))
 	    /* opt set! won't change type, and it is an integer now (and we might not hit opt_cell_set) */
 	    {
@@ -62480,7 +62520,7 @@ static bool d_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
   s7_d_7pi_t ifunc = s7_d_7pi_function(s_func); /* ifunc: float_vector_ref_d_7pi, s_func: global_value(sc->float_vector_ref_symbol) */
   if (!ifunc)
     {
-      if ((s_func == initial_value(sc->vector_ref_symbol)) && (is_normal_symbol(cadr(expr))))  /* (vector-ref <float-vector> <int>)? */
+      if ((is_eq_initial_value(sc->vector_ref_symbol, s_func)) && (is_normal_symbol(cadr(expr))))  /* (vector-ref <float-vector> <int>)? */
 	{
 	  const s7_pointer v_slot = s7_slot(sc, cadr(expr));
 	  if (is_slot(v_slot))
@@ -64416,7 +64456,7 @@ static bool d_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (!is_immutable_slot(settee)) &&
 	      ((!slot_has_setter(settee)) ||
 	       ((is_c_function(slot_setter(settee))) &&
-		((slot_setter(settee) == initial_value(sc->is_float_symbol)) ||
+		((is_eq_initial_value(sc->is_float_symbol, slot_setter(settee))) ||
 		 (c_function_call(slot_setter(settee)) == b_is_float_setter)))))
 	    {
 	      opt_info *o1 = sc->opts[sc->pc];
@@ -67794,7 +67834,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	{
 	  /* a ridiculous experiment... */
 	  if ((car(target) == sc->port_string_symbol) &&
-	      (obj == initial_value(car(target))) &&
+	      (is_eq_initial_value(car(target), obj)) &&
 	      (is_normal_symbol(index)) &&
 	      (opt_arg_type(sc, cddr(expr)) == sc->is_string_symbol))
 	    {
@@ -69953,7 +69993,7 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
 	{
 	  const s7_pointer body = closure_body(s_func);
 	  if ((is_null(cdr(body))) && (is_pair(car(body))) &&
-	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (caar(body) == initial_value(sc->list_values_symbol))))
+	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_value(sc->list_values_symbol, caar(body)))))
 	    {
 	      const s7_pointer result = s7_macroexpand(sc, s_func, cdar(form));
 	      if (result == sc->F) return_false(sc, expr);
@@ -70041,7 +70081,7 @@ static bool int_optimize_1(s7_scheme *sc, s7_pointer form)
 	{
 	  const s7_pointer body = closure_body(s_func);
 	  if ((is_null(cdr(body))) && (is_pair(car(body))) &&
-	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (caar(body) == initial_value(sc->list_values_symbol))))
+	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_value(sc->list_values_symbol, caar(body)))))
 	    {
 	      s7_pointer result = s7_macroexpand(sc, s_func, cdar(form)); /* cdar(form) = arglist */
 	      if (result == sc->F) return_false(sc, expr);
@@ -75474,7 +75514,7 @@ static bool vars_opt_ok(s7_scheme *sc, s7_pointer vars, int32_t hop, s7_pointer 
     {
       const s7_pointer init = cadar(p);
       const s7_pointer var = caar(p);  /* (define (f) (let ((+ -)) (with-let (curlet) (#_integer? (+))))) (f) */
-      if ((is_defined_initial(var)) &&  /* is_normal_symbol is checked above in vars_syntax_ok */
+      if ((initial_value_is_defined(var)) &&  /* is_normal_symbol is checked above in vars_syntax_ok */
 	  (is_slot(global_slot(var))) && (is_c_function(global_value(var))))
 	{ /* this is ridiculous. TODO: vars_opt_ok needs to be smarter! */
 	  return(false);
@@ -75678,7 +75718,7 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	  /* actually if this is defining a function, the name should probably be included in the local let
 	   *   but that's next-to-impossible to guarantee unless it's (define x (lambda...)) of course.
 	   */
-	  if (initial_value(vars) != sc->undefined)
+	  if (initial_value_is_defined(vars))
 	    {
 	      if ((SHOW_EVAL_OPS) && (!is_maybe_shadowed(vars))) fprintf(stderr, "  %s set maybe shadowed\n", display(vars));
 	      set_is_maybe_shadowed(vars);
@@ -79006,7 +79046,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 	  if (is_c_function(sym))                   /* (let ((#_abs 3)) ...) */
 	    {
 	      s7_pointer fsym = c_function_symbol(sym);
-	      if (initial_value(fsym) != sc->undefined)
+	      if (initial_value_is_defined(fsym))
 		error_nr(sc, sc->syntax_error_symbol,
 			 set_elist_2(sc, wrap_string(sc, "variable name #_~S in let is a function, not a symbol", 53), fsym));
 	    }
@@ -81200,7 +81240,7 @@ static void check_define(s7_scheme *sc)
 	   (caadr(code) == sc->lambda_star_symbol)) &&
 	  (is_global(caadr(code))))
 	{
-	  if ((is_defined_global(func)) && (is_immutable(global_slot(func))) && (initial_value(func) != sc->undefined))
+	  if ((is_defined_global(func)) && (is_immutable(global_slot(func))) && (initial_value_is_defined(func)))
 	    immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "can't ~A ~S: it is immutable", 28), caller, func));
 	  if (!is_pair(cdadr(code)))                                             /* (define x (lambda . 1)) */
 	    syntax_error_with_caller_nr(sc, "~A: stray dot? ~A", 17, caller, sc->code);
@@ -81222,7 +81262,7 @@ static void check_define(s7_scheme *sc)
 	    s7_warn(sc, 256, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(func), display_truncated(sc->code));
 	  set_local(func);
 	}
-      if ((is_defined_global(func)) && (is_immutable(global_slot(func))) && (initial_value(func) != sc->undefined))     /* (define (abs x) 1) after (immutable! abs) */
+      if ((is_defined_global(func)) && (is_immutable(global_slot(func))) && (initial_value_is_defined(func)))     /* (define (abs x) 1) after (immutable! abs) */
 	immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "can't ~A ~S: it is immutable", 28), caller, func));
       if (starred)
 	set_cdar(code, check_lambda_star_args(sc, cdar(code), cdr(code), sc->code));
@@ -82377,7 +82417,7 @@ static void check_set(s7_scheme *sc)
   else
     if (!is_symbol(settee))                                          /* (set! 12345 1) */
       error_nr(sc, sc->syntax_error_symbol,                          /* (set! #_abs 32) -> "error: set! can't change #_abs (a c-function)" */
-	       (is_c_function(settee)) ? set_elist_2(sc, wrap_string(sc, "set! can't change #_~S (a c-function)", 37), settee) :
+	       (is_c_function(settee)) ? set_elist_2(sc, wrap_string(sc, "set! can't change ~S (a c-function)", 35), settee) :
 	       set_elist_4(sc, wrap_string(sc, "set! can't change ~S (~A), ~S", 29), settee, sc->type_names[type(settee)], form));
 
     else
@@ -84265,7 +84305,7 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 
 		if ((is_pair(expr)) && (is_pair(cdr(expr))) &&
 		    (is_symbol(head)) &&
-		    (!is_defined_initial(head)) &&
+		    (!initial_value_is_defined(head)) &&
 		    (direct_memq(stepper, cdr(expr))))
 		  {
 		    const s7_pointer slot = s7_slot(sc, head);
@@ -99478,6 +99518,7 @@ shorthand for (define func (lambda args ...))"
 then returns each var to its original value."
 
   sc->quote_symbol =             syntax(sc, "quote",                   OP_QUOTE,             int_one,  int_one,    H_quote);
+  copy_initial_value(sc, sc->quote_symbol);
   sc->quote_function = initial_value(sc->quote_symbol);
   sc->if_symbol =                syntax(sc, "if",                      OP_IF,                int_two,  int_three,  H_if);
   sc->when_symbol =              syntax(sc, "when",                    OP_WHEN,              int_two,  max_arity,  H_when);
@@ -99556,6 +99597,7 @@ then returns each var to its original value."
   sc->else_symbol =                 make_symbol(sc, "else", 4);
   s7_make_slot(sc, sc->rootlet, sc->else_symbol, sc->else_symbol);
   set_initial_value(sc->else_symbol, s7_make_keyword(sc, "else")); /* 3-Oct-23 was #t */
+  /* set_is_initial_value(initial_value(sc->else_symbol)); */
   /* if we set #_else to 'else, it can pick up a local else value: (let ((else #f)) (cond (#_else 2)...)) -- #_* is read-time */
 
   sc->allow_other_keys_keyword =    s7_make_keyword(sc, "allow-other-keys");
@@ -99803,6 +99845,7 @@ static void init_rootlet(s7_scheme *sc)
    *   then is called with args that use fx*, and the lambda func does the same, the two calls
    *   can step on each other.
    */
+  copy_initial_value(sc, sc->read_symbol);
 
   sc->call_with_input_string_symbol = semisafe_defun("call-with-input-string", call_with_input_string, 2, 0, false); /* body unsafe if func=read */
   sc->call_with_input_file_symbol =   semisafe_defun("call-with-input-file",   call_with_input_file,   2, 0, false);
@@ -100119,6 +100162,8 @@ static void init_rootlet(s7_scheme *sc)
   sc->qq_append_symbol =             defun("<list*>",           qq_append,		2, 0, false); set_is_saver(sc->qq_append_symbol); /* occurs via quasiquote as #_<list*> */
   sc->apply_values_symbol =          unsafe_defun("apply-values", apply_values,         0, 1, false); set_is_saver(sc->apply_values_symbol);
   sc->list_values_symbol =           defun("list-values",       list_values,            0, 0, true);  set_is_saver(sc->list_values_symbol);
+  copy_initial_value(sc, sc->apply_values_symbol);
+  copy_initial_value(sc, sc->list_values_symbol);
   /* are these three names necessary? */
 
   sc->documentation_symbol =         defun("documentation",     documentation,          1, 0, false);
@@ -100197,6 +100242,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->hook_functions_symbol = defun("hook-functions", hook_functions, 1, 0, false);
 
   sc->quasiquote_symbol = s7_define_macro(sc, "quasiquote", g_quasiquote, 1, 0, false, H_quasiquote); /* is this considered syntax? r7rs says yes; also unquote */
+  copy_initial_value(sc, sc->quasiquote_symbol);
   sc->quasiquote_function = initial_value(sc->quasiquote_symbol);
 
   sc->reader_cond_symbol = s7_define_expansion(sc, "reader-cond", g_reader_cond, 1, 0, true, H_reader_cond);
@@ -100719,7 +100765,7 @@ s7_scheme *s7_init(void)
 
   sc->pi_symbol = s7_define_constant(sc, "pi", big_pi(sc)); /* not actually a constant because it changes with bignum-precision */
   s7_provide(sc, "gmp");
-  set_initial_value(sc->pi_symbol, big_pi(sc)); /* real_pi (below) is not in the heap so pi's initial_value is real_pi if not gmp (s7_make_slot 9571) */
+  copy_initial_value(sc->pi_symbol, big_pi(sc)); /* real_pi (below) is not in the heap so pi's initial_value is real_pi if not gmp (s7_make_slot 9571) */
 #else
   sc->pi_symbol = s7_define_constant(sc, "pi", real_pi);
 #endif
@@ -100799,7 +100845,7 @@ s7_scheme *s7_init(void)
 #if !WITH_PURE_S7
   {
     s7_pointer rs = s7_define_variable(sc, "make-rectangular", global_value(sc->complex_symbol));
-    set_initial_value(rs, global_value(sc->complex_symbol)); /* for #_make-rectangular */
+    set_initial_value(rs, initial_value(sc->complex_symbol)); /* for #_make-rectangular */
   }
 
   s7_eval_c_string(sc, "(define (call-with-values producer consumer) (apply consumer (list (producer))))");
@@ -101277,7 +101323,6 @@ int main(int argc, char **argv)
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
- * (object->string (list #_format format 'format) :readable): "(list format format 'format)"
- *   (define (pr format) (#_format #t format) (newline)) (display (procedure-source pr)) (newline): "(lambda (format) (format #t format) (newline))"
- *   c_funcs are not currently freed, eq? assumes they're equal if proc same
+ * #_ bug: s7test nits, timing changes? #_rect/complex?
+ * (set! bignum-precision 4096): error: bignum-precision is unbound in (set! bignum-precision 4096) -> give correct code
  */

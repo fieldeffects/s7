@@ -1921,7 +1921,7 @@ void block_init(s7_scheme *sc)
 (test (procedure? #_abs) #t)  ; #_abs evaluates to itself, a procedure
 (test (procedure? '#_abs) #t) ; #_abs is a procedure (the value, not its name, just as '32 is 32 and both are integers)
 (test (procedure? 'abs) #f)
-(test (eq? abs #_abs) #t)
+(test (eq? abs #_abs) #f)     ; changed 1-June-25
 (test (eq? 'abs '#_abs) #f)
 (test (eq? #_abs '#_abs) #t)
 
@@ -8103,7 +8103,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (symbol->dynamic-value) 'error)
 (test (symbol->dynamic-value 'hi 'ho) 'error)
 
-(test (symbol->value 'abs (unlet)) abs)
+(test (symbol->value 'abs (unlet)) #_abs)
 (test (symbol->value 'abs (rootlet)) abs)
 (test (symbol->value 'lambda) lambda)
 (test (symbol->value 'do) do)
@@ -8142,7 +8142,7 @@ i" (lambda (p) (eval (read p)))) pi)
 
 (test (eq? #_abs (symbol->value 'abs (unlet))) #t)
 (test (eq? #_lambda (symbol->value 'lambda (unlet))) #t)
-(test (eq? #_case case) #t)
+(test (eq? #_case case) #f) ; changed 1-June-25
 (test (eq? #_cond #_if) #f)
 (test (let ((b 2)) (let ((e (curlet))) (let ((a 1)) (symbol->value 'a e)))) #<undefined>)
 (test (let ((a 2)) (let ((e (curlet))) (let ((a 1)) (symbol->value 'a e)))) 2)
@@ -8257,7 +8257,7 @@ i" (lambda (p) (eval (read p)))) pi)
 ;;; symbol-initial-value
 
 (test (eq? (symbol-initial-value 'abs) #_abs) #t)
-(test (eq? (symbol-initial-value 'abs) abs) #t) ; (if global=initial)
+(test (eq? (symbol-initial-value 'abs) abs) #f) ; changed 1-June-25
 (test (set! (symbol-initial-value 'abs) 321) 'error) ; error: can't set! (symbol-initial-value 'abs); it is immutable
 (define (__init_f_ x) (+ x 1))
 (test (symbol-initial-value '__init_f_) #<undefined>)
@@ -8265,10 +8265,12 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (symbol-initial-value '__init_f_) __init_f_)
 (test (set! (symbol-initial-value '__init_f_) abs) 'error)
 (test (set! (symbol-initial-value :hi) abs) abs)
-(test (#_:hi -1) 1) ; yow
 (test (hi -1) 'error)
 (test (:hi -1) 'error)
-(test (symbol-initial-value :hi) abs) ; ???
+(test (eq? #_abs #_abs) #t)
+(test (symbol-initial-value :hi) abs)
+(test (#_:hi -1) 1)
+(test (symbol-initial-value :hi) #_abs)
 (let ((g (gensym)))
   (test (symbol-initial-value g) #<undefined>)
   (test (set! (symbol-initial-value g) abs) abs)
@@ -20315,7 +20317,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (catch #t (lambda () (with-input-from-file "s7test.scm" (macro (x z) x))) (lambda (typ info) (apply format #f info)))
       "#<macro (x z)> requires 2 arguments, but with-input-from-file's second argument should be a thunk")
 (test (catch #t (lambda () (with-input-from-file "s7test.scm" quasiquote)) (lambda (typ info) (apply format #f info)))
-      "#_quasiquote requires 1 argument, but with-input-from-file's second argument should be a thunk")
+      "quasiquote requires 1 argument, but with-input-from-file's second argument should be a thunk")
 
 (test (catch #t (lambda () (with-output-to-string #(0 1 2))) (lambda (typ info) (apply format #f info)))
       "with-output-to-string first argument, #(0 1 2), is a vector but should be a thunk")
@@ -24356,8 +24358,8 @@ a2" 3) "132")
         "(list (lambda (x) (quote #1=(1 . #1#))))")
   (test (format #f "~W" (list (apply lambda* '(x) (let ((cp (list 1 2))) (set-cdr! (cdr cp) cp) (list (list 'quote cp))))))
         "(list (lambda* (x) (quote #1=(1 2 . #1#))))")
-  (test (format #f "~W" (list (apply macro '(x) (let ((cp (list 1 2))) (set-cdr! (cdr cp) cp) (list (list quote cp))))))
-        "(list (macro (x) '#1=(1 2 . #1#)))")
+  (test (format #f "~W" (list (apply macro '(x) (let ((cp (list 1 2))) (set-cdr! (cdr cp) cp) (list (list quote cp)))))) 'error)
+        ;"(list (macro (x) '#1=(1 2 . #1#)))")
   (test (format #f "~W" (list (apply lambda '(x) (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp))))) 'error)
   ;;apply #_lambda: body is circular: ((x) quote #1=(1 . #1#))
   (test (format #f "~W" (make-hook  (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)))) "#<write_closure_readably: arglist is cyclic>"))
@@ -25284,7 +25286,7 @@ so anything that quotes ` is not going to equal quote quasiquote
 (test (object->string abs) "abs")
 (test (object->string :asdf) ":asdf")
 (test (object->string asdf:) "asdf:")
-(test (object->string lambda) "#_lambda")
+(test (object->string lambda) "lambda")
 (test (object->string (lambda () a)) "#<lambda ()>")
 (test (object->string (lambda a a)) "#<lambda a>")
 (test (object->string (lambda (a) a)) "#<lambda (a)>")
@@ -25314,8 +25316,8 @@ so anything that quotes ` is not going to equal quote quasiquote
 (test (object->string (dilambda (lambda () 1) (lambda (val) val))) "#<lambda ()>") ;"#<closure>"
 (test (object->string object->string) "object->string")
 (test (object->string 'if) "if")
-(test (object->string begin) "#_begin")
-(test (object->string let) "#_let")
+(test (object->string begin) "begin")
+(test (object->string let) "let")
 
 (test (object->string #\n #f) "n")
 (test (object->string #\n) "#\\n")
@@ -25433,9 +25435,9 @@ this prints:
 (test (object->string -1.(list? -1e0)) "-1.0")
 
 (test (object->string catch) "catch")
-(test (object->string quasiquote) "#_quasiquote")
+(test (object->string quasiquote) "quasiquote")
 ;(test (object->string else) "else") ; this depends on previous code
-(test (object->string do) "#_do")
+(test (object->string do) "do")
 
 (for-each
  (lambda (arg)
@@ -25865,7 +25867,7 @@ c"
 (test (object->string (inlet 'a #<undefined>) :readable) "(inlet :a #<undefined>)")
 (test (object->string (inlet 'a #<unspecified>) :readable) "(inlet :a #<unspecified>)")
 (test (object->string (inlet 'a #<eof>) :readable) "(inlet :a (begin #<eof>))")
-(test (object->string (inlet 'a lambda) :readable) "(inlet :a #_lambda)")
+(test (object->string (inlet 'a lambda) :readable) "(inlet :a lambda)")
 (test (object->string (inlet 'a 'b) :readable) "(inlet :a 'b)")
 (test (object->string (inlet 'a (symbol "( a b c )")) :readable) "(inlet :a (symbol \"( a b c )\"))")
 (test (object->string (inlet 'a else) :readable) "(inlet :a 'else)")
@@ -25892,24 +25894,24 @@ c"
   (test (object->string (inlet 'a (lambda (b) (+ b 1))) :readable) "(inlet :a (lambda (b) (+ b 1)))")
   (test (object->string (inlet 'a (lambda b (list b 1))) :readable) "(inlet :a (lambda b (list b 1)))")
   (test (object->string (inlet 'a (lambda (a . b) (list a b))) :readable) "(inlet :a (lambda (a . b) (list a b)))")
-  (test (object->string (inlet 'a (define-macro (_m_ b) `(+ ,b 1))) :readable) "(inlet :a (macro (b) (list-values '+ b 1)))")
-  (test (object->string (inlet 'a (define-bacro (_m_ b) `(+ ,b 1))) :readable) "(inlet :a (bacro (b) (list-values '+ b 1)))")
-  (test (object->string (inlet 'a (macro () `(+ ,b 1))) :readable) "(inlet :a (macro () (list-values '+ b 1)))")
-  (test (object->string (inlet 'a (bacro () `(+ ,b 1))) :readable) "(inlet :a (bacro () (list-values '+ b 1)))")
+  (test (object->string (inlet 'a (define-macro (_m_ b) `(+ ,b 1))) :readable) "(inlet :a (macro (b) (#_list-values '+ b 1)))")
+  (test (object->string (inlet 'a (define-bacro (_m_ b) `(+ ,b 1))) :readable) "(inlet :a (bacro (b) (#_list-values '+ b 1)))")
+  (test (object->string (inlet 'a (macro () `(+ ,b 1))) :readable) "(inlet :a (macro () (#_list-values '+ b 1)))")
+  (test (object->string (inlet 'a (bacro () `(+ ,b 1))) :readable) "(inlet :a (bacro () (#_list-values '+ b 1)))")
   (test (object->string (inlet 'a (lambda* ((b 1)) (+ b 1))) :readable) "(inlet :a (lambda* ((b 1)) (+ b 1)))")
   (test (object->string (inlet 'a (lambda* a (list a))) :readable) "(inlet :a (lambda a (list a)))")  ; lambda* until 22-Jan-19
   (test (object->string (inlet 'a (lambda* (a (b 1) c) (list a b c))) :readable) "(inlet :a (lambda* (a (b 1) c) (list a b c)))")
-  (test (object->string (inlet 'a (define-macro* (_m_ (b 1)) `(+ ,b 1))) :readable) "(inlet :a (macro* ((b 1)) (list-values '+ b 1)))")
-  (test (object->string (inlet 'a (define-bacro* (_m_ (b 1)) `(+ ,b 1))) :readable) "(inlet :a (bacro* ((b 1)) (list-values '+ b 1)))")
-  (test (object->string (inlet 'a (macro (x . y) `(+ ,x ,@y))) :readable) "(inlet :a (macro (x . y) (list-values '+ x (apply-values y))))")
-  (test (object->string (inlet 'a (bacro* (b :rest c) `(+ ,b ,@c))) :readable) "(inlet :a (bacro* (b :rest c) (list-values '+ b (apply-values c))))"))
+  (test (object->string (inlet 'a (define-macro* (_m_ (b 1)) `(+ ,b 1))) :readable) "(inlet :a (macro* ((b 1)) (#_list-values '+ b 1)))")
+  (test (object->string (inlet 'a (define-bacro* (_m_ (b 1)) `(+ ,b 1))) :readable) "(inlet :a (bacro* ((b 1)) (#_list-values '+ b 1)))")
+  (test (object->string (inlet 'a (macro (x . y) `(+ ,x ,@y))) :readable) "(inlet :a (macro (x . y) (#_list-values '+ x (#_apply-values y))))")
+  (test (object->string (inlet 'a (bacro* (b :rest c) `(+ ,b ,@c))) :readable) "(inlet :a (bacro* (b :rest c) (#_list-values '+ b (#_apply-values c))))"))
 (when with-block
   (test (object->string (inlet 'a (block)) :readable) "(inlet :a (block))")
   (test (object->string (inlet 'a blocks) :readable) "(inlet :a blocks)")
   (test (object->string (inlet 'a (block 1 2 3)) :readable) "(inlet :a (block 1 2 3))"))
 (test (object->string (inlet 'a (c-pointer 0)) :readable) "(inlet :a (c-pointer 0))")
 (test (object->string (inlet 'a (c-pointer 1)) :readable) "(inlet :a (c-pointer 1))")
-(test (object->string (inlet 'a quasiquote) :readable) "(inlet :a #_quasiquote)")
+(test (object->string (inlet 'a quasiquote) :readable) "(inlet :a quasiquote)")
 (when (zero? (*s7* 'debug))
   (test (object->string (inlet 'a (let ((b 1)) (lambda () b))) :readable) "(inlet :a (let ((b 1)) (lambda () b)))")
   (test (object->string (inlet 'a (dilambda (lambda () 1) (lambda (x) x))) :readable) "(inlet :a (dilambda (lambda () 1) (lambda (x) x)))")
@@ -26599,12 +26601,12 @@ c"
 
 (when (zero? (*s7* 'debug))
   (test-wi (object->string (let ((i 0)) (set! (setter 'i) integer?) (curlet)) :readable)
-           "(let ((i 0)) (set! (setter 'i) #_integer?) (curlet))"))
+           "(let ((i 0)) (set! (setter 'i) integer?) (curlet))"))
 
 (let ((lt (let ((i 0) (inner #f)) (set! (setter 'i) integer?) (curlet))))
   (set! (lt 'inner) lt)
   (test-wi (object->string lt :readable)
-	   "(let ((<1> (let ((i 0) (inner #f)) (set! (setter 'i) #_integer?) (curlet))))
+	   "(let ((<1> (let ((i 0) (inner #f)) (set! (setter 'i) integer?) (curlet))))
               (set! (<1> :inner) <1>)
               <1>)"))
 
@@ -33461,7 +33463,7 @@ in s7:
 (test (let ((x :a)) (case x ((:b) 1) ((:a) 0) (else 3))) 0)
 
 (test (eval `(case ,+ ((,-) 0) ((,+) 1) (else 2))) 1)
-(test (case + ((#_-) 0) ((#_+) 2) (else 3)) 2)
+(test (case #_+ ((#_-) 0) ((#_+) 2) (else 3)) 2)
 
 (define old-readers *#readers*)
 (set! *#readers* (cons (cons #\B
@@ -33592,7 +33594,7 @@ in s7:
 (test (let ((s "01234") (i 2)) (case (string-ref s i) ((#\1)) ((#\2) 32))) 32)
 (test (let ((x 'a)) (case x ((a)))) 'a)
 (test (case + ((-) 0) ((+)) (else 3)) 3)
-(test (case + ((-) 0) ((#_+)) (else 3)) +)
+(test (case #_+ ((-) 0) ((#_+)) (else 3)) #_+)
 
 ;; check optimizer
 (let () (define (c1 s i) (case (string-ref s i) ((#\a) 1) ((#\i)))) (define (c3 s i) (c1 s i)) (c3 "hiho" 1) (test (c3 "hiho" 1) #\i))
@@ -33609,7 +33611,7 @@ in s7:
 (let () (define (c1 s i) (case s ((and if cond when)) ((or if2) (list 'not arg1)))) (define (c3 s i) (c1 s i)) (c3 2 1) (test (c3 'and 1) 'and))
 (let () (define (c1 s i) (case (string-ref s i) ((#\1)) ((#\2) 32))) (define (c3 s i) (c1 s i)) (c3 "0123" 1) (test (c3 "01234" 1) #\1))
 (let () (define (c1 s i) (case s ((a)))) (define (c3 s i) (c1 s i)) (c3 "0123" 1) (test (c3 'a 1) 'a))
-(let () (define (c1 s i) (case + ((-) 0) ((+)) ((#_+)) (else 3))) (define (c3 s i) (c1 s i)) (c3 "0123" 1) (test (c3 'a 1) +))
+(let () (define (c1 s i) (case '+ ((-) 0) ((+)) ((#_+)) (else 3))) (define (c3 s i) (c1 s i)) (c3 "0123" 1) (test (c3 'a 1) '+))
 (test (let () (define (f1) (let ((x 1)) (case 1 ((0) 0) ((1) 2) (else 3)))) (f1) (f1)) 2)
 (test (let () (define (f2) (let ((x 1)) (case x ((0) 0) ((1) 2) (else 3)))) (f2) (f2)) 2)
 (test (let () (define (f3) (let ((x 1)) (case (+ x (* x x) -1) ((0) 0) ((1) 2) (else 3)))) (f3) (f3)) 2)
@@ -44961,7 +44963,7 @@ who says the continuation has to restart the map from the top?
 (test (let () (define-macro (m . args) `(apply ,(car args) ',(cadr args))) (catch #t (lambda () (error abs -1)) m)) 1)
 
 ;;; throw
-(test (catch 'xyzzy (lambda () (throw 'xyzzy 123)) (lambda args args)) '(xyzzy (123)))
+(test (catch 'xyzzy (lambda () (throw 'xyzzy 123)) (lambda args args)) '(xyzzy (123))) ; catch_1_function
 
 (define (catch-test sym)
   (let ((errs ()))
@@ -46606,22 +46608,22 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test ((macro (x) `(+ ,x 1)) 1) 2)
 (test (macro? (macro (x) `(+ ,x 1))) #t)
 (test ((macro (x) `(+ ,x 1)) (* 3 2)) 7)
-(test (object->string (procedure-source (macro (x) `(+ ,x 1)))) "(macro (x) (list-values '+ x 1))")
+(test (object->string (procedure-source (macro (x) `(+ ,x 1)))) "(macro (x) (#_list-values '+ x 1))")
 
 (test ((macro* (x) `(+ ,x 1)) 1) 2)
 (test (macro? (macro* (x) `(+ ,x 1))) #t)
 (test ((macro* (x) `(+ ,x 1)) (* 3 2)) 7)
-(test (object->string (procedure-source (macro* (x) `(+ ,x 1)))) "(macro* (x) (list-values '+ x 1))")
+(test (object->string (procedure-source (macro* (x) `(+ ,x 1)))) "(macro* (x) (#_list-values '+ x 1))")
 
 (test ((bacro (x) `(+ ,x 1)) 1) 2)
 (test (macro? (bacro (x) `(+ ,x 1))) #t)
 (test ((bacro (x) `(+ ,x 1)) (* 3 2)) 7)
-(test (object->string (procedure-source (bacro (x) `(+ ,x 1)))) "(bacro (x) (list-values '+ x 1))")
+(test (object->string (procedure-source (bacro (x) `(+ ,x 1)))) "(bacro (x) (#_list-values '+ x 1))")
 
 (test ((bacro* (x) `(+ ,x 1)) 1) 2)
 (test (macro? (bacro* (x) `(+ ,x 1))) #t)
 (test ((bacro* (x) `(+ ,x 1)) (* 3 2)) 7)
-(test (object->string (procedure-source (bacro* (x) `(+ ,x 1)))) "(bacro* (x) (list-values '+ x 1))")
+(test (object->string (procedure-source (bacro* (x) `(+ ,x 1)))) "(bacro* (x) (#_list-values '+ x 1))")
 
 (test (let ((y 10)) (+ 1 ((macro (x) `(+ ,x ,y)) (* 2 3)))) 17)
 (test (let ((y 10)) (+ 1 ((macro* (x) `(+ ,x ,y)) :x (* 2 3)))) 17)
@@ -46804,7 +46806,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (mac 1) 13)
   (test (let ((a 1)) (mac a)) 13))
 
-(test (eq? call/cc #_call/cc) #t)
+(test (eq? call/cc #_call/cc) #f) ; changed 1-June-25
 
 (let ((val #f))
   (define-macro (add-1 var)
@@ -47093,7 +47095,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (badmac1 (let ((x (lambda () 1))) (eq? x x)))
 
 (let () (define-macro* (msym4 :rest a) `(copy ,a))
-  (test (let () (define (func) (with-output-to-string (lambda () (display (msym4 (write and)))))) (func) (func)) "#_and#t")) ; eval_args_no_eval_args bug
+  (test (let () (define (func) (with-output-to-string (lambda () (display (msym4 (write and)))))) (func) (func)) "and#t")) ; eval_args_no_eval_args bug
 
 (test (catch #t (lambda () (lambda :a 1)) (lambda (type info) (apply format #f info))) "lambda parameter is a keyword: (lambda :a ...)")
 (test (catch #t (lambda () (define (f . :a) 1)) (lambda (type info) (apply format #f info))) "define parameter is a keyword: (define (f . :a) ...)")
@@ -48059,9 +48061,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (catch #t (lambda () (apply (lambda (a) (+ a 1)) (list 1 2 3))) (lambda (t i) (apply format #f i)))
       "(lambda (a) (+ a 1)): too many arguments: ((lambda (a) ...) 1 2 3)")
 (test (catch #t (lambda () (apply (macro (a) `(+ ,a 1)) (list 1 2 3))) (lambda (t i) (apply format #f i)))
-      "(macro (a) (list-values '+ a 1)): too many arguments: ((macro (a) ...) 1 2 3)")
+      "(macro (a) (#_list-values '+ a 1)): too many arguments: ((macro (a) ...) 1 2 3)")
 (test (catch #t (lambda () (apply (bacro (a) `(+ ,a 1)) (list 1 2 3))) (lambda (t i) (apply format #f i)))
-      "(bacro (a) (list-values '+ a 1)): too many arguments: ((bacro (a) ...) 1 2 3)")
+      "(bacro (a) (#_list-values '+ a 1)): too many arguments: ((bacro (a) ...) 1 2 3)")
 (test (catch #t (lambda () (apply (lambda* (a) (+ a 1)) (list 1 2 3))) (lambda (t i) (apply format #f i)))
       "too many arguments: (lambda* (a) ...) 1 2 3)")
 (test (catch #t (lambda () (apply (macro* (a) `(+ ,a 1)) (list 1 2 3))) (lambda (t i) (apply format #f i)))
@@ -48095,7 +48097,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (setter let-ref) let-set!)
 (test (setter string-ref) string-set!)
 (test (set! (setter 'begin) (lambda args #f)) 'error)
-(test (set! (setter 'quasiquote) (lambda args #f)) 'error) ; special case (not syntax in s7)
+;(test (set! (setter 'quasiquote) (lambda args #f)) 'error) ; special case (not syntax in s7)
 
 (unless pure-s7
   (test (setter current-input-port) set-current-input-port)
@@ -48580,7 +48582,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 (test (let ((a (make-vector 3 'a symbol?))) (let ((b (copy a))) (vector-set! b 0 32))) 'error)
 (test (let ((a (let ((i 0)) (set! (setter 'i) integer?) (curlet)))) (let ((b (copy a))) (set! (b 'i) #\a))) 'error)
-(test (let ((a (let ((i 0)) (set! (setter 'i) integer?) (curlet)))) (object->string (copy a) :readable)) "(let ((i 0)) (set! (setter 'i) #_integer?) (curlet))")
+(test (let ((a (let ((i 0)) (set! (setter 'i) integer?) (curlet)))) (object->string (copy a) :readable)) "(let ((i 0)) (set! (setter 'i) integer?) (curlet))")
 
 (let ((imv (immutable! (vector 0 1 2))))
   (test ((lambda (x) (type-of (help (setter imv (vector x 0))))) 1) 'error)
@@ -51698,7 +51700,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 	(if (not (equal? r9 '(1 3))) (format #t ";'(1 #+asdf #1=(1 2) 3)) -> ~A~%" r9))
 	(if (not (equal? r10 ':1)) (format #t ";#. #1# -> ~A~%" r10))
 	(if (not (equal? r14 1)) (format #t ";#. #o1 -> ~A~%" r14))
-	(if (not (equal? r15 -)) (format #t ";#. #_- -> ~A~%" r15))
+	(if (not (equal? r15 #_-)) (format #t ";#. #_- -> ~A~%" r15))
 	(if (not (equal? r17 -1)) (format #t ";(#. #_- #o1) -> ~A~%" r17))
 	(if (not (equal? r18 0)) (format #t ";(#. #.  #_+) -> ~A~%" r18))
 	(if (not (equal? r19 0)) (format #t ";(#. #+s7  #_+) -> ~A~%" r19))
@@ -53476,7 +53478,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 ;;; which is consistent, so to speak, with the (set! gcd +) example mentioned in s7.html
 (test (let ((i 0)) ((lambda* ((x 1)) (with-let (rootlet) (= i 2))))) 'error)
 (test (let ((i 0)) (with-output-to-string (lambda () (with-let (rootlet) (cons i i))))) 'error)
-(test (eq? #_abs ((rootlet) 'abs)) #t)
+(test (eq? #_abs ((rootlet) 'abs)) #f) ; 1-June-25
 (test (eq? ((rootlet) 'abs) (with-let (rootlet) abs)) #t)
 
 (with-let (rootlet) (define (_ffpp_ x) 12)) ; define_funchecked curlet==rootlet case
@@ -53876,7 +53878,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((e (inlet '(a . 1)))) ((lambda (x) (x pi)) e)) 'error)
 (test (let () (inlet (cons pi 1))) 'error)
 (test (let () (inlet (cons "hi" 1))) 'error)
-(test (let () (define (f) (eq? #<eof> (inlet 'quasiquote 1))) (f)) 'error)
+(test (let () (define (f) (eq? #<eof> (inlet 'quasiquote 1))) (f)) #f) ; was 'error?? 1-June-25
 (test (let ((c 1)) (set! (with-let (curlet) c) 32) c) 32)
 (test (let ((c (list 1 2))) (set! (with-let (curlet) (c 1)) 32) c) '(1 32))
 (test (let ((c (list 1 2))) (set! (with-let (curlet) (c 3)) 32) c) 'error)
@@ -53927,7 +53929,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((v (vector 1 2))) (set! (with-let (curlet) (v 0)) 32) v) #(32 2))
 
 (test (catch #t (lambda () (set! (with-let (inlet :a 1) 3) 2)) (lambda (type info) (apply format #f info)))
-      "can't set 3 in (#_set! 3 2)")
+      "can't set 3 in (set! 3 2)")
 
 (test (catch #t (lambda () (set! (with-let (inlet :a 1) :asdf) (+ 1 1))) (lambda (type info) (apply format #f info)))
       "let-set!: asdf is not defined in (inlet 'a 1)")
@@ -53936,7 +53938,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       "symbol->keyword (a c-function) does not have a setter: (set! (symbol->keyword 'asdf) 2)")
 
 (test (catch #t (lambda () (set! (with-let (inlet :a 1) 3) 'a)) (lambda (type info) (apply format #f info)))
-      "can't set 3 in (#_set! 3 'a)")
+      "can't set 3 in (set! 3 'a)")
 
 (test (catch #t (lambda () (let ((e (inlet :v (vector 1 2)))) (set! (with-let e (let ((z 0)) (v z))) 'a) (e 'v))) (lambda (type info) (apply format #f info)))
       "let (syntactic) does not have a setter: (set! (let ((z 0)) (v z)) 'a)")
@@ -54647,8 +54649,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (set! (outlet (inlet 'a 1)) 32) 'error)
 
 (test (object->string (let ((a 1)) (immutable! 'a) (curlet)) :readable) "(let ((a 1)) (immutable! 'a) (curlet))")
-(test (object->string (let ((a 1)) (set! (setter 'a) integer?) (curlet)) :readable)
-      "(let ((a 1)) (set! (setter 'a) #_integer?) (curlet))")
+(test (object->string (let ((a 1)) (set! (setter 'a) integer?) (curlet)) :readable) "(let ((a 1)) (set! (setter 'a) integer?) (curlet))")
 (test (object->string (let ((a 1)) (set! (setter 'a) (lambda (s v) (integer? v))) (curlet)) :readable)
       "(let ((a 1)) (set! (setter 'a) (lambda (s v) (integer? v))) (curlet))")
 (test (let ((L (immutable! (inlet 'a 1 'b #(1 2 3))))) (object->string L :readable)) "(immutable! (inlet :a 1 :b (vector 1 2 3)))")
@@ -56768,11 +56769,11 @@ hi6: (string-app...
 ;;; this test needs to be outside the test macro
 
 (when (zero? (*s7* 'debug))
-  (test (object->string (dilambda (lambda () 1) quasiquote) :readable) "(dilambda (lambda () 1) #_quasiquote)")
+  (test (object->string (dilambda (lambda () 1) quasiquote) :readable) "(dilambda (lambda () 1) quasiquote)")
   (test (let ((str (object->string (dilambda (lambda (x) x) logior) :readable)))
   	  (pair? (member str '("(dilambda (lambda (x) x) #_logior)" "(dilambda (lambda (x) x) logior)"))))
           #t)
-  (test (let () (define-macro (mac x) `(+ ,x 1)) (object->string (dilambda (lambda () 1) mac) :readable)) "(dilambda (lambda () 1) (lambda (x) (list-values '+ x 1)))")
+  (test (let () (define-macro (mac x) `(+ ,x 1)) (object->string (dilambda (lambda () 1) mac) :readable)) "(dilambda (lambda () 1) (lambda (x) (#_list-values '+ x 1)))")
   (test (object->string (dilambda (lambda (x) x) (lambda* (x y . z) x)) :readable) "(dilambda (lambda (x) x) (lambda* (x y . z) x))")
   (test (object->string (dilambda (lambda (x) x) (lambda (x . y) x)) :readable) "(dilambda (lambda (x) x) (lambda (x . y) x))")
   (test (object->string (dilambda (lambda* (x) x) (lambda* ((x 1) :rest y) x)) :readable) "(dilambda (lambda* (x) x) (lambda* ((x 1) :rest y) x))"))
@@ -102446,7 +102447,7 @@ etc
 (test (let () (define (func) (let ((x #f)) (if (car (list 1)) (string=? let (abs))))) (func) (func)) 'error)
 
 (test (> (length (object->string (unlet))) 7) #t) ; (inlet 'else :else) probably
-(test (let ((+ *)) (define (f x) (+ x 1)) (object->string f :readable)) "(let ((+ #_*)) (lambda (x) (+ x 1)))") ; can also be -
+(test (let ((+ *)) (define (f x) (+ x 1)) (object->string f :readable)) "(let ((+ *)) (lambda (x) (+ x 1)))") ; can also be -
 (test (let () (define (func) (let ((+ *)) (+ (begin (real-part (random 0+i))) 'value "") (string->symbol (case)))) (define (hi) (func)) (hi)) 'error)
 (test (let () (define (func) (let ((+ *)) (+ (begin (real-part (random 0+i)) 0) 'value "") (string->symbol (case)))) (define (hi) (func)) (hi)) 'error)
 (test (let ((_f_ (lambda () (>= (cond (immutable! "asdf") (immutable! (hash-table 'a 1))) (caadar(caadr)))))) (_f_) (_f_)) 'error)
@@ -106571,9 +106572,9 @@ etc
                cond: perhaps (let ((z w)) (+ x z)) -> (+ x w)")
   (lint-test "(cond (x (if x y z) (+ x 1)) (z 2))"             " cond: this could be omitted: (if x y z)")
   (lint-test "(cond ((g x) `(c ,x) `(c ,y)))"
-	     " cond: perhaps (list-values 'c x) -> (list 'c x)
-               cond: perhaps (list-values 'c y) -> (list 'c y)
-               cond: perhaps (cond ((g x) (list-values 'c x) (list-values 'c y))) -> (when (g x) (list-values 'c x) (list-values 'c y))")
+	     " cond: perhaps (#_list-values 'c x) -> (list 'c x)
+               cond: perhaps (#_list-values 'c y) -> (list 'c y)
+               cond: perhaps (cond ((g x) (#_list-values 'c x) (#_list-values 'c y))) -> (when (g x) (#_list-values 'c x) (#_list-values 'c y))")
   (lint-test "(cond ((= x 1) 2) ((= x 2) 3))" " cond: perhaps use case instead of cond: (cond ((= x 1) 2) ((= x 2) 3)) -> (case x ((1) 2) ((2) 3))")
   (lint-test "(cond ((= x y) (begin (display x) y)) (else x))" " cond: redundant begin: (begin (display x) y)")
   (lint-test "(cond ((= x y) y) (else (begin (display x) x)))"
@@ -107285,53 +107286,53 @@ etc
   (lint-test "(cons 'x (or y (list 'z)))" "") ; quote for list here is incorrect
 
   (lint-test "`(,@x ,@(map (lambda (z) `(,z ,@z)) y))"
-	     " list-values: perhaps (list-values (apply-values x) (apply-values (map (lambda (z) (list-values... -> (append x (map (lambda (z) (cons z z)) y))
-               list-values: perhaps (list-values z (apply-values z)) -> (cons z z)")
+	     " #_list-values: perhaps (#_list-values (#_apply-values x) (#_apply-values (map (lambda (z)... -> (append x (map (lambda (z) (cons z z)) y))
+               #_list-values: perhaps (#_list-values z (#_apply-values z)) -> (cons z z)")
   (lint-test "`(,@x ,@(map (lambda (z) `(,@z ,@z)) y))"
-	     " list-values: perhaps (list-values (apply-values x) (apply-values (map (lambda (z) (list-values... -> (append x (map (lambda (z) (append z z)) y))
-               list-values: perhaps (list-values (apply-values z) (apply-values z)) -> (append z z)")
+	     " #_list-values: perhaps (#_list-values (#_apply-values x) (#_apply-values (map (lambda (z)... -> (append x (map (lambda (z) (append z z)) y))
+               #_list-values: perhaps (#_list-values (#_apply-values z) (#_apply-values z)) -> (append z z)")
   (lint-test "`(,@x ,@(map (lambda (z) `(,@z ,@z ,@x)) y))"
-	     " list-values: perhaps (list-values (apply-values z) (apply-values z) (apply-values x)) -> (append z z x)")
-  (lint-test "(append `(,x) z)" " append: perhaps (append (list x) z) -> (cons x z) append: perhaps (list-values x) -> (list x)")
+	     " #_list-values: perhaps (#_list-values (#_apply-values z) (#_apply-values z) (#_apply-values x)) -> (append z z x)")
+  (lint-test "(append `(,x) z)" " append: perhaps (append (list x) z) -> (cons x z) append: perhaps (#_list-values x) -> (list x)")
   (lint-test "(values `(x ,@y))"
-	     " values: perhaps (values (list-values 'x (apply-values y))) -> (cons 'x y)
-               values: perhaps (list-values 'x (apply-values y)) -> (cons 'x y)")
+	     " values: perhaps (values (#_list-values 'x (#_apply-values y))) -> (cons 'x y)
+               values: perhaps (#_list-values 'x (#_apply-values y)) -> (cons 'x y)")
   (lint-test "(values `(x ,y) a)"
-	     " values: perhaps (values (list-values 'x y) a) -> (values (list 'x y) a)
-               values: perhaps (list-values 'x y) -> (list 'x y)")
+	     " values: perhaps (values (#_list-values 'x y) a) -> (values (list 'x y) a)
+               values: perhaps (#_list-values 'x y) -> (list 'x y)")
   (lint-test "(values `(,x ,@y) z)"
-	     " values: perhaps (values (list-values x (apply-values y)) z) -> (values (cons x y) z)
-               values: perhaps (list-values x (apply-values y)) -> (cons x y)")
+	     " values: perhaps (values (#_list-values x (#_apply-values y)) z) -> (values (cons x y) z)
+               values: perhaps (#_list-values x (#_apply-values y)) -> (cons x y)")
   (lint-test "(values `(,@x ,@y) `(,x z))"
-             " values: perhaps (values (list-values (apply-values x) (apply-values y)) (list-values x 'z)) -> (values (append x y) (list x 'z))
-               values: perhaps (list-values (apply-values x) (apply-values y)) -> (append x y)
-               values: perhaps (list-values x 'z) -> (list x 'z)")
+             " values: perhaps (values (#_list-values (#_apply-values x) (#_apply-values y))... -> (values (append x y) (list x 'z))
+               values: perhaps (#_list-values (#_apply-values x) (#_apply-values y)) -> (append x y)
+               values: perhaps (#_list-values x 'z) -> (list x 'z)")
   (lint-test "(values (values 1))" "values: perhaps (values (values 1)) -> (values 1) values: perhaps (values 1) -> 1")
-  (lint-test "(define (g x) `(+ ,y ,@(map f x)))" " g: perhaps (list-values '+ y (apply-values (map f x))) -> (cons '+ (cons y (map f x)))")
-  (lint-test "(define (g x) `(+ ,@(map f x)))" " g: perhaps (list-values '+ (apply-values (map f x))) -> (cons '+ (map f x))")
-  (lint-test "(define (g x) `(,e ,@(map f x)))" " g: perhaps (list-values e (apply-values (map f x))) -> (cons e (map f x))")
-  (lint-test "(define (g x) `(f ,@x ,@y))" " g: perhaps (list-values 'f (apply-values x) (apply-values y)) -> (cons 'f (append x y))")
-  (lint-test "(define (g x) `(display ,(map f x)))" " g: perhaps (list-values 'display (map f x)) -> (list 'display (map f x))")
-  (lint-test "(define-macro (g x) `(f ,x))" " define-macro: perhaps (define-macro (g x) (list-values 'f x)) -> (define g f)
-              g: perhaps (list-values 'f x) -> (list 'f x)")
-  (lint-test "(define-macro (g x) `(,@x ,y))" " g: perhaps (list-values (apply-values x) y) -> (append x (list y))")
-  (lint-test "(define-macro (g x) `(,@x z))" " g: perhaps (list-values (apply-values x) 'z) -> (append x (list 'z))")
-  (lint-test "(define-macro (g x) `(,@x ,(f y)))" " g: perhaps (list-values (apply-values x) (f y)) -> (append x (list (f y)))")
-  (lint-test "(define-macro (g x) `(+ ,y ,@(map f x)))" " g: perhaps (list-values '+ y (apply-values (map f x))) -> (cons '+ (cons y (map f x)))")
-  (lint-test "(define-macro (g x) `(,@x ,y ,@z))" " g: perhaps (list-values (apply-values x) y (apply-values z)) -> (append x (cons y z))")
-  (lint-test "(define-macro (g x) `(,@x ,@y ,z))" " g: perhaps (list-values (apply-values x) (apply-values y) z) -> (append x y (list z))")
+  (lint-test "(define (g x) `(+ ,y ,@(map f x)))" " g: perhaps (#_list-values '+ y (#_apply-values (map f x))) -> (cons '+ (cons y (map f x)))")
+  (lint-test "(define (g x) `(+ ,@(map f x)))" " g: perhaps (#_list-values '+ (#_apply-values (map f x))) -> (cons '+ (map f x))")
+  (lint-test "(define (g x) `(,e ,@(map f x)))" " g: perhaps (#_list-values e (#_apply-values (map f x))) -> (cons e (map f x))")
+  (lint-test "(define (g x) `(f ,@x ,@y))" " g: perhaps (#_list-values 'f (#_apply-values x) (#_apply-values y)) -> (cons 'f (append x y))")
+  (lint-test "(define (g x) `(display ,(map f x)))" " g: perhaps (#_list-values 'display (map f x)) -> (list 'display (map f x))")
+  (lint-test "(define-macro (g x) `(f ,x))" " define-macro: perhaps (define-macro (g x) (#_list-values 'f x)) -> (define g f)
+              g: perhaps (#_list-values 'f x) -> (list 'f x)")
+  (lint-test "(define-macro (g x) `(,@x ,y))" " g: perhaps (#_list-values (#_apply-values x) y) -> (append x (list y))")
+  (lint-test "(define-macro (g x) `(,@x z))" " g: perhaps (#_list-values (#_apply-values x) 'z) -> (append x (list 'z))")
+  (lint-test "(define-macro (g x) `(,@x ,(f y)))" " g: perhaps (#_list-values (#_apply-values x) (f y)) -> (append x (list (f y)))")
+  (lint-test "(define-macro (g x) `(+ ,y ,@(map f x)))" " g: perhaps (#_list-values '+ y (#_apply-values (map f x))) -> (cons '+ (cons y (map f x)))")
+  (lint-test "(define-macro (g x) `(,@x ,y ,@z))" " g: perhaps (#_list-values (#_apply-values x) y (#_apply-values z)) -> (append x (cons y z))")
+  (lint-test "(define-macro (g x) `(,@x ,@y ,z))" " g: perhaps (#_list-values (#_apply-values x) (#_apply-values y) z) -> (append x y (list z))")
   (lint-test "(define f `((cond . ,forced-indent) (case . ,print-case) (let . ,let-expr)))" "")
   (lint-test "(define f `((cond . ,forced-indent) (let . ,let-expr)))"
-	     " f: perhaps (list-values (<list*> (list-values 'cond) forced-indent) (<list*>... ->
+	     " f: perhaps (#_list-values (<list*> (#_list-values 'cond) forced-indent) (<list*>... ->
                   (list (<list*> (list 'cond) forced-indent) (<list*> (list 'let) let-expr))")
 
-  (lint-test "(set! x `(f . (,g . 100)))" " set!: perhaps (list-values 'f g) -> (list 'f g)")
-  (lint-test "(set! x `(f . (g . 100)))"  " set!: perhaps (list-values 'f 'g) -> (list 'f 'g)")
-  (lint-test "(set! x `(f . g))"  " set!: perhaps (list-values 'f) -> (list 'f)")
+  (lint-test "(set! x `(f . (,g . 100)))" " set!: perhaps (#_list-values 'f g) -> (list 'f g)")
+  (lint-test "(set! x `(f . (g . 100)))"  " set!: perhaps (#_list-values 'f 'g) -> (list 'f 'g)")
+  (lint-test "(set! x `(f . g))"  " set!: perhaps (#_list-values 'f) -> (list 'f)")
   (lint-test "(set! x `((f . (,g . 100)) (f1 . (,g1 . 1001))))"
-	     " set!: perhaps (list-values (<list*> (list-values 'f g) 100) (<list*> (list-values 'f1... -> (list (<list*> (list 'f g) 100) (<list*> (list 'f1 g1) 1001))")
+	     " set!: perhaps (#_list-values (<list*> (#_list-values 'f g) 100) (<list*> (#_list-values ... -> (list (<list*> (list 'f g) 100) (<list*> (list 'f1 g1) 1001))")
   (lint-test "(set! x `((f . (g . 100)) (f1 . (g1 . 1001))))"
-	     " set!: perhaps (list-values (<list*> (list-values 'f 'g) 100) (<list*> (list-values 'f1... -> (list (<list*> (list 'f 'g) 100) (<list*> (list 'f1 'g1) 1001))")
+	     " set!: perhaps (#_list-values (<list*> (#_list-values 'f 'g) 100) (<list*> (#_list-values ... -> (list (<list*> (list 'f 'g) 100) (<list*> (list 'f1 'g1) 1001))")
   (lint-test "(sort! x abs)"		" sort!: abs is a questionable sort! function")
   (lint-test "(sort! x (lambda (a b) (< a b)))" " sort!: perhaps (lambda (a b) (< a b)) -> <")
   (lint-test "(sort! x (lambda (a b) (< b a)))" " sort!: perhaps (lambda (a b) (< b a)) -> >")
@@ -109753,12 +109754,12 @@ etc
   (lint-test "(apply string (map char-downcase x))"
 	     " apply: perhaps, assuming x is a list, (apply string (map char-downcase x)) -> (string-downcase (apply string x))")
   (lint-test "(apply f `(x ,y ,@z))"
-	     " apply: perhaps (apply f (list-values 'x y (apply-values z))) -> (apply f 'x y z)
-               apply: perhaps (list-values 'x y (apply-values z)) -> (cons 'x (cons y z))")
+	     " apply: perhaps (apply f (#_list-values 'x y (#_apply-values z))) -> (apply f 'x y z)
+               apply: perhaps (#_list-values 'x y (#_apply-values z)) -> (cons 'x (cons y z))")
   (lint-test "(apply f `(,@(list x y)))"
-	      " apply: perhaps (apply f (list-values (apply-values (list x y)))) -> (apply f (list x y))
-                apply: perhaps (list-values (apply-values (list x y))) -> (list x y)")
-  (lint-test "(apply f `(x (,y 1) ,z))" " apply: perhaps (apply f (list-values 'x (list-values y 1) z)) -> (f 'x (list y 1) z)")
+	      " apply: perhaps (apply f (#_list-values (#_apply-values (list x y)))) -> (apply f (list x y))
+                apply: perhaps (#_list-values (#_apply-values (list x y))) -> (list x y)")
+  (lint-test "(apply f `(x (,y 1) ,z))" " apply: perhaps (apply f (#_list-values 'x (#_list-values y 1) z)) -> (f 'x (list y 1) z)")
   (lint-test "(apply make-string tcnt initializer)" "")
   (lint-test "(apply cons x y)" " apply: perhaps (apply cons x y) -> (cons x (car y))")
   (lint-test "(apply string (make-list pad #\\null))" " apply: perhaps (apply string (make-list pad #\\null)) -> (make-string pad #\\null)")
@@ -109888,8 +109889,8 @@ etc
   (lint-test "(number->string (cdr (or (assv i alist) (cons 0 0))))"
 	     " number->string: perhaps (cdr (or (assv i alist) (cons 0 0))) -> (cond ((assv i alist) => cdr) (else 0))")
   (lint-test "(cdr (or (assoc n oi) `(,n)))"
-	     " cdr: perhaps (cdr (or (assoc n oi) (list-values n))) -> (cond ((assoc n oi) => cdr) (else (list)))
-               cdr: perhaps (list-values n) -> (list n)")
+	     " cdr: perhaps (cdr (or (assoc n oi) (#_list-values n))) -> (cond ((assoc n oi) => cdr) (else (list)))
+               cdr: perhaps (#_list-values n) -> (list n)")
   (lint-test "(cdr (or (assoc n oi) (list n y)))"
 	     " cdr: perhaps (cdr (or (assoc n oi) (list n y))) -> (cond ((assoc n oi) => cdr) (else (list y)))")
   (lint-test "(cdr (or (assoc n oi) (list n y z)))"
@@ -109952,7 +109953,7 @@ etc
                dynamic-wind: perhaps (list) -> (); there is only one nil")
   (lint-test "(lambda args (apply + args))"           " lambda: perhaps (lambda args (apply + args)) -> +")
   (lint-test "(let ((x 1) (y '(1 2))) `(,x ,@y))"
-             " let: perhaps (list-values x (apply-values y)) -> (cons x y)")
+             " let: perhaps (#_list-values x (#_apply-values y)) -> (cons x y)")
 
   (lint-test "(display #\\escape)" "")
   ;; these tickled a lint bug
@@ -110145,12 +110146,12 @@ etc
   (lint-test "(let () (define-macro (m3 b) `(let ((a 12)) (+ (symbol->value ,b) a))) (let ((a 1)) (+ a (m3 'a))))"
 	     " let: possible problematic macro expansion: (m3 'a) could conceivably collide with subsequently defined 'a")
   (lint-test "(define-macro (f . x) `(+ ,@x))"
-	     " define-macro: perhaps (define-macro (f . x) (list-values '+ (apply-values x))) -> (define f +)
-               f: perhaps (list-values '+ (apply-values x)) -> (cons '+ x)")
+	     " define-macro: perhaps (define-macro (f . x) (#_list-values '+ (#_apply-values x))) -> (define f +)
+               f: perhaps (#_list-values '+ (#_apply-values x)) -> (cons '+ x)")
   (lint-test "(define-macro (f a . x) `(+ ,a ,@x))"
-	     " define-macro: perhaps (define-macro (f a . x) (list-values '+ a (apply-values x))) -> (define f +)
-               f: perhaps (list-values '+ a (apply-values x)) -> (cons '+ (cons a x))")
-  (lint-test "(define-macro (m1 a) `((,a b c)))" " m1: perhaps (list-values (list-values a 'b 'c)) -> (list (list a 'b 'c))")
+	     " define-macro: perhaps (define-macro (f a . x) (#_list-values '+ a (#_apply-values x))) -> (define f +)
+               f: perhaps (#_list-values '+ a (#_apply-values x)) -> (cons '+ (cons a x))")
+  (lint-test "(define-macro (m1 a) `((,a b c)))" " m1: perhaps (#_list-values (#_list-values a 'b 'c)) -> (list (list a 'b 'c))")
 
   (lint-test "(define pi (acos -1))" " define: (acos -1) is one of its many names, but pi is a predefined constant pi: perhaps (acos -1) -> pi")
   (lint-test "(+ x (atan 0 -1))"     " +: perhaps (+ x (atan 0 -1)) -> (+ x pi)")
@@ -110181,15 +110182,15 @@ etc
 	     " define-macro: perhaps (define-macro (m3) ''a) -> (define m3 'a) or (define (m3) 'a)
                m3: returns a list constant: ''a")
   (lint-test "(define-macro (m4 a) `(abs ,a))"
-	     " define-macro: perhaps (define-macro (m4 a) (list-values 'abs a)) -> (define m4 abs)
-               m4: perhaps (list-values 'abs a) -> (list 'abs a)")
-  (lint-test "(define-macro (m5 a) `(log ,a 2))" " define-macro: perhaps (define-macro (m5 a) (list-values 'log a 2)) -> (define (m5 a) (log a 2))")
+	     " define-macro: perhaps (define-macro (m4 a) (#_list-values 'abs a)) -> (define m4 abs)
+               m4: perhaps (#_list-values 'abs a) -> (list 'abs a)")
+  (lint-test "(define-macro (m5 a) `(log ,a 2))" " define-macro: perhaps (define-macro (m5 a) (#_list-values 'log a 2)) -> (define (m5 a) (log a 2))")
   (lint-test "(define-macro (m6 a) `(+ ,a ,a))" "")  ; here a might be (display 32) -- should happen twice
-  (lint-test "(define-macro (m7 a b) `(set! ,a ,b))" " define-macro: perhaps (define-macro (m7 a b) (list-values 'set! a b)) -> (define m7 set!)")
+  (lint-test "(define-macro (m7 a b) `(set! ,a ,b))" " define-macro: perhaps (define-macro (m7 a b) (#_list-values 'set! a b)) -> (define m7 set!)")
   (lint-test "(define-macro (m8 a) `(lambda () ,a))" "")
   (lint-test "(define-macro (m8 a) `(let () ,a))" "")
   (lint-test "(define-macro (m9 a b) `(+ ,a (* ,b 2)))" "")
-  (lint-test "(define-macro (m10 a) `(+ ,a x))" " define-macro: perhaps (define-macro (m10 a) (list-values '+ a 'x)) -> (define (m10 a) (+ a x))")
+  (lint-test "(define-macro (m10 a) `(+ ,a x))" " define-macro: perhaps (define-macro (m10 a) (#_list-values '+ a 'x)) -> (define (m10 a) (+ a x))")
   (lint-test "(define-macro (m11) (- -1 (* -2 (expt 2 28))))"
 	     " define-macro: perhaps (define-macro (m11) (- -1 (* -2 (expt 2 28)))) ->
                  (define m11 (- -1 (* -2 (expt 2 28)))) or (define (m11) (- -1 (* -2 (expt 2 28))))")
@@ -110201,17 +110202,17 @@ etc
   (unless (or pure-s7 immutable-unquote)
     (lint-test "(define-macro (mac a) `(+ ,,a 1))"
 	       (if immutable-unquote
-		   " mac: define-macro probably has too many unquotes: (list-values '+ ,a 1)"
-		   " mac: define-macro probably has too many unquotes: (list-values '+ (unquote a) 1)")))
+		   " mac: define-macro probably has too many unquotes: (#_list-values '+ ,a 1)"
+		   " mac: define-macro probably has too many unquotes: (#_list-values '+ (unquote a) 1)")))
   (lint-test "(define-macro (m a) `(+ 1 a))"
 	     " define-macro: missing comma? (define-macro (m a) '(+ 1 a))
                m: returns a list constant: '(+ 1 a)")
   (lint-test "(define-macro (m a) `(+ 1 ,a (* a 2)))"
-             " define-macro: perhaps (define-macro (m a) (list-values '+ 1 a '(* a 2))) -> (define (m a) (+ 1 a (* a 2)))
-               define-macro: missing comma? (define-macro (m a) (list-values '+ 1 a '(* a 2)))")
+             " define-macro: perhaps (define-macro (m a) (#_list-values '+ 1 a '(* a 2))) -> (define (m a) (+ 1 a (* a 2)))
+               define-macro: missing comma? (define-macro (m a) (#_list-values '+ 1 a '(* a 2)))")
   (lint-test "(define-macro (m1 x) `(begin (vector-set! ,x 0 1)))"
-	     " m1: pointless begin: (list-values 'begin (list-values 'vector-set! x 0 1)) -> (list-values 'vector-set! x 0 1)
-               m1: perhaps (list-values 'begin (list-values 'vector-set! x 0 1)) -> (list 'begin (list 'vector-set! x 0 1))")
+	     " m1: pointless begin: (#_list-values 'begin (#_list-values 'vector-set! x 0 1)) -> (#_list-values 'vector-set! x 0 1)
+               m1: perhaps (#_list-values 'begin (#_list-values 'vector-set! x 0 1)) -> (list 'begin (list 'vector-set! x 0 1))")
   (lint-test "(let ((a 1)) (define (f1 b) (+ a b)) (f1 0))"
 	     " let: perhaps (... (define (f1 b) (+ a b)) (f1 0)) -> (... (let ((b 0)) (+ a b)))
                a is used only in f1")
@@ -110383,7 +110384,7 @@ etc
 	     " f21: perhaps (set! x 3) -> (let ((x 3)) ...)
 	       begin: f21's parameter 1's value is not used, but a value is passed: (+ z 1)")
   (lint-test "(begin (define (f22 x) (case y ((0) `(+ ,x 1)) (else #f))) (f22 2))"
-	     " f22: perhaps (case y ((0) (list-values '+ x 1)) (else #f)) -> (and (eqv? y 0) (list-values '+ x 1))")
+	     " f22: perhaps (case y ((0) (#_list-values '+ x 1)) (else #f)) -> (and (eqv? y 0) (#_list-values '+ x 1))")
   (lint-test "(begin (define (f23 x) (+ y 1)) (define (f24 x) (f23 (+ x 1))) (f24 0))"
 	     " f24: f23's parameter 1 is not used, but a value is passed: (+ x 1)")
   (unless (or pure-s7 immutable-unquote)
@@ -110392,7 +110393,7 @@ etc
 		   " begin: quasiquoted vectors are not supported: #(,x) perhaps use `(vector ...) rather than `#(...)"
 		   " begin: quasiquoted vectors are not supported: #((unquote x)) perhaps use `(vector ...) rather than `#(...)")))
   (lint-test "(begin (define-macro (m1 x y) `(+ ,y 1)) (m1 a b))"
-	     " begin: perhaps (define-macro (m1 x y) (list-values '+ y 1)) -> (define (m1 x y) (+ y 1))
+	     " begin: perhaps (define-macro (m1 x y) (#_list-values '+ y 1)) -> (define (m1 x y) (+ y 1))
                begin: m1's parameter 1 is not used, but a value is passed: a")
   (lint-test "(begin (define (f30 x) (if (> x 0) (f30 #() (- x 1)))) (f30 1))" " f30: f30 has too many arguments: (f30 #() (- x 1))")
 
@@ -111922,7 +111923,7 @@ etc
     (lint-test "(define (func x) (if (arity (apply +)) (caaadr /) (begin .. when `((x . 1)) . 0/0+0/0i)))"
 	       " func: perhaps (apply +) -> (+)
                  func: in (caaadr /), caaadr's argument should be a pair, but / is a procedure?
-                 func: stray dot in begin? (begin .. when (list-values (<list*> (list-values 'x) 1)) . +nan.0+nan.0i)"))
+                 func: stray dot in begin? (begin .. when (#_list-values (<list*> (#_list-values 'x) 1)) . +nan.0+nan.0i)"))
 
   (lint-test "(define (func x) (if (even? (asinh .0)) (when (real?))))"
 	     " func: perhaps (if (even? (asinh 0.0)) (when (real?))) -> (when (and (even? (asinh 0.0)) (real?)))
@@ -111986,8 +111987,8 @@ etc
   (lint-test "(define (func x) (when `((x)) when '((())) and . case))" "func: when is messed up: (when '((x)) when '((())) and . case)")
   (lint-test "(define (func x) (do . 0)) (define (hi) (func (define-macro (_m1_ a) `(+ ,a 1)))) (hi)"
 	     " func: do is messed up: (do . 0)
-               hi: func's parameter 1 is not used, but a value is passed: (define-macro (_m1_ a) (list-values '+ a 1))
-               hi: perhaps (define-macro (_m1_ a) (list-values '+ a 1)) -> (define (_m1_ a) (+ a 1))")
+               hi: func's parameter 1 is not used, but a value is passed: (define-macro (_m1_ a) (#_list-values '+ a 1))
+               hi: perhaps (define-macro (_m1_ a) (#_list-values '+ a 1)) -> (define (_m1_ a) (+ a 1))")
   (lint-test "(define (func x) (unless .(atan . __asdf__)))" " func: unless is messed up: (unless atan . __asdf__)")
   (lint-test "(define (func x) (floor (* +.(inexact->exact))))" " func: inexact->exact needs 1 argument: (inexact->exact)")
   (lint-test "(define (func x) (if (proper-list? ) (and / when '((())) () begin) (call-with-input-string (stacktrace +0 -1 1 20100))))"
