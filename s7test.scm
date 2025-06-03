@@ -269,8 +269,9 @@ end
 (define (ok? otst ola oexp)
   (let ((result (catch #t ola
 		       (lambda (type info)
-			 (if (not (eq? oexp 'error))
-			     (begin (apply format #t info) (newline)))
+			 (unless (eq? oexp 'error)
+			   (apply format #t info)
+			   (newline))
 			 'error))))
     (if (not (equal? result oexp))
 	(format #t "~A: ~A got ~S but expected ~S~%~%" (port-line-number) otst result oexp))))
@@ -68634,6 +68635,7 @@ hi6: (string-app...
  (list "hi" () (integer->char 65) #f #t '(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ 'a-symbol (cons 1 2) #(0 1 2) abs
        #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
+(test (equal? #_complex #_make-rectangular) #t) ; eq? is #f here
 
 
 
@@ -112878,7 +112880,8 @@ etc
   (let ((else #f) (y 2)) (test (mc3 1) 4))
   (define-macro (mc4 x) `(#_cond ((#_= ,x 0) 0) (#_else 1)))
   (let ((else #f)) (test (mc4 1) 1))
-  (test (let ((else 1)) #_else) :else) ; #t or :else = initial value, 'else = global_value
+  (test (equal? #_else #_:else) #f)
+  (test (let ((else 1)) #_else) #_else) ; #t or :else = initial value, 'else = global_value
   (test (let-temporarily ((else #f)) (mc1 1)) #<unspecified>) ; we set the global slot
   (test (mc1 (let-temporarily ((else #f)) 1)) 1)
   (test (let-temporarily ((else #f)) (mc4 1)) 1))
