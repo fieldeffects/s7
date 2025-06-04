@@ -3260,7 +3260,7 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 #define symbol_set_type(p, Type)       block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff) | ((Type) & 0xff))
 #define symbol_clear_type(p)           block_size(symbol_info(p)) = 0
 #define starlet_symbol_id(p)           ((uint8_t)((block_size(symbol_info(p)) >> 8) & 0xff))  /* *s7* id */
-#define starlet_symbol_set(p, F)       block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
+#define starlet_symbol_set_id(p, F)    block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
 
 #define REPORT_ROOTLET_REDEF 0
 #if REPORT_ROOTLET_REDEF
@@ -3284,7 +3284,7 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 #define local_value(p)                 slot_value(local_slot(T_Sym(p)))
 #define unchecked_local_value(p)       local_slot(p)->object.slt.val
 #define global_value(p)                slot_value(global_slot(T_Sym(p)))
-#define set_global_value(p, Val)       slot_set_value(global_slot(T_Sym(p)), Val)
+#define set_global_value(p, Val)       slot_set_value(global_slot(T_Sym(p)), Val) /* slot_set_value checks T_Ext */
 
 #define keyword_symbol(p)              symbol_info(T_Key(p))->nx.ksym        /* keyword only, so does not collide with documentation */
 #define keyword_symbol_unchecked(p)    symbol_info(p)->nx.ksym
@@ -4707,13 +4707,13 @@ static const char *op_names[NUM_OPS] =
 #define is_h_safe_c_nc(P)           (optimize_op(P) == HOP_SAFE_C_NC)
 #define is_safe_c_s(P)              ((optimize_op(P) == OP_SAFE_C_S) || (optimize_op(P) == HOP_SAFE_C_S))
 #define is_h_safe_c_s(P)            (optimize_op(P) == HOP_SAFE_C_S)
-#define FIRST_UNHOPPABLE_OP OP_APPLY_SS
+#define first_unhoppable_op OP_APPLY_SS
 
 static bool is_h_optimized(s7_pointer p)
 {
   return((is_optimized(p)) &&
 	 (op_has_hop(p)) &&
-	 (optimize_op(p) < FIRST_UNHOPPABLE_OP) &&  /* was OP_S? */
+	 (optimize_op(p) < first_unhoppable_op) &&  /* was OP_S? */
 	 (optimize_op(p) > OP_GC_PROTECT));
 }
 
@@ -11514,7 +11514,7 @@ static void clear_all_optimizations(s7_scheme *sc, s7_pointer p)
   if (is_unquoted_pair(p))
     {
       if ((is_optimized(p)) &&
- 	  (((optimize_op(p) >= FIRST_UNHOPPABLE_OP) ||  /* avoid clearing hop ops, fx_function and op_unknown* need to be cleared */
+ 	  (((optimize_op(p) >= first_unhoppable_op) ||  /* avoid clearing hop ops, fx_function and op_unknown* need to be cleared */
 	    (!op_has_hop(p)))))
 	{
 	  clear_optimized(p);     /* includes T_SYNTACTIC */
@@ -73119,6 +73119,38 @@ static void pair_set_current_input_location(s7_scheme *sc, s7_pointer p)
     }
 }
 
+#define WITH_LEVEN 1
+#if WITH_LEVEN
+static int levenshtein(const char *s1, int len1, const char *s2, int len2)
+{
+  /* PERHAPS: don't allocate/free these arrays -- but this isn't called much */
+  int i, j, val;
+  int **distance;
+  /* if (abs(len1 - len2) > 1) return(100); */
+  /* if (!s1) return(100); */ /* can't happen in this context */
+  /* if (!s2) return(100); */
+  distance = (int **)calloc(len2 + 1, sizeof(int *));
+  for (i = 0; i <= len2; i++) distance[i] = (int *)calloc(len1 + 1, sizeof(int));
+  for (j = 0; j <= len1; j++) distance[0][j] = j;
+  for (i = 0; i <= len2; i++) distance[i][0] = i;
+  for (i = 1; i <= len2; i++)
+    for (j = 1; j <= len1; j++)
+      {
+	int c1, c2, c3;
+	c1 = distance[i][j - 1] + 1;
+	c2 = distance[i - 1][j] + 1;
+	c3 = distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
+	if (c1 > c2) c1 = c2;
+	if (c1 > c3) c1 = c3;
+	distance[i][j] = c1;
+      }
+  val = distance[len2][len1];
+  for (i = 0; i <= len2; i++) free(distance[i]);
+  free(distance);
+  return(val);
+}
+#endif
+
 static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   s7_pointer err_code = NULL;
@@ -73135,6 +73167,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
       if ((is_pair(car(p))) && (s7_tree_memq(sc, sym, car(p)))) err_code = car(p);
     }
 #endif
+
   if (starlet_symbol_id(T_Sym(sym)) != sl_no_field)
     {
       if (err_code)
@@ -73143,6 +73176,38 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
       error_nr(sc, sc->unbound_variable_symbol,
 	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
     }
+
+#if WITH_LEVEN
+  {
+    const char *sym_name = symbol_name(sym);
+    const s7_int sym_len = symbol_name_length(sym);
+    int32_t min_diff = (sym_len == 1) ? 0 : ((sym_len == 2) ? 2 : 3);
+    if (min_diff > 0)
+      {
+	s7_pointer min_sym = NULL;
+	for (s7_pointer e = sc->curlet; e; e = let_outlet(e))
+	  for (s7_pointer slot = let_slots(e); tis_slot(slot); slot = next_slot(slot))
+	    {
+	      int32_t diff;
+	      s7_pointer cur_sym = slot_symbol(slot);
+	      if (s7_int_abs(sym_len - symbol_name_length(cur_sym)) < 2)
+		{
+		  diff = levenshtein(sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
+		  /* fprintf(stderr, "%s %s -> %d\n", display(sym), display(cur_sym), diff); */
+		  if (diff < min_diff)
+		    {
+		      min_diff = diff;
+		      min_sym = cur_sym;
+		    }}}
+	if (min_sym)
+	  {
+	    if (S7_DEBUGGING) fprintf(stderr, " leven: %s -> %s %s (%d)\n", display(sym), display(min_sym), (err_code) ? display(err_code) : "no code", min_diff);
+	    if (err_code)
+	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
+	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
+	  }}}
+#endif
+
   if (err_code) /* these cases look ok */
     error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S in ~S", 25), sym, err_code));
   if ((symbol_name(sym)[symbol_name_length(sym) - 1] == ',') &&
@@ -97008,10 +97073,11 @@ static s7_pointer make_starlet(s7_scheme *sc)  /* *s7* is semipermanent -- 20-Ma
   set_immutable_slot(slot2);
   set_immutable_let(star);
   sc->starlet_symbol = s7_define_constant(sc, "*s7*", s7_openlet(sc, star)); /* define_constant returns the symbol */
+  if ((S7_DEBUGGING) && (sl_num_fields >= 256)) fprintf(stderr, "too many *s7* fields!\n");
   for (int32_t i = 1; i < (int32_t)sl_num_fields; i++)
     {
       s7_pointer sym = make_symbol_with_strlen(sc, starlet_names[i]);
-      starlet_symbol_set(sym, (starlet_t)i); /* evaluates sym twice */
+      starlet_symbol_set_id(sym, (starlet_t)i);
     }
   return(star);
 }
@@ -101336,3 +101402,4 @@ int main(int argc, char **argv)
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
  */
+

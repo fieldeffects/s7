@@ -1895,7 +1895,7 @@ void block_init(s7_scheme *sc)
 (test (eq? #t) 'error)        #| "this comment is missing a double-quote |#
 (test (eq? #t #t #t) 'error)  #| and this has redundant starts #| #| |#
 (test (eq? #f . 1) 'error)
-(test (eq #f #f) 'error)
+(test (eq #f #f) 'error) ; unbound var
 
 (define (feq)
   (let ((things (vector #t #f #\space () "" 0 1 3/4 1+i 1.5 '(1 .2) #() (vector) (vector 1) (list 1) 'f 't #\t)))
@@ -8316,6 +8316,13 @@ i" (lambda (p) (eval (read p)))) pi)
     (let ((e1 32))
       (test (m7 3) 6))))
 
+(test (case 3 ((1) 0) (#_else 2)) 'error) ; case clause key-list :else in (:else 2) is not a proper list or 'else', in (case 3 ((1) 0) (:else 2))
+(test (case 3 ((1) 0) (:else 2)) 'error)  ; same error
+(test (eq? :else #_else) #t) ; :else is value of else and #_else, and symbol_to_port ignores the bit
+(test (symbol-initial-value 'integer?) integer?)
+(set! (symbol-initial-value 'asdf1) (list 1 2))
+(test (symbol-initial-value 'asdf1) '(1 2))
+
 ;; now look at capturing the other way
 (let ()
   (define-macro (cap . body)
@@ -10997,7 +11004,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (set-car! (memv 'b ls) 'z)
   (test ls '(a z c)))
 (test (memv 1 (cons 1 2)) '(1 . 2))
-(test (memv 'a (list 'a 'b . 'c)) 'error)
+(test (memv 'a (list 'a 'b . 'c)) 'error) ; unbound var!
 (test (memv 'a '(a b . c)) '(a b . c))
 (test (memv 'asdf '(a b . c)) #f)
 (test (memv) 'error)
@@ -12331,7 +12338,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (subvector-position (float-vector-ref #r2d((1 2 3) (4 5 6)) 1)) 3)
 (test (subvector-position (int-vector-ref #i2d((1 2 3) (4 5 6)) 1)) 3)
 
-(test (subvector-position v) 'error)
+(test (subvector-position v 0) 'error)
 (test (subvector-position) 'error)
 (test (subvector-position (subvector #(1 2 3) 1 2)) 1) ; 2 = new dims, 1 = offset
 (test (subvector-position (subvector #(0 1 2 3) 2 3)) 2)
@@ -21296,7 +21303,7 @@ i" (lambda (p) (eval (read p)))) pi)
 	(close-input-port p))))
   (test (call-wis5) 'error) ; set! port-string second argument, 123, is an integer but should be a string
 
-  (define (call-wis7)
+  (define (call-wis6)
     (let ((str "asdf"))
       (let ((p (open-input-string str)))
 	(do ((i 0 (+ i 1))) ((= i ssize))
@@ -22270,7 +22277,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (write 0 0) 'error)
 (test (write-char 0 0) 'error)
 (test (write-string 0 0) 'error)
-(test (write-line 0 0) 'error)
+(test (write-line 0 0) 'error) ; unbound var
 (test (read-char 0) 'error)
 (test (read 0) 'error)
 (test (read-string 1 0) 'error)
@@ -33356,7 +33363,7 @@ in s7:
   (test (eval-string "(cond-expand (guile #f) (1 3))") 'error)
   (test (eval-string "(cond-expand (guile #f) 1)") 'error)
   (test (eval-string "(cond-expand ((guile #f) 1) (else 2))") 'error)
-  (test (eval_string "(cond-expand (guile #f) . 2)") 'error)
+  (test (eval-string "(cond-expand (guile #f) . 2)") 'error)
   (test (list (cond-expand (guile #f))) ())
   (test (cond-expand (guile 1) ((and s7 (not gmp) ieee-float) 23) (else 0)) (if with-bignums 0 23))
   (test (list (cond-expand (s7 1 2 3))) '(1 2 3))
@@ -34216,6 +34223,7 @@ in s7:
     (abs a)
     (floor b)
     (+ a b c d e))
+  (define (fop12) (values 1 2))
   (define (tf12)
     (let ((a 1) (b 2))
       (fop11 a b (fop11 a b 1 2 3) (fop12) (fop12)))) ; hit op_any_closure_np_mv
@@ -37218,15 +37226,6 @@ in s7:
   (c-2))
 
 (let ()
-  (define (c-2)
-    (let ((v (vector 1 2 3)))
-      (let ()
-	(define (c-1 a b) (+ (vector-ref a 0) (* b 32)))
-	(let ((c (c-1 v 1)))
-	  (set! c-1 vector-ref)))
-      (test (c-1 v 1) 'error)))
-  (c-2))
-(let ()
   (define (f4 a b c d e) (list a b c d e))
   (test (f4 1 2 3 4 5) '(1 2 3 4 5)))
 
@@ -38838,12 +38837,15 @@ in s7:
   (test (f22) 'error)) ;#t))
 
 (let ()
+  (define ictr (let ((counter 0))
+                 (lambda ()
+		   (set! counter (+ counter 1)))))
   (define (fs5)
     (let ((v (vector (inlet 'a 0))))
       (set! (v 0 'a) (ictr))
       (v 0 'a)))
-  (test (fs5) 'error)
-  (test (fs5) 'error))
+  (test (fs5) 1)
+  (test (fs5) 2))
 
 
 
@@ -99613,7 +99615,7 @@ etc
 
   (test (+ ((*mock-number* 'mock-number) 1) ((*mock-number* 'mock-number) 2)) 3)
   (unless with-bignums (test (pair? (memv (log ((*mock-number* 'mock-number) 2) ((*mock-number* 'mock-number) 2)) '(1 1.0))) #t))
-  (test (let () (define (func) (with-let (mock-number 0) (make-polar 3 (cddadr #())))) (define (hi) (func)) (hi)) 'error)
+  (test (let () (define (func) (with-let ((*mock-number* 'mock-number) 0) (make-polar 3 (cddadr #())))) (define (hi) (func)) (hi)) 'error)
 
   (test (/ ((*mock-number* 'mock-number) 0) 1) 0)
   (test (/ ((*mock-number* 'mock-number) 0) ((*mock-number* 'mock-number) 1-i) ((*mock-number* 'mock-number) 3/4)) 0.0)
@@ -102168,6 +102170,15 @@ etc
       (unless (string=? (apply format #f info) "can't set (*s7* 'gc-freed)")
 	(format *stderr* "set s7g: ~A~%" (apply format #f info))))))
 
+(test (catch 'unbound-variable
+	(lambda () (set! bignum-precision 123))
+	(lambda (type info) (apply format #f info)))
+      "unbound variable bignum-precision in (set! bignum-precision 123), perhaps you meant (*s7* 'bignum-precision)?")
+(test (catch 'unbound-variable
+	(lambda () (bignum-precision))
+	(lambda (type info) (apply format #f info)))
+      "unbound variable bignum-precision in (bignum-precision), perhaps you meant (*s7* 'bignum-precision)?")
+
 (unless (provided? 'osx)
 (let ()
   (define (func) (hash-table (copy (*s7* 'gc-protected-objects) (list (list 'x))) (values 2 3) 0)) ; places first object in place of (list 'x)
@@ -103749,6 +103760,7 @@ etc
 		  (free buf)
 		  result))
 	      "ZZZ")
+	(test (#_tolower 65) 97)
 
 	(define get-environment-variable getenv)
 	(define get-environment-variables getenvs)
