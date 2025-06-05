@@ -5963,7 +5963,6 @@ static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, in
   return(p);
 }
 #endif /* S7_DEBUGGING */
-/* -------------------------------- end internal debugging apparatus -------------------------------- */
 
 
 /* -------- wrappers -------- */
@@ -6952,6 +6951,7 @@ static void free_port_data(s7_scheme *sc, s7_pointer s1)
 }
 
 static void close_input_function_port(s7_scheme *sc, s7_pointer p);
+static void close_output_port(s7_scheme *sc, s7_pointer p);
 
 static void process_input_port(s7_scheme *sc, s7_pointer s1)
 {
@@ -6978,8 +6978,6 @@ static void process_input_port(s7_scheme *sc, s7_pointer s1)
     }
   liberate(sc, port_block(s1));
 }
-
-static void close_output_port(s7_scheme *sc, s7_pointer p);
 
 static void process_output_port(s7_scheme *sc, s7_pointer s1)
 {
@@ -7789,7 +7787,6 @@ static s7_int gc(s7_scheme *sc)
 
   mark_rootlet(sc);
   mark_owlet(sc);
-
   gc_mark(sc->code);
   if ((S7_DEBUGGING) && (!(sc->args))) {fprintf(stderr, "%d: sc->args is NULL\n", __LINE__); if (sc->stop_at_error) abort();}
   gc_mark(sc->args);
@@ -7835,7 +7832,6 @@ static s7_int gc(s7_scheme *sc)
   gc_mark(car(sc->qlist_2)); gc_mark(cadr(sc->qlist_2));
   gc_mark(car(sc->qlist_3));
   gc_mark(car(sc->u1_1));
-
   gc_mark(sc->rec_p1);
   gc_mark(sc->rec_p2);
 
@@ -9370,6 +9366,11 @@ static bool is_eq_initial_value(s7_pointer symbol, s7_pointer other)
   if (is_unspecified(init)) return(is_unspecified(other));
   if (is_c_macro(init)) return((is_c_macro(other)) && (c_macro_data(init) == c_macro_data(other)));
   return(false);
+}
+
+static bool is_eq_initial_c_function_data(s7_pointer symbol, s7_pointer s_func)
+{
+  return((is_c_function(s_func)) && (c_function_data(s_func) == c_function_data(initial_value(symbol))));
 }
 
 static void copy_initial_value(s7_scheme *sc, s7_pointer sym)
@@ -32503,7 +32504,7 @@ static s7_pointer g_with_input_from_string(s7_scheme *sc, s7_pointer args)
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->with_input_from_string_symbol, args, sc->type_names[T_STRING], 1));
-  if (is_eq_initial_value(sc->read_symbol, proc)) /* was global_value 11-June-24 */
+  if (is_eq_initial_c_function_data(sc->read_symbol, proc)) /* was global_value 11-June-24 */
     {
       if (string_length(str) == 0) return(eof_object);
       push_input_port(sc, current_input_port(sc));
@@ -48785,7 +48786,7 @@ s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer envir,
   len = 16 + name_len;
   internal_set_name = (char *)permalloc(sc, len);
   internal_set_name[0] = '\0';
-  catstrs_direct(internal_set_name, "[set-", name, "]", (const char *)NULL);
+  catstrs_direct(internal_set_name, "#<set-", name, ">", (const char *)NULL); /* was using #\[, 4-June-25 */
   get_func = s7_make_safe_function(sc, name, getter, get_req_args, get_opt_args, false, documentation);
   s7_define(sc, T_Let(envir), make_symbol(sc, name, name_len), get_func);
   set_func = s7_make_safe_function(sc, internal_set_name, setter, set_req_args, set_opt_args, false, documentation);
@@ -60024,14 +60025,14 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		if (optimize_op(body) == OP_AND_2A)
 		  {
 		    if ((fx_matches(caadr(body), sc->is_pair_symbol)) &&
-			(cadadr(body) == car(closure_args(opt1_lambda(arg)))))
+			(cadadr(body) == body))
 		      return(fx_safe_closure_s_and_pair);       /* lint arg: (len>1? init), args: (x) body: (and (pair? x) (pair? (cdr x))) */
 		    return(fx_safe_closure_s_and_2a);
 		  }
 		if (optimize_op(body) == HOP_SAFE_C_opSq_C)
 		  {
 		    if ((fn_proc(body) == g_cdr_let_ref) &&
-			(cadadr(body) == car(closure_args(opt1_lambda(arg)))))
+			(cadadr(body) == body))
 		      {
 			set_opt2_sym(cdr(arg), cadaddr(body));
 			return(fx_cdr_let_ref_s); /* (var-ref local-var) -> (let-ref (cdr v=local_var) 'ref) */
@@ -60247,7 +60248,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    return(with_fx(tree, (car(p) == sc->cddr_symbol) ? fx_cddr_u :
 			           ((car(p) == sc->is_positive_symbol) ? fx_is_positive_u :
 				     ((car(p) == sc->is_zero_symbol) ? fx_is_zero_u : fx_c_u_direct))));
-
 	  if (pfunc == fx_cdr_s)       return(with_fx(tree, fx_cdr_u));
 	  if (pfunc == fx_cadr_s)      return(with_fx(tree, fx_cadr_u));
 	  if (pfunc == fx_cddr_s)      return(with_fx(tree, fx_cddr_u));
@@ -60315,7 +60315,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 		set_opt3_direct(cdr(p), string_ref_p_p0);
 	      return(with_fx(tree, (opt3_direct(cdr(p)) == (s7_pointer)remainder_p_pi) ? fx_c_ti_remainder : fx_c_ti_direct));
 	    }
-
 	  if (pfunc == fx_is_eq_sc)    return(with_fx(tree, fx_is_eq_tc));
 	  if (pfunc == fx_add_s1)      return(with_fx(tree, fx_add_t1));
 	  if (pfunc == fx_add_si)      return(with_fx(tree, fx_add_ti));
@@ -61389,7 +61388,8 @@ static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
   s7_i_7pi_t pfunc = s7_i_7pi_function(s_func);
   if (!pfunc)
     {
-      if ((is_eq_initial_value(sc->vector_ref_symbol, s_func)) && (is_normal_symbol(cadr(expr)))) /* (vector-ref <int-vector> <int>)? */
+      if ((is_eq_initial_c_function_data(sc->vector_ref_symbol, s_func)) &&
+	  (is_normal_symbol(cadr(expr)))) /* (vector-ref <int-vector> <int>)? */
 	{
 	  const s7_pointer v_slot = s7_slot(sc, cadr(expr));
 	  if (is_slot(v_slot))
@@ -62229,7 +62229,7 @@ static bool i_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (!is_immutable_slot(settee)) &&
 	      ((!slot_has_setter(settee)) ||
 	       ((is_c_function(slot_setter(settee))) &&
-		((is_eq_initial_value(sc->is_integer_symbol, slot_setter(settee))) ||
+		((is_eq_initial_c_function_data(sc->is_integer_symbol, slot_setter(settee))) ||
 		 (c_function_call(slot_setter(settee)) == b_is_integer_setter)))))
 	    /* opt set! won't change type, and it is an integer now (and we might not hit opt_cell_set) */
 	    {
@@ -62519,7 +62519,7 @@ static bool d_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
   s7_d_7pi_t ifunc = s7_d_7pi_function(s_func); /* ifunc: float_vector_ref_d_7pi, s_func: global_value(sc->float_vector_ref_symbol) */
   if (!ifunc)
     {
-      if ((is_eq_initial_value(sc->vector_ref_symbol, s_func)) && (is_normal_symbol(cadr(expr))))  /* (vector-ref <float-vector> <int>)? */
+      if ((is_eq_initial_c_function_data(sc->vector_ref_symbol, s_func)) && (is_normal_symbol(cadr(expr))))  /* (vector-ref <float-vector> <int>)? */
 	{
 	  const s7_pointer v_slot = s7_slot(sc, cadr(expr));
 	  if (is_slot(v_slot))
@@ -64455,7 +64455,7 @@ static bool d_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (!is_immutable_slot(settee)) &&
 	      ((!slot_has_setter(settee)) ||
 	       ((is_c_function(slot_setter(settee))) &&
-		((is_eq_initial_value(sc->is_float_symbol, slot_setter(settee))) ||
+		((is_eq_initial_c_function_data(sc->is_float_symbol, slot_setter(settee))) ||
 		 (c_function_call(slot_setter(settee)) == b_is_float_setter)))))
 	    {
 	      opt_info *o1 = sc->opts[sc->pc];
@@ -67833,7 +67833,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	{
 	  /* a ridiculous experiment... */
 	  if ((car(target) == sc->port_string_symbol) &&
-	      (is_eq_initial_value(car(target), obj)) &&
+	      (is_eq_initial_c_function_data(car(target), obj)) &&
 	      (is_normal_symbol(index)) &&
 	      (opt_arg_type(sc, cddr(expr)) == sc->is_string_symbol))
 	    {
@@ -69992,7 +69992,7 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
 	{
 	  const s7_pointer body = closure_body(s_func);
 	  if ((is_null(cdr(body))) && (is_pair(car(body))) &&
-	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_value(sc->list_values_symbol, caar(body)))))
+	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_c_function_data(sc->list_values_symbol, caar(body)))))
 	    {
 	      const s7_pointer result = s7_macroexpand(sc, s_func, cdar(form));
 	      if (result == sc->F) return_false(sc, expr);
@@ -70080,7 +70080,7 @@ static bool int_optimize_1(s7_scheme *sc, s7_pointer form)
 	{
 	  const s7_pointer body = closure_body(s_func);
 	  if ((is_null(cdr(body))) && (is_pair(car(body))) &&
-	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_value(sc->list_values_symbol, caar(body)))))
+	      ((caar(body) == sc->list_symbol) || (caar(body) == sc->list_values_symbol) || (is_eq_initial_c_function_data(sc->list_values_symbol, caar(body)))))
 	    {
 	      s7_pointer result = s7_macroexpand(sc, s_func, cdar(form)); /* cdar(form) = arglist */
 	      if (result == sc->F) return_false(sc, expr);
@@ -73095,7 +73095,7 @@ static void init_choosers(s7_scheme *sc)
   f = set_function_chooser(sc->list_values_symbol, list_values_chooser);
   sc->simple_list_values = make_function_with_class(sc, f, "list-values", g_simple_list_values, 0, 0, true);
 
-  sc->restore_setter = s7_make_function(sc, "<restore-setter>", g_restore_setter, 1, 0, false, "map closure-setter restoration");
+  sc->restore_setter = s7_make_function(sc, "#<restore-setter>", g_restore_setter, 1, 0, false, "map closure-setter restoration (for dynamic-unwind)");
 }
 
 
@@ -73177,6 +73177,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
     }
 
+  /* fprintf(stderr, "%s: %s in %s %" ld64 "\n", __func__, display(sym), (err_code) ? display(err_code) : "no code", (err_code && (has_location(err_code))) ? pair_line_number(err_code) : -1); */
 #if WITH_LEVEN
   {
     const char *sym_name = symbol_name(sym);
@@ -73193,6 +73194,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      if (s7_int_abs(sym_len - symbol_name_length(cur_sym)) < 2)
 		{
 		  diff = levenshtein(sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
+		  if (sym_name[0] != symbol_name(cur_sym)[0]) diff++;
 		  /* fprintf(stderr, "%s %s -> %d\n", display(sym), display(cur_sym), diff); */
 		  if (diff < min_diff)
 		    {
@@ -73206,6 +73208,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
 	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
 	  }}}
+  /* PERHAPS: also built-in names hashed by length */
 #endif
 
   if (err_code) /* these cases look ok */
@@ -99898,8 +99901,8 @@ static void init_rootlet(s7_scheme *sc)
   sc->open_input_function_symbol =   defun("open-input-function",open_input_function,	1, 0, false);
   sc->open_output_function_symbol =  defun("open-output-function",open_output_function,	1, 0, false);
 
-  sc->closed_input_function = s7_make_safe_function(sc, "closed-input-function", g_closed_input_function_port, 2, 0, false, "input-function error"),
-  sc->closed_output_function = s7_make_safe_function(sc, "closed-output-function", g_closed_output_function_port, 1, 0, false, "output-function error"),
+  sc->closed_input_function = s7_make_safe_function(sc, "#<closed-input-function>", g_closed_input_function_port, 2, 0, false, "input-function error"),
+  sc->closed_output_function = s7_make_safe_function(sc, "#<closed-output-function>", g_closed_output_function_port, 1, 0, false, "output-function error"),
 
   sc->newline_symbol =               defun("newline",		newline,		0, 1, false);
   sc->write_symbol =                 defun("write",		write,			1, 1, false); set_is_translucent(sc->write_symbol);
@@ -100209,7 +100212,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->autoload_symbol =              defun("autoload",	        autoload,		2, 0, false);
   sc->eval_symbol =                  semisafe_defun("eval",	eval,			1, 1, false); set_func_is_definer(sc->eval_symbol);
   sc->eval_string_symbol =           semisafe_defun("eval-string", eval_string,		1, 1, false); set_func_is_definer(sc->eval_string_symbol);
-  sc->apply_symbol =                 unsafe_defun("apply",    apply,			1, 0, true); /* not semisafe */
+  sc->apply_symbol =                 unsafe_defun("apply",      apply,			1, 0, true); /* not semisafe */
   set_func_is_definer(sc->apply_symbol);
   /* yow... (apply (inlet) (f)) in do body where (f) returns '(define...) -- see s7test.scm under apply
    *   perhaps better: if closure returns a definer in some way set its name as a definer? even this is not fool-proof
@@ -101380,7 +101383,7 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.7
  * calls              37.5   37.5   37.1   37.3
  * sg                        55.8   55.3   55.3
- * tbig              175.8  148.1  145.5  145.1 [145.3 is_eq_initial_value]
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
@@ -101401,5 +101404,7 @@ int main(int argc, char **argv)
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
+ * does (let* loop ((i 0) :allow-other-keys) i) make sense? (let* loop ((i 0) :allow-other-keys) (loop 1 :x 2))
+ * unbound vars check built-ins (hashed by len for speed), t865: test.data 6544 bytes, 30 lines
  */
 

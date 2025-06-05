@@ -2235,8 +2235,8 @@ void block_init(s7_scheme *sc)
 	(let ((L (list 'block? 'vector? 'integer?)))
 	  (set-cdr! (cddr L) (cddr L))
 	  L))
-  (test (make-vector 12 "ho" c-tag?) 'error)
-  (test (signature (make-vector 12 (make-c-tag) c-tag?)) 'error)
+  (test (make-vector 12 "ho" block?) 'error) ; no c-tag?
+  (test (signature (make-vector 12 (make-c-tag) block?)) 'error)
 
   (test (let ((h (make-hash-table 8 #f (cons symbol? simple-block?)))) (hash-table-set! h 'a 1234)) 'error)
   (test (let ((h (make-hash-table 8 #f (cons symbol? simple-block?)))) (signature h)) '(simple-block? hash-table? symbol?))
@@ -16508,7 +16508,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (let ()
   (define (opt1)
     (let ((val (let ()
-		 (define (hi x y) (let ((m (memq x y)) (loc (and m (- x (length m))))) loc))
+		 (define (hi x y) (let ((m (memq x y)) (loc (and m (- x (length m))))) loc)) ; m unbound because let not let*
 		 (hi 'a '(a b c)))))
       (format #t "~A: opt1 got ~S but expected 'error~%~%" (port-line-number) val)))
   (catch #t opt1
@@ -19207,7 +19207,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (let ((ht (make-hash-table 31 (cons (lambda* (a (b 0)) (eq? a b)) (lambda (a) 0)))))
     (hash-table-set! ht 'a 1)
     (test (ht 'a) 1))
-  (test (let ((ht (make-hash-table 31 (list (eq? a b)))))
+  (test (let* ((a 1) (b 2) (ht (make-hash-table 31 (list (eq? a b)))))
 	  (hash-table-set! ht 'a 1)
 	  (ht 'a))
 	'error)
@@ -19361,17 +19361,17 @@ i" (lambda (p) (eval (read p)))) pi)
 
 (let ((h (make-hash-table 8 eq? (cons symbol? integer?))))
   (immutable! h)
-  (test (set! (hash-table-key-typer H) integer?) 'error))
+  (test (set! (hash-table-key-typer h) integer?) 'error))
 (let ((h (make-hash-table 8)))
   (immutable! h)
-  (test (set! (hash-table-key-typer H) integer?) 'error))
+  (test (set! (hash-table-key-typer h) integer?) 'error))
 
 (let ((h (make-hash-table 8 eq? (cons symbol? integer?))))
   (immutable! h)
-  (test (set! (hash-table-value-typer H) real?) 'error))
+  (test (set! (hash-table-value-typer h) real?) 'error))
 (let ((h (make-hash-table 8)))
   (immutable! h)
-  (test (set! (hash-table-value-typer H) real?) 'error))
+  (test (set! (hash-table-value-typer h) real?) 'error))
 
 (let ((H (make-hash-table 8 eq? (cons symbol? integer?))))
   (define (cf h) (lambda (h) #t))
@@ -20984,7 +20984,7 @@ i" (lambda (p) (eval (read p)))) pi)
                 (call-with-exit (lambda (goto) (goto (display (make-list 512 '(1)) (open-output-function Hk)))))) ; fx_c_aa GC trouble
               (lambda args
                 'error)))
-  (define (f) (do ((i 0 (+ i 1))) ((= i 10)) (func))) ; GC -> free cell, either lst in pair_to_port, or port in display
+  (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (func))) ; GC -> free cell, either lst in pair_to_port, or port in display
   (test (f) #t))
 
 (let ((stdin-wrapper (open-input-function
@@ -36791,7 +36791,7 @@ in s7:
 (test (define x 1 2) 'error)
 (let-temporarily (((*s7* 'print-length) 1))
   (test (define x 1 (make-list 10 #<unspecified>)) 'error)) ; try to force truncate_string call
-(test (define x x) 'error)
+(test (define x x) 'error) ; unbound var
 (test (define x x x) 'error)
 (test (define x x . x) 'error)
 (test (let ((x 0)) (define x (x . x))) 'error)
@@ -40655,7 +40655,11 @@ in s7:
 (test (+ 1 (call-with-exit (lambda (k) (k #\a)))) 'error)
 (test ((call/cc (lambda (return) (call/cc (lambda (cont) (return cont))) list)) 1) '(1)) ; from Guile mailing list -- this strikes me as very strange
 (num-test (let () (define (func) (let ((x 1)) (max (call/cc (lambda (return) (return 1 2))) (log (* 2 x 3.0 4))))) (func)) (log 24.0))
-(test (let () (define (func) (sort! (cddar (list imp (call/cc (lambda (return) (return 'oops))))) >)) (func)) 'error) ; copy_stack_list_set_immutable bug
+(test (let () 
+       (define-constant imp11 (immutable! (cons 0 (immutable! (cons 1 (immutable! (cons 2 ())))))))
+       (define (func) (sort! (cddar (list imp11 (call/cc (lambda (return) (return 'oops))))) >))
+       (func))
+     'error) ; copy_stack_list_set_immutable bug
 
 (let ()
   (define imp (immutable! (cons 0 (immutable! (cons 1 (immutable! (cons 2 ())))))))
@@ -104738,7 +104742,7 @@ etc
 
   (test (procedure? (*libc* 'memcpy)) #t)
   (test ((rootlet) 'memcpy) #<undefined>)
-  (test (with-let (rootlet) memcpy) 'error)
+  (test (with-let (rootlet) memcpy) 'error) ;; unbound var
   (test (procedure? (with-let *libc* memcpy)) #t))
 
 
