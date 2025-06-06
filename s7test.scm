@@ -30690,6 +30690,21 @@ in s7:
                     (string=? (substring (apply format #f info) 0 20) "unbound variable _p_"))
          (format *stderr* "frame2: ~S ~S~%" type (apply format #f info))))))
 
+(let ()
+  (define(f1) (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa))
+  (test (catch 'unbound-variable f1 (lambda (type info) (apply format #f info)))
+        "unbound variable aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa in (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)")
+  (define(f1a) (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1))
+  (test (catch 'unbound-variable f1a (lambda (type info) (apply format #f info)))
+        "unbound variable aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa in (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1)")
+  (define (f2) (q))
+  (test (catch 'unbound-variable f2 (lambda (type info) (apply format #f info)))
+        "unbound variable q in (q)")
+  (define (f3) (unlest (< 1 2) 3))
+  (test (catch 'unbound-variable f3 (lambda (type info) (apply format #f info)))
+        "unbound variable unlest in (unlest (< 1 2) 3), perhaps unless?"))
+
+
 (let ((y 0)) ; coverage test (do_no_body_fx_vars)
   (define (end x) (set! y x) (= y 3))
   (define (dot) (do ((i 0 (+ i 1)) (j 3)) ((or (< i 0) (end i)))))
