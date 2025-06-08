@@ -2216,9 +2216,11 @@ correct type.  In both cases, the returned carrier is the same across all iterat
 copy the carrier value if you need to save it.
 </p>
 
-<p>When an iterator reaches the end of its sequence, it returns #&lt;eof&gt;.  It used to
-return nil; I can't decide whether this change is an improvement.  If an iterator over a
-list notices that its list is circular, it returns #&lt;eof&gt;.  map and for-each use
+<p>When an iterator reaches the end of its sequence, it returns #&lt;eof&gt; by default.
+To change this value, set (*s7* 'iterator-at-end-value).
+If an iterator over a
+list notices that its list is circular, it returns the (*s7* 'iterator-at-end) value;
+map and for-each use
 iterators, so if you pass a circular list to either, it will stop eventually.  (An
 arcane consequence for method writers: specialize make-iterator, not map or for-each).
 </p>
@@ -2227,13 +2229,11 @@ arcane consequence for method writers: specialize make-iterator, not map or for-
 (define (find-if f sequence)
   (let ((iter (make-iterator sequence)))
     (do ((x (iter) (iter)))
-	((or (eof-object? x) (f x))
-	 (and (not (eof-object? x)) x)))))
+	((or (iterator-at-end? iter)
+             (f x))
+	 (and (not (iterator-at-end? iter))
+	      x)))))
 </pre>
-
-<p>But of course a sequence might contain #&lt;eof&gt;! So to be really safe, use iterator-at-end?
-instead of eof-object?.
-</p>
 
 <p>The argument to make-iterator can also be a function or macro.
 In this case, to be acceptable to iterate, the closure's environment must have a
@@ -5827,6 +5827,7 @@ default-rationalize-error     1e-12
 equivalent-float-epsilon      1e-15
 hash-table-float-epsilon      1e-12 (currently limited to less than 1e-3).
 hash-table-missing-key-value  #f
+iterator-at-end-value         #&lt;eof&gt;
 bignum-precision              bits for bignum floats (128)
 float-format-precision        digits to print for floats (16) in object-&gt;string and number-&gt;string
 default-random-state          the default arg for random

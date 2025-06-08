@@ -1,10 +1,10 @@
 #ifndef S7_H
 #define S7_H
 
-#define S7_VERSION "11.4"
+#define S7_VERSION "11.5"
 #define S7_DATE "9-June-2025"
 #define S7_MAJOR_VERSION 11
-#define S7_MINOR_VERSION 4
+#define S7_MINOR_VERSION 5
 
 #include <stdint.h>           /* for int64_t */
 
@@ -947,6 +947,7 @@ bool s7_is_bignum(s7_pointer obj);
  *
  *        s7 changes
  *
+ * 7-June:    *s7* 'hash-table-missing-key-value and 'iterator-at-end-value.
  * 3-Apr:     c-object-let.
  * 10-Mar-24: s7_make_int_vector_wrapper.
  * --------

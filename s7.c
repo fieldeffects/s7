@@ -1196,7 +1196,7 @@ struct s7_scheme {
   s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
   s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
-  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, hash_table_missing_key_value;
+  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, hash_table_missing_key_value, iterator_at_end_value;
 
   s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
   s7_pointer rec_resp, rec_slot1, rec_slot2, rec_slot3, rec_p1, rec_p2;
@@ -3533,15 +3533,14 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define iterator_current(p)            (T_Itr(p))->object.iter.cur
 #define iterator_carrier(p)            (T_Itr(p))->object.iter.cur
 #define iterator_is_at_end(p)          (!iter_ok(p))                /* ((full_type(T_Itr(p)) & T_ITER_OK) == 0) */
+#define iterator_at_end_value(Sc)      Sc->iterator_at_end_value
 
 #define pair_iterator_slow(p)          T_Lst((T_Itr_Pair(p))->object.iter.lw.slow)        /* applies only to pairs */
 #define pair_iterator_set_slow(p, Val) (T_Itr_Pair(p))->object.iter.lw.slow = T_Lst(Val)
 #define hash_iterator_entry(p)         (T_Itr_Hash(p))->object.iter.lw.entry      /* applies only to hash-tables */
 #define let_iterator_slot(p)           T_Sln((T_Itr_Let(p))->object.iter.lc.slot) /* applies only to lets */
 #define let_iterator_set_slot(p, Val)  (T_Itr_Let(p))->object.iter.lc.slot = T_Sln(Val)
-
-#define ITERATOR_END                   eof_object
-#define ITERATOR_END_NAME              "#<eof>"
+#define iterator_end                   sc->iterator_at_end_value
 
 #define is_input_port(p)               (type(p) == T_INPUT_PORT)
 #define is_output_port(p)              (type(p) == T_OUTPUT_PORT)
@@ -4723,7 +4722,7 @@ typedef enum {sl_no_field=0, sl_accept_all_keyword_arguments, sl_autoloading, sl
 	      sl_expansions, sl_filenames, sl_file_names, sl_float_format_precision, sl_free_heap_size, sl_gc_freed, sl_gc_info,
 	      sl_gc_protected_objects, sl_gc_resize_heap_by_4_fraction, sl_gc_resize_heap_fraction, sl_gc_stats, sl_gc_temps_size,
 	      sl_gc_total_freed, sl_hash_table_float_epsilon, sl_hash_table_missing_key_value, sl_heap_size, sl_history, sl_history_enabled,
-	      sl_history_size, sl_initial_string_port_length, sl_major_version, sl_max_heap_size, sl_max_list_length,
+	      sl_history_size, sl_initial_string_port_length, sl_iterator_at_end_value, sl_major_version, sl_max_heap_size, sl_max_list_length,
 	      sl_max_stack_size, sl_max_string_length, sl_max_string_port_length, sl_max_vector_dimensions, sl_max_vector_length,
 	      sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum, sl_muffle_warnings,
 	      sl_number_separator, sl_openlets, sl_output_file_port_length, sl_print_length, sl_profile, sl_profile_info,
@@ -4737,7 +4736,7 @@ static const char *starlet_names[sl_num_fields] =
    "expansions?", "filenames", "file-names", "float-format-precision", "free-heap-size", "gc-freed", "gc-info",
    "gc-protected-objects", "gc-resize-heap-by-4-fraction", "gc-resize-heap-fraction", "gc-stats", "gc-temps-size",
    "gc-total-freed", "hash-table-float-epsilon", "hash-table-missing-key-value", "heap-size", "history", "history-enabled",
-   "history-size", "initial-string-port-length", "major-version", "max-heap-size", "max-list-length",
+   "history-size", "initial-string-port-length", "iterator-at-end-value", "major-version", "max-heap-size", "max-list-length",
    "max-stack-size", "max-string-length", "max-string-port-length", "max-vector-dimensions", "max-vector-length",
    "memory-usage", "minor-version", "most-negative-fixnum", "most-positive-fixnum", "muffle-warnings?",
    "number-separator", "openlets", "output-file-port-length", "print-length", "profile", "profile-info",
@@ -30642,8 +30641,7 @@ static const port_functions_t stderr_functions =
 
 static s7_pointer alloc_standard_output_port(s7_scheme *sc)
 {
-  s7_pointer pt;
-  pt = alloc_pointer(sc);
+  const s7_pointer pt = alloc_pointer(sc);
   set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
   port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
   port_type(pt) = file_port;
@@ -32754,20 +32752,20 @@ static s7_pointer iterator_copy(s7_scheme *sc, s7_pointer p)
   return(iter);
 }
 
-static s7_pointer iterator_finished(s7_scheme *sc, s7_pointer iterator) {return(ITERATOR_END);}
+static s7_pointer iterator_finished(s7_scheme *sc, s7_pointer iterator) {return(iterator_end);}
 
-static s7_pointer iterator_quit(s7_pointer iterator)
+static s7_pointer iterator_quit(s7_scheme *sc, s7_pointer iterator)
 {
   iterator_next(iterator) = iterator_finished;
   clear_iter_ok(iterator);
-  return(ITERATOR_END);
+  return(iterator_end);
 }
 
 static s7_pointer let_iterate_uncarried(s7_scheme *sc, s7_pointer iterator)
 {
   s7_pointer slot = let_iterator_slot(iterator);
   if (!tis_slot(slot))
-    return(iterator_quit(iterator));
+    return(iterator_quit(sc, iterator));
   let_iterator_set_slot(iterator, next_slot(slot));
   return(cons(sc, slot_symbol(slot), slot_value(slot)));
 }
@@ -32776,7 +32774,7 @@ static s7_pointer let_iterate_carried(s7_scheme *sc, s7_pointer iterator)
 {
   s7_pointer p, slot = let_iterator_slot(iterator);
   if (!tis_slot(slot))
-    return(iterator_quit(iterator));
+    return(iterator_quit(sc, iterator));
   let_iterator_set_slot(iterator, next_slot(slot));
   p = iterator_carrier(iterator);
   set_car(p, slot_symbol(slot));
@@ -32823,28 +32821,28 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
       clear_weak_hash_iterator(iterator);
       weak_hash_iters(table)--;
     }
-  return(iterator_quit(iterator));
+  return(iterator_quit(sc, iterator));
 }
 
 static s7_pointer string_iterate(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(chars[(uint8_t)(string_value(iterator_sequence(obj))[iterator_position(obj)++])]);
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer byte_vector_iterate(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(small_int(byte_vector(iterator_sequence(obj), iterator_position(obj)++)));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer float_vector_iterate_uncarried(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(make_real(sc, float_vector(iterator_sequence(obj), iterator_position(obj)++)));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer float_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
@@ -32855,14 +32853,14 @@ static s7_pointer float_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
       return(iterator_carrier(obj));
     }
   clear_mutable_number(iterator_carrier(obj));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer complex_vector_iterate_uncarried(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(c_complex_to_s7(sc, complex_vector(iterator_sequence(obj), iterator_position(obj)++)));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer complex_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
@@ -32877,14 +32875,14 @@ static s7_pointer complex_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
 #endif
     }
   clear_mutable_number(iterator_carrier(obj));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer int_vector_iterate_uncarried(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(make_integer(sc, int_vector(iterator_sequence(obj), iterator_position(obj)++)));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer int_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
@@ -32895,14 +32893,14 @@ static s7_pointer int_vector_iterate_carried(s7_scheme *sc, s7_pointer obj)
       return(iterator_carrier(obj));
     }
   clear_mutable_integer(iterator_carrier(obj));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer vector_iterate(s7_scheme *sc, s7_pointer obj)
 {
   if (iterator_position(obj) < iterator_length(obj))
     return(vector_element(iterator_sequence(obj), iterator_position(obj)++));
-  return(iterator_quit(obj));
+  return(iterator_quit(sc, obj));
 }
 
 static s7_pointer closure_iterate(s7_scheme *sc, s7_pointer obj)
@@ -32927,7 +32925,7 @@ static s7_pointer closure_iterate(s7_scheme *sc, s7_pointer obj)
    */
   s7_pointer result = s7_call(sc, iterator_sequence(obj), sc->nil);
   /* this can't use s7_apply_function -- we need to catch the error handler's longjmp here */
-  if (result == ITERATOR_END)
+  if (result == iterator_end)
     {
       iterator_next(obj) = iterator_finished;
       clear_iter_ok(obj);
@@ -32938,14 +32936,14 @@ static s7_pointer closure_iterate(s7_scheme *sc, s7_pointer obj)
 static s7_pointer c_object_iterate(s7_scheme *sc, s7_pointer obj)
 {
   s7_pointer result, p, cur;
-  if (iterator_position(obj) >= iterator_length(obj)) return(iterator_quit(obj));
+  if (iterator_position(obj) >= iterator_length(obj)) return(iterator_quit(sc, obj));
   p = iterator_sequence(obj);
   cur = iterator_carrier(obj);
   set_car(cur, p);
   set_car(cdr(cur), wrap_integer(sc, iterator_position(obj))); /* was make_integer 7-May-25, c_object_ref->c_object_getter is c_function in scheme? */
   result = (*(c_object_ref(sc, p)))(sc, cur);
   iterator_position(obj)++;
-  if (result == ITERATOR_END)
+  if (result == iterator_end)
     {
       iterator_next(obj) = iterator_finished;
       clear_iter_ok(obj);
@@ -32957,7 +32955,7 @@ static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer obj);
 static s7_pointer pair_iterate(s7_scheme *sc, s7_pointer obj)
 {
   s7_pointer result;
-  if (!is_pair(iterator_current(obj))) return(iterator_quit(obj));
+  if (!is_pair(iterator_current(obj))) return(iterator_quit(sc, obj));
   result = car(iterator_current(obj));
   iterator_current(obj) = cdr(iterator_current(obj));
   if (iterator_current(obj) == pair_iterator_slow(obj))
@@ -32969,7 +32967,7 @@ static s7_pointer pair_iterate(s7_scheme *sc, s7_pointer obj)
 static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer obj)
 {
   s7_pointer result;
-  if (!is_pair(iterator_current(obj))) return(iterator_quit(obj));
+  if (!is_pair(iterator_current(obj))) return(iterator_quit(sc, obj));
   result = car(iterator_current(obj));
   iterator_current(obj) = cdr(iterator_current(obj));
   if (iterator_current(obj) == pair_iterator_slow(obj))
@@ -33130,7 +33128,7 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer e)
 static s7_pointer g_make_iterator(s7_scheme *sc, s7_pointer args)
 {
   #define H_make_iterator "(make-iterator sequence carrier) returns an iterator object that returns the next value \
-in the sequence each time it is called.  When it reaches the end, it returns " ITERATOR_END_NAME ".  In some cases, \
+in the sequence each time it is called.  When it reaches the end, it returns (*s7* 'iterator-at-end-value), #<eof> by default.  In some cases, \
 the iterator either returns two values in a cons (if the sequence is a hash-table, the cons has the key and value), \
 in others the iterator normally returns an s7_cell created for the value (for example, a float-vector stores data as \
 doubles, but for each value, the iterator returns an s7 object).  To avoid all this allocation, 'carrier' can be a cons \
@@ -33216,7 +33214,7 @@ or #t; in the latter case s7 chooses an appropriate value."
 /* -------------------------------- iterate -------------------------------- */
 static s7_pointer g_iterate(s7_scheme *sc, s7_pointer args)
 {
-  #define H_iterate "(iterate obj) returns the next element from the iterator obj, or " ITERATOR_END_NAME "."
+  #define H_iterate "(iterate obj) returns the next element from the iterator obj, or (*s7* 'iterator-at-end-value), #<eof> by default."
   #define Q_iterate s7_make_signature(sc, 2, sc->T, sc->is_iterator_symbol)
   s7_pointer iter = car(args);
   if (!is_iterator(iter))
@@ -33233,13 +33231,6 @@ static s7_pointer iterate_p_p(s7_scheme *sc, s7_pointer iter)
 
 s7_pointer s7_iterate(s7_scheme *sc, s7_pointer obj) {return((iterator_next(obj))(sc, obj));}
 
-bool s7_iterator_is_at_end(s7_scheme *sc, s7_pointer obj)
-{
-  if (!is_iterator(obj))
-    sole_arg_wrong_type_error_nr(sc, sc->iterator_is_at_end_symbol, obj, sc->type_names[T_ITERATOR]);
-  return(!iter_ok(obj));
-}
-
 static bool op_implicit_iterate(s7_scheme *sc)
 {
   s7_pointer s = lookup_checked(sc, car(sc->code));
@@ -33250,6 +33241,13 @@ static bool op_implicit_iterate(s7_scheme *sc)
 
 
 /* -------------------------------- iterator-at-end? -------------------------------- */
+bool s7_iterator_is_at_end(s7_scheme *sc, s7_pointer obj)
+{
+  if (!is_iterator(obj))
+    sole_arg_wrong_type_error_nr(sc, sc->iterator_is_at_end_symbol, obj, sc->type_names[T_ITERATOR]);
+  return(!iter_ok(obj));
+}
+
 static bool iterator_is_at_end_b_7p(s7_scheme *sc, s7_pointer obj)
 {
   if (!is_iterator(obj))
@@ -35635,34 +35633,34 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 
 static void write_macro_readably(s7_scheme *sc, s7_pointer obj, s7_pointer port)
 {
-  const s7_pointer body = closure_body(obj), arglist = closure_pars(obj);
+  const s7_pointer body = closure_body(obj), parlist = closure_pars(obj);
   /* this doesn't handle recursive macros well -- we need letrec or the equivalent as in write_closure_readably */
   /*   (letrec ((m2 (macro (x) `(if (> ,x 0) (m2 (- ,x 1)) 32)))) (object->string m2 :readable)) */
 
   port_write_string(port)(sc, (is_either_macro(obj)) ? "(macro" : "(bacro", 6, port);
   if ((is_macro_star(obj)) || (is_bacro_star(obj)))
     port_write_character(port)(sc, '*', port);
-  if (is_symbol(arglist))
+  if (is_symbol(parlist))
     {
       port_write_character(port)(sc, ' ', port);
-      port_write_string(port)(sc, symbol_name(arglist), symbol_name_length(arglist), port);
+      port_write_string(port)(sc, symbol_name(parlist), symbol_name_length(parlist), port);
       port_write_character(port)(sc, ' ', port);
     }
   else
-    if (is_pair(arglist))
+    if (is_pair(parlist))
       {
-	s7_pointer expr;
+	s7_pointer pars;
 	port_write_string(port)(sc, " (", 2, port);
-	for (expr = arglist; is_pair(expr); expr = cdr(expr))
+	for (pars = parlist; is_pair(pars); pars = cdr(pars))
 	  {
-	    object_to_port(sc, car(expr), port, p_write, NULL);
-	    if (is_pair(cdr(expr)))
+	    object_to_port(sc, car(pars), port, p_write, NULL);
+	    if (is_pair(cdr(pars)))
 	      port_write_character(port)(sc, ' ', port);
 	  }
-	if (!is_null(expr))
+	if (!is_null(pars))
 	  {
 	    port_write_string(port)(sc, " . ", 3, port);
-	    object_to_port(sc, expr, port, p_write, NULL);
+	    object_to_port(sc, pars, port, p_write, NULL);
 	  }
 	port_write_string(port)(sc, ") ", 2, port);
       }
@@ -35891,7 +35889,7 @@ static void write_closure_readably_1(s7_scheme *sc, s7_pointer obj, s7_pointer a
 static void write_closure_readably(s7_scheme *sc, s7_pointer obj, s7_pointer port, shared_info_t *ci)
 {
   const s7_pointer body = closure_body(obj);
-  s7_pointer arglist = closure_pars(obj);
+  s7_pointer parlist = closure_pars(obj);
   s7_pointer pe, local_slots, setter = NULL, obj_slot = NULL;
   s7_int gc_loc;
   bool sent_let = false, sent_letrec = false;
@@ -35903,33 +35901,33 @@ static void write_closure_readably(s7_scheme *sc, s7_pointer obj, s7_pointer por
 	  port_write_string(port)(sc, "#<write_closure_readably: body is cyclic>", 41, port); /* not s7_error here! */
 	  return;
 	}
-      if ((!ci) && (is_pair(arglist)))
+      if ((!ci) && (is_pair(parlist)))
 	{ /* (format #f "~W" (make-hook (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)))) */
 	  shared_info_t *new_ci = make_shared_info(sc);
 	  clear_shared_info(new_ci);
-	  if (collect_shared_info(sc, new_ci, arglist, false))
+	  if (collect_shared_info(sc, new_ci, parlist, false))
 	    {
 	      free_shared_info(new_ci);
-	      port_write_string(port)(sc, "#<write_closure_readably: arglist is cyclic>", 44, port); /* not s7_error here! */
+	      port_write_string(port)(sc, "#<write_closure_readably: parameter list is cyclic>", 51, port); /* not s7_error here! */
 	      return;
 	    }
 	  free_shared_info(new_ci);
 	}}
-  if (is_symbol(arglist)) arglist = set_dlist_1(sc, arglist);
+  if (is_symbol(parlist)) parlist = set_dlist_1(sc, parlist);
   pe = closure_let(obj);
 
   gc_loc = gc_protect_1(sc, sc->nil);
-  collect_locals(sc, body, pe, arglist, gc_loc);   /* collect locals used only here (and below) */
-  collect_specials(sc, pe, arglist, gc_loc);
+  collect_locals(sc, body, pe, parlist, gc_loc);   /* collect locals used only here (and below) */
+  collect_specials(sc, pe, parlist, gc_loc);
 
   if (s7_is_dilambda(obj))
     {
       setter = closure_setter(obj);
-      if (has_closure_let(setter))                 /* collect args etc so need the arglist */
+      if (has_closure_let(setter))                 /* collect args etc so need the parameter list */
 	{
-	  arglist = closure_pars(setter);
-	  if (is_symbol(arglist)) arglist = set_dlist_1(sc, arglist);
-	  collect_locals(sc, closure_body(setter), pe, arglist, gc_loc);
+	  parlist = closure_pars(setter);
+	  if (is_symbol(parlist)) parlist = set_dlist_1(sc, parlist);
+	  collect_locals(sc, closure_body(setter), pe, parlist, gc_loc);
 	}}
 
   local_slots = T_Lst(gc_protected_at(sc, gc_loc)); /* possibly a list of slots */
@@ -36732,7 +36730,7 @@ static s7_pointer new_format_port(s7_scheme *sc)
   const s7_int len = FORMAT_PORT_LENGTH;
   block_t *block = mallocate(sc, len);
   block_t *b = mallocate_port(sc);
-  s7_pointer port = alloc_pointer(sc);
+  const s7_pointer port = alloc_pointer(sc);
   set_full_type(port, T_OUTPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
@@ -47525,7 +47523,7 @@ static c_proc_t *alloc_semipermanent_function(s7_scheme *sc)
 
 static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f, s7_int req, s7_int opt, bool rst, const char *doc) /* called only in s7_make_function */
 {
-  s7_pointer func = (s7_pointer)alloc_pointer(sc);
+  const s7_pointer func = (s7_pointer)alloc_pointer(sc);
   set_full_type(func, ((req == 0) && (rst)) ? T_C_RST_NO_REQ_FUNCTION : T_C_FUNCTION);
 
   c_function_data(func) = alloc_semipermanent_function(sc);
@@ -48898,9 +48896,9 @@ static int32_t closure_arity_to_int(s7_scheme *sc, s7_pointer clo)
   if (closure_arity_unknown(clo))
     {
       int32_t i;
-      s7_pointer b;
-      for (i = 0, b = closure_pars(clo); is_pair(b); i++, b = cdr(b)) {};
-      if (is_null(b))
+      s7_pointer pars = closure_pars(clo);
+      for (i = 0; is_pair(pars); i++, pars = cdr(pars)) {};
+      if (is_null(pars))
 	closure_set_arity(clo, i);
       else
 	{
@@ -52693,7 +52691,7 @@ static s7_pointer iterator_to_list(s7_scheme *sc, s7_pointer obj)
   while (true)
     {
       const s7_pointer val = s7_iterate(sc, obj);
-      if ((val == ITERATOR_END) &&
+      if ((val == iterator_end) &&
 	  (iterator_is_at_end(obj)))
 	{
 	  if (is_pair(result)) unstack_gc_protect(sc);
@@ -72252,7 +72250,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 			      slot_symbol(stack_top_args(sc)), set_ulist_1(sc, sc->values_symbol, args));
 
     case OP_AND_P1:
-    case OP_AND_SAFE_P_REST: /* from OP_AND_SAFE_P1 or P2 */
+    case OP_AND_SAFE_P_REST:       /* from OP_AND_SAFE_P1 or P2 */
       for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	if (car(arglist) == sc->F)
 	  return(sc->F);
@@ -73273,7 +73271,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		  }}}
 	if (min_sym)
 	  {
-	    if (S7_DEBUGGING) fprintf(stderr, " leven: %s -> %s %s (%d)\n", display(sym), display(min_sym), (err_code) ? display(err_code) : "no code", min_diff);
+	    /* if (S7_DEBUGGING) fprintf(stderr, " leven: %s -> %s %s (%d)\n", display(sym), display(min_sym), (err_code) ? display(err_code) : "no code", min_diff); */
 	    if (err_code)
 	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
 	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
@@ -81480,7 +81478,7 @@ static bool op_define_unchecked(s7_scheme *sc)
 
 static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer func_name, s7_pointer outer_let)
 {
-  s7_pointer new_let, arg;
+  s7_pointer new_let, pars;
   new_cell_no_check(sc, new_let, T_LET | T_FUNCLET);
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, outer_let);
@@ -81488,8 +81486,8 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
   funclet_set_function(new_let, func_name); /* *function* returns at least funclet_function */
   let_set_slots(new_let, slot_end);
 
-  arg = closure_pars(new_func);
-  if (is_null(arg))
+  pars = closure_pars(new_func);
+  if (is_null(pars))
     {
       let_set_slots(new_let, slot_end);
       return(new_let);
@@ -81500,25 +81498,25 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
       s7_pointer last_slot = NULL;
       if (is_closure(new_func))
 	{
-	  if (is_pair(arg))
+	  if (is_pair(pars))
 	    {
-	      last_slot = make_slot(sc, car(arg), sc->nil);
+	      last_slot = make_slot(sc, car(pars), sc->nil);
 	      slot_set_next(last_slot, slot_end);
 	      let_set_slots(new_let, last_slot);
-	      symbol_set_local_slot(car(arg), let_id(new_let), last_slot);
-	      for (arg = cdr(arg); is_pair(arg); arg = cdr(arg))
-		last_slot = add_slot_at_end(sc, let_id(new_let), last_slot, car(arg), sc->nil);
+	      symbol_set_local_slot(car(pars), let_id(new_let), last_slot);
+	      for (pars = cdr(pars); is_pair(pars); pars = cdr(pars))
+		last_slot = add_slot_at_end(sc, let_id(new_let), last_slot, car(pars), sc->nil);
 	    }
-	  if (is_symbol(arg))
+	  if (is_symbol(pars))
 	    {
 	      if (last_slot)
-		last_slot = add_slot_checked_at_end(sc, let_id(new_let), last_slot, arg, sc->nil);
+		last_slot = add_slot_checked_at_end(sc, let_id(new_let), last_slot, pars, sc->nil);
 	      else
 		{
-		  last_slot = make_slot(sc, arg, sc->nil);
+		  last_slot = make_slot(sc, pars, sc->nil);
 		  slot_set_next(last_slot, slot_end);
 		  let_set_slots(new_let, last_slot);
-		  symbol_set_local_slot(arg, let_id(new_let), last_slot);
+		  symbol_set_local_slot(pars, let_id(new_let), last_slot);
 		}
 	      set_is_rest_slot(last_slot);
 	    }}
@@ -81526,9 +81524,9 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
 	{
 	  s7_pointer slot, first_default = sc->nil;
 	  let_set_slots(new_let, slot_end);
-	  for (; is_pair(arg); arg = cdr(arg))
+	  for (; is_pair(pars); pars = cdr(pars))
 	    {
-	      s7_pointer par = car(arg);
+	      s7_pointer par = car(pars);
 	      if (is_pair(par))
 		{
 		  const s7_pointer val = cadr(par);
@@ -81545,8 +81543,8 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
 		  {
 		    if (par == sc->rest_keyword)
 		      {
-			arg = cdr(arg);
-			slot = add_slot_checked(sc, new_let, car(arg), sc->nil);
+			pars = cdr(pars);
+			slot = add_slot_checked(sc, new_let, car(pars), sc->nil);
 			slot_set_expression(slot, sc->nil);
 		      }}
 		else
@@ -81554,9 +81552,9 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
 		    slot = add_slot_checked(sc, new_let, par, sc->nil);
 		    slot_set_expression(slot, sc->F);
 		  }}
-	  if (is_symbol(arg))
+	  if (is_symbol(pars))
 	    {
-	      slot = add_slot_checked(sc, new_let, arg, sc->nil);     /* set up rest arg */
+	      slot = add_slot_checked(sc, new_let, pars, sc->nil);     /* set up rest pars */
 	      set_is_rest_slot(slot);
 	      slot_set_expression(slot, sc->nil);
 	    }
@@ -81567,7 +81565,7 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
 	    }}
       set_immutable_let(new_let);
     }
-  else let_set_slots(new_let, slot_end); /* if unsafe closure, arg-holding-let will be created on each call */
+  else let_set_slots(new_let, slot_end); /* if unsafe closure, parameter-holding-let will be created on each call */
   return(new_let);
 }
 
@@ -87864,10 +87862,10 @@ static inline bool apply_safe_closure_star_1(s7_scheme *sc)  /* -------- define*
 
 static bool apply_unsafe_closure_star_1(s7_scheme *sc)
 {
-  s7_pointer p, top = sc->nil;
-  for (p = closure_pars(sc->code); is_pair(p); p = cdr(p))
+  s7_pointer pars, top = sc->nil;
+  for (pars = closure_pars(sc->code); is_pair(pars); pars = cdr(pars))
     {
-      const s7_pointer par = car(p);
+      const s7_pointer par = car(pars);
       if (is_pair(par))           /* parameter has a default value */
 	{
 	  s7_pointer slot;
@@ -87890,11 +87888,11 @@ static bool apply_unsafe_closure_star_1(s7_scheme *sc)
 	else
 	  if (par == sc->rest_keyword) /* else it's :allow-other-keys? */
 	    {
-	      set_is_rest_slot(add_slot_checked(sc, sc->curlet, cadr(p), sc->nil));
-	      p = cdr(p);
+	      set_is_rest_slot(add_slot_checked(sc, sc->curlet, cadr(pars), sc->nil));
+	      pars = cdr(pars);
 	    }}
-  if (is_symbol(p))
-    set_is_rest_slot(add_slot_checked(sc, sc->curlet, p, sc->nil));     /* set up rest arg */
+  if (is_symbol(pars))
+    set_is_rest_slot(add_slot_checked(sc, sc->curlet, pars, sc->nil));     /* set up rest arg */
   let_set_slots(sc->curlet, reverse_slots(let_slots(sc->curlet)));
   return(set_star_args(sc, top));
 }
@@ -87902,10 +87900,10 @@ static bool apply_unsafe_closure_star_1(s7_scheme *sc)
 static void apply_macro_star_1(s7_scheme *sc)
 {
   /* here the defaults (if any) are not evalled, and there is not an existing let */
-  s7_pointer p;
-  for (p = closure_pars(sc->code); is_pair(p); p = cdr(p))
+  s7_pointer pars;
+  for (pars = closure_pars(sc->code); is_pair(pars); pars = cdr(pars))
     {
-      const s7_pointer par = car(p);
+      const s7_pointer par = car(pars);
       if (is_pair(par))
 	add_slot_checked(sc, sc->curlet, car(par), cadr(par));
       else
@@ -87914,11 +87912,11 @@ static void apply_macro_star_1(s7_scheme *sc)
 	else
 	  if (par == sc->rest_keyword)
 	    {
-	      set_is_rest_slot(add_slot_checked(sc, sc->curlet, cadr(p), sc->nil));
-	      p = cdr(p);
+	      set_is_rest_slot(add_slot_checked(sc, sc->curlet, cadr(pars), sc->nil));
+	      pars = cdr(pars);
 	    }}
-  if (is_symbol(p))
-    set_is_rest_slot(add_slot_checked(sc, sc->curlet, p, sc->nil));
+  if (is_symbol(pars))
+    set_is_rest_slot(add_slot_checked(sc, sc->curlet, pars, sc->nil));
   let_set_slots(sc->curlet, reverse_slots(let_slots(sc->curlet)));
   lambda_star_set_args(sc);
   sc->code = T_Pair(closure_body(sc->code));
@@ -89077,14 +89075,14 @@ static /* inline */ void op_closure_ns(s7_scheme *sc) /* called once in eval, lg
    */
   s7_pointer args = cdr(sc->code), last_slot;
   const s7_pointer f = opt1_lambda(sc->code);
-  s7_pointer p = closure_pars(f);
+  s7_pointer pars = closure_pars(f);
   const s7_pointer e = inline_make_let(sc, closure_let(f));
   const s7_int id = let_id(e);
   begin_temp(sc->y, e);
-  add_slot_unchecked(sc, e, car(p), lookup(sc, car(args)), id);
+  add_slot_unchecked(sc, e, car(pars), lookup(sc, car(args)), id);
   last_slot = let_slots(e);
   args = cdr(args);
-  for (s7_pointer p1 = cdr(p); is_pair(p1); p1 = cdr(p1), args = cdr(args))
+  for (s7_pointer p1 = cdr(pars); is_pair(p1); p1 = cdr(p1), args = cdr(args))
     last_slot = add_slot_at_end(sc, id, last_slot, car(p1), lookup(sc, car(args))); /* main such call in lt (fx_s is 1/2, this is 1/5 of all calls) */
   set_curlet(sc, e);
   end_temp(sc->y);
@@ -92452,21 +92450,21 @@ static void op_any_closure_np_end(s7_scheme *sc)
     }
   else
     {
-      s7_pointer p = closure_pars(f), last_slot;
+      s7_pointer pars = closure_pars(f), last_slot;
       const s7_pointer e = inline_make_let(sc, closure_let(f));
       begin_temp(sc->y, e);
       id = let_id(e);
-      last_slot = make_slot(sc, car(p), car(sc->args));
+      last_slot = make_slot(sc, car(pars), car(sc->args));
       slot_set_next(last_slot, slot_end);
       let_set_slots(e, last_slot);
-      symbol_set_local_slot(car(p), id, last_slot);
-      for (p = cdr(p), args = cdr(sc->args); is_pair(p); p = cdr(p), args = cdr(args))
-	last_slot = add_slot_at_end(sc, id, last_slot, car(p), car(args)); /* sets last_slot, don't free sc->args -- used below */
+      symbol_set_local_slot(car(pars), id, last_slot);
+      for (pars = cdr(pars), args = cdr(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args))
+	last_slot = add_slot_at_end(sc, id, last_slot, car(pars), car(args)); /* sets last_slot, don't free sc->args -- used below */
       set_curlet(sc, e);
       end_temp(sc->y);
-      if ((S7_DEBUGGING) && ((is_pair(p)) || (is_pair(args))))
-	fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(p), display(args));
-      if (is_pair(p))
+      if ((S7_DEBUGGING) && ((is_pair(pars)) || (is_pair(args))))
+	fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(pars), display(args));
+      if (is_pair(pars))
 	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, not_enough_arguments_string, sc->code, sc->args));
     }
   if (is_pair(args))  /* these checks are needed because multiple-values might evade earlier arg num checks */
@@ -94579,7 +94577,6 @@ static bool op_unknown_np(s7_scheme *sc)
   if (!f) unbound_variable_error_nr(sc, head);
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: %s %s %s\n",
 			     __func__, __LINE__, display_truncated(f), type_name(sc, f, no_article), display_truncated(sc->code));
-
   switch (type(f))
     {
     case T_C_FUNCTION:
@@ -96878,7 +96875,6 @@ void s7_heap_analyze(s7_scheme *sc)
 	s7_pointer p = *tmps++;
 	mark_holdee(NULL, p, "gc temp");
       }}
-
   mark_holdee(NULL, sc->v, "sc->v");
   mark_holdee(NULL, sc->w, "sc->w");
   mark_holdee(NULL, sc->x, "sc->x");
@@ -97133,7 +97129,7 @@ static s7_pointer make_starlet(s7_scheme *sc)  /* *s7* is semipermanent -- 20-Ma
 {
   const s7_pointer slot1 = make_semipermanent_slot(sc, sc->let_set_fallback_symbol, s7_make_function(sc, "s7-let-set", g_starlet_set_fallback, 3, 0, false, "*s7* writer"));
   const s7_pointer slot2 = make_semipermanent_slot(sc, sc->let_ref_fallback_symbol, s7_make_function(sc, "s7-let-ref", g_starlet_ref_fallback, 2, 0, false, "*s7* reader"));
-  s7_pointer star = alloc_pointer(sc);
+  const s7_pointer star = alloc_pointer(sc);
   set_full_type(star, T_LET | T_SAFE_PROCEDURE | T_UNHEAP | T_HAS_METHODS | T_HAS_LET_REF_FALLBACK | T_HAS_LET_SET_FALLBACK);
   let_set_id(star, ++sc->let_number);
   let_set_outlet(star, sc->rootlet);
@@ -97697,6 +97693,7 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_history_enabled:               return(make_boolean(sc, s7_history_enabled(sc)));
     case sl_history_size:                  return(make_integer(sc, sc->history_size));
     case sl_initial_string_port_length:    return(make_integer(sc, sc->initial_string_port_length));
+    case sl_iterator_at_end_value:         return(sc->iterator_at_end_value);
     case sl_major_version:                 return(make_integer(sc, S7_MAJOR_VERSION));
     case sl_minor_version:                 return(make_integer(sc, S7_MINOR_VERSION));
     case sl_max_heap_size:                 return(make_integer(sc, sc->max_heap_size));
@@ -97761,7 +97758,7 @@ static s7_pointer starlet_iterate(s7_scheme *sc, s7_pointer iterator)
   s7_pointer symbol, value;
   iterator_position(iterator)++;
   if (iterator_position(iterator) >= sl_num_fields)
-    return(iterator_quit(iterator));
+    return(iterator_quit(sc, iterator));
   symbol = make_symbol_with_strlen(sc, starlet_names[iterator_position(iterator)]);
 
   if ((iterator_position(iterator) == sl_stack) ||
@@ -98285,6 +98282,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_history_enabled:               return(sl_set_history_enabled(sc, sym, val));
     case sl_history_size:                  return(sl_set_history_size(sc, sym, val));
     case sl_initial_string_port_length:    return(sl_set_initial_string_port_length(sc, sym, val));
+    case sl_iterator_at_end_value:         sc->iterator_at_end_value = val; return(val);
     case sl_major_version:                 sl_unsettable_error_nr(sc, sym);
     case sl_minor_version:                 sl_unsettable_error_nr(sc, sym);
     case sl_max_heap_size:                 return(sl_set_max_heap_size(sc, sym, val));
@@ -100788,6 +100786,7 @@ s7_scheme *s7_init(void)
   sc->number_separator = '\0';
   sc->default_hash_table_length = 8;
   sc->hash_table_missing_key_value = sc->F;
+  sc->iterator_at_end_value = eof_object;
   sc->gensym_counter = 0;
   sc->capture_let_counter = 0;
   sc->f_class = 0;

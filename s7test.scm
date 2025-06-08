@@ -16732,7 +16732,7 @@ i" (lambda (p) (eval (read p)))) pi)
 
 (let-temporarily (((*s7* 'safety) 1))
   (test (format #f "~W" (make-hook (cons 'ho (list (values (list (let ((<1> (hash-table))) (set! (<1> 'a) <1>) <1>))))))) ; segfault if not checked
-        "#<write_closure_readably: arglist is cyclic>"))
+        "#<write_closure_readably: parameter list is cyclic>"))
 
 (let ()
   (for-each
@@ -24370,7 +24370,7 @@ a2" 3) "132")
         ;"(list (macro (x) '#1=(1 2 . #1#)))")
   (test (format #f "~W" (list (apply lambda '(x) (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp))))) 'error)
   ;;apply #_lambda: body is circular: ((x) quote #1=(1 . #1#))
-  (test (format #f "~W" (make-hook  (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)))) "#<write_closure_readably: arglist is cyclic>"))
+  (test (format #f "~W" (make-hook  (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)))) "#<write_closure_readably: parameter list is cyclic>"))
 
 
 ;;; -------- test that we can plow past errors --------
@@ -101450,7 +101450,7 @@ etc
 
 ;;; *s7* --------
 
-(define-constant *s7*-length 62)
+(define-constant *s7*-length 63)
 
 (test (let? *s7*) #t)
 (test (immutable? *s7*) #t)
@@ -101577,6 +101577,13 @@ etc
     (fill! ht #<undefined>)
     (test (hash-table-entries ht) 0)))
 (test (*s7* 'hash-table-missing-key-value) #f)
+(test (*s7* 'iterator-at-end-value) #<eof>)
+(let-temporarily (((*s7* 'iterator-at-end-value) ()))
+  (test (*s7* 'iterator-at-end-value) ())
+  (let ((iter (make-iterator "1")))
+    (test (iter) #\1)
+    (test (iter) ())))
+(test (*s7* 'iterator-at-end-value) #<eof>)
 (test (hash-table-ref (hash-table 'a 1) 'b) #f)
 (test (integer? (*s7* 'float-format-precision)) #t)
 (test (random-state? (*s7* 'default-random-state)) #t)
