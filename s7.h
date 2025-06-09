@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.5"
-#define S7_DATE "9-June-2025"
+#define S7_DATE "11-June-2025"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 5
 
@@ -518,9 +518,16 @@ s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer envir, 
 bool s7_is_function(s7_pointer p);
 bool s7_is_procedure(s7_pointer x);                                         /* (procedure? x) */
 bool s7_is_macro(s7_scheme *sc, s7_pointer x);                              /* (macro? x) */
-s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer p);
-s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer p);
-s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer p);
+
+#if !S7_DISABLE_DEPRECATED
+  s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer p);
+  s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer p);
+  s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer p);
+#endif
+s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer p);
+
 s7_pointer s7_funclet(s7_scheme *sc, s7_pointer p);                         /* (funclet x) */
 bool s7_is_aritable(s7_scheme *sc, s7_pointer x, s7_int args);              /* (aritable? x args) */
 s7_pointer s7_arity(s7_scheme *sc, s7_pointer x);                           /* (arity x) */
@@ -948,6 +955,7 @@ bool s7_is_bignum(s7_pointer obj);
  *        s7 changes
  *
  * 7-June:    *s7* 'hash-table-missing-key-value and 'iterator-at-end-value.
+ *            replace s7_closure* with s7_lambda*.
  * 3-Apr:     c-object-let.
  * 10-Mar-24: s7_make_int_vector_wrapper.
  * --------

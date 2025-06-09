@@ -29471,6 +29471,16 @@ in s7:
       (test (eq? s1 s2) #f)
       (test (eqv? s1 s2) #f))))
 
+(let ((iter (make-iterator (list 1 #<eof> 2))))
+  (test (iter) 1)
+  (test (iterator-at-end? iter) #f)
+  (test (iter) #<eof>)
+  (test (iterator-at-end? iter) #f)
+  (test (iter) 2)
+  (test (iterator-at-end? iter) #f)
+  (test (iter) #<eof>)
+  (test (iterator-at-end? iter) #t))
+
 (let ((str ""))
   (let ((s1 (make-iterator str)))
     (let ((s2 (copy s1)))

@@ -2675,9 +2675,9 @@ s7_pointer s7_signature(s7_scheme *sc, s7_pointer func);
 s7_pointer s7_make_signature(s7_scheme *sc, s7_int len, ...);
 s7_pointer s7_make_circular_signature(s7_scheme *sc, s7_int cycle_point, s7_int len, ...);
 
-s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer p);
-s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer p);
-s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer p);
+s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer p);
 s7_pointer s7_funclet(s7_scheme *sc, s7_pointer p);
 
 bool s7_is_function(s7_pointer p);
@@ -2719,9 +2719,9 @@ s7_make_circular_signature(sc, 1, 2, sc-&gt;is_boolean_symbol, sc-&gt;is_char_sy
 <p>which says there are two type entries (the "2"), and the cycle starts at the second (the "1" -- it's 0-based).
 </p>
 
-<p>The s7_closure functions only apply to functions defined in Scheme.  They return the closure body (s7_closure_body, a list),
-its definition environment (s7_closure_let), and its argument list (s7_closure_args).  If the function is of the form
-<code>(define (f . args) ...)</code>, s7_closure_args returns the symbol ('args in this case).
+<p>The s7_lambda functions only apply to functions defined in Scheme.  They return the closure body (s7_lambda_body, a list),
+its definition environment (s7_lambda_let), and its argument list (s7_lambda_parameters).  If the function is of the form
+<code>(define (f . args) ...)</code>, s7_lambda_parameters returns the symbol ('args in this case).
 s7_funclet returns the top let within the function (the let containing the argument names).
 </p>
 

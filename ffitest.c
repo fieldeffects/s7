@@ -721,7 +721,7 @@ static s7_pointer make_and_free(s7_scheme *sc)
 {
   s7_scheme *s7;
   s7 = s7_init();
-  s7_eval_c_string(sc, "(+ 1 1)"); /* or load some file? */
+  s7_eval_c_string(s7, "(+ 1 1)"); /* or load some file? */
   s7_free(s7);
   return(s7_f(sc));
 }
@@ -2373,27 +2373,27 @@ int main(int argc, char **argv)
   if (!s7_is_procedure(p))
     {fprintf(stderr, "%d: %s is not a procedure?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
 
-  s1 = TO_STR(s7_closure_body(sc, p));
+  s1 = TO_STR(s7_lambda_body(sc, p));
   if (strcmp(s1, "((+ a b (apply * c)))") != 0)
-    {fprintf(stderr, "%d: s7_closure_body is %s?\n", __LINE__, s1);}
+    {fprintf(stderr, "%d: s7_lambda_body is %s?\n", __LINE__, s1);}
   free(s1);
 
-  s1 = TO_STR(s7_closure_args(sc, p));
+  s1 = TO_STR(s7_lambda_parameters(sc, p));
   if (strcmp(s1, "(a b . c)") != 0)
-    {fprintf(stderr, "%d: s7_closure_args is %s?\n", __LINE__, s1);}
+    {fprintf(stderr, "%d: s7_lambda_parameters is %s?\n", __LINE__, s1);}
   free(s1);
 
-  s1 = TO_STR(s7_closure_let(sc, p));
+  s1 = TO_STR(s7_lambda_let(sc, p));
   if (strcmp(s1, "(rootlet)") != 0)
-    {fprintf(stderr, "%d: s7_closure_let is %s?\n", __LINE__, s1);}
+    {fprintf(stderr, "%d: s7_lambda_let is %s?\n", __LINE__, s1);}
   free(s1);
 
-  if (s7_closure_body(sc, s7_name_to_value(sc, "abs")) != s7_nil(sc))
-    fprintf(stderr, "closure_body(abs) is not nil?\n");
-  if (s7_closure_args(sc, s7_name_to_value(sc, "abs"))  != s7_nil(sc))
-    fprintf(stderr, "closure_args(abs) is not nil?\n");
-  if (s7_closure_let(sc, s7_name_to_value(sc, "abs"))  != s7_rootlet(sc))
-    fprintf(stderr, "closure_let(abs) is not rootlet?\n");
+  if (s7_lambda_body(sc, s7_name_to_value(sc, "abs")) != s7_nil(sc))
+    fprintf(stderr, "s7_lambda_body(abs) is not nil?\n");
+  if (s7_lambda_parameters(sc, s7_name_to_value(sc, "abs"))  != s7_nil(sc))
+    fprintf(stderr, "s7_lambda_parameters(abs) is not nil?\n");
+  if (s7_lambda_let(sc, s7_name_to_value(sc, "abs"))  != s7_rootlet(sc))
+    fprintf(stderr, "s7_lambda_let(abs) is not rootlet?\n");
 
   if (!s7_is_aritable(sc, p, 2))
     {fprintf(stderr, "%d: aritable? lambda 2 = #f?\n", __LINE__);}
