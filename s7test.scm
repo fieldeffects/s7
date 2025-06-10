@@ -2692,6 +2692,7 @@ void block_init(s7_scheme *sc)
 (test (equal? #(1 "hi" #\a (1 . 2)) (vector 1 "hi" #\a (cons 1 2))) #t)
 (test (equal? #(#f hi (1 2) 1 "hi" #\a (1 . 2)) (vector #f 'hi (list 1 2) 1 "hi" #\a (cons 1 2))) #t)
 (test (equal? #(#(1) #(1)) (vector (vector 1) (vector 1))) #t)
+(test (equal? #(#r(1)) (vector (float-vector 1))) #t)
 (test (equal? #(()) (vector '())) #t)
 (test (equal? #("hi" "ho") (vector "hi" '"ho")) #t)
 (test (equal? `#(1) #(1)) #t)
@@ -17013,6 +17014,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (hash-code +nan.0) 0)
 (test (hash-code +inf.0) 0)
 (test (hash-code 1.0e15) 1000000000000000)
+
+(test (let ((H (hash-table :a 1))) (equal? (H 'a) (H :a))) #f) ; (eq? :a 'a) is #f
 
 (test (catch #t (lambda () (hash-table-ref (hash-table 'a 1) 'b 2)) (lambda (typ info) (apply format #f info)))
       "(hash-table-ref (hash-table 'a 1) 'b 2) becomes (#f 2), but #f can't take arguments")
@@ -51461,10 +51464,15 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (set! *#readers*
 	(cons (cons #\. (lambda (str)
-			  (if (string=? str ".") (eval (read)) #f)))
+			  (if (string=? str ".")
+                              (eval (read))
+                              (symbol->value (string->symbol (substring str 1))))))
 	      *#readers*))
 
   (test (eval-string "'(1 2 #.(* 3 4) 5)") '(1 2 12 5))
+  (test (eval-string "#r(#.(+ 1 2) #.pi)") #r(3.0 3.141592653589793))
+  (test (eval-string "#(#r(#.(* 2 3)))") #(#r(6.0)))
+
   (num-test (string->number "#t1a") 22)
   (test (eval-string "'(1 #t(2))") '(1 #t (2)))
   (test (string->number "#t1r") #f)
