@@ -294,7 +294,7 @@
       (define collides?
 	(let ((all-names (hash-table)))
 	  (lambda (name)
-	    (if (hash-table-ref all-names name) 
+	    (if (not (eq? (hash-table-ref all-names name) (*s7* 'hash-table-missing-key-value)))
 		(format *stderr* "~A twice?~%" name)
 		(hash-table-set! all-names name #t))
 	    name)))

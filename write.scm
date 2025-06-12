@@ -543,7 +543,9 @@
 		    ((not (pair? obj))
 		     (write obj port))
 
-		    ((hash-table-ref writers (car obj))
+		    ((let ((val (hash-table-ref writers (car obj))))
+		       (and (not (eq? val (*s7* 'hash-table-missing-key-value)))
+			    val))
 		     => (lambda (f) (f obj port column)))
 
 		    ((any-let-or-hash-table? obj)

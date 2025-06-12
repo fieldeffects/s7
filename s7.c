@@ -1196,7 +1196,7 @@ struct s7_scheme {
   s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
   s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
-  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, hash_table_missing_key_value, iterator_at_end_value;
+  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, iterator_at_end_value;
 
   s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
   s7_pointer rec_resp, rec_slot1, rec_slot2, rec_slot3, rec_p1, rec_p2;
@@ -32091,7 +32091,7 @@ s7_pointer s7_autoload(s7_scheme *sc, s7_pointer symbol, s7_pointer file_or_func
   if (sc->safety >= more_safety_warnings)
     {
       s7_pointer p = s7_hash_table_ref(sc, sc->autoload_table, symbol);
-      if ((p != sc->hash_table_missing_key_value) && (p != file_or_function))
+      if ((p != missing_key_value(sc)) && (p != file_or_function))
 	s7_warn(sc, 256, "'%s autoload value changed\n", symbol_name(symbol));
     }
   s7_hash_table_set(sc, sc->autoload_table, symbol, file_or_function);
@@ -32154,7 +32154,10 @@ static s7_pointer g_autoloader(s7_scheme *sc, s7_pointer args) /* the *autoload*
 	return(s7_make_string(sc, file));
     }
   if (is_hash_table(sc->autoload_table))
-    return(s7_hash_table_ref(sc, sc->autoload_table, sym));
+    {
+      s7_pointer val = s7_hash_table_ref(sc, sc->autoload_table, sym);
+      if (val != missing_key_value(sc)) return(val);
+    }
   return(sc->F);
 }
 
@@ -47409,24 +47412,29 @@ static s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args)
 	    {
 	      if (*hp)
 		{
+		  /* save top of entry list, go to end, point end->next at block_list top, reset top to entry_list top -> liberate entire list */
 		  hash_entry_t *entry = *hp;
+#if S7_DEBUGGING
+		  sc->blocks_freed[BLOCK_LIST]++;
+		  while (hash_entry_next(entry)) {entry = hash_entry_next(entry); sc->blocks_freed[BLOCK_LIST]++;}
+#else
 		  while (hash_entry_next(entry)) entry = hash_entry_next(entry);
+#endif
 		  hash_entry_next(entry) = sc->block_lists[BLOCK_LIST];
 		  sc->block_lists[BLOCK_LIST] = *hp;
-#if S7_DEBUGGING
-		  sc->blocks_mallocated[BLOCK_LIST]++;
-#endif
 		}
 	      hp++;
 	      if (*hp)
 		{
 		  hash_entry_t *entry = *hp;
+#if S7_DEBUGGING
+		  sc->blocks_freed[BLOCK_LIST]++;
+		  while (hash_entry_next(entry)) {entry = hash_entry_next(entry); sc->blocks_freed[BLOCK_LIST]++;}
+#else
 		  while (hash_entry_next(entry)) entry = hash_entry_next(entry);
+#endif
 		  hash_entry_next(entry) = sc->block_lists[BLOCK_LIST];
 		  sc->block_lists[BLOCK_LIST] = *hp;
-#if S7_DEBUGGING
-		  sc->blocks_mallocated[BLOCK_LIST]++;
-#endif
 		}}
 	  if (len >= 8)
 	    memclr64(entries, len * sizeof(hash_entry_t *));
@@ -83801,7 +83809,7 @@ static goto_t set_implicit_hash_table(s7_scheme *sc, s7_pointer table, s7_pointe
       if (keyval)
 	{
 	  const s7_pointer obj = s7_hash_table_ref(sc, table, keyval);
-	  if (obj == sc->hash_table_missing_key_value) /* (let ((h (hash-table 'b 1))) (set! (h 'a 'asdf) 32)) */
+	  if (obj == missing_key_value(sc)) /* (let ((h (hash-table 'b 1))) (set! (h 'a 'asdf) 32)) */
 	    error_nr(sc, sc->syntax_error_symbol,
 		     set_elist_4(sc, wrap_string(sc, "in ~S, ~$ does not exist in ~S", 30), form, keyval, table));
 	  else
@@ -97703,7 +97711,7 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_gc_temps_size:                 return(make_integer(sc, sc->gc_temps_size));
     case sl_gc_total_freed:                return(make_integer(sc, sc->gc_total_freed));
     case sl_hash_table_float_epsilon:      return(make_real(sc, sc->hash_table_float_epsilon));
-    case sl_hash_table_missing_key_value:  return(sc->hash_table_missing_key_value);
+    case sl_hash_table_missing_key_value:  return(missing_key_value(sc));
     case sl_heap_size:                     return(make_integer(sc, sc->heap_size));
     case sl_history:                       return(sl_history_to_list(sc));
     case sl_history_enabled:               return(make_boolean(sc, s7_history_enabled(sc)));
@@ -98033,9 +98041,6 @@ static s7_pointer sl_set_debug(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 
 static s7_pointer sl_set_number_separator(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-#if !WITH_NUMBER_SEPARATOR
-  s7_warn(sc, 128, "(set! (*s7* 'number-separator) ...) but number-separator is not included in this s7");
-#endif
   if (!is_character(val))
     starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_CHARACTER]);
   if ((is_char_numeric(val)) || (is_char_whitespace(val)) || (!t_number_separator_p[character(val)]) ||
@@ -98292,7 +98297,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_gc_stats:                      return(sl_set_gc_stats(sc, sym, val));
     case sl_gc_info:                       return(sl_set_gc_info(sc, sym, val));
     case sl_hash_table_float_epsilon:      sc->hash_table_float_epsilon = sl_real_geq_0(sc, sym, val); return(val);
-    case sl_hash_table_missing_key_value:  sc->hash_table_missing_key_value = val; hash_entry_set_value(sc->unentry, val); return(val);
+    case sl_hash_table_missing_key_value:  hash_entry_set_value(sc->unentry, val); return(val);
     case sl_heap_size:                     return(sl_set_heap_size(sc, sym, val));
     case sl_history:                       replace_current_code(sc, val); return(val);
     case sl_history_enabled:               return(sl_set_history_enabled(sc, sym, val));
@@ -100801,7 +100806,6 @@ s7_scheme *s7_init(void)
   sc->float_format_precision = WRITE_REAL_PRECISION;
   sc->number_separator = '\0';
   sc->default_hash_table_length = 8;
-  sc->hash_table_missing_key_value = sc->F;
   sc->iterator_at_end_value = eof_object;
   sc->gensym_counter = 0;
   sc->capture_let_counter = 0;
@@ -101486,9 +101490,11 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * *s7* tests in s7test
  *
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
+ *   (cond ((procedure? abs) => (lambda (f) (f -1))...))
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  */

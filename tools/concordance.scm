@@ -1,5 +1,7 @@
 ;;; string and char timing
 
+(set! (*s7* 'hash-table-missing-key-value) #f)
+
 (define (concord)
   (call-with-output-file "test.cx"
     (lambda (op)

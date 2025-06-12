@@ -1,3 +1,4 @@
+(set! (*s7* 'hash-table-missing-key-value) #f)
 (set! (*s7* 'heap-size) (* 12 1024000))
 
 (define (reader)

@@ -5,6 +5,7 @@
 ;;; for tests and examples, see lint-test in s7test.scm
 
 (provide 'lint.scm)
+(set! (*s7* 'hash-table-missing-key-value) #f)
 
 (define *report-unused-parameters* #f)                    ; many of these are reported anyway if they are passed some non-#f value
 (define *report-unused-top-level-functions* #f)           ; very common in Scheme, but #t makes the ghastly leakage of names obvious

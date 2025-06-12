@@ -1,6 +1,7 @@
 ;;; mock data (method call) timing test
 
 (set! (*s7* 'heap-size) 1536000)
+(set! (*s7* 'hash-table-missing-key-value) #f)
 
 (define (ok? otst ola oexp)
   (let ((result (catch #t ola
