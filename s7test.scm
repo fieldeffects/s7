@@ -52,7 +52,6 @@
 
 ;(set! (*s7* 'hash-table-missing-key-value) ()) ; this is ok
 ;(set! (*s7* 'iterator-at-end-value) #f)        ; also ok
-; TODO: try all!
 
 
 ;;; to loop s7test under gdb until it crashes:
@@ -56896,7 +56895,7 @@ hi6: (string-app...
 (test (eval '(+ a 1) (copy (sublet (curlet) '(a . 2)))) 3)
 (test (copy #<undefined>) #<undefined>)
 (test (copy _undef_) _undef_)
-(test (object->string (copy *s7*)) "(inlet 'let-ref-fallback s7-let-ref 'let-set-fallback s7-let-set)")
+(test (object->string (copy *s7*)) "(inlet 'let-ref-fallback *s7*-ref 'let-set-fallback *s7*-set)")
 
 (test (copy (list 1 2 (list 3 4))) '(1 2 (3 4)))
 (test (copy (cons 1 2)) '(1 . 2))

@@ -5363,7 +5363,7 @@ rest.  Say we'd like #t&lt;number&gt; to interpret the number in base 12:
   (cons (cons #\. (lambda (str)
                     (if (string=? str ".")
                         (eval (read))  ; e.g. #.(+ 1 2) 
-                        (symbol->value (string->symbol (substring str 1)))))) ; e.g. #.pi
+                        (symbol-&gt;value (string-&gt;symbol (substring str 1)))))) ; e.g. #.pi
 	*#readers*))
 
 &gt; '(1 2 #.(* 3 4) 5)

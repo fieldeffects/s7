@@ -10790,7 +10790,6 @@ static inline s7_pointer g_cdr_let_ref(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer starlet(s7_scheme *sc, s7_int choice);
-
 static s7_pointer g_starlet_ref(s7_scheme *sc, s7_pointer args) {return(starlet(sc, starlet_symbol_id(cadr(args))));}
 static s7_pointer g_curlet_ref(s7_scheme *sc, s7_pointer args) {return(lookup(sc, cadr(args)));}
 static s7_pointer g_unlet_ref(s7_scheme *sc, s7_pointer args) {return(initial_value(cadr(args)));}
@@ -10977,7 +10976,20 @@ static s7_pointer g_cdr_let_set(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val);
-static s7_pointer g_starlet_set(s7_scheme *sc, s7_pointer args) {return(starlet_set_1(sc, cadr(args), caddr(args)));}
+
+static s7_pointer g_starlet_set(s7_scheme *sc, s7_pointer args) 
+{
+  s7_pointer sym = cadr(args);
+  if (!is_symbol(sym)) /* (let () (define (func) (let-set! *s7* '(1 . 2) (hash-table))) (func) (func)) */
+    error_nr(sc, sc->wrong_type_arg_symbol,
+	     set_elist_3(sc, wrap_string(sc, "(let-set! *s7* ~A ...) second argument is ~A but should be a symbol", 67),
+			 sym, object_type_name(sc, sym)));
+  if (is_keyword(sym))
+    sym = keyword_symbol(sym);
+  if (starlet_symbol_id(sym) == sl_no_field)
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym));
+  return(starlet_set_1(sc, sym, caddr(args)));
+}
 
 static s7_pointer g_unlet_set(s7_scheme *sc, s7_pointer args)
 {
@@ -18101,7 +18113,7 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
 	}
       return(c_complex_to_s7(sc, casin(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->asin_symbol, int_one, num, no_complex_numbers_string);
+      out_of_range_error_nr(sc, sc->asin_symbol, int_one, x, no_complex_numbers_string);
 #endif
 
 #if WITH_GMP
@@ -18187,7 +18199,7 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
 	}
       return(c_complex_to_s7(sc, cacos(s7_to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->acos_symbol, int_one, p, no_complex_numbers_string);
+      out_of_range_error_nr(sc, sc->acos_symbol, int_one, x, no_complex_numbers_string);
 #endif
 
 #if WITH_GMP
@@ -59244,7 +59256,6 @@ static inline s7_pointer fx_cond_na_na(s7_scheme *sc, s7_pointer code)  /* all t
   return(sc->unspecified);
 }
 
-static s7_pointer starlet(s7_scheme *sc, s7_int choice);
 static s7_pointer fx_implicit_starlet_ref_s(s7_scheme *sc, s7_pointer arg) {return(starlet(sc, opt3_int(arg)));}
 static s7_pointer fx_implicit_starlet_print_length(s7_scheme *sc, s7_pointer arg) {return(make_integer(sc, sc->print_length));}
 static s7_pointer fx_implicit_starlet_safety(s7_scheme *sc, s7_pointer arg) {return(make_integer(sc, sc->safety));}
@@ -80279,11 +80290,11 @@ static void check_let_temporarily(s7_scheme *sc)
   for (s7_pointer vars = car(code); is_not_null(vars); vars = cdr(vars))
     {
       s7_pointer var, sym;
-      if (!is_pair(vars))                        /* (let-temporarily ((a 1) . 2) ...) */
+      if (!is_pair(vars))                 /* (let-temporarily ((a 1) . 2) ...) */
 	syntax_error_nr(sc, "let-temporarily: improper list of variables? ~A", 47, form);
 
       var = car(vars);
-      if (!is_pair(var))                     /* (let-temporarily (1 2) #t) */
+      if (!is_pair(var))                  /* (let-temporarily (1 2) #t) */
 	syntax_error_nr(sc, "let-temporarily: bad variable ~S (it should be a pair (name value))", 67, var);
 
       sym = car(var);
@@ -80293,13 +80304,13 @@ static void check_let_temporarily(s7_scheme *sc)
 	    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, cant_bind_immutable_string, sc->let_temporarily_symbol, vars));
 	}
       else
-	if (!is_pair(sym))                 /* (let-temporarily ((1 2)) ...) */
+	if (!is_pair(sym))               /* (let-temporarily ((1 2)) ...) */
 	  syntax_error_nr(sc, "let-temporarily: bad variable ~S (it should be a symbol or a pair)", 66, sym);
 
-      if (!is_pair(cdr(var)))               /* (let-temporarily ((x . 1))...) */
+      if (!is_pair(cdr(var)))            /* (let-temporarily ((x . 1))...) */
 	syntax_error_nr(sc, "let-temporarily: variable declaration value is messed up: ~S", 60, var);
 
-      if (is_not_null(cddr(var)))           /* (let-temporarily ((x 1 2 3)) ...) */
+      if (is_not_null(cddr(var)))        /* (let-temporarily ((x 1 2 3)) ...) */
 	syntax_error_nr(sc, "let-temporarily: variable declaration has more than one value?: ~A", 66, var);
 
       if ((all_fx) &&
@@ -80474,7 +80485,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	   (is_quoted_symbol(cadr(settee)))))
 	{
 	  s7_pointer sym = cadr(settee);
-	  if (is_pair(sym)) sym = cadr(sym);
+	  if (is_pair(sym)) sym = cadr(sym); else sym = keyword_symbol(sym);
 	  starlet_set_1(sc, T_Sym(sym), sc->value);
 	}
       else
@@ -97144,6 +97155,8 @@ static s7_pointer g_starlet_set_fallback(s7_scheme *sc, s7_pointer args)
   s7_pointer sym = cadr(args);
   if (!is_symbol(sym))
     sole_arg_wrong_type_error_nr(sc, sc->let_set_symbol, sym, sc->type_names[T_SYMBOL]);
+  if (starlet_symbol_id(sym) == sl_no_field)
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym));
   return(starlet_set_1(sc, sym, caddr(args)));
 }
 
@@ -97151,8 +97164,8 @@ static s7_pointer g_starlet_ref_fallback(s7_scheme *sc, s7_pointer args);
 
 static s7_pointer make_starlet(s7_scheme *sc)  /* *s7* is semipermanent -- 20-May-21 */
 {
-  const s7_pointer slot1 = make_semipermanent_slot(sc, sc->let_set_fallback_symbol, s7_make_function(sc, "s7-let-set", g_starlet_set_fallback, 3, 0, false, "*s7* writer"));
-  const s7_pointer slot2 = make_semipermanent_slot(sc, sc->let_ref_fallback_symbol, s7_make_function(sc, "s7-let-ref", g_starlet_ref_fallback, 2, 0, false, "*s7* reader"));
+  const s7_pointer slot1 = make_semipermanent_slot(sc, sc->let_set_fallback_symbol, s7_make_function(sc, "*s7*-set", g_starlet_set_fallback, 3, 0, false, "*s7* writer"));
+  const s7_pointer slot2 = make_semipermanent_slot(sc, sc->let_ref_fallback_symbol, s7_make_function(sc, "*s7*-ref", g_starlet_ref_fallback, 2, 0, false, "*s7* reader"));
   const s7_pointer star = alloc_pointer(sc);
   set_full_type(star, T_LET | T_SAFE_PROCEDURE | T_UNHEAP | T_HAS_METHODS | T_HAS_LET_REF_FALLBACK | T_HAS_LET_SET_FALLBACK);
   let_set_id(star, ++sc->let_number);
@@ -98264,13 +98277,12 @@ static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 
 static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  if (!is_symbol(sym)) /* (let () (define (func) (let-set! *s7* '(1 . 2) (hash-table))) (func) (func)) */
-    error_nr(sc, sc->wrong_type_arg_symbol,
-	     set_elist_3(sc, wrap_string(sc, "(let-set! *s7* ~A ...) second argument is ~A but should be a symbol", 67),
-			 sym, object_type_name(sc, sym)));
-  if (is_keyword(sym))
-    sym = keyword_symbol(sym);
-
+  if (S7_DEBUGGING)
+    {
+      if (!is_symbol(sym)) {fprintf(stderr, "%s[%d]: %s is not a symbol\n", __func__, __LINE__, display(sym)); if (sc->stop_at_error) abort();}
+      if (is_symbol_and_keyword(sym)) {fprintf(stderr, "%s[%d]: %s is a keyword\n", __func__, __LINE__, display(sym)); if (sc->stop_at_error) abort();}
+      if (starlet_symbol_id(sym) == sl_no_field) {fprintf(stderr, "%s[%d]: %s is not an *s7* field\n", __func__, __LINE__, display(sym)); if (sc->stop_at_error) abort();}
+    }
   switch (starlet_symbol_id(sym))
     {
     case sl_accept_all_keyword_arguments:  return(sl_set_accept_all_keyword_arguments(sc, sym, val));
@@ -98335,8 +98347,8 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_undefined_constant_warnings:   return(sl_set_undefined_constant_warnings(sc, sym, val));
     case sl_undefined_identifier_warnings: return(sl_set_undefined_identifier_warnings(sc, sym, val));
     case sl_version:                       sl_unsettable_error_nr(sc, sym);
-    default:
-      error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym));
+    default: return(sc->undefined); /* can't happen */
+      /* error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym)); */
     }
   return(sc->undefined);
 }
@@ -101419,51 +101431,51 @@ int main(int argc, char **argv)
  *             19.0   21.0   23.0   25.0   25.4
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
- * tref        1081    687    459    412    404
- * tlimit      3936   5371   5371    783    775
+ * tref        1081    687    459    412    406
+ * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    984
- * tmock              1145   1042   1031   1031
+ * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1481
- * thook       7651   ----   2030   1731   1743
- * tauto                     2048   1760   1827
- * texit                     3094   3093   1830
- * s7test             1831   1829   1849   1877
+ * thook       7651   ----   2030   1731   1745
+ * tauto                     2048   1760   1792
+ * texit                     3094   3093   1831
+ * s7test             1831   1829   1849   1895
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   2002
- * tread              2421   2408   2241   2247
- * tcopy              5546   2375   2352   2348
- * tload                     2404   2506   2467
+ * dup                3788   2239   2012   2008
+ * tread              2421   2408   2241   2252
+ * tcopy              5546   2375   2352   2352
+ * tload                     2404   2506   2468
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2530
  * tmat               3042   2578   2522   2625
  * tsort       3683   3104   2804   2858   2857
- * titer       4550   3349   2985   2917   2910
+ * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3185
- * tobj               3970   3577   3434   3439
- * teq                4045   3486   3556   3573
- * tmac               4373   4193   4024   3942
- * tcomplex           3869   3844   4215   4202
+ * tobj               3970   3577   3434   3441
+ * teq                4045   3486   3556   3557
+ * tmac               4373   4193   4024   3948
+ * tcomplex           3869   3844   4215   4205
  * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4383
- * tlet        11.0   6974   5980   4470   4464
- * tfft               7729   4476   4538   4584
+ * tlet        11.0   6974   5980   4470   4468
+ * tfft               7729   4476   4538   4587
  * tshoot             5447   5055   4833   4804
- * tstar              7121   5565   5237   5262
+ * tstar              7121   5565   5237   5264  5244
  * tnum               6013   5396   5402   5380
- * concordance 10.0   6095   5165   5345   5384
+ * concordance 10.0   6095   5165   5345   5395
  * tlist       9219   7546   6240   5770   5795
  * tari        14.3   12.5   6662   6292   5996
  * trec        19.6   6980   6656   6015   6074
- * tgsl               7802   6282   6208   6218
- * tset                      6260   6278   6302
+ * tgsl               7802   6282   6208   6217
+ * tset                      6260   6278   6281
  * tleft       12.2   9753   7331   6393   6411
- * tmisc                     7614   7130   7133
- * tclo               8025   8809   7627   7654
+ * tmisc                     7614   7130   7142
+ * tclo               8025   8809   7627   7640
  * tgc                10.4   7579   7619   7636
  * tlamb                     8003   7920   7917
- * tform                     9992   9626   9041
- * thash              11.7   9479   9283   9243
+ * tform                     9992   9626   9040
+ * thash              11.7   9479   9283   9209
  * cb          12.9   11.0   9564   9657   9675
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
@@ -101489,8 +101501,8 @@ int main(int argc, char **argv)
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
- * tree_set_memq et al with #_*?  also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * *s7* tests in s7test
+ * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * maybe set sl_field keyword starlet_symbol_id?  Then that check can be ignored.
  *
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
