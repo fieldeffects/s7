@@ -56895,7 +56895,7 @@ hi6: (string-app...
 (test (eval '(+ a 1) (copy (sublet (curlet) '(a . 2)))) 3)
 (test (copy #<undefined>) #<undefined>)
 (test (copy _undef_) _undef_)
-(test (object->string (copy *s7*)) "(inlet 'let-ref-fallback *s7*-ref 'let-set-fallback *s7*-set)")
+(test (object->string (copy *s7*)) "(inlet 'let-ref-fallback #<*s7*-ref> 'let-set-fallback #<*s7*-set>)")
 
 (test (copy (list 1 2 (list 3 4))) '(1 2 (3 4)))
 (test (copy (cons 1 2)) '(1 . 2))
@@ -101729,6 +101729,25 @@ etc
 
 (let-temporarily (((*s7* 'safety) -1))
   (test (*s7* 'safety) -1))
+
+;; coverage tests
+(test (set! (*s7* 'catches) #f) 'error)
+(test (set! (*s7* 'cpu-time) #f) 'error)
+(test (set! (*s7* 'c-types) #f) 'error)
+(test (set! (*s7* 'file-names) #f) 'error)
+(test (set! (*s7* 'free-heap-size) #f) 'error)
+(test (set! (*s7* 'gc-freed) #f) 'error)
+(test (set! (*s7* 'gc-total-freed) #f) 'error)
+(test (set! (*s7* 'gc-protected-objects) #f) 'error)
+(test (set! (*s7* 'major-version) #f) 'error)
+(test (set! (*s7* 'minor-version) #f) 'error)
+(test (set! (*s7* 'memory-usage) #f) 'error)
+(test (set! (*s7* 'most-negative-fixnum) #f) 'error)
+(test (set! (*s7* 'most-positive-fixnum) #f) 'error)
+(test (set! (*s7* 'rootlet-size) #f) 'error)
+(test (set! (*s7* 'stack) #f) 'error)
+(test (set! (*s7* 'stack-size) #f) 'error)
+(test (set! (*s7* 'stack-top) #f) 'error)
 
 (when (provided? 'history)
   (test (boolean? (*s7* 'history-enabled)) #t)
