@@ -74264,7 +74264,11 @@ hi6: (string-app...
  (list "hi" () (integer->char 65) #f #t '(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ 'a-symbol (cons 1 2) #(0 1 2) abs
        #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
-
+(let ()
+  (define (f) (lcm 312 0 (openlet (inlet 'rational? (lambda (a) (#_rational? 1))))))
+  (test (f) 0)
+  (define (g) (lcm 312 0 (openlet (inlet 'rational? (lambda (a) (#_rational? 1.0))))))
+  (test (g) 'error))
 
 
 ;;; --------------------------------------------------------------------------------
