@@ -4860,6 +4860,11 @@ void block_init(s7_scheme *sc)
 (test (with-let (c-pointer 3 'asdf (openlet (inlet 'abs (lambda (val) 12)))) (abs 32)) 12)
 (test (with-let (c-pointer 3 'asdf (openlet (sublet (inlet) 'let-ref-fallback (lambda (lt sym) 12)))) asdf) 12)
 
+(let ((cp (openlet (c-pointer 0 'classy (inlet 'class-name (lambda (ptr) "a-class"))))))
+  (set! (outlet (c-pointer-info cp)) (curlet))
+  (test (with-let (c-pointer-info cp) (class-name cp)) "a-class")
+  (test (catch #t (lambda () (set! (*s7* cp) 2)) (lambda (type info) 'error)) 'error))
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; type-of
@@ -20572,6 +20577,40 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (call-with-input-string "(display (+ 1 2))" load) 'error)
 (test (let () (define (func) (#_call-with-input-string (make-vector 3 'a symbol?) (lambda (x) x))) (func)) 'error)
 (test (let () (define (func) (#_call-with-input-file (openlet (inlet 'a 1)) (lambda (x) x))) (func)) 'error)
+
+(let () 
+  (define (func) 
+    (call-with-input-string
+	(openlet (inlet 'call-with-input-string (lambda (str func) 32)))
+      (lambda (p) 'ignored?)))
+  (test (func) 32))
+
+(let () 
+  (define (func) 
+    (call-with-input-string
+	(openlet (c-pointer 1 'classy (inlet 'call-with-input-string (lambda (str func) 32))))
+      (lambda (p) 'ignored?)))
+  (test (func) 32))
+
+(let () 
+  (define (func) 
+    (call-with-input-string 
+	"a-string"
+      (openlet (inlet 'call-with-input-string (lambda (str func) 32)))))
+  (test (func) 32))
+
+(let () 
+  (define (func) 
+    (call-with-input-string
+	"a-string"
+      (openlet (c-pointer 1 'classy (inlet 'call-with-input-string (lambda (str func) 32))))))
+  (test (func) 32))
+
+(let () 
+  (define (func) 
+    (call-with-output-string
+      (openlet (c-pointer 1 'classy (inlet 'call-with-output-string (lambda (func) 32))))))
+  (test (func) 32))
 
 (test (catch #t (lambda () (display 123 #t)) (lambda (t i) (apply format #f i)))
       "display second argument, #t, is boolean but should be an output port or #f")
