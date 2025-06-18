@@ -54418,7 +54418,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let () (set! unlet 2)) 'error)
 (test (let ((unlet 2)) unlet) 'error)
 (test (let () (with-let (unlet) (define xx 1) (list (defined? 'xx) (defined? 'xx (curlet))))) '(#t #t))
-(test (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123)))
+(test (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123))) #t)
 
 (test (let ((e (sublet (rootlet) '(a . 1)))) ((lambda (x) (x *)) e)) 'error)
 (test (let ((e (sublet (rootlet) '(a . 1)))) ((lambda (x) (x pi)) e)) 'error)

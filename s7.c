@@ -593,10 +593,10 @@ typedef struct {
   void (*write_string)(s7_scheme *sc, const char *str, s7_int len, s7_pointer port); /* function to write a string of known length */
   token_t (*read_semicolon)(s7_scheme *sc, s7_pointer port);             /* internal skip-to-semicolon reader */
   int32_t (*read_white_space)(s7_scheme *sc, s7_pointer port);           /* internal skip white space reader */
-  s7_pointer (*read_name)(s7_scheme *sc, s7_pointer pt);                 /* internal get-next-name reader */
-  s7_pointer (*read_sharp)(s7_scheme *sc, s7_pointer pt);                /* internal get-next-sharp-constant reader */
-  s7_pointer (*read_line)(s7_scheme *sc, s7_pointer pt, bool eol_case);  /* function to read a string up to \n */
-  void (*displayer)(s7_scheme *sc, const char *s, s7_pointer pt);        /* (display s pt) -- port_write_string without strlen?? */
+  s7_pointer (*read_name)(s7_scheme *sc, s7_pointer port);               /* internal get-next-name reader */
+  s7_pointer (*read_sharp)(s7_scheme *sc, s7_pointer port);              /* internal get-next-sharp-constant reader */
+  s7_pointer (*read_line)(s7_scheme *sc, s7_pointer port, bool eol_case);/* function to read a string up to \n */
+  void (*displayer)(s7_scheme *sc, const char *s, s7_pointer port);      /* (display s pt) -- port_write_string without strlen?? */
   void (*close_port)(s7_scheme *sc, s7_pointer port);                    /* close-in|output-port */
 } port_functions_t;
 
@@ -2903,9 +2903,9 @@ static void init_types(void)
 #define PAIR_FILE_MASK                 ((1 << PAIR_FILE_BITS) - 1)
 #define PAIR_POSITION_MASK             ((1 << PAIR_POSITION_BITS) - 1)
 
-#define port_location(Pt)              (((port_line_number(Pt) & PAIR_LINE_MASK) << PAIR_LINE_OFFSET) | \
-                                        ((port_file_number(Pt) & PAIR_FILE_MASK) << PAIR_FILE_OFFSET) | \
-                                        ((port_position(Pt) & PAIR_POSITION_MASK) << PAIR_POSITION_OFFSET))
+#define port_location(Port)            (((port_line_number(Port) & PAIR_LINE_MASK) << PAIR_LINE_OFFSET) | \
+                                        ((port_file_number(Port) & PAIR_FILE_MASK) << PAIR_FILE_OFFSET) | \
+                                        ((port_position(Port) & PAIR_POSITION_MASK) << PAIR_POSITION_OFFSET))
 
 #define location_to_line(Loc)          ((Loc >> PAIR_LINE_OFFSET) & PAIR_LINE_MASK)
 #define location_to_file(Loc)          ((Loc >> PAIR_FILE_OFFSET) & PAIR_FILE_MASK)
@@ -3525,10 +3525,10 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define iterator_is_at_end(p)          (!iter_ok(p))                /* ((full_type(T_Itr(p)) & T_ITER_OK) == 0) */
 #define iterator_at_end_value(Sc)      Sc->iterator_at_end_value
 
-#define pair_iterator_slow(p)          T_Lst((T_Itr_Pair(p))->object.iter.lw.slow)        /* applies only to pairs */
+#define pair_iterator_slow(p)          T_Lst((T_Itr_Pair(p))->object.iter.lw.slow) /* applies only to pairs */
 #define pair_iterator_set_slow(p, Val) (T_Itr_Pair(p))->object.iter.lw.slow = T_Lst(Val)
-#define hash_iterator_entry(p)         (T_Itr_Hash(p))->object.iter.lw.entry      /* applies only to hash-tables */
-#define let_iterator_slot(p)           T_Sln((T_Itr_Let(p))->object.iter.lc.slot) /* applies only to lets */
+#define hash_iterator_entry(p)         (T_Itr_Hash(p))->object.iter.lw.entry       /* applies only to hash-tables */
+#define let_iterator_slot(p)           T_Sln((T_Itr_Let(p))->object.iter.lc.slot)  /* applies only to lets */
 #define let_iterator_set_slot(p, Val)  (T_Itr_Let(p))->object.iter.lc.slot = T_Sln(Val)
 
 #define is_input_port(p)               (type(p) == T_INPUT_PORT)
@@ -15606,31 +15606,31 @@ static s7_pointer make_undefined(s7_scheme *sc, const char *name)
   return(undef);
 }
 
-static int32_t inchar(s7_pointer pt)
+static int32_t inchar(s7_pointer port)
 {
   int32_t c;
-  if (is_file_port(pt))
-    c = fgetc(port_file(pt)); /* not uint8_t! -- could be EOF */
+  if (is_file_port(port))
+    c = fgetc(port_file(port)); /* not uint8_t! -- could be EOF */
   else
     {
-      if (port_data_size(pt) <= port_position(pt))
+      if (port_data_size(port) <= port_position(port))
 	return(EOF);
-      c = (uint8_t)port_data(pt)[port_position(pt)++];
+      c = (uint8_t)port_data(port)[port_position(port)++];
     }
   if (c == '\n')
-    port_line_number(pt)++;
+    port_line_number(port)++;
   return(c);
 }
 
-static void backchar(char c, s7_pointer pt)
+static void backchar(char c, s7_pointer port)
 {
   if (c == '\n')
-    port_line_number(pt)--;
-  if (is_file_port(pt))
-    ungetc(c, port_file(pt));
+    port_line_number(port)--;
+  if (is_file_port(port))
+    ungetc(c, port_file(port));
   else
-    if (port_position(pt) > 0)
-      port_position(pt)--;
+    if (port_position(port) > 0)
+      port_position(port)--;
 }
 
 static void resize_strbuf(s7_scheme *sc, s7_int needed_size)
@@ -15643,7 +15643,7 @@ static void resize_strbuf(s7_scheme *sc, s7_int needed_size)
 
 static s7_pointer *chars;
 
-static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_pointer pt)
+static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_pointer port)
 {
   /* if name[len - 1] != '>' there's no > delimiter at the end */
   if (hook_has_functions(sc->read_error_hook))  /* check *read-error-hook* */
@@ -15654,27 +15654,27 @@ static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_poi
       if (result != sc->unspecified)
 	return(result);
     }
-  if (pt) /* #<"..."> which gets here as name="#<" */
+  if (port) /* #<"..."> which gets here as name="#<" */
     {
       const s7_int len = safe_strlen(name);
       if ((name[len - 1] != '>') &&
-	  (is_input_port(pt)) &&
-	  (pt != sc->standard_input))
+	  (is_input_port(port)) &&
+	  (port != sc->standard_input))
 	{
-	  if (s7_peek_char(sc, pt) != chars[(uint8_t)'"']) /* if not #<"...">, just return it */
+	  if (s7_peek_char(sc, port) != chars[(uint8_t)'"']) /* if not #<"...">, just return it */
 	    return(make_undefined(sc, name));
 	  /* PERHAPS: strchr port-data '>'?? it might be #<x y> etc -- what would this break? maybe extend section below */
 
-	  if (is_string_port(pt)) /* probably unnecessary (see below) */
+	  if (is_string_port(port)) /* probably unnecessary (see below) */
 	    {
-	      s7_int c = inchar(pt);
-	      const char *pstart = (const char *)(port_data(pt) + port_position(pt));
+	      s7_int c = inchar(port);
+	      const char *pstart = (const char *)(port_data(port) + port_position(port));
 	      const char *p = strchr(pstart, (int)'"');
 	      s7_int added_len;
 	      char *buf;
 	      if (!p)
 		{
-		  backchar(c, pt);
+		  backchar(c, port);
 		  return(make_undefined(sc, name));
 		}
 	      p++;
@@ -15686,7 +15686,7 @@ static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_poi
 	      buf[len] = '"';                                   /* from inchar */
 	      memcpy((void *)(buf + len + 1), (const void *)pstart, added_len);
 	      buf[len + added_len + 1] = 0;
-	      port_position(pt) += added_len;
+	      port_position(port) += added_len;
 	      {
 		s7_pointer result = make_undefined(sc, (const char *)buf);
 		free(buf);
@@ -15699,7 +15699,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 #define SYMBOL_OK true
 #define NO_SYMBOLS false
 
-static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with_error, s7_pointer pt, bool error_if_bad_number)
+static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with_error, s7_pointer port, bool error_if_bad_number)
 {
   /* name is the stuff after the '#', return sc->nil if not a recognized #... entity */
   if ((!name) || (!*name)) /* (string->number "#") for example */
@@ -15745,7 +15745,7 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
     }
 
   if ((name[0] == '\0') || name[1] == '\0')
-    return(unknown_sharp_constant(sc, name, pt)); /* pt here because #<"..."> comes here as "<" so name[1] is '\0'! */
+    return(unknown_sharp_constant(sc, name, port)); /* port here because #<"..."> comes here as "<" so name[1] is '\0'! */
 
   switch (name[0])
     {
@@ -15754,7 +15754,7 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
       if (c_strings_are_equal(name, "<unspecified>")) return(sc->unspecified);
       if (c_strings_are_equal(name, "<undefined>"))   return(sc->undefined);
       if (c_strings_are_equal(name, "<eof>"))         return(eof_object);
-      return(unknown_sharp_constant(sc, name, pt));
+      return(unknown_sharp_constant(sc, name, port));
 
       /* -------- #o #x #b -------- */
     case 'o':   /* #o (octal) */
@@ -20691,12 +20691,12 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 }
 
 /* ---------------------------------------- subtract ---------------------------------------- */
-static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer p)     /* can't use "negate" because it confuses C++! */
+static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
 {
-  switch (type(p))
+  switch (type(x))
     {
     case T_INTEGER:
-      if (integer(p) == S7_INT64_MIN)
+      if (integer(x) == S7_INT64_MIN)
 #if WITH_GMP
 	{
 	  mpz_set_si(sc->mpz_1, S7_INT64_MIN);
@@ -20704,30 +20704,30 @@ static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer p)     /* can't use "nega
 	  return(mpz_to_big_integer(sc, sc->mpz_1));
 	}
 #else
-	sole_arg_out_of_range_error_nr(sc, sc->subtract_symbol, p, wrap_string(sc, "most-negative-fixnum can't be negated", 37));
+	sole_arg_out_of_range_error_nr(sc, sc->subtract_symbol, x, wrap_string(sc, "most-negative-fixnum can't be negated", 37));
 #endif
-      return(make_integer(sc, -integer(p)));
+      return(make_integer(sc, -integer(x)));
 
-    case T_RATIO:   return(make_simpler_ratio(sc, -numerator(p), denominator(p)));
-    case T_REAL:    return(make_real(sc, -real(p)));
-    case T_COMPLEX: return(make_complex_not_0i(sc, -real_part(p), -imag_part(p)));
+    case T_RATIO:   return(make_simpler_ratio(sc, -numerator(x), denominator(x)));
+    case T_REAL:    return(make_real(sc, -real(x)));
+    case T_COMPLEX: return(make_complex_not_0i(sc, -real_part(x), -imag_part(x)));
 
 #if WITH_GMP
     case T_BIG_INTEGER:
-      mpz_neg(sc->mpz_1, big_integer(p));
+      mpz_neg(sc->mpz_1, big_integer(x));
       return(mpz_to_integer(sc, sc->mpz_1));
     case T_BIG_RATIO:
-      mpq_neg(sc->mpq_1, big_ratio(p));
+      mpq_neg(sc->mpq_1, big_ratio(x));
       return(mpq_to_canonicalized_rational(sc, sc->mpq_1));
     case T_BIG_REAL:
-      mpfr_neg(sc->mpfr_1, big_real(p), MPFR_RNDN);
+      mpfr_neg(sc->mpfr_1, big_real(x), MPFR_RNDN);
       return(mpfr_to_big_real(sc, sc->mpfr_1));
     case T_BIG_COMPLEX:
-      mpc_neg(sc->mpc_1, big_complex(p), MPC_RNDNN);
+      mpc_neg(sc->mpc_1, big_complex(x), MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1));
 #endif
     default:
-      return(method_or_bust_p(sc, p, sc->subtract_symbol, a_number_string));
+      return(method_or_bust_p(sc, x, sc->subtract_symbol, a_number_string));
     }
 }
 
@@ -21172,20 +21172,20 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
     }
 }
 
-static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer p)     /* can't use "negate" because it confuses C++! */
+static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
 {
-  switch (type(p))
+  switch (type(x))
     {
     case T_INTEGER:
-      if (integer(p) == S7_INT64_MIN)
-	sole_arg_out_of_range_error_nr(sc, sc->subtract_symbol, p, wrap_string(sc, "most-negative-fixnum can't be negated", 37));
-      return(wrap_integer(sc, -integer(p)));
+      if (integer(x) == S7_INT64_MIN)
+	sole_arg_out_of_range_error_nr(sc, sc->subtract_symbol, x, wrap_string(sc, "most-negative-fixnum can't be negated", 37));
+      return(wrap_integer(sc, -integer(x)));
     case T_REAL:
-      return(wrap_real(sc, -real(p)));
+      return(wrap_real(sc, -real(x)));
     case T_COMPLEX:
-      return(wrap_complex(sc, -real_part(p), -imag_part(p)));
+      return(wrap_complex(sc, -real_part(x), -imag_part(x)));
     }
-  return(negate_p_p(sc, p));
+  return(negate_p_p(sc, x));
 }
 
 #if !WITH_GMP
@@ -22035,11 +22035,11 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
 
 
 /* ---------------------------------------- divide ---------------------------------------- */
-static s7_pointer complex_invert(s7_scheme *sc, s7_pointer p)
+static s7_pointer complex_invert(s7_scheme *sc, s7_pointer x)
 {
-  s7_double r2 = real_part(p), i2 = imag_part(p);
+  s7_double r2 = real_part(x), i2 = imag_part(x);
   s7_double den = (r2 * r2 + i2 * i2);
-  /* here if p is, for example, -inf.0+i, den is +inf.0 so -i2/den is -0.0 (in gcc anyway), so the imag part is 0.0 */
+  /* here if x is, for example, -inf.0+i, den is +inf.0 so -i2/den is -0.0 (in gcc anyway), so the imag part is 0.0 */
   return(make_complex(sc, r2 / den, -i2 / den));
 }
 
@@ -25627,15 +25627,15 @@ static s7_pointer g_is_infinite(s7_scheme *sc, s7_pointer args)
 
 
 /* ---------------------------------------- even? odd?---------------------------------------- */
-static bool is_even_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_even_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p))
-    return((integer(p) & 1) == 0);
+  if (is_t_integer(x))
+    return((integer(x) & 1) == 0);
 #if WITH_GMP
-  if (is_t_big_integer(p))
-    return(mpz_even_p(big_integer(p)));
+  if (is_t_big_integer(x))
+    return(mpz_even_p(big_integer(x)));
 #endif
-  return(method_or_bust_p(sc, p, sc->is_even_symbol, sc->type_names[T_INTEGER]) != sc->F);
+  return(method_or_bust_p(sc, x, sc->is_even_symbol, sc->type_names[T_INTEGER]) != sc->F);
 }
 
 static s7_pointer is_even_p_p(s7_scheme *sc, s7_pointer x)
@@ -25655,15 +25655,15 @@ static s7_pointer g_is_even(s7_scheme *sc, s7_pointer args)
 }
 
 
-static bool is_odd_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_odd_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p))
-    return((integer(p) & 1) == 1);
+  if (is_t_integer(x))
+    return((integer(x) & 1) == 1);
 #if WITH_GMP
-  if (is_t_big_integer(p))
-    return(mpz_odd_p(big_integer(p)));
+  if (is_t_big_integer(x))
+    return(mpz_odd_p(big_integer(x)));
 #endif
-  return(method_or_bust_p(sc, p, sc->is_odd_symbol, sc->type_names[T_INTEGER]) != sc->F);
+  return(method_or_bust_p(sc, x, sc->is_odd_symbol, sc->type_names[T_INTEGER]) != sc->F);
 }
 
 static s7_pointer is_odd_p_p(s7_scheme *sc, s7_pointer x)
@@ -25699,16 +25699,16 @@ static bool is_zero(s7_pointer x)
     }
 }
 
-static bool is_zero_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_zero_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p)) return(integer(p) == 0);
-  if (is_t_real(p))    return(real(p) == 0.0);
+  if (is_t_integer(x)) return(integer(x) == 0);
+  if (is_t_real(x))    return(real(x) == 0.0);
 #if WITH_GMP
-  if (is_number(p))    return(is_zero(p));
+  if (is_number(x))    return(is_zero(x));
 #else
-  if (is_number(p))    return(false);
+  if (is_number(x))    return(false);
 #endif
-  return(method_or_bust_p(sc, p, sc->is_zero_symbol, a_number_string) != sc->F);
+  return(method_or_bust_p(sc, x, sc->is_zero_symbol, a_number_string) != sc->F);
 }
 
 static s7_pointer g_is_zero(s7_scheme *sc, s7_pointer args)
@@ -25718,9 +25718,9 @@ static s7_pointer g_is_zero(s7_scheme *sc, s7_pointer args)
   return(make_boolean(sc, is_zero_b_7p(sc, car(args))));
 }
 
-static s7_pointer is_zero_p_p(s7_scheme *sc, s7_pointer p) {return(make_boolean(sc, is_zero_b_7p(sc, p)));}
-static bool is_zero_i(s7_int p) {return(p == 0);}
-static bool is_zero_d(s7_double p) {return(p == 0.0);}
+static s7_pointer is_zero_p_p(s7_scheme *sc, s7_pointer x) {return(make_boolean(sc, is_zero_b_7p(sc, x)));}
+static bool is_zero_i(s7_int i) {return(i == 0);}
+static bool is_zero_d(s7_double x) {return(x == 0.0);}
 
 
 /* -------------------------------- positive? -------------------------------- */
@@ -25742,16 +25742,16 @@ static bool is_positive(s7_scheme *sc, s7_pointer x)
   return(false);
 }
 
-static bool is_positive_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_positive_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p)) return(integer(p) > 0);
-  if (is_t_real(p))    return(real(p) > 0.0);
+  if (is_t_integer(x)) return(integer(x) > 0);
+  if (is_t_real(x))    return(real(x) > 0.0);
 #if WITH_GMP
-  if (is_number(p))    return(is_positive(sc, p));
+  if (is_number(x))    return(is_positive(sc, x));
 #else
-  if (is_t_ratio(p))   return(numerator(p) > 0);
+  if (is_t_ratio(x))   return(numerator(x) > 0);
 #endif
-  return(method_or_bust_p(sc, p, sc->is_positive_symbol, sc->type_names[T_REAL]) != sc->F);
+  return(method_or_bust_p(sc, x, sc->is_positive_symbol, sc->type_names[T_REAL]) != sc->F);
 }
 
 static s7_pointer g_is_positive(s7_scheme *sc, s7_pointer args)
@@ -25761,9 +25761,9 @@ static s7_pointer g_is_positive(s7_scheme *sc, s7_pointer args)
   return(make_boolean(sc, is_positive_b_7p(sc, car(args))));
 }
 
-static s7_pointer is_positive_p_p(s7_scheme *sc, s7_pointer p) {return(make_boolean(sc, is_positive_b_7p(sc, p)));}
-static bool is_positive_i(s7_int p) {return(p > 0);}
-static bool is_positive_d(s7_double p) {return(p > 0.0);}
+static s7_pointer is_positive_p_p(s7_scheme *sc, s7_pointer x) {return(make_boolean(sc, is_positive_b_7p(sc, x)));}
+static bool is_positive_i(s7_int i) {return(i > 0);}
+static bool is_positive_d(s7_double x) {return(x > 0.0);}
 
 
 /* -------------------------------- negative? -------------------------------- */
@@ -25785,16 +25785,16 @@ static bool is_negative(s7_scheme *sc, s7_pointer x)
   return(false);
 }
 
-static bool is_negative_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_negative_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p)) return(integer(p) < 0);
-  if (is_t_real(p))    return(real(p) < 0.0);
+  if (is_t_integer(x)) return(integer(x) < 0);
+  if (is_t_real(x))    return(real(x) < 0.0);
 #if WITH_GMP
-  if (is_number(p))    return(is_negative(sc, p));
+  if (is_number(x))    return(is_negative(sc, x));
 #else
-  if (is_t_ratio(p))   return(numerator(p) < 0);
+  if (is_t_ratio(x))   return(numerator(x) < 0);
 #endif
-  return(method_or_bust_p(sc, p, sc->is_negative_symbol, sc->type_names[T_REAL]) != sc->F);
+  return(method_or_bust_p(sc, x, sc->is_negative_symbol, sc->type_names[T_REAL]) != sc->F);
 }
 
 static s7_pointer g_is_negative(s7_scheme *sc, s7_pointer args)
@@ -25804,7 +25804,7 @@ static s7_pointer g_is_negative(s7_scheme *sc, s7_pointer args)
   return(make_boolean(sc, is_negative_b_7p(sc, car(args))));
 }
 
-static s7_pointer is_negative_p_p(s7_scheme *sc, s7_pointer p) {return(make_boolean(sc, is_negative_b_7p(sc, p)));}
+static s7_pointer is_negative_p_p(s7_scheme *sc, s7_pointer x) {return(make_boolean(sc, is_negative_b_7p(sc, x)));}
 static bool is_negative_i(s7_int p) {return(p < 0);}
 static bool is_negative_d(s7_double p) {return(p < 0.0);}
 
@@ -25917,11 +25917,11 @@ static s7_pointer g_is_exact(s7_scheme *sc, s7_pointer args)
     }
 }
 
-static bool is_exact_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_exact_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (!is_number(p))
-    return(method_or_bust_p(sc, p, sc->is_exact_symbol, a_number_string) != sc->F);
-  return(is_rational(p));
+  if (!is_number(x))
+    return(method_or_bust_p(sc, x, sc->is_exact_symbol, a_number_string) != sc->F);
+  return(is_rational(x));
 }
 
 
@@ -25944,11 +25944,11 @@ static s7_pointer g_is_inexact(s7_scheme *sc, s7_pointer args)
     }
 }
 
-static bool is_inexact_b_7p(s7_scheme *sc, s7_pointer p)
+static bool is_inexact_b_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (!is_number(p))
-    return(method_or_bust_p(sc, p, sc->is_inexact_symbol, a_number_string) != sc->F);
-  return(!is_rational(p));
+  if (!is_number(x))
+    return(method_or_bust_p(sc, x, sc->is_inexact_symbol, a_number_string) != sc->F);
+  return(!is_rational(x));
 }
 
 
@@ -26603,7 +26603,7 @@ static s7_pointer g_is_random_state(s7_scheme *sc, s7_pointer args)
   check_boolean_method(sc, is_random_state, sc->is_random_state_symbol, args);
 }
 
-bool s7_is_random_state(s7_pointer p) {return(type(p) == T_RANDOM_STATE);}
+bool s7_is_random_state(s7_pointer r) {return(type(r) == T_RANDOM_STATE);}
 
 
 /* -------------------------------- random-state->list -------------------------------- */
@@ -26913,18 +26913,18 @@ static s7_pointer g_char_to_integer(s7_scheme *sc, s7_pointer args)
   return(small_int(character(car(args))));
 }
 
-static s7_int char_to_integer_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int char_to_integer_i_7p(s7_scheme *sc, s7_pointer c)
 {
-  if (!is_character(p))
-    return(integer(method_or_bust_p(sc, p, sc->char_to_integer_symbol, sc->type_names[T_CHARACTER])));
-  return(character(p));
+  if (!is_character(c))
+    return(integer(method_or_bust_p(sc, c, sc->char_to_integer_symbol, sc->type_names[T_CHARACTER])));
+  return(character(c));
 }
 
-static s7_pointer char_to_integer_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer char_to_integer_p_p(s7_scheme *sc, s7_pointer c)
 {
-  if (!is_character(p))
-    return(method_or_bust_p(sc, p, sc->char_to_integer_symbol, sc->type_names[T_CHARACTER]));
-  return(make_integer(sc, character(p)));
+  if (!is_character(c))
+    return(method_or_bust_p(sc, c, sc->char_to_integer_symbol, sc->type_names[T_CHARACTER]));
+  return(make_integer(sc, character(c)));
 }
 
 static s7_pointer integer_to_char_p_p(s7_scheme *sc, s7_pointer x)
@@ -27172,9 +27172,9 @@ static s7_pointer is_char_p_p(s7_scheme *sc, s7_pointer p) {return((is_character
 
 s7_pointer s7_make_character(s7_scheme *sc, uint8_t c) {return(chars[c]);}
 
-bool s7_is_character(s7_pointer p) {return(is_character(p));}
+bool s7_is_character(s7_pointer c) {return(is_character(c));}
 
-uint8_t s7_character(s7_pointer p) {return(character(p));}
+uint8_t s7_character(s7_pointer c) {return(character(c));}
 
 
 /* -------------------------------- char<? char<=? char>? char>=? char=? -------------------------------- */
@@ -27512,7 +27512,7 @@ static s7_pointer g_char_position(s7_scheme *sc, s7_pointer args)
                             s7_make_signature(sc, 2, sc->is_char_symbol, sc->is_string_symbol), \
                             sc->is_string_symbol, sc->is_integer_symbol)
   const char *porig, *pset;
-  s7_int start, pos, len; /* not "int" because start arg might be most-negative-fixnum */
+  s7_int start, pos, len;
   s7_pointer arg1 = car(args), arg2;
 
   if ((!is_character(arg1)) && (!is_string(arg1)))
@@ -27578,7 +27578,7 @@ static s7_pointer char_position_p_ppi(s7_scheme *sc, s7_pointer chr, s7_pointer 
 static s7_pointer g_char_position_csi(s7_scheme *sc, s7_pointer args)
 {
   /* assume char arg1, no end */
-  const char *porig, *p;
+  const char *porig;
   const char c = character(car(args));
   const s7_pointer arg2 = cadr(args);
   s7_int start, len;
@@ -27588,7 +27588,6 @@ static s7_pointer g_char_position_csi(s7_scheme *sc, s7_pointer args)
 
   len = string_length(arg2); /* can't return #f here if len==0 -- need start error check first */
   porig = string_value(arg2);
-
   if (is_pair(cddr(args)))
     {
       const s7_pointer arg3 = caddr(args);
@@ -27602,8 +27601,10 @@ static s7_pointer g_char_position_csi(s7_scheme *sc, s7_pointer args)
   else start = 0;
 
   if (len == 0) return(sc->F);
-  p = strchr((const char *)(porig + start), (int)c);
-  return((p) ? make_integer(sc, p - porig) : sc->F);
+  {
+    const char *p = strchr((const char *)(porig + start), (int)c);
+    return((p) ? make_integer(sc, p - porig) : sc->F);
+  }
 }
 
 static s7_pointer char_position_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
@@ -27621,7 +27622,6 @@ static s7_pointer g_string_position(s7_scheme *sc, s7_pointer args)
   #define Q_string_position s7_make_signature(sc, 4, \
                               s7_make_signature(sc, 2, sc->is_integer_symbol, sc->not_symbol), \
                               sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol)
-  const char *s1, *s2, *p2;
   s7_int start = 0;
   const s7_pointer str1 = car(args), str2 = cadr(args);
 
@@ -27641,10 +27641,12 @@ static s7_pointer g_string_position(s7_scheme *sc, s7_pointer args)
     }
   if (string_length(str1) == 0) return(sc->F);
   if (start >= string_length(str2)) return(sc->F);
-  s1 = string_value(str1);
-  s2 = string_value(str2);
-  p2 = strstr((const char *)(s2 + start), s1);
-  return((p2) ? make_integer(sc, p2 - s2) : sc->F);
+  {
+    const char *s1 = string_value(str1);
+    const char *s2 = string_value(str2);
+    const char *p2 = strstr((const char *)(s2 + start), s1);
+    return((p2) ? make_integer(sc, p2 - s2) : sc->F);
+  }
 }
 
 
@@ -27842,7 +27844,6 @@ static s7_pointer g_make_string(s7_scheme *sc, s7_pointer args)
 
   const s7_pointer n = car(args);
   s7_int len;
-  char fill;
   if (!s7_is_integer(n))
     {
       if_method_exists_return_value(sc, n, sc->make_string_symbol, args);
@@ -27862,8 +27863,8 @@ static s7_pointer g_make_string(s7_scheme *sc, s7_pointer args)
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_string_length)));
   if (is_null(cdr(args)))
     return(make_empty_string(sc, len, '\0')); /* #\null here means "don't fill/clear" */
-  fill = s7_character(cadr(args));
   {
+    char fill = s7_character(cadr(args));
     s7_pointer result = make_empty_string(sc, len, fill);
     if (fill == '\0')
       memclr((void *)string_value(result), (size_t)len);
@@ -27896,11 +27897,11 @@ static s7_pointer g_string_length(s7_scheme *sc, s7_pointer args)
   return(make_integer(sc, string_length(str)));
 }
 
-static s7_int string_length_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int string_length_i_7p(s7_scheme *sc, s7_pointer str)
 {
-  if (!is_string(p))
-    return(integer(method_or_bust_p(sc, p, sc->string_length_symbol, sc->type_names[T_STRING])));
-  return(string_length(p));
+  if (!is_string(str))
+    return(integer(method_or_bust_p(sc, str, sc->string_length_symbol, sc->type_names[T_STRING])));
+  return(string_length(str));
 }
 #endif
 
@@ -27985,10 +27986,10 @@ static s7_pointer g_string_ref(s7_scheme *sc, s7_pointer args)
   #define H_string_ref "(string-ref str index) returns the character at the index-th element of the string str"
   #define Q_string_ref s7_make_signature(sc, 3, sc->is_char_symbol, sc->is_string_symbol, sc->is_integer_symbol)
 
-  s7_pointer strng = car(args);
-  if (!is_string(strng))
-    return(method_or_bust(sc, strng, sc->string_ref_symbol, args, sc->type_names[T_STRING], 1));
-  return(string_ref_1(sc, strng, cadr(args)));
+  s7_pointer str = car(args);
+  if (!is_string(str))
+    return(method_or_bust(sc, str, sc->string_ref_symbol, args, sc->type_names[T_STRING], 1));
+  return(string_ref_1(sc, str, cadr(args)));
 }
 
 static s7_pointer string_ref_p_pi(s7_scheme *sc, s7_pointer str, s7_int index)
@@ -28947,7 +28948,7 @@ static s7_pointer g_string_fill(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- string -------------------------------- */
-const char *s7_string(s7_pointer p) {return(string_value(p));}
+const char *s7_string(s7_pointer str) {return(string_value(str));}
 
 static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
 {
@@ -29013,12 +29014,12 @@ static s7_pointer string_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
   return(((args == 1) && (!is_pair(cadr(expr)))) ? sc->string_c1 : func);
 }
 
-static s7_pointer string_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer string_p_p(s7_scheme *sc, s7_pointer c)
 {
   s7_pointer str;
-  if (!is_character(p)) return(g_string_1(sc, set_plist_1(sc, p), sc->string_symbol));
+  if (!is_character(c)) return(g_string_1(sc, set_plist_1(sc, c), sc->string_symbol));
   str = inline_make_empty_string(sc, 1, '\0');
-  string_value(str)[0] = character(p);
+  string_value(str)[0] = character(c);
   return(str);
 }
 
@@ -29148,9 +29149,9 @@ static s7_pointer g_port_string(s7_scheme *sc, s7_pointer args)
   return(make_string_with_length(sc, (const char *)port_data(port), port_data_size(port))); /* max_string_length? */
 }
 
-static void resize_string_port_data(s7_scheme *sc, s7_pointer pt, s7_int new_size)
+static void resize_string_port_data(s7_scheme *sc, s7_pointer port, s7_int new_size)
 {
-  const s7_int loc = port_data_size(pt);
+  const s7_int loc = port_data_size(port);
   block_t *nb;
 
   if (new_size < loc) return;
@@ -29159,11 +29160,11 @@ static void resize_string_port_data(s7_scheme *sc, s7_pointer pt, s7_int new_siz
 	     set_elist_3(sc, wrap_string(sc, "string port length has grown past (*s7* 'max-string-port-length): ~D > ~D", 73),
 			 wrap_integer(sc, new_size),
 			 wrap_integer(sc, sc->max_string_port_length)));
-  liberate(sc, port_data_block(pt));  /* reallocate has an irrelevant memcpy */
+  liberate(sc, port_data_block(port));  /* reallocate has an irrelevant memcpy */
   nb = inline_mallocate(sc, new_size);
-  port_data_block(pt) = nb;
-  port_data(pt) = (uint8_t *)(block_data(nb));
-  port_data_size(pt) = new_size;
+  port_data_block(port) = nb;
+  port_data(port) = (uint8_t *)(block_data(nb));
+  port_data_size(port) = new_size;
 }
 
 
@@ -29536,20 +29537,19 @@ static s7_pointer g_is_char_ready(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_char_ready "(char-ready? (port (current-input-port))) returns #t if a character is ready for input on the given port"
   #define Q_is_char_ready s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_input_port_symbol)
-  s7_pointer pt, result;
+  s7_pointer port, result;
 
   if (is_null(args))
     return(make_boolean(sc, (is_input_port(current_input_port(sc))) && (is_string_port(current_input_port(sc)))));
+  port = car(args);
+  if (!is_input_port(port))
+    return(method_or_bust_p(sc, port, sc->is_char_ready_symbol, an_input_port_string));
+  if (port_is_closed(port))
+    sole_arg_wrong_type_error_nr(sc, sc->is_char_ready_symbol, port, an_open_input_port_string);
+  if (!is_function_port(port))
+    return(make_boolean(sc, is_string_port(port)));
 
-  pt = car(args);
-  if (!is_input_port(pt))
-    return(method_or_bust_p(sc, pt, sc->is_char_ready_symbol, an_input_port_string));
-  if (port_is_closed(pt))
-    sole_arg_wrong_type_error_nr(sc, sc->is_char_ready_symbol, pt, an_open_input_port_string);
-  if (!is_function_port(pt))
-    return(make_boolean(sc, is_string_port(pt)));
-
-  result = (*(port_input_function(pt)))(sc, S7_IS_CHAR_READY, pt);
+  result = (*(port_input_function(port)))(sc, S7_IS_CHAR_READY, port);
   if (is_multiple_value(result))  /* can only happen if more than one value in res */
     {
       clear_multiple_value(result);
@@ -29628,12 +29628,12 @@ static s7_pointer g_close_input_port(s7_scheme *sc, s7_pointer args)
   #define H_close_input_port "(close-input-port port) closes the port"
   #define Q_close_input_port s7_make_signature(sc, 2, sc->is_unspecified_symbol, sc->is_input_port_symbol)
 
-  const s7_pointer pt = car(args);
-  if (!is_input_port(pt))
-    return(method_or_bust_p(sc, pt, sc->close_input_port_symbol, an_input_port_string));
-  if ((!is_immutable_port(pt)) &&  /* (close-input-port *stdin*) */
-      (!is_loader_port(pt)))       /* top-level unmatched (close-input-port (current-input-port)) should not clobber the loader's input port */
-    s7_close_input_port(sc, pt);
+  const s7_pointer port = car(args);
+  if (!is_input_port(port))
+    return(method_or_bust_p(sc, port, sc->close_input_port_symbol, an_input_port_string));
+  if ((!is_immutable_port(port)) &&  /* (close-input-port *stdin*) */
+      (!is_loader_port(port)))       /* top-level unmatched (close-input-port (current-input-port)) should not clobber the loader's input port */
+    s7_close_input_port(sc, port);
   return(sc->unspecified);
 }
 
@@ -29672,16 +29672,16 @@ static s7_pointer g_flush_output_port(s7_scheme *sc, s7_pointer args)
   #define H_flush_output_port "(flush-output-port port) flushes the file port (that is, it writes any accumulated output to the output file)"
   #define Q_flush_output_port s7_make_signature(sc, 2, sc->T, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
-  const s7_pointer pt = (is_null(args)) ? current_output_port(sc) : car(args);
-  if (!is_output_port(pt))
+  const s7_pointer port = (is_null(args)) ? current_output_port(sc) : car(args);
+  if (!is_output_port(port))
     {
-      if (pt == sc->F) return(pt);
-      if_method_exists_return_value(sc, pt, sc->flush_output_port_symbol, args);
-      sole_arg_wrong_type_error_nr(sc, sc->flush_output_port_symbol, pt, an_output_port_or_f_string);
+      if (port == sc->F) return(port);
+      if_method_exists_return_value(sc, port, sc->flush_output_port_symbol, args);
+      sole_arg_wrong_type_error_nr(sc, sc->flush_output_port_symbol, port, an_output_port_or_f_string);
     }
-  if (!s7_flush_output_port(sc, pt))
-    error_nr(sc, sc->io_error_symbol, set_elist_2(sc, wrap_string(sc, "flush-output-port ~S failed", 27), pt));
-  return(pt);
+  if (!s7_flush_output_port(sc, port))
+    error_nr(sc, sc->io_error_symbol, set_elist_2(sc, wrap_string(sc, "flush-output-port ~S failed", 27), port));
+  return(port);
 }
 
 
@@ -29690,6 +29690,7 @@ static void close_output_file(s7_scheme *sc, s7_pointer port)
 {
   if (port_filename(port)) /* only a file output port has a filename(?) */
     {
+      /* port might be free -- this is called in sweep if port is free_and_clear */
       liberate(sc, port_filename_block(port));
       port_filename(port) = NULL;
       port_filename_length(port) = 0;
@@ -29739,14 +29740,14 @@ static s7_pointer g_close_output_port(s7_scheme *sc, s7_pointer args)
   #define H_close_output_port "(close-output-port port) closes the port"
   #define Q_close_output_port s7_make_signature(sc, 2, sc->is_unspecified_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
-  const s7_pointer pt = car(args);
-  if (!is_output_port(pt))
+  const s7_pointer port = car(args);
+  if (!is_output_port(port))
     {
-      if (pt == sc->F) return(sc->unspecified);
-      if_method_exists_return_value(sc, pt, sc->close_output_port_symbol, args);
-      sole_arg_wrong_type_error_nr(sc, sc->close_output_port_symbol, pt, an_output_port_or_f_string);
+      if (port == sc->F) return(sc->unspecified);
+      if_method_exists_return_value(sc, port, sc->close_output_port_symbol, args);
+      sole_arg_wrong_type_error_nr(sc, sc->close_output_port_symbol, port, an_output_port_or_f_string);
     }
-  s7_close_output_port(sc, pt);
+  s7_close_output_port(sc, port);
   return(sc->unspecified);
 }
 
@@ -29906,9 +29907,9 @@ static s7_pointer string_read_line(s7_scheme *sc, s7_pointer port, bool with_eol
 
 /* -------- write character functions -------- */
 
-static void resize_port_data(s7_scheme *sc, s7_pointer pt, s7_int new_size)
+static void resize_port_data(s7_scheme *sc, s7_pointer port, s7_int new_size)
 {
-  const s7_int loc = port_data_size(pt);
+  const s7_int loc = port_data_size(port);
   block_t *nb;
 
   if (new_size < loc) return;
@@ -29917,24 +29918,24 @@ static void resize_port_data(s7_scheme *sc, s7_pointer pt, s7_int new_size)
 	     set_elist_3(sc, wrap_string(sc, "string port length has grown past (*s7* 'max-string-port-length): ~D > ~D", 73),
 			 wrap_integer(sc, new_size),
 			 wrap_integer(sc, sc->max_string_port_length)));
-  nb = reallocate(sc, port_data_block(pt), new_size);
-  port_data_block(pt) = nb;
-  port_data(pt) = (uint8_t *)(block_data(nb));
-  port_data_size(pt) = new_size;
+  nb = reallocate(sc, port_data_block(port), new_size);
+  port_data_block(port) = nb;
+  port_data(port) = (uint8_t *)(block_data(nb));
+  port_data_size(port) = new_size;
 }
 
-static void string_write_char_resized(s7_scheme *sc, uint8_t c, s7_pointer pt)
+static void string_write_char_resized(s7_scheme *sc, uint8_t c, s7_pointer port)
 {
   /* this division looks repetitive, but it is much faster */
-  resize_port_data(sc, pt, port_data_size(pt) * 2);
-  port_data(pt)[port_position(pt)++] = c;
+  resize_port_data(sc, port, port_data_size(port) * 2);
+  port_data(port)[port_position(port)++] = c;
 }
 
-static void string_write_char(s7_scheme *sc, uint8_t c, s7_pointer pt)
+static void string_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
 {
-  if (port_position(pt) < port_data_size(pt))
-    port_data(pt)[port_position(pt)++] = c;
-  else string_write_char_resized(sc, c, pt);
+  if (port_position(port) < port_data_size(port))
+    port_data(port)[port_position(port)++] = c;
+  else string_write_char_resized(sc, c, port);
 }
 
 static void stdout_write_char(s7_scheme *sc, uint8_t c, s7_pointer port) {fputc(c, stdout);}
@@ -30016,47 +30017,47 @@ static void stderr_write_string(s7_scheme *sc, const char *str, s7_int len, s7_p
       fputc(str[i], stderr);
 }
 
-static void string_write_string_resized(s7_scheme *sc, const char *str, s7_int len, s7_pointer pt)
+static void string_write_string_resized(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
 {
-  s7_int new_len = port_position(pt) + len;      /* len is known to be non-zero, str might not be 0-terminated */
-  resize_port_data(sc, pt, new_len * 2);
-  memcpy((void *)(port_data(pt) + port_position(pt)), (const void *)str, len);
-  port_position(pt) = new_len;
+  s7_int new_len = port_position(port) + len;      /* len is known to be non-zero, str might not be 0-terminated */
+  resize_port_data(sc, port, new_len * 2);
+  memcpy((void *)(port_data(port) + port_position(port)), (const void *)str, len);
+  port_position(port) = new_len;
 }
 
-static void string_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer pt)
+static void string_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
 {
   if ((S7_DEBUGGING) && (len == 0)) {fprintf(stderr, "string_write_string len == 0\n"); abort();}
-  if (port_position(pt) + len < port_data_size(pt))
+  if (port_position(port) + len < port_data_size(port))
     {
-      memcpy((void *)(port_data(pt) + port_position(pt)), (const void *)str, len);
+      memcpy((void *)(port_data(port) + port_position(port)), (const void *)str, len);
       /* memcpy is much faster than the equivalent while loop, and faster than using the 4-bytes-at-a-time shuffle */
-      port_position(pt) += len;
+      port_position(port) += len;
     }
-  else string_write_string_resized(sc, str, len, pt);
+  else string_write_string_resized(sc, str, len, port);
 }
 
-static void file_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer pt)
+static void file_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
 {
-  const s7_int new_len = port_position(pt) + len;
+  const s7_int new_len = port_position(port) + len;
   if (new_len >= sc->output_file_port_length)
     {
-      if (port_position(pt) > 0)
+      if (port_position(port) > 0)
 	{
 #if WITH_WARNINGS
-	  if (fwrite((void *)(port_data(pt)), 1, port_position(pt), port_file(pt)) != (size_t)port_position(pt))
+	  if (fwrite((void *)(port_data(port)), 1, port_position(port), port_file(port)) != (size_t)port_position(port))
 	    s7_warn(sc, 64, "fwrite trouble in write-string\n");
 #else
-	  fwrite((void *)(port_data(pt)), 1, port_position(pt), port_file(pt));
+	  fwrite((void *)(port_data(port)), 1, port_position(port), port_file(port));
 #endif
-	  port_position(pt) = 0;
+	  port_position(port) = 0;
 	}
-      fwrite((const void *)str, 1, len, port_file(pt));
+      fwrite((const void *)str, 1, len, port_file(port));
     }
   else
     {
-      memcpy((void *)(port_data(pt) + port_position(pt)), (const void *)str, len);
-      port_position(pt) = new_len;
+      memcpy((void *)(port_data(port) + port_position(port)), (const void *)str, len);
+      port_position(port) = new_len;
     }
 }
 
@@ -30099,12 +30100,12 @@ static void function_display(s7_scheme *sc, const char *s, s7_pointer port)
   memcpy((void *)sc, (void *)(sc->stack_end), 3 * sizeof(s7_pointer)); /* code/let/args */
 }
 
-static void function_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer pt)
+static void function_write_string(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
 {
   push_stack_direct(sc, OP_NO_VALUES);
   /* sc->args = sc->nil; */ /* is this needed? */
   for (s7_int i = 0; i < len; i++)
-    (*(port_output_function(pt)))(sc, str[i], pt);
+    (*(port_output_function(port)))(sc, str[i], port);
   unstack_with(sc, OP_NO_VALUES);
   memcpy((void *)sc, (void *)(sc->stack_end), 3 * sizeof(s7_pointer)); /* code/let/args */
 }
@@ -30175,25 +30176,25 @@ static s7_pointer write_string_p_pp(s7_scheme *sc, s7_pointer str, s7_pointer po
 /* -------- skip to newline readers -------- */
 static token_t token(s7_scheme *sc);
 
-static token_t file_read_semicolon(s7_scheme *sc, s7_pointer pt)
+static token_t file_read_semicolon(s7_scheme *sc, s7_pointer port)
 {
   int32_t c;
-  do (c = fgetc(port_file(pt))); while ((c != '\n') && (c != EOF));
-  port_line_number(pt)++;
+  do (c = fgetc(port_file(port))); while ((c != '\n') && (c != EOF));
+  port_line_number(port)++;
   return((c == EOF) ? token_eof : token(sc));
 }
 
-static token_t string_read_semicolon(s7_scheme *sc, s7_pointer pt)
+static token_t string_read_semicolon(s7_scheme *sc, s7_pointer port)
 {
-  const char *str = (const char *)(port_data(pt) + port_position(pt));
+  const char *str = (const char *)(port_data(port) + port_position(port));
   const char *orig_str = strchr(str, (int)'\n');
   if (!orig_str)
     {
-      port_position(pt) = port_data_size(pt);
+      port_position(port) = port_data_size(port);
       return(token_eof);
     }
-  port_position(pt) += (orig_str - str + 1); /* + 1 because strchr leaves orig_str pointing at the newline */
-  port_line_number(pt)++;
+  port_position(port) += (orig_str - str + 1); /* + 1 because strchr leaves orig_str pointing at the newline */
+  port_line_number(port)++;
   return(token(sc));
 }
 
@@ -30209,15 +30210,15 @@ static int32_t file_read_white_space(s7_scheme *sc, s7_pointer port)
   return(c);
 }
 
-static int32_t terminated_string_read_white_space(s7_scheme *sc, s7_pointer pt)
+static int32_t terminated_string_read_white_space(s7_scheme *sc, s7_pointer port)
 {
-  const uint8_t *str = (const uint8_t *)(port_data(pt) + port_position(pt));
+  const uint8_t *str = (const uint8_t *)(port_data(port) + port_position(port));
   uint8_t c;
   /* here we know we have null termination and white_space[#\null] is false */
   while (white_space[c = *str++]) /* 255 is not -1 = EOF */
     if (c == '\n')
-      port_line_number(pt)++;
-  port_position(pt) = (c) ? str - port_data(pt) : port_data_size(pt);
+      port_line_number(port)++;
+  port_position(port) = (c) ? str - port_data(port) : port_data_size(port);
   return((int32_t)c);
 }
 
@@ -30225,14 +30226,14 @@ static int32_t terminated_string_read_white_space(s7_scheme *sc, s7_pointer pt)
 /* -------- name readers -------- */
 #define BASE_10 10
 
-static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer pt, bool atom_case)
+static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer port, bool atom_case)
 {
   int32_t c;
   s7_int i = 1;  /* sc->strbuf[0] has the first char of the string we're reading */
   do {
-    c = fgetc(port_file(pt)); /* might return EOF */
+    c = fgetc(port_file(port)); /* might return EOF */
     if (c == '\n')
-      port_line_number(pt)++;
+      port_line_number(port)++;
 
     sc->strbuf[i++] = (unsigned char)c;
     if (i >= sc->strbuf_size)
@@ -30247,23 +30248,23 @@ static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer pt, bool ato
       if (c != EOF)
 	{
 	  if (c == '\n')
-	    port_line_number(pt)--;
-	  ungetc(c, port_file(pt));
+	    port_line_number(port)--;
+	  ungetc(c, port_file(port));
 	}
       sc->strbuf[i - 1] = '\0';
     }
   if (atom_case)
     return(make_atom(sc, sc->strbuf, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
-  return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, pt, true));
+  return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
 }
 
-static s7_pointer file_read_name(s7_scheme *sc, s7_pointer pt)  {return(file_read_name_or_sharp(sc, pt, true));}
-static s7_pointer file_read_sharp(s7_scheme *sc, s7_pointer pt) {return(file_read_name_or_sharp(sc, pt, false));}
+static s7_pointer file_read_name(s7_scheme *sc, s7_pointer port)  {return(file_read_name_or_sharp(sc, port, true));}
+static s7_pointer file_read_sharp(s7_scheme *sc, s7_pointer port) {return(file_read_name_or_sharp(sc, port, false));}
 
-static s7_pointer string_read_name_no_free(s7_scheme *sc, s7_pointer pt)
+static s7_pointer string_read_name_no_free(s7_scheme *sc, s7_pointer port)
 {
   /* sc->strbuf[0] has the first char of the string we're reading */
-  const uint8_t *str = (uint8_t *)(port_data(pt) + port_position(pt));
+  const uint8_t *str = (uint8_t *)(port_data(port) + port_position(port));
 
   if (char_ok_in_a_name[*str])
     {
@@ -30273,8 +30274,8 @@ static s7_pointer string_read_name_no_free(s7_scheme *sc, s7_pointer pt)
       while (char_ok_in_a_name[*str]) str++;
       k = str - orig_str;
       if (*str != 0)
-	port_position(pt) += (k - 1);
-      else port_position(pt) = port_data_size(pt);
+	port_position(port) += (k - 1);
+      else port_position(port) = port_data_size(port);
       /* this is equivalent to:
        *    str = strpbrk(str, "(); \"\t\r\n");
        *    if (!str) {k = strlen(orig_str); str = (char *)(orig_str + k);} else k = str - orig_str;
@@ -30302,12 +30303,12 @@ static s7_pointer string_read_name_no_free(s7_scheme *sc, s7_pointer pt)
   }
 }
 
-static s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer pt)
+static s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer port)
 {
   /* sc->strbuf[0] has the first char of the string we're reading.
    *   since a *#readers* function might want to get further input, we can't mess with the input even when it is otherwise safe
    */
-  char *str = (char *)(port_data(pt) + port_position(pt));
+  char *str = (char *)(port_data(port) + port_position(port));
   if (char_ok_in_a_name[(uint8_t)*str])
     {
       s7_int k;
@@ -30315,12 +30316,12 @@ static s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer pt)
       str++;
       while (char_ok_in_a_name[(uint8_t)(*str)]) {str++;}
       k = str - orig_str;
-      port_position(pt) += (k - 1);
+      port_position(port) += (k - 1);
       if ((k + 1) >= sc->strbuf_size)
 	resize_strbuf(sc, k + 1);
       memcpy((void *)(sc->strbuf), (void *)orig_str, k);
       sc->strbuf[k] = '\0';
-      return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, pt, true));
+      return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
     }
   if (sc->strbuf[0] == 'f') return(sc->F);
   if (sc->strbuf[0] == 't') return(sc->T);
@@ -30329,17 +30330,17 @@ static s7_pointer string_read_sharp(s7_scheme *sc, s7_pointer pt)
       /* must be from #\( and friends -- a character that happens to be not ok-in-a-name */
       sc->strbuf[1] = str[0];
       sc->strbuf[2] = '\0';
-      port_position(pt)++;
+      port_position(port)++;
     }
   else sc->strbuf[1] = '\0';
-  return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, pt, true));
+  return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
 }
 
-static s7_pointer string_read_name(s7_scheme *sc, s7_pointer pt)
+static s7_pointer string_read_name(s7_scheme *sc, s7_pointer port)
 {
   /* port_string was allocated (and read from a file) so we can mess with it directly */
   s7_pointer result;
-  uint8_t *str = (uint8_t *)(port_data(pt) + port_position(pt));
+  uint8_t *str = (uint8_t *)(port_data(port) + port_position(port));
   if (char_ok_in_a_name[*str])
     {
       s7_int k;
@@ -30348,7 +30349,7 @@ static s7_pointer string_read_name(s7_scheme *sc, s7_pointer pt)
       str++;
       while (char_ok_in_a_name[*str]) str++;
       k = str - orig_str;
-      port_position(pt) += (k - 1);
+      port_position(port) += (k - 1);
       if (!number_table[*orig_str])
 	return(inline_make_symbol(sc, (const char *)orig_str, k));
       endc = *str;
@@ -30640,56 +30641,55 @@ static const port_functions_t stderr_functions =
 
 static s7_pointer alloc_standard_output_port(s7_scheme *sc)
 {
-  const s7_pointer pt = alloc_pointer(sc);
-  set_full_type(pt, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
-  port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = file_port;
-  port_data(pt) = NULL;
-  port_data_block(pt) = NULL;
-  port_set_closed(pt, false);
-  port_line_number(pt) = 0;
-  port_needs_free(pt) = false;
-  return(pt);
+  const s7_pointer port = alloc_pointer(sc);
+  set_full_type(port, T_OUTPUT_PORT | T_IMMUTABLE | T_UNHEAP);
+  port_port(port) = (port_t *)Calloc(1, sizeof(port_t));
+  port_type(port) = file_port;
+  port_data(port) = NULL;
+  port_data_block(port) = NULL;
+  port_set_closed(port, false);
+  port_line_number(port) = 0;
+  port_needs_free(port) = false;
+  return(port);
 }
 
 static void init_standard_ports(s7_scheme *sc)
 {
-  s7_pointer pt;
-
+  s7_pointer port;
   /* standard output */
-  pt = alloc_standard_output_port(sc);
-  port_filename_length(pt) = 8;
-  port_set_filename(sc, pt, "*stdout*", 8);
-  port_file_number(pt) = remember_file_name(sc, port_filename(pt)); /* these numbers need to be correct for the evaluator (*function* data) */
-  port_file(pt) = stdout;
-  port_port(pt)->pf = &stdout_functions;
-  sc->standard_output = pt;
+  port = alloc_standard_output_port(sc);
+  port_filename_length(port) = 8;
+  port_set_filename(sc, port, "*stdout*", 8);
+  port_file_number(port) = remember_file_name(sc, port_filename(port)); /* these numbers need to be correct for the evaluator (*function* data) */
+  port_file(port) = stdout;
+  port_port(port)->pf = &stdout_functions;
+  sc->standard_output = port;
 
   /* standard error */
-  pt = alloc_standard_output_port(sc);
-  port_filename_length(pt) = 8;
-  port_set_filename(sc, pt, "*stderr*", 8);
-  port_file_number(pt) = remember_file_name(sc, port_filename(pt));
-  port_file(pt) = stderr;
-  port_port(pt)->pf = &stderr_functions;
-  sc->standard_error = pt;
+  port = alloc_standard_output_port(sc);
+  port_filename_length(port) = 8;
+  port_set_filename(sc, port, "*stderr*", 8);
+  port_file_number(port) = remember_file_name(sc, port_filename(port));
+  port_file(port) = stderr;
+  port_port(port)->pf = &stderr_functions;
+  sc->standard_error = port;
 
   /* standard input */
-  pt = alloc_pointer(sc);
-  set_full_type(pt, T_INPUT_PORT | T_IMMUTABLE | T_UNHEAP);
-  port_port(pt) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(pt) = file_port;
-  port_set_closed(pt, false);
-  port_set_string_or_function(pt, sc->nil);
-  port_filename_length(pt) = 7;
-  port_set_filename(sc, pt, "*stdin*", 7);
-  port_file_number(pt) = remember_file_name(sc, port_filename(pt));
-  port_line_number(pt) = 0;
-  port_file(pt) = stdin;
-  port_data_block(pt) = NULL;
-  port_needs_free(pt) = false;
-  port_port(pt)->pf = &stdin_functions;
-  sc->standard_input = pt;
+  port = alloc_pointer(sc);
+  set_full_type(port, T_INPUT_PORT | T_IMMUTABLE | T_UNHEAP);
+  port_port(port) = (port_t *)Calloc(1, sizeof(port_t));
+  port_type(port) = file_port;
+  port_set_closed(port, false);
+  port_set_string_or_function(port, sc->nil);
+  port_filename_length(port) = 7;
+  port_set_filename(sc, port, "*stdin*", 7);
+  port_file_number(port) = remember_file_name(sc, port_filename(port));
+  port_line_number(port) = 0;
+  port_file(port) = stdin;
+  port_data_block(port) = NULL;
+  port_needs_free(port) = false;
+  port_port(port)->pf = &stdin_functions;
+  sc->standard_input = port;
 
   s7_define_variable_with_documentation(sc, "*stdin*", sc->standard_input, "*stdin* is the built-in input port, C's stdin");
   s7_define_variable_with_documentation(sc, "*stdout*", sc->standard_output, "*stdout* is the built-in buffered output port, C's stdout");
@@ -30905,7 +30905,7 @@ static s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args)
 If the optional 'clear-port' is #t, the current string is flushed."
   #define Q_get_output_string s7_make_signature(sc, 3, sc->is_string_symbol, \
                                  s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol), sc->is_boolean_symbol)
-  s7_pointer pt;
+  s7_pointer port;
   bool clear_port = false;
   if (is_pair(cdr(args)))
     {
@@ -30914,31 +30914,31 @@ If the optional 'clear-port' is #t, the current string is flushed."
 	wrong_type_error_nr(sc, sc->get_output_string_symbol, 2, clear, sc->type_names[T_BOOLEAN]);
       clear_port = (clear == sc->T);
     }
-  pt = car(args);
-  if ((!is_output_port(pt)) || (!is_string_port(pt)))
+  port = car(args);
+  if ((!is_output_port(port)) || (!is_string_port(port)))
     {
-      if (pt == sc->F) return(nil_string);
-      if_method_exists_return_value(sc, pt, sc->get_output_string_symbol, args);
-      wrong_type_error_nr(sc, sc->get_output_string_symbol, 1, pt, wrap_string(sc, "an open string output port or #f", 32));
+      if (port == sc->F) return(nil_string);
+      if_method_exists_return_value(sc, port, sc->get_output_string_symbol, args);
+      wrong_type_error_nr(sc, sc->get_output_string_symbol, 1, port, wrap_string(sc, "an open string output port or #f", 32));
     }
-  check_get_output_string_port(sc, pt);
+  check_get_output_string_port(sc, port);
 
   if ((clear_port) &&
-      (port_position(pt) < port_data_size(pt)))
+      (port_position(port) < port_data_size(port)))
     {
       block_t *block;
-      s7_pointer result = block_to_string(sc, port_data_block(pt), port_position(pt));
-      /* this is slightly faster than make_string_with_length(sc, (char *)(port_data(pt)), port_position(pt)): we're trading a mallocate for a memcpy */
-      port_data_size(pt) = sc->initial_string_port_length;
-      block = inline_mallocate(sc, port_data_size(pt));
-      port_data_block(pt) = block;
-      port_data(pt) = (uint8_t *)(block_data(block));
-      port_position(pt) = 0;
-      port_data(pt)[0] = '\0';
+      s7_pointer result = block_to_string(sc, port_data_block(port), port_position(port));
+      /* this is slightly faster than make_string_with_length(sc, (char *)(port_data(port)), port_position(port)): we're trading a mallocate for a memcpy */
+      port_data_size(port) = sc->initial_string_port_length;
+      block = inline_mallocate(sc, port_data_size(port));
+      port_data_block(port) = block;
+      port_data(port) = (uint8_t *)(block_data(block));
+      port_position(port) = 0;
+      port_data(port)[0] = '\0';
       return(result);
     }
-  if (port_position(pt) == 0) return(nil_string);
-  return(make_string_with_length(sc, (const char *)port_data(pt), port_position(pt)));
+  if (port_position(port) == 0) return(nil_string);
+  return(make_string_with_length(sc, (const char *)port_data(port), port_position(port)));
 }
 
 static void op_get_output_string(s7_scheme *sc)
@@ -30992,19 +30992,19 @@ static void close_input_function_port(s7_scheme *sc, s7_pointer port)
 static const port_functions_t input_function_functions =
   {function_read_char, input_write_char, input_write_string, NULL, NULL, NULL, NULL, function_read_line, input_display, close_input_function_port};
 
-static void function_port_set_defaults(s7_pointer pt)
+static void function_port_set_defaults(s7_pointer port)
 {
-  port_type(pt) = function_port;
-  port_data(pt) = NULL;
-  port_data_block(pt) = NULL;
-  port_set_closed(pt, false);
-  port_needs_free(pt) = false;
-  port_filename_block(pt) = NULL; /* next three protect against port-filename misunderstandings */
-  port_filename(pt) = NULL;
-  port_filename_length(pt) = 0;
-  port_file_number(pt) = 0;
-  port_line_number(pt) = 0;
-  port_file(pt) = NULL;
+  port_type(port) = function_port;
+  port_data(port) = NULL;
+  port_data_block(port) = NULL;
+  port_set_closed(port, false);
+  port_needs_free(port) = false;
+  port_filename_block(port) = NULL; /* next three protect against port-filename misunderstandings */
+  port_filename(port) = NULL;
+  port_filename_length(port) = 0;
+  port_file_number(port) = 0;
+  port_line_number(port) = 0;
+  port_file(port) = NULL;
 }
 
 s7_pointer s7_open_input_function(s7_scheme *sc, s7_pointer (*function)(s7_scheme *sc, s7_read_t read_choice, s7_pointer port))
@@ -31194,10 +31194,10 @@ static s7_pointer read_char_chooser(s7_scheme *sc, s7_pointer func, int32_t args
 
 
 /* -------------------------------- write-char -------------------------------- */
-s7_pointer s7_write_char(s7_scheme *sc, s7_pointer c, s7_pointer pt)
+s7_pointer s7_write_char(s7_scheme *sc, s7_pointer c, s7_pointer port)
 {
-  if (pt != sc->F)
-    port_write_character(pt)(sc, s7_character(c), pt);
+  if (port != sc->F)
+    port_write_character(port)(sc, s7_character(c), port);
   return(c);
 }
 
@@ -38053,24 +38053,24 @@ is #t, the string is also sent to the current-output-port."
   #define Q_format s7_make_circular_signature(sc, 2, 3, \
                      sc->is_string_symbol, s7_make_signature(sc, 3, sc->is_output_port_symbol, sc->is_boolean_symbol, sc->is_null_symbol), sc->T)
 
-  s7_pointer pt = car(args), str;
-  if (is_null(pt))
+  s7_pointer port = car(args), str;
+  if (is_null(port))
     {
-      pt = current_output_port(sc);          /* () -> (current-output-port) */
-      if (pt == sc->F)                       /*   otherwise () -> #f so we get a returned string, which is confusing */
+      port = current_output_port(sc);          /* () -> (current-output-port) */
+      if (port == sc->F)                       /*   otherwise () -> #f so we get a returned string, which is confusing */
 	return(nil_string);                  /*   was #f 18-Mar-24 */
     }
   sc->format_column = 0;
-  if (!((is_boolean(pt)) ||                  /* #f or #t */
-	((is_output_port(pt)) &&             /* (current-output-port) or call-with-open-file arg, etc */
-	 (!port_is_closed(pt)))))
-    return(method_or_bust(sc, pt, sc->format_symbol, args, an_output_port_string, 1));
+  if (!((is_boolean(port)) ||                  /* #f or #t */
+	((is_output_port(port)) &&             /* (current-output-port) or call-with-open-file arg, etc */
+	 (!port_is_closed(port)))))
+    return(method_or_bust(sc, port, sc->format_symbol, args, an_output_port_string, 1));
 
   str = cadr(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->format_symbol, args, sc->type_names[T_STRING], 2));
-  return(format_to_port_1(sc, (pt == sc->T) ? current_output_port(sc) : pt,
-			  string_value(str), cddr(args), NULL, !is_output_port(pt), true, string_length(str), str));
+  return(format_to_port_1(sc, (port == sc->T) ? current_output_port(sc) : port,
+			  string_value(str), cddr(args), NULL, !is_output_port(port), true, string_length(str), str));
 }
 
 const char *s7_format(s7_scheme *sc, s7_pointer args)
@@ -38095,31 +38095,31 @@ static s7_pointer g_format_nr(s7_scheme *sc, s7_pointer args)  /* port == #f, in
 
 static s7_pointer g_format_just_control_string(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer pt = car(args);
+  s7_pointer port = car(args);
   const s7_pointer str = cadr(args);
-  if (pt == sc->F)
+  if (port == sc->F)
     return(str);
 
-  if (is_null(pt))
+  if (is_null(port))
     {
-      pt = current_output_port(sc);
-      if (pt == sc->F)
+      port = current_output_port(sc);
+      if (port == sc->F)
 	return(nil_string);
     }
-  if (pt == sc->T)
+  if (port == sc->T)
     {
       if ((current_output_port(sc) != sc->F) && (string_length(str) != 0))
 	port_write_string(current_output_port(sc))(sc, string_value(str), string_length(str), current_output_port(sc));
       return(str);
     }
-  if ((!is_output_port(pt)) ||
-      (port_is_closed(pt)))
-    return(method_or_bust(sc, pt, sc->format_symbol, args, a_format_port_string, 1));
+  if ((!is_output_port(port)) ||
+      (port_is_closed(port)))
+    return(method_or_bust(sc, port, sc->format_symbol, args, a_format_port_string, 1));
 
   if (string_length(str) == 0)
     return(nil_string);
 
-  port_write_string(pt)(sc, string_value(str), string_length(str), pt);
+  port_write_string(port)(sc, string_value(str), string_length(str), port);
   return(nil_string);
 }
 
@@ -38134,23 +38134,23 @@ static s7_pointer g_format_as_objstr(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_format_no_column(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer pt = car(args), str;
-  if (is_null(pt))
+  s7_pointer port = car(args), str;
+  if (is_null(port))
     {
-      pt = current_output_port(sc);
-      if (pt == sc->F)
+      port = current_output_port(sc);
+      if (port == sc->F)
 	return(nil_string);
     }
-  if (!((is_boolean(pt)) ||
-	((is_output_port(pt)) &&             /* (current-output-port) or call-with-open-file arg, etc */
-	 (!port_is_closed(pt)))))
-    return(method_or_bust(sc, pt, sc->format_symbol, args, a_format_port_string, 1));
+  if (!((is_boolean(port)) ||
+	((is_output_port(port)) &&             /* (current-output-port) or call-with-open-file arg, etc */
+	 (!port_is_closed(port)))))
+    return(method_or_bust(sc, port, sc->format_symbol, args, a_format_port_string, 1));
 
   str = cadr(args);
   sc->format_column = 0;
-  return(format_to_port_1(sc, (pt == sc->T) ? current_output_port(sc) : pt,
+  return(format_to_port_1(sc, (port == sc->T) ? current_output_port(sc) : port,
 			  string_value(str), cddr(args), NULL,
-			  !is_output_port(pt),   /* i.e. is boolean as port so we're returning a string */
+			  !is_output_port(port),   /* i.e. is boolean as port so we're returning a string */
 			  false,                 /* we checked in advance that it is not columnized */
 			  string_length(str), str));
 }
@@ -54895,7 +54895,7 @@ static no_return void read_error_1_nr(s7_scheme *sc, const char *errmsg, bool st
    *   (catch #t (lambda () (car '( . ))) (lambda arg 'error))
    * do not catch the error if we simply signal an error when we encounter it.
    */
-  const s7_pointer pt = current_input_port(sc);
+  const s7_pointer port = current_input_port(sc);
 
   if (!string_error)
     {
@@ -54907,20 +54907,20 @@ static no_return void read_error_1_nr(s7_scheme *sc, const char *errmsg, bool st
 	  char *recent_input = NULL;
 
 	  /* we can run off the end in cases like (eval-string "(. . ,.)") or (eval-string " (@ . ,.)") */
-	  if (port_position(pt) >= port_data_size(pt))
-	    port_position(pt) = port_data_size(pt) - 1;
+	  if (port_position(port) >= port_data_size(port))
+	    port_position(port) = port_data_size(port) - 1;
 
 	  /* start at current position and look back a few chars */
-	  start = port_position(pt);
+	  start = port_position(port);
 	  for (s7_int j = 0; (start > 0) && (j < QUOTE_SIZE); start--, j++)
-	    if ((port_data(pt)[start] == '\0') || (port_data(pt)[start] == '\n') || (port_data(pt)[start] == '\r'))
+	    if ((port_data(port)[start] == '\0') || (port_data(port)[start] == '\n') || (port_data(port)[start] == '\r'))
 	      break;
 
 	  /* start at current position and look ahead a few chars */
-	  size = port_data_size(pt);
-	  end = port_position(pt);
+	  size = port_data_size(port);
+	  end = port_position(port);
 	  for (s7_int j = 0; (end < size) && (j < QUOTE_SIZE); end++, j++)
-	    if ((port_data(pt)[end] == '\0') || (port_data(pt)[end] == '\n') || (port_data(pt)[end] == '\r'))
+	    if ((port_data(port)[end] == '\0') || (port_data(port)[end] == '\n') || (port_data(port)[end] == '\r'))
 	      break;
 
 	  slen = end - start;  /* hopefully this is more or less the current line where the read error happened */
@@ -54930,17 +54930,17 @@ static no_return void read_error_1_nr(s7_scheme *sc, const char *errmsg, bool st
 	      for (s7_int i = 0; i < (slen + 8); i++) recent_input[i] = '.';
 	      recent_input[3] = ' ';
 	      recent_input[slen + 4] = ' ';
-	      for (s7_int i = 0; i < slen; i++) recent_input[i + 4] = port_data(pt)[start + i];
+	      for (s7_int i = 0; i < slen; i++) recent_input[i + 4] = port_data(port)[start + i];
 	    }
 
-	  if ((port_line_number(pt) > 0) &&
-	      (port_filename(pt)))
+	  if ((port_line_number(port) > 0) &&
+	      (port_filename(port)))
 	    {
-	      const s7_int len = safe_strlen(recent_input) + safe_strlen(errmsg) + port_filename_length(pt) + safe_strlen(sc->current_file) + 64;
+	      const s7_int len = safe_strlen(recent_input) + safe_strlen(errmsg) + port_filename_length(port) + safe_strlen(sc->current_file) + 64;
 	      const s7_pointer str = make_empty_string(sc, len, '\0');
 	      char *msg = string_value(str);
 	      string_length(str) = snprintf(msg, len, "%s: %s %s[%u], last top-level form at: %s[%" ld64 "]",
-					    errmsg, (recent_input) ? recent_input : "", port_filename(pt), port_line_number(pt),
+					    errmsg, (recent_input) ? recent_input : "", port_filename(port), port_line_number(port),
 					    sc->current_file, sc->current_line);
 	      if (recent_input) free(recent_input);
 	      error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
@@ -54960,19 +54960,19 @@ static no_return void read_error_1_nr(s7_scheme *sc, const char *errmsg, bool st
 	      error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
 	    }}}
 
-  if ((port_line_number(pt) > 0) &&
-      (port_filename(pt)))
+  if ((port_line_number(port) > 0) &&
+      (port_filename(port)))
     {
       s7_int nlen;
-      const s7_int len = safe_strlen(errmsg) + port_filename_length(pt) + safe_strlen(sc->current_file) + 128;
+      const s7_int len = safe_strlen(errmsg) + port_filename_length(port) + safe_strlen(sc->current_file) + 128;
       const s7_pointer str = make_empty_string(sc, len, '\0');
       char *msg = string_value(str);
       if (string_error)
 	nlen = snprintf(msg, len, "%s %s[%u],\n;  possible culprit: \"%s...\"\n;  last top-level form at %s[%" ld64 "]",
-		       errmsg, port_filename(pt), port_line_number(pt),
+		       errmsg, port_filename(port), port_line_number(port),
 		       sc->strbuf, sc->current_file, sc->current_line);
       else nlen = snprintf(msg, len, "%s %s[%u], last top-level form at %s[%" ld64 "]",
-			  errmsg, port_filename(pt), port_line_number(pt),
+			  errmsg, port_filename(port), port_line_number(port),
 			  sc->current_file, sc->current_line);
       string_length(str) = nlen;
       error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
@@ -55066,7 +55066,7 @@ static s7_pointer tree_descend(s7_scheme *sc, s7_pointer p, uint32_t line)
 static no_return void missing_close_paren_error_nr(s7_scheme *sc)
 {
   char *syntax_msg = NULL;
-  const s7_pointer pt = current_input_port(sc);
+  const s7_pointer port = current_input_port(sc);
 
   if (unchecked_type(sc->curlet) != T_LET)
     set_curlet(sc, sc->rootlet);
@@ -55075,12 +55075,12 @@ static no_return void missing_close_paren_error_nr(s7_scheme *sc)
   if (hook_has_functions(sc->missing_close_paren_hook))
     {
       s7_pointer result;
-      if ((port_line_number(pt) > 0) &&
-	  (port_filename(pt)))
+      if ((port_line_number(port) > 0) &&
+	  (port_filename(port)))
 	{
-	  set_integer(slot_value(sc->error_line), port_line_number(pt));
-	  set_integer(slot_value(sc->error_position), port_position(pt));
-	  slot_set_value(sc->error_file, wrap_string(sc, port_filename(pt), port_filename_length(pt)));
+	  set_integer(slot_value(sc->error_line), port_line_number(port));
+	  set_integer(slot_value(sc->error_position), port_position(port));
+	  slot_set_value(sc->error_file, wrap_string(sc, port_filename(port), port_filename_length(port)));
 	}
       result = s7_call(sc, sc->missing_close_paren_hook, sc->nil);
       if (result != sc->unspecified)
@@ -55099,22 +55099,22 @@ static no_return void missing_close_paren_error_nr(s7_scheme *sc)
 	  syntax_msg = (char *)Malloc(msg_len);
 	  snprintf(syntax_msg, msg_len, ";  current form awaiting a close paren starts around line %u: %s", (uint32_t)pair_line_number(p), form);
 	}}
-  if ((port_line_number(pt) > 0) &&
-      (port_filename(pt)))
+  if ((port_line_number(port) > 0) &&
+      (port_filename(port)))
     {
       s7_int nlen;
-      const s7_int len = port_filename_length(pt) + safe_strlen(sc->current_file) + safe_strlen(syntax_msg) + 128;
+      const s7_int len = port_filename_length(port) + safe_strlen(sc->current_file) + safe_strlen(syntax_msg) + 128;
       const s7_pointer str = make_empty_string(sc, len, '\0');
       char *msg = string_value(str);
       if (syntax_msg)
 	{
 	  nlen = snprintf(msg, len, "missing close paren, %s[%u], last top-level form at %s[%" ld64 "]\n%s",
-			 port_filename(pt), port_line_number(pt),
+			 port_filename(port), port_line_number(port),
 			 sc->current_file, sc->current_line, syntax_msg);
 	  free(syntax_msg);
 	}
       else nlen = snprintf(msg, len, "missing close paren, %s[%u], last top-level form at %s[%" ld64 "]",
-			  port_filename(pt), port_line_number(pt),
+			  port_filename(port), port_line_number(port),
 			  sc->current_file, sc->current_line);
       string_length(str) = nlen;
       error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
@@ -55129,18 +55129,18 @@ static no_return void missing_close_paren_error_nr(s7_scheme *sc)
       string_length(str) = len;
       error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
     }
-  if ((is_input_port(pt)) &&
-      (!port_is_closed(pt)) &&
-      (port_data(pt)) &&
-      (port_position(pt) > 0))
+  if ((is_input_port(port)) &&
+      (!port_is_closed(port)) &&
+      (port_data(port)) &&
+      (port_position(port) > 0))
     {
       const s7_pointer str = make_empty_string(sc, 128, '\0');
-      const s7_int pos = port_position(pt);
+      const s7_int pos = port_position(port);
       s7_int start = pos - 40;
       char *msg = string_value(str);
       memcpy((void *)msg, (const void *)"missing close paren: ", 21);
       if (start < 0) start = 0;
-      memcpy((void *)(msg + 21), (void *)(port_data(pt) + start), pos - start);
+      memcpy((void *)(msg + 21), (void *)(port_data(port) + start), pos - start);
       string_length(str) = 21 + pos - start;
       error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
     }
@@ -92945,19 +92945,19 @@ static void back_up_stack(s7_scheme *sc)
     pop_stack(sc);
 }
 
-static token_t read_block_comment(s7_scheme *sc, s7_pointer pt)
+static token_t read_block_comment(s7_scheme *sc, s7_pointer port)
 {
   /* block comments in #| ... |#
    *   since we ignore everything until the |#, internal semicolon comments are ignored,
    *   meaning that ;|# is as effective as |#
    */
   const char *str, *orig_str, *p, *pend;
-  if (is_file_port(pt))
+  if (is_file_port(port))
     {
       char last_char = ' ';
       while (true)
 	{
-	  int32_t c = fgetc(port_file(pt));
+	  int32_t c = fgetc(port_file(port));
 	  if (c == EOF)
 	    error_nr(sc, sc->read_error_symbol,
 		     set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #|", 40)));
@@ -92966,19 +92966,19 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer pt)
 	    break;
 	  last_char = c;
 	  if (c == '\n')
-	    port_line_number(pt)++;
+	    port_line_number(port)++;
 	}
       return(token(sc));
     }
-  orig_str = (const char *)(port_data(pt) + port_position(pt));
-  pend = (const char *)(port_data(pt) + port_data_size(pt));
+  orig_str = (const char *)(port_data(port) + port_position(port));
+  pend = (const char *)(port_data(port) + port_data_size(port));
   str = orig_str;
   while (true)
     {
       p = strchr(str, (int)'|');
       if ((!p) || (p >= pend))
 	{
-	  port_position(pt) = port_data_size(pt);
+	  port_position(port) = port_data_size(port);
 	  error_nr(sc, sc->read_error_symbol,
 		   set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #|", 40)));
 	}
@@ -92986,7 +92986,7 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer pt)
 	break;
       str = (const char *)(p + 1);
     }
-  port_position(pt) += (p - orig_str + 2);
+  port_position(port) += (p - orig_str + 2);
   /* now count newlines inside the comment */
   str = (const char *)orig_str;
   pend = p;
@@ -92995,7 +92995,7 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer pt)
       p = strchr(str, (int)'\n');
       if ((p) && (p < pend))
 	{
-	  port_line_number(pt)++;
+	  port_line_number(port)++;
 	  str = (const char *)(p + 1);
 	}
       else break;
@@ -93003,7 +93003,7 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer pt)
   return(token(sc));
 }
 
-static token_t read_excl_comment(s7_scheme *sc, s7_pointer pt)
+static token_t read_excl_comment(s7_scheme *sc, s7_pointer port)
 {
   /* block comments in #! ... !#
    * this is needed when an input file is treated as a script:
@@ -93023,7 +93023,7 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer pt)
 	return(token_sharp_const); /* next stage notices any errors */
       }
   /* not #! as block comment (for Guile I guess) */
-  while ((c = inchar(pt)) != EOF)
+  while ((c = inchar(port)) != EOF)
     {
       if ((c == '#') &&
 	  (last_char == '!'))
@@ -93036,9 +93036,9 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer pt)
   return(token(sc));
 }
 
-static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
+static token_t read_sharp(s7_scheme *sc, s7_pointer port)
 {
-  const int32_t c = inchar(pt); /* inchar can return EOF, so it can't be used directly as an index into the digits array */
+  const int32_t c = inchar(port); /* inchar can return EOF, so it can't be used directly as an index into the digits array */
   switch (c)
     {
     case EOF:
@@ -93050,38 +93050,38 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
       return(token_vector);
 
     case 'i':                      /* #i(...) */
-      if (read_sharp(sc, pt) == token_vector)
+      if (read_sharp(sc, port) == token_vector)
 	return(token_int_vector);
-      backchar('i', pt);
+      backchar('i', port);
       break;
 
     case 'r':                      /* #r(...) */
-      if (read_sharp(sc, pt) == token_vector)
+      if (read_sharp(sc, port) == token_vector)
 	return(token_float_vector);
-      backchar('r', pt);
+      backchar('r', port);
       break;
 
     case 'c':                      /* #c(...) */
-      if (read_sharp(sc, pt) == token_vector)
+      if (read_sharp(sc, port) == token_vector)
 	return(token_complex_vector);
-      backchar('c', pt);
+      backchar('c', port);
       break;
 
     case 'u':                      /* #u(...) or #u8(...) */
-      if (s7_peek_char(sc, pt) == chars[(int32_t)('8')]) /* backwards compatibility: #u8(...) == #u(...) */
+      if (s7_peek_char(sc, port) == chars[(int32_t)('8')]) /* backwards compatibility: #u8(...) == #u(...) */
 	{
-	  const int32_t bc = inchar(pt);
-	  if (s7_peek_char(sc, pt) == chars[(int32_t)('(')])
+	  const int32_t bc = inchar(port);
+	  if (s7_peek_char(sc, port) == chars[(int32_t)('(')])
 	    {
-	      inchar(pt);
+	      inchar(port);
 	      sc->read_dims = int_one;    /* for read_expression! */
 	      return(token_byte_vector);
 	    }
-	  backchar(bc, pt);
+	  backchar(bc, port);
 	}
-      if (read_sharp(sc, pt) == token_vector)
+      if (read_sharp(sc, port) == token_vector)
 	return(token_byte_vector);
-      backchar('u', pt);
+      backchar('u', port);
       break;
 
     case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9':
@@ -93093,7 +93093,7 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
 	while (true)
 	  {
 	    s7_int dig;
-	    d = inchar(pt);
+	    d = inchar(port);
 	    if (d == EOF)
 	      error_nr(sc, sc->read_error_symbol,
 		       set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #n...", 43)));
@@ -93122,7 +93122,7 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
 	sc->strbuf[loc++] = d;
 	if ((d == 'd') || (d == 'i') || (d == 'r') || (d == 'u') || (d == 'c'))
 	  {
-	    const int32_t e = inchar(pt);
+	    const int32_t e = inchar(port);
 	    if (e == EOF)
 	      error_nr(sc, sc->read_error_symbol,
 		       set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #n()", 42)));
@@ -93137,7 +93137,7 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
 	      }}
 	/* try to back out */
 	for (d = loc - 1; d > 0; d--)
-	  backchar(sc->strbuf[d], pt);
+	  backchar(sc->strbuf[d], port);
       }
       break;
 
@@ -93150,16 +93150,16 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer pt)
 #endif
 
     case '!':  /*  I don't think #! is special anymore -- maybe remove this code? */
-      return(read_excl_comment(sc, pt));
+      return(read_excl_comment(sc, port));
 
     case '|':
-      return(read_block_comment(sc, pt));
+      return(read_block_comment(sc, port));
     }
   sc->strbuf[0] = (unsigned char)c;
   return(token_sharp_const); /* next stage notices any errors */
 }
 
-static token_t read_comma(s7_scheme *sc, s7_pointer pt)
+static token_t read_comma(s7_scheme *sc, s7_pointer port)
 {
   /* here we probably should check for symbol names that start with "@":
          (define-macro (hi @foo) `(+ ,@foo 1)): (hi 2) -> ;foo: unbound variable
@@ -93167,7 +93167,7 @@ static token_t read_comma(s7_scheme *sc, s7_pointer pt)
      and ambiguous: (define-macro (hi @foo . foo) `(list ,@foo))
      what about , @foo -- is the space significant?  We accept ,@ foo. (Currently , @ says unbound variable @foo).
   */
-  const int32_t c = inchar(pt);
+  const int32_t c = inchar(port);
   if (c == '@')
     return(token_at_mark);
   if (c == EOF)
@@ -93175,16 +93175,16 @@ static token_t read_comma(s7_scheme *sc, s7_pointer pt)
       sc->strbuf[0] = ',';  /* was '@' which doesn't make any sense */
       return(token_comma);  /* was token_atom, which also doesn't seem sensible */
     }
-  backchar(c, pt);
+  backchar(c, port);
   return(token_comma);
 }
 
-static token_t read_dot(s7_scheme *sc, s7_pointer pt)
+static token_t read_dot(s7_scheme *sc, s7_pointer port)
 {
-  const int32_t c = inchar(pt);
+  const int32_t c = inchar(port);
   if (c != EOF)
     {
-      backchar(c, pt);
+      backchar(c, port);
       if ((!char_ok_in_a_name[c]) && (c != 0))
 	return(token_dot);
     }
@@ -93219,19 +93219,19 @@ static token_t token(s7_scheme *sc) /* inline here is slower */
     }
 }
 
-static int32_t read_x_char(s7_scheme *sc, int32_t i, s7_pointer pt)
+static int32_t read_x_char(s7_scheme *sc, int32_t i, s7_pointer port)
 {
   /* possible "\xn...;" char (write creates these things, so we have to read them)
    *   but we could have crazy input like "\x -- with no trailing double quote
    */
   for (int32_t c_ctr = 0; ; c_ctr++)
     {
-      int32_t d1, d2, c = inchar(pt);
+      int32_t d1, d2, c = inchar(port);
       if (c == '"')                  /* "\x" -> error, "\x44" or "\x44;" -> #\D */
 	{
 	  if (c_ctr == 0)            /* "\x" */
  	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, pt);           /* "\x44" I think -- not sure about this -- Guile is happy but I think it contradicts r7rs.pdf */
+	  backchar(c, port);         /* "\x44" I think -- not sure about this -- Guile is happy but I think it contradicts r7rs.pdf */
 	  return(i);
 	}
       if (c == ';')
@@ -93250,16 +93250,16 @@ static int32_t read_x_char(s7_scheme *sc, int32_t i, s7_pointer pt)
 	{
 	  if (c_ctr == 0)
 	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, pt);
+	  backchar(c, port);
 	  return(i);
 	}
       /* perhaps if c_ctr==0 error else backchar + return(i??) */
 
-      c = inchar(pt);
+      c = inchar(port);
       if (c == '"')                  /* "\x4" */
 	{
 	  sc->strbuf[i++] = (unsigned char)d1;
-	  backchar((char)c, pt);
+	  backchar((char)c, port);
 	  return(i);
 	}
       if (c == ';')                  /* "\x4;" */
@@ -93277,7 +93277,7 @@ static int32_t read_x_char(s7_scheme *sc, int32_t i, s7_pointer pt)
 	{
 	  if (c_ctr == 0)
 	    read_error_nr(sc, "unknown backslash usage -- perhaps you meant two backslashes?");
-	  backchar(c, pt);
+	  backchar(c, port);
 	  return(i);
 	}
       sc->strbuf[i++] = (unsigned char)(16 * d1 + d2);
@@ -93297,21 +93297,21 @@ static s7_pointer unknown_string_constant(s7_scheme *sc, int32_t c)
   return(sc->T);
 }
 
-static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
+static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
 {
   /* sc->F => error, no check needed here for bad input port and so on */
   s7_int i = 0;
 
-  if (is_string_port(pt))
+  if (is_string_port(port))
     {
       /* try the most common case first */
-      char *s, *end, *start = (char *)(port_data(pt) + port_position(pt)); /* not const: C++: strpbrk(start, "\"\n\\") first arg is char* */
+      char *s, *end, *start = (char *)(port_data(port) + port_position(port)); /* not const: C++: strpbrk(start, "\"\n\\") first arg is char* */
       if (*start == '"')
 	{
-	  port_position(pt)++;
+	  port_position(port)++;
 	  return(nil_string);
 	}
-      end = (char *)(port_data(pt) + port_data_size(pt));
+      end = (char *)(port_data(port) + port_data_size(port));
       s = strpbrk(start, "\"\n\\");
       if ((!s) || (s >= end))                     /* can this read a huge string constant from a file? */
 	{
@@ -93324,7 +93324,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
       if (*s == '"')
 	{
 	  s7_int len = s - start;
-	  port_position(pt) += (len + 1);
+	  port_position(port) += (len + 1);
 	  return(make_string_with_length(sc, start, len));
 	}
       for (; s < end; s++)
@@ -93332,7 +93332,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
 	  if (*s == '"')                         /* switch here no faster */
 	    {
 	      s7_int len = s - start;
-	      port_position(pt) += (len + 1);
+	      port_position(port) += (len + 1);
 	      return(make_string_with_length(sc, start, len));
 	    }
 	  if (*s == '\\')
@@ -93343,24 +93343,24 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
 		{
 		  if (len >= sc->strbuf_size)
 		    resize_strbuf(sc, len);
-		  memcpy((void *)(sc->strbuf), (void *)(port_data(pt) + port_position(pt)), len);
-		  port_position(pt) += len;
+		  memcpy((void *)(sc->strbuf), (void *)(port_data(port) + port_position(port)), len);
+		  port_position(port) += len;
 		}
 	      i = len;
 	      break;
 	    }
 	  else
 	    if (*s == '\n')
-	      port_line_number(pt)++;
+	      port_line_number(port)++;
 	}}
   while (true)
     {
       /* splitting this check out and duplicating the loop was slower?!? */
-      int32_t c = port_read_character(pt)(sc, pt);
+      int32_t c = port_read_character(port)(sc, port);
       switch (c)
 	{
 	case '\n':
-	  port_line_number(pt)++;
+	  port_line_number(port)++;
 	  sc->strbuf[i++] = (unsigned char)c;
 	  break;
 
@@ -93372,7 +93372,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
 	  return(make_string_with_length(sc, sc->strbuf, i));
 
 	case '\\':
-	  c = inchar(pt);
+	  c = inchar(port);
 	  switch (c)
 	    {
 	    case EOF:
@@ -93391,7 +93391,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer pt)
 	    case 'f': sc->strbuf[i++] = (unsigned char)12;   break;
 
 	    case 'x':
-	      i = read_x_char(sc, i, pt);
+	      i = read_x_char(sc, i, port);
               break;
 
             default:	      /* if (!is_white_space(c)) */ /* changed 8-Apr-12 */
@@ -93446,20 +93446,20 @@ static /* inline */ bool read_sharp_const(s7_scheme *sc) /* tread but inline mak
 
 static no_return void read_expression_read_error_nr(s7_scheme *sc)
 {
-  const s7_pointer pt = current_input_port(sc);
+  const s7_pointer port = current_input_port(sc);
   pop_stack(sc);
-  if ((is_input_port(pt)) &&
-      (!port_is_closed(pt)) &&
-      (port_data(pt)) &&
-      (port_position(pt) > 0))
+  if ((is_input_port(port)) &&
+      (!port_is_closed(port)) &&
+      (port_data(port)) &&
+      (port_position(port) > 0))
     {
       const s7_pointer str = make_empty_string(sc, 128, '\0');
       const char *msg = string_value(str);
-      const s7_int pos = port_position(pt);
+      const s7_int pos = port_position(port);
       s7_int start = pos - 40;
       if (start < 0) start = 0;
       memcpy((void *)msg, (const void *)"at \"...", 7);
-      memcpy((void *)(msg + 7), (void *)(port_data(pt) + start), pos - start);
+      memcpy((void *)(msg + 7), (void *)(port_data(port) + start), pos - start);
       memcpy((void *)(msg + 7 + pos - start), (const void *)"...", 3);
       string_length(str) = 7 + pos - start + 3;
       error_nr(sc, sc->read_error_symbol, set_elist_1(sc, str));
@@ -93584,25 +93584,25 @@ static void read_tok_default(s7_scheme *sc)
   /* check for op_read_list here and explicit pop_stack are slower */
 }
 
-static int32_t read_atom(s7_scheme *sc, s7_pointer pt)
+static int32_t read_atom(s7_scheme *sc, s7_pointer port)
 {
   push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
   /* check_stack_size(sc); */
-  sc->value = port_read_name(pt)(sc, pt);
+  sc->value = port_read_name(port)(sc, port);
   sc->args = list_1(sc, sc->value);
   pair_set_current_input_location(sc, sc->args);
-  return(port_read_white_space(pt)(sc, pt));
+  return(port_read_white_space(port)(sc, port));
 }
 
-static /* inline */ int32_t read_start_list(s7_scheme *sc, s7_pointer pt, int32_t c)
+static /* inline */ int32_t read_start_list(s7_scheme *sc, s7_pointer port, int32_t c)
 {
   sc->strbuf[0] = (unsigned char)c;
   push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
   check_stack_size(sc); /* s7test */
-  sc->value = port_read_name(pt)(sc, pt);
+  sc->value = port_read_name(port)(sc, port);
   sc->args = list_1(sc, sc->value);
   pair_set_current_input_location(sc, sc->args);
-  return(port_read_white_space(pt)(sc, pt));
+  return(port_read_white_space(port)(sc, port));
 }
 
 static void op_read_internal(s7_scheme *sc)
@@ -96470,34 +96470,34 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_READ_NEXT:       /* this is 75% of the token calls, so expanding it saves lots of time */
 	  {
 	    int32_t c;
-	    const s7_pointer pt = current_input_port(sc);
-	    c = port_read_white_space(pt)(sc, pt);
+	    const s7_pointer port = current_input_port(sc);
+	    c = port_read_white_space(port)(sc, port);
 
 	  READ_C:
 	    switch (c)
 	      {
 	      case '(':
-		c = port_read_white_space(pt)(sc, pt);  /* sc->tok = token(sc) */
+		c = port_read_white_space(port)(sc, port);  /* sc->tok = token(sc) */
 		switch (c)
 		  {
 		  case '(':  sc->tok = token_left_paren;                break;
 		  case ')':  sc->value = sc->nil; goto READ_LIST;       /* was tok = token_right_paren */
-		  case '.':  sc->tok = read_dot(sc, pt);                break;
+		  case '.':  sc->tok = read_dot(sc, port);              break;
 		  case '\'': sc->tok = token_quote;                     break;
-		  case ';':  sc->tok = port_read_semicolon(pt)(sc, pt); break;
+		  case ';':  sc->tok = port_read_semicolon(port)(sc, port); break;
 		  case '"':  sc->tok = token_double_quote;              break;
 		  case '`':  sc->tok = token_back_quote;                break;
-		  case ',':  sc->tok = read_comma(sc, pt);              break;
-		  case '#':  sc->tok = read_sharp(sc, pt);              break;
+		  case ',':  sc->tok = read_comma(sc, port);            break;
+		  case '#':  sc->tok = read_sharp(sc, port);            break;
 		  case '\0': case EOF: sc->tok = token_eof;             break;
 
 		  default: /* read first element of list (ignore callgrind confusion -- this happens a lot) */
-		    c = read_start_list(sc, pt, c);
+		    c = read_start_list(sc, port, c);
 		    goto READ_C;
 		  }
 		if (sc->tok == token_atom)
 		  {
-		    c = read_atom(sc, pt);
+		    c = read_atom(sc, port);
 		    goto READ_C;
 		  }
 		if (sc->tok == token_right_paren)
@@ -96507,7 +96507,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  }
 		if (sc->tok == token_dot)
 		  {
-		    do {c = inchar(pt);} while ((c != ')') && (c != EOF));
+		    do {c = inchar(port);} while ((c != ')') && (c != EOF));
 		    read_error_nr(sc, "stray dot after '('?");      /* (car '( . )) */
 		  }
 		if (sc->tok == token_eof)
@@ -96525,7 +96525,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		break;
 
 	      case '.':
-		sc->tok = read_dot(sc, pt); /* dot or atom */
+		sc->tok = read_dot(sc, port); /* dot or atom */
 		break;
 
 	      case '\'':
@@ -96536,7 +96536,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		continue;
 
 	      case ';':
-		sc->tok = port_read_semicolon(pt)(sc, pt);
+		sc->tok = port_read_semicolon(port)(sc, port);
 		break;
 
 	      case '"':
@@ -96552,13 +96552,13 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		continue;
 
 	      case ',':
-		sc->tok = read_comma(sc, pt); /* at_mark or comma */
+		sc->tok = read_comma(sc, port); /* at_mark or comma */
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
 		sc->value = read_expression(sc);
 		continue;
 
 	      case '#':
-		sc->tok = read_sharp(sc, pt);
+		sc->tok = read_sharp(sc, port);
 		break;
 
 	      case '\0':
@@ -96567,7 +96567,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	      default:
 		sc->strbuf[0] = (unsigned char)c;
-		sc->value = port_read_name(pt)(sc, pt);
+		sc->value = port_read_name(port)(sc, port);
 		goto READ_LIST;
 	      }}
 
@@ -101486,6 +101486,8 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * redef warning -- some way to warn only once?  #<goto goto> not equal? #<goto::goto>? t101-35
+ * check other sweep funcs for free args (warn) [add explicit check with t_free]
  *
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
