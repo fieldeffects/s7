@@ -42498,39 +42498,37 @@ static s7_pointer vector_ref_p_pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 
 static s7_pointer vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index) /* callable but just barely (tgsl.scm) */
 {
-  if ((index >= 0) && (index < vector_length(vec)))
-    return(vector_getter(vec)(sc, vec, index));
-  out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(vec); /* never called */
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(vector_getter(vec)(sc, vec, index));
 }
 
-static s7_pointer t_vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer v, s7_int index)
+static s7_pointer t_vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
-  if ((index >= 0) && (index < vector_length(v)))
-    return(vector_element(v, index));
-  out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(v);
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(vector_element(vec, index));
 }
 
-static s7_pointer vector_ref_p_pii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2)
+static s7_pointer vector_ref_p_pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
-  if ((!is_any_vector(v)) ||
-      (vector_rank(v) != 2) ||
+  if ((!is_any_vector(vec)) ||
+      (vector_rank(vec) != 2) ||
       (i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
-    return(g_vector_ref(sc, set_plist_3(sc, v, make_integer(sc, i1), make_integer_unchecked(sc, i2))));
-  return(vector_getter(v)(sc, v, i2 + (i1 * vector_offset(v, 0))));
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
+    return(g_vector_ref(sc, set_plist_3(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2))));
+  return(vector_getter(vec)(sc, vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
-static s7_pointer vector_ref_p_pii_direct(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2)
+static s7_pointer vector_ref_p_pii_direct(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
   if ((i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
-    return(g_vector_ref(sc, set_plist_3(sc, v, make_integer(sc, i1), make_integer_unchecked(sc, i2))));
-  return(vector_element(v, i2 + (i1 * vector_offset(v, 0))));
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
+    return(g_vector_ref(sc, set_plist_3(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2))));
+  return(vector_element(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
-static s7_pointer t_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer v, s7_int i) {return(vector_element(v, i));}
+static s7_pointer t_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(vector_element(vec, index));}
 
 static inline s7_pointer vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer ind)
 {
@@ -42650,76 +42648,76 @@ static s7_pointer g_vector_set(s7_scheme *sc, s7_pointer args)
   return(val);
 }
 
-static s7_pointer vector_set_p_pip(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p) /* almost never called -- see one case in s7test.scm[13736] */
+static s7_pointer vector_set_p_pip(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value) /* almost never called -- see one case in s7test.scm[13736] */
 {
-  if ((!is_any_vector(v)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(g_vector_set(sc, set_plist_3(sc, v, make_integer(sc, i), p)));
-  if (is_t_vector(v))
+  if ((!is_any_vector(vec)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(g_vector_set(sc, set_plist_3(sc, vec, make_integer(sc, index), value)));
+  if (is_t_vector(vec))
     {
-      if (is_typed_vector(v)) return(typed_vector_setter(sc, v, i, p));
-      vector_element(v, i) = p;
+      if (is_typed_vector(vec)) return(typed_vector_setter(sc, vec, index, value));
+      vector_element(vec, index) = value;
     }
-  else vector_setter(v)(sc, v, i, p);
-  return(p);
+  else vector_setter(vec)(sc, vec, index, value);
+  return(value);
 }
 
-static s7_pointer vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((i >= 0) && (i < vector_length(v)))
-    vector_element(v, i) = p;
-  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(p);
+  if ((index >= 0) && (index < vector_length(vec)))
+    vector_element(vec, index) = value;
+  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(value);
 }
 
-static s7_pointer vector_set_p_piip(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_pointer p)
+static s7_pointer vector_set_p_piip(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_pointer value)
 {
-  if ((!is_any_vector(v)) ||
-      (vector_rank(v) != 2) ||
+  if ((!is_any_vector(vec)) ||
+      (vector_rank(vec) != 2) ||
       (i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
-    return(g_vector_set(sc, set_plist_4(sc, v, make_integer(sc, i1), make_integer_unchecked(sc, i2), p)));
-  if (is_t_vector(v))
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
+    return(g_vector_set(sc, set_plist_4(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2), value)));
+  if (is_t_vector(vec))
     {
-      if (is_typed_vector(v))
-	return(typed_vector_setter(sc, v, i2 + (i1 * vector_offset(v, 0)), p));
-      vector_element(v, i2 + (i1 * vector_offset(v, 0))) = p;
+      if (is_typed_vector(vec))
+	return(typed_vector_setter(sc, vec, i2 + (i1 * vector_offset(vec, 0)), value));
+      vector_element(vec, i2 + (i1 * vector_offset(vec, 0))) = value;
     }
-  else vector_setter(v)(sc, v, i2 + (i1 * vector_offset(v, 0)), p);
-  return(p);
+  else vector_setter(vec)(sc, vec, i2 + (i1 * vector_offset(vec, 0)), value);
+  return(value);
 }
 
-static s7_pointer vector_set_p_piip_direct(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_pointer p)
+static s7_pointer vector_set_p_piip_direct(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_pointer value)
 {
   /* normal untyped vector, rank == 2 */
   if ((i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
-    return(g_vector_set(sc, set_plist_4(sc, v, make_integer(sc, i1), make_integer_unchecked(sc, i2), p)));
-  vector_element(v, i2 + (i1 * vector_offset(v, 0))) = p;
-  return(p);
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
+    return(g_vector_set(sc, set_plist_4(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2), value)));
+  vector_element(vec, i2 + (i1 * vector_offset(vec, 0))) = value;
+  return(value);
 }
 
-static s7_pointer typed_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer typed_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((i >= 0) && (i < vector_length(v)))
-    typed_vector_setter(sc, v, i, p);
-  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(p);
+  if ((index >= 0) && (index < vector_length(vec)))
+    typed_vector_setter(sc, vec, index, value);
+  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(value);
 }
 
-static s7_pointer typed_vector_set_p_piip_direct(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_pointer p)
+static s7_pointer typed_vector_set_p_piip_direct(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_pointer value)
 {
   if ((i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
-    return(g_vector_set(sc, set_plist_4(sc, v, make_integer(sc, i1), make_integer_unchecked(sc, i2), p)));
-  return(typed_vector_setter(sc, v, i2 + (i1 * vector_offset(v, 0)), p));
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
+    return(g_vector_set(sc, set_plist_4(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2), value)));
+  return(typed_vector_setter(sc, vec, i2 + (i1 * vector_offset(vec, 0)), value));
 }
 
-static s7_pointer t_vector_set_p_pip_direct(s7_scheme *unused_sc, s7_pointer v, s7_int i, s7_pointer p) {vector_element(v, i) = p; return(p);}
+static s7_pointer t_vector_set_p_pip_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index, s7_pointer value) {vector_element(vec, index) = value; return(value);}
 
-static s7_pointer typed_t_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer typed_t_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  typed_vector_setter(sc, v, i, p);
-  return(p);
+  typed_vector_setter(sc, vec, index, value);
+  return(value);
 }
 
 static s7_pointer g_vector_set_3(s7_scheme *sc, s7_pointer args)
@@ -42755,7 +42753,8 @@ static s7_pointer g_vector_set_3(s7_scheme *sc, s7_pointer args)
 static s7_pointer vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind, s7_pointer val)
 {
   s7_int index;
-  if ((S7_DEBUGGING) && (is_mutable(ind)) && (is_t_integer(ind))) ind = make_integer(sc, integer(ind));
+  /* if ((S7_DEBUGGING) && (is_mutable(ind)) && (is_t_integer(ind))) ind = make_integer(sc, integer(ind)); */
+  if ((S7_DEBUGGING) && (is_mutable(ind)) && (is_t_integer(ind))) fprintf(stderr, "%s[%d]: skipping make-integer\n", __func__, __LINE__);
 
   if ((!is_t_vector(vec)) || (vector_rank(vec) > 1))
     return(g_vector_set(sc, set_plist_3(sc, vec, ind, val)));
@@ -42775,26 +42774,24 @@ static s7_pointer vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind
 
 static s7_pointer g_vector_set_4(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer v = car(args), ip1 = cadr(args), ip2 = caddr(args);
+  const s7_pointer vec = car(args), ip1 = cadr(args), ip2 = caddr(args);
   s7_pointer val;
   s7_int i1, i2;
-  if ((!is_any_vector(v)) ||
-      (vector_rank(v) != 2) ||
-      (is_immutable_vector(v)) ||
-      (!s7_is_integer(ip1)) ||
-      (!s7_is_integer(ip2)))
+  if ((!is_any_vector(vec)) ||
+      (vector_rank(vec) != 2) || (is_immutable_vector(vec)) ||
+      (!s7_is_integer(ip1)) || (!s7_is_integer(ip2)))
     return(g_vector_set(sc, args));
   i1 = s7_integer_clamped_if_gmp(sc, ip1);
   i2 = s7_integer_clamped_if_gmp(sc, ip2);
   if ((i1 < 0) || (i2 < 0) ||
-      (i1 >= vector_dimension(v, 0)) || (i2 >= vector_dimension(v, 1)))
+      (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
     return(g_vector_set(sc, args));
   val = cadddr(args);
-  if (is_typed_t_vector(v))
-    return(typed_vector_setter(sc, v, i2 + (i1 * vector_offset(v, 0)), val));
-  if (is_t_vector(v))
-    vector_element(v, i2 + (i1 * vector_offset(v, 0))) = val;
-  else vector_setter(v)(sc, v, i2 + (i1 * vector_offset(v, 0)), val);
+  if (is_typed_t_vector(vec))
+    return(typed_vector_setter(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val));
+  if (is_t_vector(vec))
+    vector_element(vec, i2 + (i1 * vector_offset(vec, 0))) = val;
+  else vector_setter(vec)(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val);
   return(val);
 }
 
@@ -42859,7 +42856,7 @@ static s7_pointer g_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer cal
 {
   s7_int len;
   const s7_pointer dims = car(args);
-  s7_pointer fill = sc->unspecified, vec, typf = sc->T;
+  s7_pointer fill = sc->unspecified, typf = sc->T;
   int32_t result_type = T_VECTOR;
 
   if (s7_is_integer(dims))
@@ -42942,24 +42939,25 @@ static s7_pointer g_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer cal
       const char *tstr = make_type_name(sc, (is_c_function(typf)) ? c_function_name(typf) : symbol_name(find_closure(sc, typf, closure_let(typf))), indefinite_article);
       wrong_type_error_nr(sc, sc->make_vector_symbol, 2, fill, wrap_string(sc, tstr, safe_strlen(tstr)));
     }
-
-  vec = make_vector_1(sc, len, NOT_FILLED, result_type);
-  if ((result_type == T_VECTOR) &&
-      (typf != sc->T))  /* default value */
-    {
-      set_typed_vector(vec);
-      typed_vector_set_typer(vec, typf);
-
-      if ((is_c_function(typf)) &&
-	  (c_function_has_simple_elements(typf)))
-	set_has_simple_elements(vec);
-    }
-  s7_vector_fill(sc, vec, fill);
-  if ((is_pair(dims)) &&
-      (is_pair(cdr(dims))))
-    return(make_multivector(sc, vec, dims));
-  add_vector(sc, vec);
-  return(vec);
+  {
+    s7_pointer vec = make_vector_1(sc, len, NOT_FILLED, result_type);
+    if ((result_type == T_VECTOR) &&
+	(typf != sc->T))  /* default value */
+      {
+	set_typed_vector(vec);
+	typed_vector_set_typer(vec, typf);
+	
+	if ((is_c_function(typf)) &&
+	    (c_function_has_simple_elements(typf)))
+	  set_has_simple_elements(vec);
+      }
+    s7_vector_fill(sc, vec, fill);
+    if ((is_pair(dims)) &&
+	(is_pair(cdr(dims))))
+      return(make_multivector(sc, vec, dims));
+    add_vector(sc, vec);
+    return(vec);
+  }
 }
 
 static s7_pointer g_make_vector(s7_scheme *sc, s7_pointer args)
@@ -42982,9 +42980,8 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_float_vector "(make-float-vector len (init 0.0)) returns a float-vector."
   #define Q_make_float_vector s7_make_signature(sc, 3, \
                                 sc->is_float_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_real_symbol)
+  s7_pointer size = car(args); /* can be a pair if multiple dimensions */
   s7_int len;
-  s7_pointer vect, size = car(args);
-  block_t *arr;
 
   if ((is_pair(cdr(args))) || (!s7_is_integer(size)))
     {
@@ -43010,14 +43007,14 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
 	    return(method_or_bust(sc, size, sc->make_float_vector_symbol, args, wrap_string(sc, "an integer or a list of integers", 32), 1));
 	  len = multivector_length(sc, size, sc->make_float_vector_symbol);
 	}
-      vect = make_vector_1(sc, len, NOT_FILLED, T_FLOAT_VECTOR);
-      float_vector_fill(vect, s7_real(init));
-      if (!s7_is_integer(size))
-	return(make_multivector(sc, vect, size));
-      add_vector(sc, vect);
-      return(vect);
-    }
-
+      {
+	s7_pointer vect = make_vector_1(sc, len, NOT_FILLED, T_FLOAT_VECTOR);
+	float_vector_fill(vect, s7_real(init));
+	if (!s7_is_integer(size))
+	  return(make_multivector(sc, vect, size));
+	add_vector(sc, vect);
+	return(vect);
+      }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
     out_of_range_error_nr(sc, sc->make_float_vector_symbol, int_one, size, it_is_negative_string);
@@ -43025,23 +43022,25 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-float-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 81),
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
-
-  arr = mallocate_vector(sc, len * sizeof(s7_double));
-  new_cell(sc, vect, T_FLOAT_VECTOR | T_SAFE_PROCEDURE);
-  vector_length(vect) = len;
-  vector_block(vect) = arr;
-  float_vector_floats(vect) = (s7_double *)block_data(arr);
-  if (len > 0)
-    {
-      if (STEP_8(len))
-	memclr64((void *)float_vector_floats(vect), len * sizeof(s7_double));
-      else memclr((void *)float_vector_floats(vect), len * sizeof(s7_double));
-    }
-  vector_set_dimension_info(vect, NULL);
-  vector_getter(vect) = float_vector_getter;
-  vector_setter(vect) = float_vector_setter;
-  add_vector(sc, vect);
-  return(vect);
+  {
+    block_t *arr = mallocate_vector(sc, len * sizeof(s7_double));
+    s7_pointer vect;
+    new_cell(sc, vect, T_FLOAT_VECTOR | T_SAFE_PROCEDURE);
+    vector_length(vect) = len;
+    vector_block(vect) = arr;
+    float_vector_floats(vect) = (s7_double *)block_data(arr);
+    if (len > 0)
+      {
+	if (STEP_8(len))
+	  memclr64((void *)float_vector_floats(vect), len * sizeof(s7_double));
+	else memclr((void *)float_vector_floats(vect), len * sizeof(s7_double));
+      }
+    vector_set_dimension_info(vect, NULL);
+    vector_getter(vect) = float_vector_getter;
+    vector_setter(vect) = float_vector_setter;
+    add_vector(sc, vect);
+    return(vect);
+  }
 }
 
 static s7_pointer make_float_vector_p_pp(s7_scheme *sc, s7_pointer len, s7_pointer fill)
@@ -43063,9 +43062,8 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_complex_vector "(make-complex-vector len (init 0.0)) returns a complex-vector."
   #define Q_make_complex_vector s7_make_signature(sc, 3, \
                                 sc->is_complex_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_complex_symbol)
+  s7_pointer size = car(args);
   s7_int len;
-  s7_pointer vect, size = car(args);
-  block_t *arr;
 
   if ((is_pair(cdr(args))) || (!s7_is_integer(size)))
     {
@@ -43091,13 +43089,14 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
 	    return(method_or_bust(sc, size, sc->make_complex_vector_symbol, args, wrap_string(sc, "an integer or a list of integers", 32), 1));
 	  len = multivector_length(sc, size, sc->make_complex_vector_symbol);
 	}
-      vect = make_vector_1(sc, len, NOT_FILLED, T_COMPLEX_VECTOR);
-      complex_vector_fill(vect, s7_to_c_complex(init));
-      if (!s7_is_integer(size))
-	return(make_multivector(sc, vect, size));
-      add_vector(sc, vect);
-      return(vect);
-    }
+      {
+	s7_pointer vect = make_vector_1(sc, len, NOT_FILLED, T_COMPLEX_VECTOR);
+	complex_vector_fill(vect, s7_to_c_complex(init));
+	if (!s7_is_integer(size))
+	  return(make_multivector(sc, vect, size));
+	add_vector(sc, vect);
+	return(vect);
+      }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
     out_of_range_error_nr(sc, sc->make_complex_vector_symbol, int_one, size, it_is_negative_string);
@@ -43105,24 +43104,25 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-complex-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 81),
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
-
-  arr = mallocate_vector(sc, len * sizeof(s7_complex));
-  new_cell(sc, vect, T_COMPLEX_VECTOR | T_SAFE_PROCEDURE);
-  vector_length(vect) = len;
-  vector_block(vect) = arr;
-  complex_vector_complexes(vect) = (s7_complex *)block_data(arr);
-  if (len > 0)
-    {
-      if (STEP_8(len))
-	memclr64((void *)complex_vector_complexes(vect), len * sizeof(s7_complex));
-      else memclr((void *)complex_vector_complexes(vect), len * sizeof(s7_complex));
-    }
-  vector_set_dimension_info(vect, NULL);
-  vector_getter(vect) = complex_vector_getter;
-  vector_setter(vect) = complex_vector_setter;
-
-  add_vector(sc, vect);
-  return(vect);
+  {
+    block_t *arr = mallocate_vector(sc, len * sizeof(s7_complex));
+    s7_pointer vect;
+    new_cell(sc, vect, T_COMPLEX_VECTOR | T_SAFE_PROCEDURE);
+    vector_length(vect) = len;
+    vector_block(vect) = arr;
+    complex_vector_complexes(vect) = (s7_complex *)block_data(arr);
+    if (len > 0)
+      {
+	if (STEP_8(len))
+	  memclr64((void *)complex_vector_complexes(vect), len * sizeof(s7_complex));
+	else memclr((void *)complex_vector_complexes(vect), len * sizeof(s7_complex));
+      }
+    vector_set_dimension_info(vect, NULL);
+    vector_getter(vect) = complex_vector_getter;
+    vector_setter(vect) = complex_vector_setter;
+    add_vector(sc, vect);
+    return(vect);
+  }
 }
 
 
@@ -43132,9 +43132,8 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_int_vector "(make-int-vector len (init 0)) returns an int-vector."
   #define Q_make_int_vector s7_make_signature(sc, 3, sc->is_int_vector_symbol, \
                                s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_integer_symbol)
+  s7_pointer size = car(args);
   s7_int len;
-  s7_pointer vect, size = car(args);
-  block_t *arr;
 
   if ((is_pair(cdr(args))) ||
       (!s7_is_integer(size)))
@@ -43155,14 +43154,14 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
 	    return(method_or_bust(sc, size, sc->make_int_vector_symbol, args, wrap_string(sc, "an integer or a list of integers", 32), 1));
 	  len = multivector_length(sc, size, sc->make_int_vector_symbol);
 	}
-      vect = make_vector_1(sc, len, NOT_FILLED, T_INT_VECTOR);
-      int_vector_fill(vect, s7_integer_clamped_if_gmp(sc, init));
-      if (!s7_is_integer(size))
-	return(make_multivector(sc, vect, size));
-      add_vector(sc, vect);
-      return(vect);
-    }
-
+      {
+	s7_pointer vect = make_vector_1(sc, len, NOT_FILLED, T_INT_VECTOR);
+	int_vector_fill(vect, s7_integer_clamped_if_gmp(sc, init));
+	if (!s7_is_integer(size))
+	  return(make_multivector(sc, vect, size));
+	add_vector(sc, vect);
+	return(vect);
+      }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
     out_of_range_error_nr(sc, sc->make_int_vector_symbol, int_one, size, it_is_negative_string);
@@ -43170,32 +43169,33 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-int-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 79),
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
-
-  arr = mallocate_vector(sc, len * sizeof(s7_int));
-  new_cell(sc, vect, T_INT_VECTOR | T_SAFE_PROCEDURE);
-  vector_length(vect) = len;
-  vector_block(vect) = arr;
-  int_vector_ints(vect) = (s7_int *)block_data(arr);
-  if (len > 0)
-    {
-      if (STEP_8(len))
-	memclr64((void *)int_vector_ints(vect), len * sizeof(s7_int));
-      else memclr((void *)int_vector_ints(vect), len * sizeof(s7_int));
-    }
-  vector_set_dimension_info(vect, NULL);
-  vector_getter(vect) = int_vector_getter;
-  vector_setter(vect) = int_vector_setter;
-
-  add_vector(sc, vect);
-  return(vect);
+  {
+    block_t *arr = mallocate_vector(sc, len * sizeof(s7_int));
+    s7_pointer vect;
+    new_cell(sc, vect, T_INT_VECTOR | T_SAFE_PROCEDURE);
+    vector_length(vect) = len;
+    vector_block(vect) = arr;
+    int_vector_ints(vect) = (s7_int *)block_data(arr);
+    if (len > 0)
+      {
+	if (STEP_8(len))
+	  memclr64((void *)int_vector_ints(vect), len * sizeof(s7_int));
+	else memclr((void *)int_vector_ints(vect), len * sizeof(s7_int));
+      }
+    vector_set_dimension_info(vect, NULL);
+    vector_getter(vect) = int_vector_getter;
+    vector_setter(vect) = int_vector_setter;
+    add_vector(sc, vect);
+    return(vect);
+  }
 }
 
 static s7_pointer make_int_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 {
-  s7_pointer x = make_vector_1(sc, len, NOT_FILLED, T_INT_VECTOR);
-  int_vector_fill(x, init);
-  add_vector(sc, x);
-  return(x);
+  s7_pointer vec = make_vector_1(sc, len, NOT_FILLED, T_INT_VECTOR);
+  int_vector_fill(vec, init);
+  add_vector(sc, vec);
+  return(vec);
 }
 
 
@@ -43243,7 +43243,6 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 {
-  s7_pointer bvect;
   if (len < 0)
     out_of_range_error_nr(sc, sc->make_byte_vector_symbol, int_one, wrap_integer(sc, len), it_is_negative_string);
   if (len > sc->max_vector_length)
@@ -43252,10 +43251,12 @@ static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
   if ((init < 0) || (init > 255))
     wrong_type_error_nr(sc, sc->make_byte_vector_symbol, 2, wrap_integer(sc, init), an_unsigned_byte_string);
-  bvect = make_simple_byte_vector(sc, len);
-  if (len > 0)
-    local_memset((void *)(byte_vector_bytes(bvect)), init, len);
-  return(bvect);
+  {
+    s7_pointer bvect = make_simple_byte_vector(sc, len);
+    if (len > 0)
+      local_memset((void *)(byte_vector_bytes(bvect)), init, len);
+    return(bvect);
+  }
 }
 
 
@@ -43269,16 +43270,16 @@ static s7_pointer g_is_vector(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- vector-rank -------------------------------- */
-s7_int s7_vector_rank(s7_pointer vect) {return((s7_int)(vector_rank(vect)));}
+s7_int s7_vector_rank(s7_pointer vec) {return((s7_int)(vector_rank(vec)));}
 
 static s7_pointer g_vector_rank(s7_scheme *sc, s7_pointer args)
 {
   #define H_vector_rank "(vector-rank vect) returns the number of dimensions in vect"
   #define Q_vector_rank s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_vector_symbol)
-  s7_pointer vect = car(args);
-  if (!is_any_vector(vect))
-    return(sole_arg_method_or_bust(sc, vect, sc->vector_rank_symbol, args, sc->type_names[T_VECTOR]));
-  return(make_integer(sc, vector_rank(vect)));
+  s7_pointer vec = car(args);
+  if (!is_any_vector(vec))
+    return(sole_arg_method_or_bust(sc, vec, sc->vector_rank_symbol, args, sc->type_names[T_VECTOR]));
+  return(make_integer(sc, vector_rank(vec)));
 }
 
 
@@ -43287,24 +43288,24 @@ static s7_pointer g_vector_dimension(s7_scheme *sc, s7_pointer args)
 {
   #define H_vector_dimension "(vector-dimension vect n) returns the size of the n-th dimension (n is 0-based)"
   #define Q_vector_dimension s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
-  s7_pointer v = car(args);
-  s7_pointer np = cadr(args);
+  s7_pointer vec = car(args);
+  s7_pointer dim = cadr(args);
   s7_int n;
-  if (!is_any_vector(v))
-    return(method_or_bust(sc, v, sc->vector_dimension_symbol, args, sc->type_names[T_VECTOR], 1));
-  if (!s7_is_integer(np))
-    return(method_or_bust(sc, v, sc->vector_dimension_symbol, args, sc->type_names[T_INTEGER], 2));
-  n = s7_integer_clamped_if_gmp(sc, np);
+  if (!is_any_vector(vec))
+    return(method_or_bust(sc, vec, sc->vector_dimension_symbol, args, sc->type_names[T_VECTOR], 1));
+  if (!s7_is_integer(dim))
+    return(method_or_bust(sc, vec, sc->vector_dimension_symbol, args, sc->type_names[T_INTEGER], 2));
+  n = s7_integer_clamped_if_gmp(sc, dim);
   if (n < 0)
     error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_2(sc, wrap_string(sc, "vector-dimension second argument is negative: ~S", 48), np));
-  if (n >= vector_rank(v))
+	     set_elist_2(sc, wrap_string(sc, "vector-dimension second argument is negative: ~S", 48), dim));
+  if (n >= vector_rank(vec))
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "vector-dimension second argument, ~S, should be less than the vector rank, ~D", 77),
-			 np, wrap_integer(sc, vector_rank(v))));
-  if (vector_has_dimension_info(v))
-    return(make_integer(sc, vector_dimension(v, n)));
-  return(make_integer(sc, vector_length(v)));
+			 dim, wrap_integer(sc, vector_rank(vec))));
+  if (vector_has_dimension_info(vec))
+    return(make_integer(sc, vector_dimension(vec, n)));
+  return(make_integer(sc, vector_length(vec)));
 }
 
 
@@ -43314,15 +43315,14 @@ static s7_pointer g_vector_dimensions(s7_scheme *sc, s7_pointer args)
   #define H_vector_dimensions "(vector-dimensions vect) returns a list of vect's dimensions"
   #define Q_vector_dimensions s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_vector_symbol)
 
-  s7_pointer vect = car(args);
-  if (!is_any_vector(vect))
-    return(sole_arg_method_or_bust(sc, vect, sc->vector_dimensions_symbol, args, sc->type_names[T_VECTOR]));
-  if (vector_rank(vect) == 1)
-    return(list_1(sc, make_integer(sc, vector_length(vect))));
-
+  s7_pointer vec = car(args);
+  if (!is_any_vector(vec))
+    return(sole_arg_method_or_bust(sc, vec, sc->vector_dimensions_symbol, args, sc->type_names[T_VECTOR]));
+  if (vector_rank(vec) == 1)
+    return(list_1(sc, make_integer(sc, vector_length(vec))));
   begin_temp(sc->y, sc->nil);
-  for (s7_int i = vector_ndims(vect) - 1; i >= 0; i--)
-    sc->y = cons(sc, make_integer(sc, vector_dimension(vect, i)), sc->y);
+  for (s7_int i = vector_ndims(vec) - 1; i >= 0; i--)
+    sc->y = cons(sc, make_integer(sc, vector_dimension(vec, i)), sc->y);
   return_with_end_temp(sc->y);
 }
 
@@ -43333,43 +43333,41 @@ static s7_pointer g_vector_typer(s7_scheme *sc, s7_pointer args)
   #define H_vector_typer "(vector-typer vect) returns the vector's element type checking function"
   #define Q_vector_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_vector_symbol)
 
-  s7_pointer v = car(args);
-  if (!is_any_vector(v))
-    return(sole_arg_method_or_bust(sc, v, sc->vector_typer_symbol, args, sc->type_names[T_VECTOR]));
-
-  if (is_typed_t_vector(v)) return(typed_vector_typer(v));
-  if (is_float_vector(v)) return(global_value(sc->is_float_symbol));
-  if (is_int_vector(v)) return(global_value(sc->is_integer_symbol));
-  if (is_byte_vector(v)) return(global_value(sc->is_byte_symbol));
-  if (is_complex_vector(v)) return(global_value(sc->is_number_symbol));
+  s7_pointer vec = car(args);
+  if (!is_any_vector(vec))
+    return(sole_arg_method_or_bust(sc, vec, sc->vector_typer_symbol, args, sc->type_names[T_VECTOR]));
+  if (is_typed_t_vector(vec)) return(typed_vector_typer(vec));
+  if (is_float_vector(vec)) return(global_value(sc->is_float_symbol));
+  if (is_int_vector(vec)) return(global_value(sc->is_integer_symbol));
+  if (is_byte_vector(vec)) return(global_value(sc->is_byte_symbol));
+  if (is_complex_vector(vec)) return(global_value(sc->is_number_symbol));
   return(sc->F);
 }
 
 static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer v = car(args), typer = cadr(args);
+  s7_pointer vec = car(args), typer = cadr(args);
 
-  if (!is_any_vector(v))
-    wrong_type_error_nr(sc, wrap_string(sc, "set! vector-typer", 17), 1, v, sc->type_names[T_VECTOR]);
-  if (is_immutable_vector(v))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its vector-typer can't be set!", 49), v));
-
-  if (!is_t_vector(v))
+  if (!is_any_vector(vec))
+    wrong_type_error_nr(sc, wrap_string(sc, "set! vector-typer", 17), 1, vec, sc->type_names[T_VECTOR]);
+  if (is_immutable_vector(vec))
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its vector-typer can't be set!", 49), vec));
+  if (!is_t_vector(vec))
     {
-      if (((is_int_vector(v)) && (typer != global_value(sc->is_integer_symbol))) ||
-	  ((is_float_vector(v)) && (typer != global_value(sc->is_float_symbol))) ||
-	  ((is_complex_vector(v)) && (typer != global_value(sc->is_number_symbol))) ||
-	  ((is_byte_vector(v)) && (typer != global_value(sc->is_byte_symbol))))
-	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "vector-typer can't set ~S typer to ~S", 37), v, typer));
+      if (((is_int_vector(vec)) && (typer != global_value(sc->is_integer_symbol))) ||
+	  ((is_float_vector(vec)) && (typer != global_value(sc->is_float_symbol))) ||
+	  ((is_complex_vector(vec)) && (typer != global_value(sc->is_number_symbol))) ||
+	  ((is_byte_vector(vec)) && (typer != global_value(sc->is_byte_symbol))))
+	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "vector-typer can't set ~S typer to ~S", 37), vec, typer));
       return(typer);
     }
   if (is_boolean(typer))
     {
-      if (is_typed_vector(v))
+      if (is_typed_vector(vec))
 	{
-	  typed_vector_set_typer(v, sc->F);
-	  clear_typed_vector(v);
-	  clear_has_simple_elements(v); /* 15-Oct-23 */
+	  typed_vector_set_typer(vec, sc->F);
+	  clear_typed_vector(vec);
+	  clear_has_simple_elements(vec); /* 15-Oct-23 */
 	}}
   else
     {
@@ -43383,12 +43381,12 @@ static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 	    wrong_type_error_nr(sc, sc->vector_typer_symbol, 2, typer, wrap_string(sc, "a named function", 16));
 	  /* the name is needed primarily by the error handler: "vector-set! second argument, ..., is a ... but should be a <...>" */
 	}
-      set_typed_vector(v);
-      typed_vector_set_typer(v, typer);
+      set_typed_vector(vec);
+      typed_vector_set_typer(vec, typer);
       if ((is_c_function(typer)) &&
 	  (c_function_has_simple_elements(typer)))
-	set_has_simple_elements(v);
-      else clear_has_simple_elements(v); /* 15-Oct-23 */
+	set_has_simple_elements(vec);
+      else clear_has_simple_elements(vec); /* 15-Oct-23 */
       }
   return(typer);
 }
@@ -43447,8 +43445,7 @@ static s7_pointer g_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   /* get the dimension bounds from data, make the new vector, fill it from data
    * dims needs to be s7_int so we can at least give correct error messages.
    */
-  s7_pointer vec, vals = data;
-  s7_int err, vec_loc;
+  s7_pointer vals = data;
   s7_int *sizes;
 
   /* (#2d((1 2 3) (4 5 6)) 0 0) -> 1
@@ -43482,16 +43479,19 @@ static s7_pointer g_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 	  free(sizes);
 	  multivector_error_nr(sc, "we need a list that fully specifies the vector's elements", data);
 	}}
-  vec = g_make_vector(sc, set_plist_1(sc, sc->w = proper_list_reverse_in_place(sc, sc->w)));
-  vec_loc = gc_protect_1(sc, vec);
-  sc->w = sc->unused;
-  /* now fill the vector checking that all the lists match */
-  err = traverse_vector_data(sc, vec, 0, 0, dims, sizes, data);
-  free(sizes);
-  s7_gc_unprotect_at(sc, vec_loc);
-  if (err < 0)
-    multivector_error_nr(sc, (err == MULTIVECTOR_TOO_MANY_ELEMENTS) ? "found too many elements" : "not enough elements found", data);
-  return(vec);
+  {
+    s7_pointer vec = g_make_vector(sc, set_plist_1(sc, sc->w = proper_list_reverse_in_place(sc, sc->w)));
+    s7_int vec_loc = gc_protect_1(sc, vec);
+    s7_int err;
+    sc->w = sc->unused;
+    /* now fill the vector checking that all the lists match */
+    err = traverse_vector_data(sc, vec, 0, 0, dims, sizes, data);
+    free(sizes);
+    s7_gc_unprotect_at(sc, vec_loc);
+    if (err < 0)
+      multivector_error_nr(sc, (err == MULTIVECTOR_TOO_MANY_ELEMENTS) ? "found too many elements" : "not enough elements found", data);
+    return(vec);
+  }
 }
 
 static s7_pointer g_int_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
@@ -43550,97 +43550,97 @@ static s7_pointer g_complex_multivector(s7_scheme *sc, s7_int dims, s7_pointer d
   return(s7_copy_1(sc, sc->complex_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
-static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vect)
+static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
 {
-  const s7_int len = vector_length(old_vect);
-  s7_pointer new_vect;
+  const s7_int len = vector_length(old_vec);
+  s7_pointer new_vec;
 
-  if (is_t_vector(old_vect))
+  if (is_t_vector(old_vec))
     {
-      const s7_pointer *src = (const s7_pointer *)vector_elements(old_vect);
+      const s7_pointer *src = (const s7_pointer *)vector_elements(old_vec);
       s7_pointer *dst;
-      if ((is_typed_vector(old_vect)) && (len > 0)) /* preserve the type info as well */
+      if ((is_typed_vector(old_vec)) && (len > 0)) /* preserve the type info as well */
 	{
-	  if (vector_rank(old_vect) > 1)
-	    new_vect = g_make_vector(sc, set_plist_3(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect)),
-						     vector_element(old_vect, 0), typed_vector_typer(old_vect)));
-	  else new_vect = g_make_vector(sc, set_plist_3(sc, make_integer(sc, len),
-							vector_element(old_vect, 0), typed_vector_typer(old_vect)));
+	  if (vector_rank(old_vec) > 1)
+	    new_vec = g_make_vector(sc, set_plist_3(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)),
+						     vector_element(old_vec, 0), typed_vector_typer(old_vec)));
+	  else new_vec = g_make_vector(sc, set_plist_3(sc, make_integer(sc, len),
+							vector_element(old_vec, 0), typed_vector_typer(old_vec)));
 	}
       else
-	if (vector_rank(old_vect) > 1)
-	  new_vect = g_make_vector(sc, set_plist_1(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect))));
-	else new_vect = make_simple_vector(sc, len);
+	if (vector_rank(old_vec) > 1)
+	  new_vec = g_make_vector(sc, set_plist_1(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec))));
+	else new_vec = make_simple_vector(sc, len);
       /* here and in vector-fill! we have a problem with bignums -- should new bignums be allocated? (copy_proper_list also) */
-      dst = (s7_pointer *)vector_elements(new_vect);
+      dst = (s7_pointer *)vector_elements(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vect);
+      return(new_vec);
     }
-  if (is_float_vector(old_vect))
+  if (is_float_vector(old_vec))
     {
-      const s7_double *src = (s7_double *)float_vector_floats(old_vect);
+      const s7_double *src = (s7_double *)float_vector_floats(old_vec);
       s7_double *dst;
-      if (vector_rank(old_vect) > 1)
-	new_vect = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect)), real_zero), sc->make_float_vector_symbol);
-      else new_vect = make_simple_float_vector(sc, len);
-      dst = (s7_double *)float_vector_floats(new_vect);
+      if (vector_rank(old_vec) > 1)
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_float_vector_symbol);
+      else new_vec = make_simple_float_vector(sc, len);
+      dst = (s7_double *)float_vector_floats(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;  /* same speed as memcpy(dst, src, len * sizeof(s7_double)); */
-      return(new_vect);
+      return(new_vec);
     }
-  if (is_int_vector(old_vect))
+  if (is_int_vector(old_vec))
     {
-      const s7_int *src = (s7_int *)int_vector_ints(old_vect);
+      const s7_int *src = (s7_int *)int_vector_ints(old_vec);
       s7_int *dst;
-      if (vector_rank(old_vect) > 1)
-	new_vect = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect)), int_zero), sc->make_int_vector_symbol);
-      else new_vect = make_simple_int_vector(sc, len);
-      dst = (s7_int *)int_vector_ints(new_vect);
+      if (vector_rank(old_vec) > 1)
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_int_vector_symbol);
+      else new_vec = make_simple_int_vector(sc, len);
+      dst = (s7_int *)int_vector_ints(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vect);
+      return(new_vec);
     }
-  if (is_byte_vector(old_vect))
+  if (is_byte_vector(old_vec))
     {
-      const uint8_t *src = (const uint8_t *)byte_vector_bytes(old_vect);
+      const uint8_t *src = (const uint8_t *)byte_vector_bytes(old_vec);
       uint8_t *dst;
-      if (vector_rank(old_vect) > 1)
-	new_vect = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect)), int_zero), sc->make_byte_vector_symbol);
-      else new_vect = make_simple_byte_vector(sc, len);
-      dst = (uint8_t *)byte_vector_bytes(new_vect);
+      if (vector_rank(old_vec) > 1)
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_byte_vector_symbol);
+      else new_vec = make_simple_byte_vector(sc, len);
+      dst = (uint8_t *)byte_vector_bytes(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vect);
+      return(new_vec);
     }
-  if (is_complex_vector(old_vect))
+  if (is_complex_vector(old_vec))
     {
-      const s7_complex *src = (s7_complex *)complex_vector_complexes(old_vect);
+      const s7_complex *src = (s7_complex *)complex_vector_complexes(old_vec);
       s7_complex *dst;
-      if (vector_rank(old_vect) > 1)
-	new_vect = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vect)), real_zero), sc->make_complex_vector_symbol);
-      else new_vect = make_simple_complex_vector(sc, len);
-      dst = (s7_complex *)complex_vector_complexes(new_vect);
+      if (vector_rank(old_vec) > 1)
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_complex_vector_symbol);
+      else new_vec = make_simple_complex_vector(sc, len);
+      dst = (s7_complex *)complex_vector_complexes(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
-      return(new_vect);
+      return(new_vec);
     }
   return(NULL);
 }
 
-s7_pointer s7_vector_copy(s7_scheme *sc, s7_pointer old_vect) {return(s7_vector_copy_1(sc, old_vect));} /* repeated for Vectorized */
+s7_pointer s7_vector_copy(s7_scheme *sc, s7_pointer old_vec) {return(s7_vector_copy_1(sc, old_vec));} /* repeated for Vectorized */
 
 static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ)
 {
-  const s7_pointer v = car(args);
+  const s7_pointer vec = car(args);
   s7_pointer index;
   s7_int ind;
 
-  if (type(v) != typ)
-    return(method_or_bust(sc, v, caller, args, sc->type_names[typ], 1));
+  if (type(vec) != typ)
+    return(method_or_bust(sc, vec, caller, args, sc->type_names[typ], 1));
 
-  if (vector_rank(v) == 1)
+  if (vector_rank(vec) == 1)
     {
       index = cadr(args);
       if (!s7_is_integer(index))
 	return(method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], 2));
       ind = s7_integer_clamped_if_gmp(sc, index);
-      if ((ind < 0) || (ind >= vector_length(v)))
+      if ((ind < 0) || (ind >= vector_length(vec)))
 	sole_arg_out_of_range_error_nr(sc, caller, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
       if (!is_null(cddr(args)))
 	out_of_range_error_nr(sc, caller, int_two, cdr(args), too_many_indices_string);
@@ -43650,29 +43650,29 @@ static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller,
       s7_int i;
       s7_pointer indices;
       ind = 0;
-      for (indices = cdr(args), i = 0; (is_pair(indices)) && (i < vector_ndims(v)); indices = cdr(indices), i++)
+      for (indices = cdr(args), i = 0; (is_pair(indices)) && (i < vector_ndims(vec)); indices = cdr(indices), i++)
 	{
 	  s7_int n;
 	  index = car(indices);
 	  if (!s7_is_integer(index))
 	    return(method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], i + 2));
 	  n = s7_integer_clamped_if_gmp(sc, index);
-	  if ((n < 0) || (n >= vector_dimension(v, i)))
+	  if ((n < 0) || (n >= vector_dimension(vec, i)))
 	    out_of_range_error_nr(sc, caller, wrap_integer(sc, i + 2), index, (n < 0) ? it_is_negative_string : it_is_too_large_string);
-	  ind += n * vector_offset(v, i);
+	  ind += n * vector_offset(vec, i);
 	}
       if (is_not_null(indices))
 	out_of_range_error_nr(sc, caller, int_two, cdr(args), too_many_indices_string);
 
       /* if not enough indices, return a subvector covering whatever is left */
-      if (i < vector_ndims(v))
-	return(subvector(sc, v, i, ind));
+      if (i < vector_ndims(vec))
+	return(subvector(sc, vec, i, ind));
     }
   if (typ == T_FLOAT_VECTOR)
-    return(make_real(sc, float_vector(v, ind)));
+    return(make_real(sc, float_vector(vec, ind)));
   if (typ == T_COMPLEX_VECTOR)
-    return(make_complex(sc, creal(complex_vector(v, ind)), cimag(complex_vector(v, ind))));
-  return((typ == T_INT_VECTOR) ? make_integer(sc, int_vector(v, ind)) : small_int(byte_vector(v, ind)));
+    return(make_complex(sc, creal(complex_vector(vec, ind)), cimag(complex_vector(vec, ind))));
+  return((typ == T_INT_VECTOR) ? make_integer(sc, int_vector(vec, ind)) : small_int(byte_vector(vec, ind)));
 }
 
 static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller, int32_t typ)
@@ -43766,40 +43766,40 @@ static s7_pointer g_complex_vector_ref(s7_scheme *sc, s7_pointer args)
   return(univect_ref(sc, args, sc->complex_vector_ref_symbol, T_COMPLEX_VECTOR));
 }
 
-static s7_pointer complex_vector_ref_p_pp(s7_scheme *sc, s7_pointer v, s7_pointer index)
+static s7_pointer complex_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer index)
 {
   s7_int ind;
-  if (!is_complex_vector(v))
-    return(method_or_bust_pp(sc, v, sc->complex_vector_ref_symbol, v, index, sc->type_names[T_COMPLEX_VECTOR], 1));
-  if (vector_rank(v) != 1)
-    return(univect_ref(sc, set_plist_2(sc, v, index), sc->complex_vector_ref_symbol, T_COMPLEX_VECTOR));
+  if (!is_complex_vector(vec))
+    return(method_or_bust_pp(sc, vec, sc->complex_vector_ref_symbol, vec, index, sc->type_names[T_COMPLEX_VECTOR], 1));
+  if (vector_rank(vec) != 1)
+    return(univect_ref(sc, set_plist_2(sc, vec, index), sc->complex_vector_ref_symbol, T_COMPLEX_VECTOR));
   if (!s7_is_integer(index))
-    return(method_or_bust_pp(sc, index, sc->complex_vector_ref_symbol, v, index, sc->type_names[T_INTEGER], 2));
+    return(method_or_bust_pp(sc, index, sc->complex_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->complex_vector_ref_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(c_complex_to_s7(sc, complex_vector(v, ind)));
+  return(c_complex_to_s7(sc, complex_vector(vec, ind)));
 }
 
 static s7_pointer g_cv_ref_2(s7_scheme *sc, s7_pointer args) {return(complex_vector_ref_p_pp(sc, car(args), cadr(args)));}
 
-static s7_pointer complex_vector_ref_p_pi(s7_scheme *sc, s7_pointer v, s7_int i)
+static s7_pointer complex_vector_ref_p_pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
-  if ((!is_complex_vector(v)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(g_complex_vector_ref(sc, set_plist_2(sc, v, make_integer(sc, i))));
-  return(c_complex_to_s7(sc, complex_vector(v, i)));
+  if ((!is_complex_vector(vec)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(g_complex_vector_ref(sc, set_plist_2(sc, vec, make_integer(sc, index))));
+  return(c_complex_to_s7(sc, complex_vector(vec, index)));
 }
 
-static s7_pointer complex_vector_ref_p_pi_wrapped(s7_scheme *sc, s7_pointer v, s7_int i)
+static s7_pointer complex_vector_ref_p_pi_wrapped(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   s7_complex z;
-  if ((!is_complex_vector(v)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(g_complex_vector_ref(sc, set_plist_2(sc, v, make_integer(sc, i))));
-  z = complex_vector(v, i);
+  if ((!is_complex_vector(vec)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(g_complex_vector_ref(sc, set_plist_2(sc, vec, make_integer(sc, index))));
+  z = complex_vector(vec, index);
   return(wrap_complex(sc, creal(z), cimag(z)));
 }
 
-static s7_pointer complex_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer v, s7_int i) {return(c_complex_to_s7(sc, complex_vector(v, i)));}
+static s7_pointer complex_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer vec, s7_int index) {return(c_complex_to_s7(sc, complex_vector(vec, index)));}
 
 static s7_pointer complex_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
@@ -43817,46 +43817,46 @@ static s7_pointer g_complex_vector_set(s7_scheme *sc, s7_pointer args)
 }
 
 
-static s7_pointer complex_vector_set_p_pip(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer complex_vector_set_p_pip(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((!is_complex_vector(v)) || (!is_number(p)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(univect_set(sc, set_plist_3(sc, v, make_integer(sc, i), p), sc->complex_vector_set_symbol, T_COMPLEX_VECTOR));
-  complex_vector(v, i) = s7_to_c_complex(p);
-  return(p);
+  if ((!is_complex_vector(vec)) || (!is_number(value)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(univect_set(sc, set_plist_3(sc, vec, make_integer(sc, index), value), sc->complex_vector_set_symbol, T_COMPLEX_VECTOR));
+  complex_vector(vec, index) = s7_to_c_complex(value);
+  return(value);
 }
 
-static s7_pointer complex_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer complex_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((i >= 0) && (i < vector_length(v)))
-    complex_vector(v, i) = s7_to_c_complex(p);
-  else out_of_range_error_nr(sc, sc->complex_vector_set_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(p);
+  if ((index >= 0) && (index < vector_length(vec)))
+    complex_vector(vec, index) = s7_to_c_complex(value);
+  else out_of_range_error_nr(sc, sc->complex_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(value);
 }
 
-static s7_pointer complex_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer complex_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  complex_vector(v, i) = s7_to_c_complex(p);
-  return(p);
+  complex_vector(vec, index) = s7_to_c_complex(value);
+  return(value);
 }
 
-static s7_pointer complex_vector_set_p_ppp(s7_scheme *sc, s7_pointer v, s7_pointer index, s7_pointer val)
+static s7_pointer complex_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer index, s7_pointer value)
 {
   s7_int i;
-  if (!is_complex_vector(v))
-    return(method_or_bust_ppp(sc, v, sc->complex_vector_set_symbol, v, index, val, sc->type_names[T_COMPLEX_VECTOR], 1));
-  if (vector_rank(v) != 1)
-    return(univect_set(sc, set_plist_3(sc, v, index, val), sc->complex_vector_set_symbol, T_COMPLEX_VECTOR));
-  if (is_immutable_vector(v))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->complex_vector_set_symbol, v));
+  if (!is_complex_vector(vec))
+    return(method_or_bust_ppp(sc, vec, sc->complex_vector_set_symbol, vec, index, value, sc->type_names[T_COMPLEX_VECTOR], 1));
+  if (vector_rank(vec) != 1)
+    return(univect_set(sc, set_plist_3(sc, vec, index, value), sc->complex_vector_set_symbol, T_COMPLEX_VECTOR));
+  if (is_immutable_vector(vec))
+    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->complex_vector_set_symbol, vec));
   if (!s7_is_integer(index))
-    return(method_or_bust_ppp(sc, index, sc->complex_vector_set_symbol, v, index, val, sc->type_names[T_INTEGER], 2));
-  if (!s7_is_number(val))
-    return(method_or_bust_ppp(sc, val, sc->complex_vector_set_symbol, v, index, val, sc->type_names[T_COMPLEX], 3));
+    return(method_or_bust_ppp(sc, index, sc->complex_vector_set_symbol, vec, index, value, sc->type_names[T_INTEGER], 2));
+  if (!s7_is_number(value))
+    return(method_or_bust_ppp(sc, value, sc->complex_vector_set_symbol, vec, index, value, sc->type_names[T_COMPLEX], 3));
   i = integer(index);
-  if ((i < 0) || (i >= vector_length(v)))
+  if ((i < 0) || (i >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->complex_vector_set_symbol, int_two, index, (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  complex_vector(v, i) = s7_to_c_complex(val);
-  return(val);
+  complex_vector(vec, i) = s7_to_c_complex(value);
+  return(value);
 }
 
 static s7_pointer g_cv_set_3(s7_scheme *sc, s7_pointer args) {return(complex_vector_set_p_ppp(sc, car(args), cadr(args), caddr(args)));}
@@ -43878,19 +43878,19 @@ static s7_pointer g_float_vector_ref(s7_scheme *sc, s7_pointer args)
   return(univect_ref(sc, args, sc->float_vector_ref_symbol, T_FLOAT_VECTOR));
 }
 
-static inline s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer v, s7_pointer index)
+static inline s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer index)
 {
   s7_int ind;
-  if (!is_float_vector(v))
-    return(method_or_bust_pp(sc, v, sc->float_vector_ref_symbol, v, index, sc->type_names[T_FLOAT_VECTOR], 1));
-  if (vector_rank(v) != 1)
-    return(univect_ref(sc, set_plist_2(sc, v, index), sc->float_vector_ref_symbol, T_FLOAT_VECTOR));
+  if (!is_float_vector(vec))
+    return(method_or_bust_pp(sc, vec, sc->float_vector_ref_symbol, vec, index, sc->type_names[T_FLOAT_VECTOR], 1));
+  if (vector_rank(vec) != 1)
+    return(univect_ref(sc, set_plist_2(sc, vec, index), sc->float_vector_ref_symbol, T_FLOAT_VECTOR));
   if (!s7_is_integer(index))
-    return(method_or_bust_pp(sc, index, sc->float_vector_ref_symbol, v, index, sc->type_names[T_INTEGER], 2));
+    return(method_or_bust_pp(sc, index, sc->float_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(make_real(sc, float_vector(v, ind)));
+  return(make_real(sc, float_vector(vec, ind)));
 }
 
 static s7_pointer g_fv_ref_2(s7_scheme *sc, s7_pointer args) {return(float_vector_ref_p_pp(sc, car(args), cadr(args)));}
@@ -43919,45 +43919,45 @@ static s7_pointer g_fv_ref_3(s7_scheme *sc, s7_pointer args)
   return(make_real(sc, float_vector(fv, ind1)));
 }
 
-static inline s7_int ref_check_index(s7_scheme *sc, s7_pointer v, s7_int i)
+static inline s7_int ref_check_index(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   /* according to callgrind, it is faster to split out the bounds check */
-  if ((i < 0) || (i >= vector_length(v)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(i);
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(index);
 }
 
-static s7_pointer float_vector_set_p_pip(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer float_vector_set_p_pip(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((!is_float_vector(v)) || (!is_real(p)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(univect_set(sc, set_plist_3(sc, v, make_integer(sc, i), p), sc->float_vector_set_symbol, T_FLOAT_VECTOR));
-  float_vector(v, i) = s7_real(p);
-  return(p);
+  if ((!is_float_vector(vec)) || (!is_real(value)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(univect_set(sc, set_plist_3(sc, vec, make_integer(sc, index), value), sc->float_vector_set_symbol, T_FLOAT_VECTOR));
+  float_vector(vec, index) = s7_real(value);
+  return(value);
 }
 
-static inline s7_double float_vector_ref_d_7pi(s7_scheme *sc, s7_pointer v, s7_int i) {return(float_vector(v, ref_check_index(sc, v, i)));}
-static double float_vector_ref_d_7pi_direct(s7_scheme *sc, s7_pointer v, s7_int i) {return(float_vector(v, i));}
-static s7_pointer float_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer v, s7_int i) {return(make_real(sc, float_vector(v, i)));}
-static s7_pointer float_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer v, s7_int i) {return(wrap_real(sc, float_vector(v, i)));}
+static inline s7_double float_vector_ref_d_7pi(s7_scheme *sc, s7_pointer vec, s7_int index) {return(float_vector(vec, ref_check_index(sc, vec, index)));}
+static double float_vector_ref_d_7pi_direct(s7_scheme *sc, s7_pointer vec, s7_int index) {return(float_vector(vec, index));}
+static s7_pointer float_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer vec, s7_int index) {return(make_real(sc, float_vector(vec, index)));}
+static s7_pointer float_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer vec, s7_int index) {return(wrap_real(sc, float_vector(vec, index)));}
 
-static inline s7_double float_vector_ref_d_7pii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2)
+static inline s7_double float_vector_ref_d_7pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(float_vector(v, i2 + (i1 * vector_offset(v, 0))));
+  return(float_vector(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
-static s7_double float_vector_ref_d_7piii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3)
+static s7_double float_vector_ref_d_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i3 < 0) || (i3 >= vector_dimension(v, 2)))
+  if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(float_vector(v, i3 + (i2 * vector_offset(v, 1)) + (i1 * vector_offset(v, 0))));
+  return(float_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))));
 }
 
 static s7_pointer float_vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
@@ -44015,8 +44015,8 @@ static s7_pointer g_fv_set_unchecked(s7_scheme *sc, s7_pointer args)
 static bool find_matching_ref(s7_scheme *sc, const s7_pointer getter, s7_pointer expr)
 {
   /* expr: (*set! v i val), val exists (i.e. args=3, so cddddr is null) */
-  s7_pointer v = cadr(expr), ind = caddr(expr);
-  if ((is_symbol(v)) && (!is_pair(ind)))
+  s7_pointer sym = cadr(expr), ind = caddr(expr);
+  if ((is_symbol(sym)) && (!is_pair(ind)))
     {
       s7_pointer val = cadddr(expr);
       if (is_optimized(val)) /* includes is_pair */
@@ -44024,14 +44024,14 @@ static bool find_matching_ref(s7_scheme *sc, const s7_pointer getter, s7_pointer
 	  if (is_pair(car(p)))
 	    {
 	      s7_pointer ref = car(p);
-	      if (((car(ref) == getter) &&             /* (getter v ind) */
+	      if (((car(ref) == getter) &&             /* (getter sym ind) */
 		   (is_proper_list_2(sc, cdr(ref))) &&
-		   (cadr(ref) == v) &&
+		   (cadr(ref) == sym) &&
 		   (caddr(ref) == ind)) ||
-		  ((car(ref) == v) &&                  /* (v ind) */
+		  ((car(ref) == sym) &&                /* (sym ind) */
 		   (is_proper_list_1(sc, cdr(ref))) &&
 		   (cadr(ref) == ind)))
-		return(true);
+		return(true);                          /* else keep looking */
 	    }}
   return(false);
 }
@@ -44043,43 +44043,43 @@ static s7_pointer float_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32
   return(func);
 }
 
-static s7_double float_vector_set_d_7pid_direct(s7_scheme *unused_sc, s7_pointer v, s7_int i, s7_double x) {float_vector(v, i) = x; return(x);}
+static s7_double float_vector_set_d_7pid_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index, s7_double x) {float_vector(vec, index) = x; return(x);}
 
-static s7_int set_check_index(s7_scheme *sc, s7_pointer v, s7_int i)
+static s7_int set_check_index(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
-  if ((i < 0) || (i >= vector_length(v)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(i);
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(index);
 }
 
-static s7_double float_vector_set_d_7pid(s7_scheme *sc, s7_pointer v, s7_int i, s7_double x) {float_vector(v, (set_check_index(sc, v, i))) = x; return(x);}
+static s7_double float_vector_set_d_7pid(s7_scheme *sc, s7_pointer vec, s7_int index, s7_double x) {float_vector(vec, set_check_index(sc, vec, index)) = x; return(x);}
 
-static s7_double float_vector_set_d_7piid(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_double x)
+static s7_double float_vector_set_d_7piid(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_double x)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  float_vector(v, i2 + (i1 * vector_offset(v, 0))) = x;
+  float_vector(vec, i2 + (i1 * vector_offset(vec, 0))) = x;
   return(x);
 }
 
-static s7_double float_vector_set_d_7piiid(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3, s7_double x)
+static s7_double float_vector_set_d_7piiid(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3, s7_double x)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i3 < 0) || (i3 >= vector_dimension(v, 2)))
+  if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? it_is_negative_string : it_is_too_large_string);
-  float_vector(v, i3 + (i2 * vector_offset(v, 1)) + (i1 * vector_offset(v, 0))) = x;
+  float_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))) = x;
   return(x);
 }
 
-static s7_pointer float_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer float_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  float_vector(v, i) = real_to_double(sc, p, "float-vector-set!");
-  return(p);
+  float_vector(vec, index) = real_to_double(sc, value, "float-vector-set!");
+  return(value);
 }
 
 static s7_pointer float_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind, s7_pointer val)
@@ -44110,50 +44110,50 @@ static s7_pointer g_int_vector_ref(s7_scheme *sc, s7_pointer args)
   return(univect_ref(sc, args, sc->int_vector_ref_symbol, T_INT_VECTOR));
 }
 
-static s7_int int_vector_ref_i_pi_direct(s7_scheme *unused_sc, s7_pointer v, s7_int i) {return(int_vector(v, i));}
-static s7_pointer int_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer v, s7_int i) {return(make_integer(sc, int_vector(v, i)));}
-static s7_pointer int_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer v, s7_int i) {return(wrap_integer(sc, int_vector(v, i)));}
+static s7_int int_vector_ref_i_pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(int_vector(vec, index));}
+static s7_pointer int_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer vec, s7_int index) {return(make_integer(sc, int_vector(vec, index)));}
+static s7_pointer int_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer vec, s7_int index) {return(wrap_integer(sc, int_vector(vec, index)));}
 
-static s7_int int_vector_ref_i_7pi(s7_scheme *sc, s7_pointer v, s7_int i)
+static s7_int int_vector_ref_i_7pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
-  if ((i < 0) || (i >= vector_length(v)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(int_vector(v, i));
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  return(int_vector(vec, index));
 }
 
-static s7_int int_vector_ref_i_7pii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2)
+static s7_int int_vector_ref_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(int_vector(v, i2 + (i1 * vector_offset(v, 0))));
+  return(int_vector(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
-static s7_int int_vector_ref_i_7piii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3)
+static s7_int int_vector_ref_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i3 < 0) || (i3 >= vector_dimension(v, 2)))
+  if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(int_vector(v, i3 + (i2 * vector_offset(v, 1)) + (i1 * vector_offset(v, 0))));
+  return(int_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))));
 }
 
-static inline s7_pointer int_vector_ref_p_pp(s7_scheme *sc, s7_pointer v, s7_pointer index)
+static inline s7_pointer int_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer index)
 {
   s7_int ind;
-  if (!is_int_vector(v))
-    return(method_or_bust_pp(sc, v, sc->int_vector_ref_symbol, v, index, sc->type_names[T_INT_VECTOR], 1));
-  if (vector_rank(v) != 1)
-    return(univect_ref(sc, set_plist_2(sc, v, index), sc->int_vector_ref_symbol, T_INT_VECTOR));
+  if (!is_int_vector(vec))
+    return(method_or_bust_pp(sc, vec, sc->int_vector_ref_symbol, vec, index, sc->type_names[T_INT_VECTOR], 1));
+  if (vector_rank(vec) != 1)
+    return(univect_ref(sc, set_plist_2(sc, vec, index), sc->int_vector_ref_symbol, T_INT_VECTOR));
   if (!s7_is_integer(index))
-    return(method_or_bust_pp(sc, index, sc->int_vector_ref_symbol, v, index, sc->type_names[T_INTEGER], 2));
+    return(method_or_bust_pp(sc, index, sc->int_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(make_integer(sc, int_vector(v, ind)));
+  return(make_integer(sc, int_vector(vec, ind)));
 }
 
 static s7_pointer g_iv_ref_2(s7_scheme *sc, s7_pointer args) {return(int_vector_ref_p_pp(sc, car(args), cadr(args)));}
@@ -44196,98 +44196,98 @@ static s7_pointer g_int_vector_set(s7_scheme *sc, s7_pointer args)
   return(univect_set(sc, args, sc->int_vector_set_symbol, T_INT_VECTOR));
 }
 
-static s7_int int_vector_set_i_7pii_direct(s7_scheme *unused_sc, s7_pointer v, s7_int i, s7_int x) {int_vector(v, i) = x; return(x);}
+static s7_int int_vector_set_i_7pii_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index, s7_int x) {int_vector(vec, index) = x; return(x);}
 
-static s7_pointer int_vector_set_p_pip(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer int_vector_set_p_pip(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  if ((!is_int_vector(v)) || (!is_t_integer(p)) || (vector_rank(v) > 1) || (i < 0) || (i >= vector_length(v)))
-    return(univect_set(sc, set_plist_3(sc, v, make_integer(sc, i), p), sc->int_vector_set_symbol, T_INT_VECTOR));
-  int_vector(v, i) = integer(p);
-  return(p);
+  if ((!is_int_vector(vec)) || (!is_t_integer(value)) || (vector_rank(vec) > 1) || (index < 0) || (index >= vector_length(vec)))
+    return(univect_set(sc, set_plist_3(sc, vec, make_integer(sc, index), value), sc->int_vector_set_symbol, T_INT_VECTOR));
+  int_vector(vec, index) = integer(value);
+  return(value);
 }
 
-static s7_pointer int_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer v, s7_int i, s7_pointer p)
+static s7_pointer int_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
-  int_vector(v, i) = s7_integer_clamped_if_gmp(sc, p);
-  return(p);
+  int_vector(vec, index) = s7_integer_clamped_if_gmp(sc, value);
+  return(value);
 }
 
-static s7_int int_vector_set_i_7pii(s7_scheme *sc, s7_pointer v, s7_int i, s7_int x)
+static s7_int int_vector_set_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index, s7_int x)
 {
-  if ((i < 0) || (i >= vector_length(v)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, i), (i < 0) ? it_is_negative_string : it_is_too_large_string);
-  int_vector(v, i) = x;
+  if ((index < 0) || (index >= vector_length(vec)))
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
+  int_vector(vec, index) = x;
   return(x);
 }
 
-static s7_int int_vector_set_i_7piii(s7_scheme *sc, s7_pointer v, s7_int i1, s7_int i2, s7_int i3)
+static s7_int int_vector_set_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
-  if ((i1 < 0) || (i1 >= vector_dimension(v, 0)))
+  if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((i2 < 0) || (i2 >= vector_dimension(v, 1)))
+  if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  int_vector(v, i2 + (i1 * vector_offset(v, 0))) = i3;
+  int_vector(vec, i2 + (i1 * vector_offset(vec, 0))) = i3;
   return(i3);
 }
 
-static s7_pointer int_vector_set_p_ppp(s7_scheme *sc, s7_pointer v, s7_pointer index, s7_pointer val)
+static s7_pointer int_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer index, s7_pointer value)
 {
-  if ((is_int_vector(v)) && (vector_rank(v) == 1) && (!is_immutable_vector(v)) &&
-      (is_t_integer(index)) && (is_t_integer(val)))
+  if ((is_int_vector(vec)) && (vector_rank(vec) == 1) && (!is_immutable_vector(vec)) &&
+      (is_t_integer(index)) && (is_t_integer(value)))
     {
       s7_int i = integer(index);
-      if ((i < 0) || (i >= vector_length(v)))
+      if ((i < 0) || (i >= vector_length(vec)))
 	out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (i < 0) ? it_is_negative_string : it_is_too_large_string);
-      int_vector(v, i) = integer(val);
+      int_vector(vec, i) = integer(value);
     }
   else
     {
-      if (!is_int_vector(v))
-	return(method_or_bust_ppp(sc, v, sc->int_vector_set_symbol, v, index, val, sc->type_names[T_INT_VECTOR], 1));
-      if (vector_rank(v) != 1)
-	return(univect_set(sc, set_plist_3(sc, v, index, val), sc->int_vector_set_symbol, T_INT_VECTOR));
-      if (is_immutable_vector(v))
-	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->int_vector_set_symbol, v));
+      if (!is_int_vector(vec))
+	return(method_or_bust_ppp(sc, vec, sc->int_vector_set_symbol, vec, index, value, sc->type_names[T_INT_VECTOR], 1));
+      if (vector_rank(vec) != 1)
+	return(univect_set(sc, set_plist_3(sc, vec, index, value), sc->int_vector_set_symbol, T_INT_VECTOR));
+      if (is_immutable_vector(vec))
+	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->int_vector_set_symbol, vec));
       /* (int-vector-set!  #i() `(x 1) (abs x)) in a do loop in a function... */
       if (!s7_is_integer(index))
-	return(method_or_bust_ppp(sc, index, sc->int_vector_set_symbol, v, index, val, sc->type_names[T_INTEGER], 2));
-      if (!s7_is_integer(val))
-	return(method_or_bust_ppp(sc, val, sc->int_vector_set_symbol, v, index, val, sc->type_names[T_INTEGER], 3));
+	return(method_or_bust_ppp(sc, index, sc->int_vector_set_symbol, vec, index, value, sc->type_names[T_INTEGER], 2));
+      if (!s7_is_integer(value))
+	return(method_or_bust_ppp(sc, value, sc->int_vector_set_symbol, vec, index, value, sc->type_names[T_INTEGER], 3));
 #if WITH_GMP
       {
 	s7_int i = s7_integer_clamped_if_gmp(sc, index);
-	if ((i < 0) || (i >= vector_length(v)))
+	if ((i < 0) || (i >= vector_length(vec)))
 	  out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (i < 0) ? it_is_negative_string : it_is_too_large_string);
-	int_vector(v, i) = s7_integer_clamped_if_gmp(sc, val);
+	int_vector(vec, i) = s7_integer_clamped_if_gmp(sc, value);
       }
 #else
       if (S7_DEBUGGING) fprintf(stderr, "fell through %s[%d]\n", __func__, __LINE__);
 #endif
     }
-  return(val);
+  return(value);
 }
 
 static s7_pointer g_iv_set_3(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer v = car(args);
+  const s7_pointer vec = car(args);
   s7_pointer index, value;
   s7_int ind;
-  if (!is_int_vector(v))
-    return(method_or_bust(sc, v, sc->int_vector_set_symbol, args, sc->type_names[T_INT_VECTOR], 1));
-  if (vector_rank(v) != 1)
+  if (!is_int_vector(vec))
+    return(method_or_bust(sc, vec, sc->int_vector_set_symbol, args, sc->type_names[T_INT_VECTOR], 1));
+  if (vector_rank(vec) != 1)
     return(univect_set(sc, args, sc->int_vector_set_symbol, T_INT_VECTOR));
-  if (is_immutable_vector(v))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->int_vector_set_symbol, v));
+  if (is_immutable_vector(vec))
+    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->int_vector_set_symbol, vec));
   index = cadr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->int_vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
   value = caddr(args);
   if (!s7_is_integer(value))
     return(method_or_bust(sc, value, sc->int_vector_set_symbol, args, sc->type_names[T_INTEGER], 3));
-  int_vector(v, ind) = s7_integer_clamped_if_gmp(sc, value);
+  int_vector(vec, ind) = s7_integer_clamped_if_gmp(sc, value);
   return(value);
 }
 
@@ -44307,41 +44307,41 @@ static s7_pointer g_byte_vector_ref(s7_scheme *sc, s7_pointer args)
   return(univect_ref(sc, args, sc->byte_vector_ref_symbol, T_BYTE_VECTOR));
 }
 
-static s7_int byte_vector_ref_i_7pi(s7_scheme *sc, s7_pointer v, s7_int index)
+static s7_int byte_vector_ref_i_7pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
-  if ((index < 0) || (index >= byte_vector_length(v)))
+  if ((index < 0) || (index >= byte_vector_length(vec)))
     out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  return((s7_int)((byte_vector(v, index))));
+  return((s7_int)((byte_vector(vec, index))));
 }
 
-static s7_int byte_vector_ref_i_7pii(s7_scheme *sc, s7_pointer v, s7_int index1, s7_int index2)
+static s7_int byte_vector_ref_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index1, s7_int index2)
 {
-  if ((index1 < 0) || (index1 >= vector_dimension(v, 0)))
+  if ((index1 < 0) || (index1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, wrap_integer(sc, index1), (index1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((index2 < 0) || (index2 >= vector_dimension(v, 1)))
+  if ((index2 < 0) || (index2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_three, wrap_integer(sc, index2), (index2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  return((s7_int)byte_vector(v, index2 + (index1 * vector_offset(v, 0))));
+  return((s7_int)byte_vector(vec, index2 + (index1 * vector_offset(vec, 0))));
 }
 
-static s7_pointer byte_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer v, s7_int index) {return(small_int((byte_vector(v, index))));}
-static s7_int byte_vector_ref_i_7pi_direct(s7_scheme *unused_sc, s7_pointer v, s7_int index)    {return(byte_vector(v, index));}
+static s7_pointer byte_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(small_int((byte_vector(vec, index))));}
+static s7_int byte_vector_ref_i_7pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index)    {return(byte_vector(vec, index));}
 
 static s7_pointer g_bv_ref_2(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer v = car(args);
+  const s7_pointer vec = car(args);
   s7_pointer index;
   s7_int ind;
-  if (!is_byte_vector(v))
-    return(method_or_bust(sc, v, sc->byte_vector_ref_symbol, args, sc->type_names[T_BYTE_VECTOR], 1));
-  if (vector_rank(v) != 1)
+  if (!is_byte_vector(vec))
+    return(method_or_bust(sc, vec, sc->byte_vector_ref_symbol, args, sc->type_names[T_BYTE_VECTOR], 1));
+  if (vector_rank(vec) != 1)
     return(univect_ref(sc, args, sc->byte_vector_ref_symbol, T_BYTE_VECTOR));
   index = cadr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->byte_vector_ref_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
-  return(small_int(byte_vector(v, ind)));
+  return(small_int(byte_vector(vec, ind)));
 }
 
 static s7_pointer g_bv_ref_3(s7_scheme *sc, s7_pointer args)
@@ -44383,58 +44383,58 @@ static s7_pointer g_byte_vector_set(s7_scheme *sc, s7_pointer args)
   return(univect_set(sc, args, sc->byte_vector_set_symbol, T_BYTE_VECTOR));
 }
 
-static s7_int byte_vector_set_i_7pii(s7_scheme *sc, s7_pointer v, s7_int index, s7_int byte)
+static s7_int byte_vector_set_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index, s7_int byte)
 {
-  if (!is_byte_vector(v))
-    wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 1, v, a_byte_vector_string);
+  if (!is_byte_vector(vec))
+    wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 1, vec, a_byte_vector_string);
   if ((byte < 0) || (byte > 255))
     wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 3, wrap_integer(sc, byte), an_unsigned_byte_string);
-  if ((index < 0) || (index >= byte_vector_length(v)))
+  if ((index < 0) || (index >= byte_vector_length(vec)))
     out_of_range_error_nr(sc, sc->byte_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? it_is_negative_string : it_is_too_large_string);
-  byte_vector(v, index) = (uint8_t)byte;
+  byte_vector(vec, index) = (uint8_t)byte;
   return(byte);
 }
 
-static s7_int byte_vector_set_i_7pii_direct(s7_scheme *unused_sc, s7_pointer v, s7_int index, s7_int byte)
+static s7_int byte_vector_set_i_7pii_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index, s7_int byte)
 {
-  byte_vector(v, index) = (uint8_t)byte;
+  byte_vector(vec, index) = (uint8_t)byte;
   return(byte);
 }
 
-static s7_pointer byte_vector_set_p_pip_direct(s7_scheme *unused_sc, s7_pointer v, s7_int index, s7_pointer byte)
+static s7_pointer byte_vector_set_p_pip_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index, s7_pointer byte)
 {
-  byte_vector(v, index) = (uint8_t)s7_integer(byte);
+  byte_vector(vec, index) = (uint8_t)s7_integer(byte);
   return(byte);
 }
 
-static s7_int byte_vector_set_i_7piii(s7_scheme *sc, s7_pointer v, s7_int index1, s7_int index2, s7_int byte)
+static s7_int byte_vector_set_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int index1, s7_int index2, s7_int byte)
 {
   if ((byte < 0) || (byte > 255))
     wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 4, wrap_integer(sc, byte), an_unsigned_byte_string);
-  if ((index1 < 0) || (index1 >= vector_dimension(v, 0)))
+  if ((index1 < 0) || (index1 >= vector_dimension(vec, 0)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, index1), (index1 < 0) ? it_is_negative_string : it_is_too_large_string);
-  if ((index2 < 0) || (index2 >= vector_dimension(v, 1)))
+  if ((index2 < 0) || (index2 >= vector_dimension(vec, 1)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_three, wrap_integer(sc, index2), (index2 < 0) ? it_is_negative_string : it_is_too_large_string);
-  byte_vector(v, index2 + (index1 * vector_offset(v, 0))) = byte;
+  byte_vector(vec, index2 + (index1 * vector_offset(vec, 0))) = byte;
   return(byte);
 }
 
 static s7_pointer g_bv_set_3(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer v = car(args);
+  const s7_pointer vec = car(args);
   s7_pointer index, value;
   s7_int ind, byte;
-  if (!is_byte_vector(v))
-    return(method_or_bust(sc, v, sc->byte_vector_set_symbol, args, sc->type_names[T_BYTE_VECTOR], 1));
-  if (vector_rank(v) != 1)
+  if (!is_byte_vector(vec))
+    return(method_or_bust(sc, vec, sc->byte_vector_set_symbol, args, sc->type_names[T_BYTE_VECTOR], 1));
+  if (vector_rank(vec) != 1)
     return(univect_set(sc, args, sc->byte_vector_set_symbol, T_BYTE_VECTOR));
-  if (is_immutable_vector(v))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->byte_vector_set_symbol, v));
+  if (is_immutable_vector(vec))
+    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->byte_vector_set_symbol, vec));
   index = cadr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->byte_vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
-  if ((ind < 0) || (ind >= vector_length(v)))
+  if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->byte_vector_set_symbol, int_two, index, (ind < 0) ? it_is_negative_string : it_is_too_large_string);
   value = caddr(args);
   if (!s7_is_integer(value))
@@ -44442,7 +44442,7 @@ static s7_pointer g_bv_set_3(s7_scheme *sc, s7_pointer args)
   byte = s7_integer_clamped_if_gmp(sc, value);
   if ((byte < 0) || (byte > 255))
     wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 3, value, an_unsigned_byte_string);
-  byte_vector(v, ind) = (uint8_t)byte;
+  byte_vector(vec, ind) = (uint8_t)byte;
   return(value);
 }
 
@@ -44753,7 +44753,6 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
   s7_pointer lessp, lx;
   s7_int len = 0, n, k;
   int32_t (*sort_func)(const void *v1, const void *v2, void *arg);
-  s7_pointer *elements;
 
   /* both the intermediate vector (if any) and the current args pointer need GC protection,
    *   but it is a real bother to unprotect args at every return statement, so I'll use temp3
@@ -44933,8 +44932,8 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	{
 	  s7_int i = 0;
 	  s7_pointer vec = g_vector(sc, data);
+	  s7_pointer *elements = s7_vector_elements(vec);
 	  gc_protect_2_via_stack(sc, vec, data);
-	  elements = s7_vector_elements(vec);
 	  local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
 	  for (s7_pointer p = data; i < len; i++, p = cdr(p))
 	    {
@@ -44951,7 +44950,6 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 
     case T_BYTE_VECTOR: case T_STRING:
       {
-	s7_pointer vec;
 	uint8_t *chrs;
 	if (is_string(data))
 	  {
@@ -44978,30 +44976,30 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 		qsort((void *)chrs, len, sizeof(uint8_t), byte_greater);
 		return(data);
 	      }}
-	vec = make_simple_vector(sc, len);
-	gc_protect_2_via_stack(sc, vec, data);
-	elements = s7_vector_elements(vec);
-	if (is_byte_vector(data))
-	  for (s7_int i = 0; i < len; i++) elements[i] = small_int(chrs[i]);
-	else for (s7_int i = 0; i < len; i++) elements[i] = chars[chrs[i]];
-	if (sort_func)
-	  {
-	    local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
-	    if (is_byte_vector(data))
-	      for (s7_int i = 0; i < len; i++)	chrs[i] = (char)integer(elements[i]);
-	    else for (s7_int i = 0; i < len; i++) chrs[i] = character(elements[i]);
-	    unstack_gc_protect(sc); /* not pop_stack! */
-	    return(data);
-	  }
-	unstack_gc_protect(sc); /* not pop_stack! */
-	push_stack(sc, OP_SORT_STRING_END, cons_unchecked(sc, data, lessp), sc->code);
-	set_car(args, vec);
-      }
+	{
+	  s7_pointer vec = make_simple_vector(sc, len);
+	  s7_pointer *elements = s7_vector_elements(vec);
+	  gc_protect_2_via_stack(sc, vec, data);
+	  if (is_byte_vector(data))
+	    for (s7_int i = 0; i < len; i++) elements[i] = small_int(chrs[i]);
+	  else for (s7_int i = 0; i < len; i++) elements[i] = chars[chrs[i]];
+	  if (sort_func)
+	    {
+	      local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
+	      if (is_byte_vector(data))
+		for (s7_int i = 0; i < len; i++)	chrs[i] = (char)integer(elements[i]);
+	      else for (s7_int i = 0; i < len; i++) chrs[i] = character(elements[i]);
+	      unstack_gc_protect(sc); /* not pop_stack! */
+	      return(data);
+	    }
+	  unstack_gc_protect(sc); /* not pop_stack! */
+	  push_stack(sc, OP_SORT_STRING_END, cons_unchecked(sc, data, lessp), sc->code);
+	  set_car(args, vec);
+	}}
       break;
 
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
       {
-	s7_pointer vec;
 	len = vector_length(data);
 	if (len < 2)
 	  return(data);
@@ -45026,38 +45024,39 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	 *   This is probably better than passing down getter/setter (fewer allocations).
 	 *   get/set macro in eval is SORT_DATA(k) then s7_vector_to_list if pair at start (sort_*_end)
 	 */
-	vec = make_vector_1(sc, len, FILLED, T_VECTOR);
-	gc_protect_2_via_stack(sc, vec, data);
-	/* we need this vector prefilled because make_real|integer below can cause a GC at any time during that loop,
-	 *   and the GC mark process expects the vector to have an s7_pointer at every element.
-	 */
-	add_vector(sc, vec);
-	elements = s7_vector_elements(vec);
-	check_free_heap_size(sc, len);
-	if (is_float_vector(data))
-	  for (s7_int i = 0; i < len; i++) elements[i] = make_real_unchecked(sc, float_vector(data, i));
-	else
-	  if (is_int_vector(data))
-	    for (s7_int i = 0; i < len; i++) elements[i] = make_integer_unchecked(sc, int_vector(data, i));
-	  else for (s7_int i = 0; i < len; i++) elements[i] = c_complex_to_s7(sc, complex_vector(data, i));
-	if (sort_func)
-	  {
-	    local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
-	    if (is_float_vector(data))
-	      for (s7_int i = 0; i < len; i++)	float_vector(data, i) = real(elements[i]);
-	    else
-	      if (is_int_vector(data))
-		for (s7_int i = 0; i < len; i++) int_vector(data, i) = integer(elements[i]);
-	      else for (s7_int i = 0; i < len; i++) complex_vector(data, i) = s7_to_c_complex(elements[i]);
-	    unstack_gc_protect(sc);
-	    return(data);
-	  }
-	set_car(args, vec);
-	begin_temp(sc->y, cons(sc, data, lessp));
-	unstack_gc_protect(sc);
-	push_stack(sc, OP_SORT_VECTOR_END, sc->y, sc->code); /* save and gc protect the original homogeneous vector and func */
-	end_temp(sc->y);
-      }
+	{
+	  s7_pointer vec = make_vector_1(sc, len, FILLED, T_VECTOR);
+	  /* we need this vector prefilled because make_real|integer below can cause a GC at any time during that loop,
+	   *   and the GC mark process expects the vector to have an s7_pointer at every element.
+	   */
+	  s7_pointer *elements = s7_vector_elements(vec);
+	  gc_protect_2_via_stack(sc, vec, data);
+	  add_vector(sc, vec);
+	  check_free_heap_size(sc, len);
+	  if (is_float_vector(data))
+	    for (s7_int i = 0; i < len; i++) elements[i] = make_real_unchecked(sc, float_vector(data, i));
+	  else
+	    if (is_int_vector(data))
+	      for (s7_int i = 0; i < len; i++) elements[i] = make_integer_unchecked(sc, int_vector(data, i));
+	    else for (s7_int i = 0; i < len; i++) elements[i] = c_complex_to_s7(sc, complex_vector(data, i));
+	  if (sort_func)
+	    {
+	      local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
+	      if (is_float_vector(data))
+		for (s7_int i = 0; i < len; i++)	float_vector(data, i) = real(elements[i]);
+	      else
+		if (is_int_vector(data))
+		  for (s7_int i = 0; i < len; i++) int_vector(data, i) = integer(elements[i]);
+		else for (s7_int i = 0; i < len; i++) complex_vector(data, i) = s7_to_c_complex(elements[i]);
+	      unstack_gc_protect(sc);
+	      return(data);
+	    }
+	  set_car(args, vec);
+	  begin_temp(sc->y, cons(sc, data, lessp));
+	  unstack_gc_protect(sc);
+	  push_stack(sc, OP_SORT_VECTOR_END, sc->y, sc->code); /* save and gc protect the original homogeneous vector and func */
+	  end_temp(sc->y);
+	}}
       break;
 
     case T_VECTOR:
@@ -45133,7 +45132,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 /* these are for the eval sort -- sort a vector, then if necessary put that data into the original sequence */
 static s7_pointer vector_into_list(s7_scheme *sc, s7_pointer vect, s7_pointer lst)
 {
-  s7_pointer *elements = vector_elements(vect);
+  const s7_pointer *elements = vector_elements(vect);
   s7_int i = 0, len = vector_length(vect);
   for (s7_pointer p = lst; i < len; i++, p = cdr(p))
     {
@@ -45146,7 +45145,7 @@ static s7_pointer vector_into_list(s7_scheme *sc, s7_pointer vect, s7_pointer ls
 
 static s7_pointer vector_into_fi_vector(s7_pointer source, s7_pointer dest)
 {
-  s7_pointer *elements = vector_elements(source);
+  const s7_pointer *elements = vector_elements(source);
   const s7_int len = vector_length(source);
   if (is_float_vector(dest))
     {
@@ -45163,8 +45162,8 @@ static s7_pointer vector_into_fi_vector(s7_pointer source, s7_pointer dest)
 
 static s7_pointer vector_into_string(s7_pointer vect, s7_pointer dest)
 {
-  s7_pointer *elements = vector_elements(vect);
-  s7_int len = vector_length(vect);
+  const s7_pointer *elements = vector_elements(vect);
+  const s7_int len = vector_length(vect);
   if (is_byte_vector(dest))
     {
       uint8_t *str = (uint8_t *)byte_vector_bytes(dest);
@@ -45203,7 +45202,7 @@ static s7_pointer op_heapsort(s7_scheme *sc)
   SORT_J = j;
   if (j < n)
     {
-      s7_pointer lx = SORT_LESSP; /* cadr of sc->args */
+      const s7_pointer lx = SORT_LESSP; /* cadr of sc->args */
       push_stack_direct(sc, OP_SORT1);
       if (needs_copied_args(lx))
 	sc->args = list_2(sc, SORT_DATA(j), SORT_DATA(j + 1));
@@ -45340,11 +45339,11 @@ static s7_pointer g_hash_table_entries(s7_scheme *sc, s7_pointer args)
   return(make_integer(sc, hash_table_entries(car(args))));
 }
 
-static s7_int hash_table_entries_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int hash_table_entries_i_7p(s7_scheme *sc, s7_pointer table)
 {
-  if (!is_hash_table(p))
-    return(integer(method_or_bust_p(sc, p, sc->hash_table_entries_symbol, sc->type_names[T_HASH_TABLE])));
-  return(hash_table_entries(p));
+  if (!is_hash_table(table))
+    return(integer(method_or_bust_p(sc, table, sc->hash_table_entries_symbol, sc->type_names[T_HASH_TABLE])));
+  return(hash_table_entries(table));
 }
 
 
@@ -45354,9 +45353,9 @@ static s7_pointer g_hash_table_key_typer(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_key_typer "(hash-table-key-typer hash) returns the hash-table's key type checking function"
   #define Q_hash_table_key_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_hash_table_symbol)
 
-  s7_pointer h = car(args);
-  if (!is_hash_table(h)) return(sole_arg_method_or_bust(sc, h, sc->hash_table_key_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
-  if (is_typed_hash_table(h)) return(hash_table_key_typer(h));
+  s7_pointer table = car(args);
+  if (!is_hash_table(table)) return(sole_arg_method_or_bust(sc, table, sc->hash_table_key_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
+  if (is_typed_hash_table(table)) return(hash_table_key_typer(table));
   return(sc->F);
 }
 
@@ -45365,9 +45364,9 @@ static s7_pointer g_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_value_typer "(hash-table-value-typer hash) returns the hash-table's value type checking function"
   #define Q_hash_table_value_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_hash_table_symbol)
 
-  s7_pointer h = car(args);
-  if (!is_hash_table(h)) return(sole_arg_method_or_bust(sc, h, sc->hash_table_value_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
-  if (is_typed_hash_table(h)) return(hash_table_value_typer(h));
+  s7_pointer table = car(args);
+  if (!is_hash_table(table)) return(sole_arg_method_or_bust(sc, table, sc->hash_table_value_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
+  if (is_typed_hash_table(table)) return(hash_table_value_typer(table));
   return(sc->F);
 }
 
@@ -45391,7 +45390,7 @@ static s7_pointer copy_hash_table_procedures(s7_scheme *sc, s7_pointer table)
   return(sc->nil);
 }
 
-static void check_hash_table_typer(s7_scheme *sc, s7_pointer caller, s7_pointer h, s7_pointer typer)
+static void check_hash_table_typer(s7_scheme *sc, s7_pointer caller, s7_pointer table, s7_pointer typer)
 {
   if (is_c_function(typer))
     {
@@ -45418,64 +45417,64 @@ static void check_hash_table_typer(s7_scheme *sc, s7_pointer caller, s7_pointer 
       if (c_function_has_simple_elements(typer))
 	{
 	  if (caller == sc->hash_table_value_typer_symbol)
-	    set_has_simple_values(h);
+	    set_has_simple_values(table);
 	  else
 	    {
-	      set_has_simple_keys(h);
+	      set_has_simple_keys(table);
 	      if (symbol_type(c_function_symbol(typer)) != T_FREE)
-		set_has_hash_key_type(h);
+		set_has_hash_key_type(table);
 	    }}}
-  if (is_null(hash_table_procedures(h)))
-    hash_table_set_procedures(h, make_hash_table_procedures(sc));
-  set_is_typed_hash_table(h);
+  if (is_null(hash_table_procedures(table)))
+    hash_table_set_procedures(table, make_hash_table_procedures(sc));
+  set_is_typed_hash_table(table);
 }
 
 static s7_pointer g_set_hash_table_key_typer(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer h = car(args), typer = cadr(args);
+  const s7_pointer table = car(args), typer = cadr(args);
 
-  if (!is_hash_table(h))
-    wrong_type_error_nr(sc, wrap_string(sc, "set! hash_table-key-typer", 25), 1, h, sc->type_names[T_HASH_TABLE]);
-  if (is_immutable_hash_table(h))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its key-typer can't be set!", 46), h));
+  if (!is_hash_table(table))
+    wrong_type_error_nr(sc, wrap_string(sc, "set! hash_table-key-typer", 25), 1, table, sc->type_names[T_HASH_TABLE]);
+  if (is_immutable_hash_table(table))
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its key-typer can't be set!", 46), table));
 
   if (is_boolean(typer)) /* remove current typer, if any */
     {
-      if (is_typed_hash_table(h))
+      if (is_typed_hash_table(table))
 	{
-	  hash_table_set_key_typer(h, sc->T);
-	  clear_has_simple_keys(h);
-	  if (hash_table_value_typer(h) == sc->T) clear_is_typed_hash_table(h);
+	  hash_table_set_key_typer(table, sc->T);
+	  clear_has_simple_keys(table);
+	  if (hash_table_value_typer(table) == sc->T) clear_is_typed_hash_table(table);
 	}}
   else
     {
-      check_hash_table_typer(sc, sc->hash_table_key_typer_symbol, h, typer);
-      hash_table_set_key_typer(h, typer);
+      check_hash_table_typer(sc, sc->hash_table_key_typer_symbol, table, typer);
+      hash_table_set_key_typer(table, typer);
     }
   return(typer);
 }
 
 static s7_pointer g_set_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer h = car(args), typer = cadr(args);
+  const s7_pointer table = car(args), typer = cadr(args);
 
-  if (!is_hash_table(h))
-    wrong_type_error_nr(sc, wrap_string(sc, "set! hash_table-value-typer", 27), 1, h, sc->type_names[T_HASH_TABLE]);
-  if (is_immutable_hash_table(h))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its value-typer can't be set!", 48), h));
+  if (!is_hash_table(table))
+    wrong_type_error_nr(sc, wrap_string(sc, "set! hash_table-value-typer", 27), 1, table, sc->type_names[T_HASH_TABLE]);
+  if (is_immutable_hash_table(table))
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable so its value-typer can't be set!", 48), table));
 
   if (is_boolean(typer)) /* remove current typer, if any */
     {
-      if (is_typed_hash_table(h))
+      if (is_typed_hash_table(table))
 	{
-	  hash_table_set_value_typer(h, sc->T);
-	  clear_has_simple_values(h);
-	  if (hash_table_key_typer(h) == sc->T) clear_is_typed_hash_table(h);
+	  hash_table_set_value_typer(table, sc->T);
+	  clear_has_simple_values(table);
+	  if (hash_table_key_typer(table) == sc->T) clear_is_typed_hash_table(table);
 	}}
   else
     {
-      check_hash_table_typer(sc, sc->hash_table_value_typer_symbol, h, typer);
-      hash_table_set_value_typer(h, typer);
+      check_hash_table_typer(sc, sc->hash_table_value_typer_symbol, table, typer);
+      hash_table_set_value_typer(table, typer);
     }
   return(typer);
 }
@@ -45519,6 +45518,7 @@ static s7_pointer g_hash_code(s7_scheme *sc, s7_pointer args)
 {
   #define H_hash_code "(hash-code obj (eqfunc)) returns an integer suitable for use as a hash code for obj."
   #define Q_hash_code s7_make_signature(sc, 3, sc->is_integer_symbol, sc->T, sc->T)
+
   const s7_pointer obj = car(args);
   s7_int code;
   if ((is_pair(cdr(args))) &&
@@ -46488,7 +46488,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
       if (is_pair(cdr(args)))
 	{
 	  s7_pointer proc;
-	  const s7_pointer ht = s7_make_hash_table(sc, size);
+	  const s7_pointer table = s7_make_hash_table(sc, size);
 	  /* check for typers */
 	  if (is_pair(cddr(args)))
 	    {
@@ -46507,9 +46507,9 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 			error_nr(sc, sc->wrong_type_arg_symbol,
 				 set_elist_3(sc, wrap_string(sc, "~A: in the third argument, ~S, (the key/value type checkers) both functions should take one argument", 100),
 					     caller, typers));
-		      hash_table_set_procedures(ht, make_hash_table_procedures(sc));
-		      hash_table_set_key_typer(ht, keyp);
-		      hash_table_set_value_typer(ht, valp);
+		      hash_table_set_procedures(table, make_hash_table_procedures(sc));
+		      hash_table_set_key_typer(table, keyp);
+		      hash_table_set_value_typer(table, valp);
 		      if (is_c_function(keyp))
 			{
 			  if (!c_function_name(keyp))
@@ -46517,9 +46517,9 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 				     set_elist_3(sc, wrap_string(sc, "~A: in the third argument, ~S, (the key/value type checkers) the first function is anonymous", 92),
 						 caller, typers));
 			  if (c_function_has_simple_elements(keyp))
-			    set_has_simple_keys(ht);
+			    set_has_simple_keys(table);
 			  if (symbol_type(c_function_symbol(keyp)) != T_FREE)
-			    set_has_hash_key_type(ht);
+			    set_has_hash_key_type(table);
 			  /* c_function_marker is not currently used in this context */
 
 			  /* now a consistency check for eq-func and key type */
@@ -46553,9 +46553,9 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 				     set_elist_3(sc, wrap_string(sc, "~A: in the third argument, ~S, (the key/value type checkers) the second function is anonymous", 93),
 						 caller, typers));
 			  if (c_function_has_simple_elements(valp))
-			    set_has_simple_values(ht);
+			    set_has_simple_values(table);
 			  if (symbol_type(c_function_symbol(valp)) != T_FREE)
-			    set_has_hash_value_type(ht);
+			    set_has_hash_value_type(table);
 			}
 		      else
 			if ((is_any_closure(valp)) &&
@@ -46563,7 +46563,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 			  error_nr(sc, sc->wrong_type_arg_symbol,
 				   set_elist_3(sc, wrap_string(sc, "~A: in the third argument, ~S, (the key/value type checkers) the second function is anonymous", 93),
 					       caller, typers));
-		      set_is_typed_hash_table(ht);
+		      set_is_typed_hash_table(table);
 		    }}
 	      else
 		if (typers != sc->F)
@@ -46574,66 +46574,66 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 	  proc = cadr(args);
 	  if (is_c_function(proc))
 	    {
-	      hash_set_chosen(ht);
+	      hash_set_chosen(table);
 
 	      if (!s7_is_aritable(sc, proc, 2))
 		wrong_type_error_nr(sc, caller, 2, proc, an_eq_func_string);
 
 	      if (c_function_call(proc) == g_is_equal)
 		{
-		  hash_table_checker(ht) = hash_equal;
-		  return(ht);
+		  hash_table_checker(table) = hash_equal;
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_is_equivalent)
 		{
-		  hash_table_checker(ht) = hash_equivalent;
-		  hash_table_mapper(ht) = equivalent_hash_map; /* needed only by hash_table_equal_1 (checker_locked looks at mapper?!) */
-		  return(ht);
+		  hash_table_checker(table) = hash_equivalent;
+		  hash_table_mapper(table) = equivalent_hash_map; /* needed only by hash_table_equal_1 (checker_locked looks at mapper?!) */
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_is_eq)
 		{
-		  hash_table_checker(ht) = hash_eq;
-		  hash_table_mapper(ht) = eq_hash_map;
-		  return(ht);
+		  hash_table_checker(table) = hash_eq;
+		  hash_table_mapper(table) = eq_hash_map;
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_strings_are_equal)
 		{
-		  hash_table_checker(ht) = hash_string;
-		  hash_table_mapper(ht) = string_eq_hash_map;
-		  return(ht);
+		  hash_table_checker(table) = hash_string;
+		  hash_table_mapper(table) = string_eq_hash_map;
+		  return(table);
 		}
 #if !WITH_PURE_S7
 	      if (c_function_call(proc) == g_strings_are_ci_equal)
 		{
-		  hash_table_checker(ht) = hash_ci_string;
-		  hash_table_mapper(ht) = string_ci_eq_hash_map;
-		  return(ht);
+		  hash_table_checker(table) = hash_ci_string;
+		  hash_table_mapper(table) = string_ci_eq_hash_map;
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_chars_are_ci_equal)
 		{
-		  hash_table_checker(ht) = hash_ci_char;
-		  hash_table_mapper(ht) = char_ci_eq_hash_map;
-		  return(ht);
+		  hash_table_checker(table) = hash_ci_char;
+		  hash_table_mapper(table) = char_ci_eq_hash_map;
+		  return(table);
 		}
 #endif
 	      if (c_function_call(proc) == g_chars_are_equal)
 		{
-		  hash_table_checker(ht) = hash_char;
-		  hash_table_mapper(ht) = char_eq_hash_map;
-		  return(ht);
+		  hash_table_checker(table) = hash_char;
+		  hash_table_mapper(table) = char_eq_hash_map;
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_num_eq)
 		{
-		  if ((is_typed_hash_table(ht)) &&
-		      (hash_table_key_typer(ht) == global_value(sc->is_integer_symbol)))
-		    hash_table_checker(ht) = hash_int;
-		  else hash_table_checker(ht) = hash_number_num_eq;
-		  return(ht);
+		  if ((is_typed_hash_table(table)) &&
+		      (hash_table_key_typer(table) == global_value(sc->is_integer_symbol)))
+		    hash_table_checker(table) = hash_int;
+		  else hash_table_checker(table) = hash_number_num_eq;
+		  return(table);
 		}
 	      if (c_function_call(proc) == g_is_eqv)
 		{
-		  hash_table_checker(ht) = hash_eqv;
-		  return(ht);
+		  hash_table_checker(table) = hash_eqv;
+		  return(table);
 		}
 	      error_nr(sc, sc->out_of_range_symbol,
 		       set_elist_3(sc, wrap_string(sc, "~A second argument, ~S, is not a built-in function it can handle", 64), caller, proc));
@@ -46645,7 +46645,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 		{
 		  const s7_pointer checker = car(proc), mapper = cdr(proc);
 
-		  hash_set_chosen(ht);
+		  hash_set_chosen(table);
 		  if (!((is_any_c_function(checker)) ||	(is_any_closure(checker))))
 		    error_nr(sc, sc->wrong_type_arg_symbol,
 			     set_elist_4(sc, wrap_string(sc, "~A: first entry of type info, ~A, is ~A, but should be a function", 65),
@@ -46672,9 +46672,9 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 			  (car(sig) != sc->is_boolean_symbol))
 			error_nr(sc, sc->wrong_type_arg_symbol,
 				 set_elist_3(sc, wrap_string(sc, "~A checker function, ~S, should return a boolean value", 54), caller, checker));
-		      hash_table_checker(ht) = hash_c_function;
+		      hash_table_checker(table) = hash_c_function;
 		    }
-		  else hash_table_checker(ht) = hash_closure;
+		  else hash_table_checker(table) = hash_closure;
 
 		  if (is_any_c_function(mapper))
 		    {
@@ -46684,19 +46684,19 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 			  (car(sig) != sc->is_integer_symbol))
 			error_nr(sc, sc->wrong_type_arg_symbol,
 				 set_elist_3(sc, wrap_string(sc, "~A mapper function, ~S, should return an integer", 48), caller, mapper));
-		      hash_table_mapper(ht) = c_function_hash_map;
+		      hash_table_mapper(table) = c_function_hash_map;
 		    }
-		  else hash_table_mapper(ht) = closure_hash_map;
+		  else hash_table_mapper(table) = closure_hash_map;
 
-		  if (is_null(hash_table_procedures(ht)))
-		    hash_table_set_procedures(ht, make_hash_table_procedures(sc));
-		  hash_table_set_procedures_checker(ht, car(proc)); /* proc = cadr(args) */
-		  hash_table_set_procedures_mapper(ht, cdr(proc));
-		  return(ht);
+		  if (is_null(hash_table_procedures(table)))
+		    hash_table_set_procedures(table, make_hash_table_procedures(sc));
+		  hash_table_set_procedures_checker(table, car(proc)); /* proc = cadr(args) */
+		  hash_table_set_procedures_mapper(table, cdr(proc));
+		  return(table);
 		}
 	      if (proc != sc->F)
 		  wrong_type_error_nr(sc, caller, 2, proc, wrap_string(sc, "either #f or (cons equality-func map-func)", 42));
-	      return(ht);
+	      return(table);
 	    }}}
   return(s7_make_hash_table(sc, size));
 }
@@ -46723,19 +46723,19 @@ static s7_pointer g_make_weak_hash_table(s7_scheme *sc, s7_pointer args)
   return(table);
 }
 
-static const char *hash_table_checker_name(s7_scheme *sc, s7_pointer ht)
+static const char *hash_table_checker_name(s7_scheme *sc, s7_pointer table)
 {
-  if (hash_table_checker(ht) == hash_equal) return("equal?");
-  if (hash_table_checker(ht) == hash_equivalent) return("equivalent?");
-  if (hash_table_checker(ht) == hash_eq) return("eq?");
-  if (hash_table_checker(ht) == hash_eqv) return("eqv?");
-  if (hash_table_checker(ht) == hash_string) return("string=?");
+  if (hash_table_checker(table) == hash_equal) return("equal?");
+  if (hash_table_checker(table) == hash_equivalent) return("equivalent?");
+  if (hash_table_checker(table) == hash_eq) return("eq?");
+  if (hash_table_checker(table) == hash_eqv) return("eqv?");
+  if (hash_table_checker(table) == hash_string) return("string=?");
 #if !WITH_PURE_S7
-  if (hash_table_checker(ht) == hash_ci_string) return("string-ci=?");
-  if (hash_table_checker(ht) == hash_ci_char) return("char-ci=?");
+  if (hash_table_checker(table) == hash_ci_string) return("string-ci=?");
+  if (hash_table_checker(table) == hash_ci_char) return("char-ci=?");
 #endif
-  if (hash_table_checker(ht) == hash_char) return("char=?");
-  if (hash_table_checker(ht) == hash_number_num_eq) return("=");
+  if (hash_table_checker(table) == hash_char) return("char=?");
+  if (hash_table_checker(table) == hash_number_num_eq) return("=");
   return("#f");
 }
 
@@ -46888,18 +46888,18 @@ static s7_pointer hash_table_ref_p_pp(s7_scheme *sc, s7_pointer table, s7_pointe
 
 static bool op_implicit_hash_table_ref_a(s7_scheme *sc)
 {
-  s7_pointer s = lookup_checked(sc, car(sc->code));
-  if (!is_hash_table(s)) {sc->last_function = s; return(false);}
-  sc->value = s7_hash_table_ref(sc, s, fx_call(sc, cdr(sc->code)));
+  s7_pointer table = lookup_checked(sc, car(sc->code));
+  if (!is_hash_table(table)) {sc->last_function = table; return(false);}
+  sc->value = s7_hash_table_ref(sc, table, fx_call(sc, cdr(sc->code)));
   return(true);
 }
 
 static s7_pointer fx_implicit_hash_table_ref_a(s7_scheme *sc, s7_pointer arg)
 {
-  s7_pointer s = lookup_checked(sc, car(arg));
-  if (!is_hash_table(s))
-    return(s7_apply_function(sc, s, list_1(sc, fx_call(sc, cdr(arg)))));
-  return(s7_hash_table_ref(sc, s, fx_call(sc, cdr(arg))));
+  s7_pointer table = lookup_checked(sc, car(arg));
+  if (!is_hash_table(table))
+    return(s7_apply_function(sc, table, list_1(sc, fx_call(sc, cdr(arg)))));
+  return(s7_hash_table_ref(sc, table, fx_call(sc, cdr(arg))));
 }
 
 static bool op_implicit_hash_table_ref_aa(s7_scheme *sc)
@@ -47024,13 +47024,13 @@ static void check_hash_types(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
 	}}
   else
     {
-      const s7_pointer kf = hash_table_key_typer(table);
-      if (kf != sc->T)
+      const s7_pointer key_func = hash_table_key_typer(table);
+      if (key_func != sc->T)
 	{
 	  s7_pointer type_ok;
-	  if (is_c_function(kf))
-	    type_ok = c_function_call(kf)(sc, set_plist_1(sc, key));
-	  else type_ok = s7_apply_function(sc, kf, set_plist_1(sc, key));
+	  if (is_c_function(key_func))
+	    type_ok = c_function_call(key_func)(sc, set_plist_1(sc, key));
+	  else type_ok = s7_apply_function(sc, key_func, set_plist_1(sc, key));
 	  if (type_ok == sc->F)
 	    {
 	      const char *descr = hash_table_typer_name(sc, hash_table_key_typer(table));
@@ -47048,13 +47048,13 @@ static void check_hash_types(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
 	}}
   else
     {
-      const s7_pointer vf = hash_table_value_typer(table);
-      if (vf != sc->T)
+      const s7_pointer value_func = hash_table_value_typer(table);
+      if (value_func != sc->T)
 	{
 	  s7_pointer type_ok;
-	  if (is_c_function(vf))
-	    type_ok = c_function_call(vf)(sc, set_plist_1(sc, value));
-	  else type_ok = s7_apply_function(sc, vf, set_plist_1(sc, value));
+	  if (is_c_function(value_func))
+	    type_ok = c_function_call(value_func)(sc, set_plist_1(sc, value));
+	  else type_ok = s7_apply_function(sc, value_func, set_plist_1(sc, value));
 	  if (type_ok == sc->F)
 	    {
 	      const char *descr = hash_table_typer_name(sc, hash_table_value_typer(table));
@@ -47111,7 +47111,6 @@ s7_pointer s7_hash_table_set(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
 
   if (value == missing_key_value(sc)) /* normally #f */
     return(remove_from_hash_table(sc, table, (*hash_table_checker(table))(sc, table, key)));
-
   if ((is_typed_hash_table(table)) && (sc->safety >= no_safety)) /* this order is faster */
     check_hash_types(sc, table, key, value);
 
@@ -47220,7 +47219,6 @@ static inline s7_pointer hash_table_add(s7_scheme *sc, s7_pointer table, s7_poin
 
 static s7_pointer g_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
 {
-  s7_pointer ht;
   s7_int len = proper_list_length(args);
   if (len & 1)
     error_nr(sc, sc->wrong_number_of_args_symbol,
@@ -47230,13 +47228,14 @@ static s7_pointer g_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer call
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_4(sc, wrap_string(sc, "~S passed too many entries (> ~D ~D) (*s7* 'max-vector-length)", 62),
 			 caller, wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
-
-  ht = s7_make_hash_table(sc, (len > sc->default_hash_table_length) ? len : sc->default_hash_table_length);
-  if (len > 0)
-    for (s7_pointer x = args, y = cdr(args); is_pair(x); x = cddr(x), y = unchecked_cdr(cdr(y)))
-      if (car(y) != missing_key_value(sc))
-	hash_table_add(sc, ht, car(x), car(y));
-  return(ht);
+  {
+    s7_pointer table = s7_make_hash_table(sc, (len > sc->default_hash_table_length) ? len : sc->default_hash_table_length);
+    if (len > 0)
+      for (s7_pointer x = args, y = cdr(args); is_pair(x); x = cddr(x), y = unchecked_cdr(cdr(y)))
+	if (car(y) != missing_key_value(sc))
+	  hash_table_add(sc, table, car(x), car(y));
+    return(table);
+  }
 }
 
 static s7_pointer g_hash_table(s7_scheme *sc, s7_pointer args)
@@ -47249,10 +47248,10 @@ That is, (hash-table 'a 1 'b 2) returns a new hash-table with the two key/value 
 
 static s7_pointer g_hash_table_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer ht = s7_make_hash_table(sc, sc->default_hash_table_length);
+  s7_pointer table = s7_make_hash_table(sc, sc->default_hash_table_length);
   if (cadr(args) != missing_key_value(sc)) /* #f default */
-    hash_table_add(sc, ht, car(args), cadr(args));
-  return(ht);
+    hash_table_add(sc, table, car(args), cadr(args));
+  return(table);
 }
 
 
@@ -47274,40 +47273,40 @@ static s7_pointer hash_table_chooser(s7_scheme *sc, s7_pointer func, int32_t arg
   return((args == 2) ? sc->hash_table_2 : func);
 }
 
-static void check_old_hash(s7_scheme *sc, s7_pointer old_hash, s7_pointer new_hash, s7_int start, s7_int end)
+static void check_old_table(s7_scheme *sc, s7_pointer old_table, s7_pointer new_table, s7_int start, s7_int end)
 {
   s7_int count = 0;
-  const s7_int old_len = (s7_int)hash_table_size(old_hash);
-  hash_entry_t **old_lists = hash_table_elements(old_hash);
+  const s7_int old_len = (s7_int)hash_table_size(old_table);
+  hash_entry_t **old_lists = hash_table_elements(old_table);
   for (s7_int i = 0; i < old_len; i++)
     for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
       {
 	if (count >= end)
 	  return;
 	if (count >= start)
-	  check_hash_types(sc, new_hash, hash_entry_key(entry), hash_entry_value(entry));
+	  check_hash_types(sc, new_table, hash_entry_key(entry), hash_entry_value(entry));
       }
 }
 
-static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer new_hash, s7_int start, s7_int end)
+static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_table, s7_pointer new_table, s7_int start, s7_int end)
 {
-  const s7_uint old_len = hash_table_size(old_hash);
-  const s7_uint new_mask = hash_table_mask(new_hash);
+  const s7_uint old_len = hash_table_size(old_table);
+  const s7_uint new_mask = hash_table_mask(new_table);
   s7_int count = 0;
   hash_entry_t **old_lists, **new_lists;
 
-  if (is_typed_hash_table(new_hash))
-    check_old_hash(sc, old_hash, new_hash, start, end);
+  if (is_typed_hash_table(new_table))
+    check_old_table(sc, old_table, new_table, start, end);
 
-  old_lists = hash_table_elements(old_hash);
-  new_lists = hash_table_elements(new_hash);
+  old_lists = hash_table_elements(old_table);
+  new_lists = hash_table_elements(new_table);
 
-  if (hash_table_entries(new_hash) == 0)
+  if (hash_table_entries(new_table) == 0)
     {
       if ((start == 0) &&
-	  ((s7_uint)end >= hash_table_entries(old_hash)))
+	  ((s7_uint)end >= hash_table_entries(old_table)))
 	{
-	  if (old_len == hash_table_size(new_hash))
+	  if (old_len == hash_table_size(new_table))
 	    {
 	      for (s7_uint i = 0; i < old_len; i++)
 		for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
@@ -47329,16 +47328,16 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 		  hash_entry_next(p) = new_lists[loc];
 		  new_lists[loc] = p;
 		}
-	  hash_table_entries(new_hash) = hash_table_entries(old_hash);
-	  return(new_hash);
+	  hash_table_entries(new_table) = hash_table_entries(old_table);
+	  return(new_table);
 	}
       for (s7_uint i = 0; i < old_len; i++)
 	for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
 	  {
 	    if (count >= end)
 	      {
-		hash_table_entries(new_hash) = end - start;
-		return(new_hash);
+		hash_table_entries(new_table) = end - start;
+		return(new_table);
 	      }
 	    if (count >= start)
 	      {
@@ -47349,19 +47348,18 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 	      }
 	    count++;
 	  }
-      hash_table_entries(new_hash) = count - start;
-      return(new_hash);
+      hash_table_entries(new_table) = count - start;
+      return(new_table);
     }
-
-  /* this can't be optimized much because we have to look for key matches (we're copying old_hash into the existing, non-empty new_hash) */
+  /* this can't be optimized much because we have to look for key matches (we're copying old_table into the existing, non-empty new_table) */
   for (s7_uint i = 0; i < old_len; i++)
     for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
       {
 	if (count >= end)
-	  return(new_hash);
+	  return(new_table);
 	if (count >= start)
 	  {
-	    hash_entry_t *y = (*hash_table_checker(new_hash))(sc, new_hash, hash_entry_key(entry));
+	    hash_entry_t *y = (*hash_table_checker(new_table))(sc, new_table, hash_entry_key(entry));
 	    if (y != sc->unentry)
 	      hash_entry_set_value(y, hash_entry_value(entry));
 	    else
@@ -47370,13 +47368,13 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_hash, s7_pointer
 		hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		hash_entry_next(p) = new_lists[loc];
 		new_lists[loc] = p;
-		hash_table_entries(new_hash)++;
-		if (!hash_chosen(new_hash))
-		  hash_table_set_default_checker(new_hash, type(hash_entry_key(entry)));
+		hash_table_entries(new_table)++;
+		if (!hash_chosen(new_table))
+		  hash_table_set_default_checker(new_table, type(hash_entry_key(entry)));
 	      }}
 	count++;
       }
-  return(new_hash);
+  return(new_table);
 }
 
 static s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args)
@@ -47449,25 +47447,25 @@ static s7_pointer hash_table_fill(s7_scheme *sc, s7_pointer args)
   return(val);
 }
 
-static s7_pointer hash_table_reverse(s7_scheme *sc, s7_pointer old_hash)
+static s7_pointer hash_table_reverse(s7_scheme *sc, s7_pointer old_table)
 {
-  const s7_int len = (s7_int)hash_table_size(old_hash);
-  hash_entry_t **old_lists = hash_table_elements(old_hash);
-  const s7_pointer new_hash = s7_make_hash_table(sc, len);
-  gc_protect_via_stack(sc, new_hash);
+  const s7_int len = (s7_int)hash_table_size(old_table);
+  hash_entry_t **old_lists = hash_table_elements(old_table);
+  const s7_pointer new_table = s7_make_hash_table(sc, len);
+  gc_protect_via_stack(sc, new_table);
 
-  /* old_hash checker/mapper functions don't always make sense reversed, although the key/value typers might be ok */
+  /* old_table checker/mapper functions don't always make sense reversed, although the key/value typers might be ok */
   for (s7_int i = 0; i < len; i++)
     for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
-      s7_hash_table_set(sc, new_hash, hash_entry_value(entry), hash_entry_key(entry));
+      s7_hash_table_set(sc, new_table, hash_entry_value(entry), hash_entry_key(entry));
 
-  if (is_weak_hash_table(old_hash)) /* 17-May-23, not sure it makes sense to reverse a weak-hash-table but... */
+  if (is_weak_hash_table(old_table)) /* 17-May-23, not sure it makes sense to reverse a weak-hash-table but... */
     {
-      set_weak_hash_table(new_hash);
-      weak_hash_iters(new_hash) = 0;
+      set_weak_hash_table(new_table);
+      weak_hash_iters(new_table) = 0;
     }
   unstack_gc_protect(sc);
-  return(new_hash);
+  return(new_table);
 }
 
 
@@ -47970,8 +47968,8 @@ s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc,
 
 
 /* -------------------------------- macro? -------------------------------- */
-bool s7_is_macro(s7_scheme *sc, s7_pointer x) {return(is_any_macro(x));}
-static bool is_macro_b(s7_pointer x) {return(is_any_macro(x));}
+bool s7_is_macro(s7_scheme *sc, s7_pointer mac) {return(is_any_macro(mac));}
+static bool is_macro_b(s7_pointer mac) {return(is_any_macro(mac));}
 
 static s7_pointer g_is_macro(s7_scheme *sc, s7_pointer args)
 {
@@ -48124,6 +48122,7 @@ static s7_pointer g_signature(s7_scheme *sc, s7_pointer args)
 {
   #define H_signature "(signature obj) returns obj's signature"
   #define Q_signature s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T)
+
   s7_pointer obj = car(args);
   switch (type(obj))
     {
@@ -48213,15 +48212,15 @@ static s7_pointer closure_or_f(s7_scheme *sc, s7_pointer obj)
   return((is_quote(caar(body))) ? sc->F : obj);
 }
 
-static s7_pointer make_baffled_closure(s7_scheme *sc, s7_pointer inp)
+static s7_pointer make_baffled_closure(s7_scheme *sc, s7_pointer old_func)
 {
   /* for dynamic-wind to protect initial and final functions from call/cc */
-  s7_pointer nclo = make_closure_unchecked(sc, sc->nil, closure_body(inp), type(inp), 0); /* always preceded by new dw cell */
-  s7_pointer let = make_let(sc, closure_let(inp)); /* let_outlet(let) = closure_let(inp) */
+  s7_pointer new_func = make_closure_unchecked(sc, sc->nil, closure_body(old_func), type(old_func), 0); /* always preceded by new dw cell */
+  s7_pointer let = make_let(sc, closure_let(old_func)); /* let_outlet(let) = closure_let(old_func) */
   set_baffle_let(let);
   let_set_baffle_key(let, sc->baffle_ctr++);
-  closure_set_let(nclo, let);
-  return(nclo);
+  closure_set_let(new_func, let);
+  return(new_func);
 }
 
 static bool is_dwind_thunk(s7_scheme *sc, s7_pointer obj)
@@ -48243,26 +48242,26 @@ static bool is_dwind_thunk(s7_scheme *sc, s7_pointer obj)
 
 static s7_pointer g_dynamic_wind_unchecked(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer dw, inp, outp;
+  s7_pointer dw, init_func, final_func;
 
   new_cell(sc, dw, T_DYNAMIC_WIND);                          /* don't mark car/cdr, don't copy */
   dynamic_wind_in(dw) = closure_or_f(sc, car(args));
   dynamic_wind_body(dw) = cadr(args);
   dynamic_wind_out(dw) = closure_or_f(sc, caddr(args));
   push_stack(sc, OP_DYNAMIC_WIND, sc->nil, dw);             /* args will be the saved result, code = s7_dynwind_t obj */
-                                                           /*   do this push_stack early to protect p from allocations in make_baffled_closure */
-  inp = dynamic_wind_in(dw);
-  if ((is_any_closure(inp)) && (!is_safe_closure(inp)))    /* wrap this use of inp in a with-baffle */
-    dynamic_wind_in(dw) = make_baffled_closure(sc, inp);
+                                                            /*   do this push_stack early to protect p from allocations in make_baffled_closure */
+  init_func = dynamic_wind_in(dw);
+  if ((is_any_closure(init_func)) && (!is_safe_closure(init_func))) /* wrap this use of init_func in a with-baffle */
+    dynamic_wind_in(dw) = make_baffled_closure(sc, init_func);
 
-  outp = dynamic_wind_out(dw);
-  if ((is_any_closure(outp)) && (!is_safe_closure(outp)))
-    dynamic_wind_out(dw) = make_baffled_closure(sc, outp);
+  final_func = dynamic_wind_out(dw);
+  if ((is_any_closure(final_func)) && (!is_safe_closure(final_func)))
+    dynamic_wind_out(dw) = make_baffled_closure(sc, final_func);
 
   /* since we don't care about the in and out results, and they are thunks, if the body is not a pair,
    *   or is a quoted thing, we just ignore that function.
    */
-  if (inp != sc->F)
+  if (init_func != sc->F)
     {
       dynamic_wind_state(dw) = dwind_init;
       push_stack(sc, OP_APPLY, sc->nil, dynamic_wind_in(dw));
@@ -48278,13 +48277,13 @@ static s7_pointer g_dynamic_wind_unchecked(s7_scheme *sc, s7_pointer args)
 static s7_pointer g_dynamic_wind_init(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer dw;
-  const s7_pointer inp = closure_or_f(sc, car(args));
+  const s7_pointer init_func = closure_or_f(sc, car(args));
   new_cell(sc, dw, T_DYNAMIC_WIND);                          /* don't mark car/cdr, don't copy */
-  dynamic_wind_in(dw) = inp;
+  dynamic_wind_in(dw) = init_func;
   dynamic_wind_body(dw) = cadr(args);
   dynamic_wind_out(dw) = sc->F;
-  if ((is_any_closure(inp)) && (!is_safe_closure(inp)))    /* wrap this use of inp in a with-baffle */
-    dynamic_wind_in(dw) = make_baffled_closure(sc, inp);
+  if ((is_any_closure(init_func)) && (!is_safe_closure(init_func)))    /* wrap this use of init_func in a with-baffle */
+    dynamic_wind_in(dw) = make_baffled_closure(sc, init_func);
   push_stack(sc, OP_DYNAMIC_WIND, sc->nil, dw);             /* args will be the saved result, code = s7_dynwind_t obj */
   dynamic_wind_state(dw) = dwind_init;
   push_stack(sc, OP_APPLY, sc->nil, dynamic_wind_in(dw));
@@ -48393,10 +48392,9 @@ s7_pointer s7_dynamic_wind(s7_scheme *sc, s7_pointer init, s7_pointer body, s7_p
       eval(sc, OP_APPLY);
     }
   restore_jump_info(sc);
-
   if (is_multiple_value(sc->value))
     sc->value = splice_in_values(sc, multiple_value(sc->value));
- return(sc->value);
+  return(sc->value);
 }
 
 static void op_unwind_output(s7_scheme *sc)
@@ -48487,6 +48485,7 @@ static void fallback_mark(void *value) {}
 static s7_pointer fallback_ref(s7_scheme *sc, s7_pointer args)   {apply_error_nr(sc, car(args), cdr(args)); return(NULL);}
 static s7_pointer fallback_set(s7_scheme *sc, s7_pointer args)   {syntax_error_nr(sc, "attempt to set ~S?", 18, car(args)); return(NULL);}
 static s7_pointer fallback_length(s7_scheme *sc, s7_pointer obj) {return(sc->F);}
+
 
 /* -------------------------------- c-object-type -------------------------------- */
 s7_int s7_c_object_type(s7_pointer obj) {return((is_c_object(obj)) ? c_object_type(obj) : -1);}
@@ -48793,14 +48792,14 @@ s7_pointer s7_typed_dilambda(s7_scheme *sc,
 
 
 /* -------------------------------- dilambda? -------------------------------- */
-bool s7_is_dilambda(s7_pointer obj)
+bool s7_is_dilambda(s7_pointer func)
 {
-  if (has_closure_let(obj))
-    return(is_any_procedure(closure_setter_or_map_list(obj))); /* type >= T_CLOSURE (excludes goto/continuation) */
-  if (is_any_c_function(obj))
-    return(is_any_procedure(c_function_setter(obj)));          /* type >= T_C_FUNCTION_STAR */
-  if (is_c_macro(obj))
-    return(is_any_procedure(c_macro_setter(obj)));
+  if (has_closure_let(func))
+    return(is_any_procedure(closure_setter_or_map_list(func))); /* type >= T_CLOSURE (excludes goto/continuation) */
+  if (is_any_c_function(func))
+    return(is_any_procedure(c_function_setter(func)));          /* type >= T_C_FUNCTION_STAR */
+  if (is_c_macro(func))
+    return(is_any_procedure(c_macro_setter(func)));
   return(false);
 }
 
@@ -48829,15 +48828,15 @@ static s7_pointer g_dilambda(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- arity -------------------------------- */
-static s7_pointer closure_arity_to_cons(s7_scheme *sc, s7_pointer x, s7_pointer x_args)
+static s7_pointer closure_arity_to_cons(s7_scheme *sc, s7_pointer clo, s7_pointer clo_args)
 {
-  /* x_args is unprocessed -- it is exactly the list as used in the closure[*] definition */
+  /* clo_args is unprocessed -- it is exactly the list as used in the closure[*] definition */
   int32_t len;
-  if (is_symbol(x_args))                    /* any number of args is ok */
+  if (is_symbol(clo_args))                  /* any number of args is ok */
     return(cons(sc, int_zero, max_arity));
-  if (closure_arity_unknown(x))
-    closure_set_arity(x, s7_list_length(sc, x_args));
-  len = closure_arity(x);
+  if (closure_arity_unknown(clo))
+    closure_set_arity(clo, s7_list_length(sc, clo_args));
+  len = closure_arity(clo);
   if (len < 0)                              /* dotted list => rest arg, (length '(a b . c)) is -2 */
     return(cons(sc, make_integer(sc, -len), max_arity));
   return(cons(sc, make_integer(sc, len), make_integer_unchecked(sc, len)));
@@ -49030,7 +49029,7 @@ static s7_pointer g_is_aritable(s7_scheme *sc, s7_pointer args)
   return(make_boolean(sc, s7_is_aritable(sc, car(args), num)));
 }
 
-static bool is_aritable_b_7pp(s7_scheme *sc, s7_pointer f, s7_pointer i) {return(g_is_aritable(sc, set_plist_2(sc, f, i)) != sc->F);}
+static bool is_aritable_b_7pp(s7_scheme *sc, s7_pointer func, s7_pointer num_args) {return(g_is_aritable(sc, set_plist_2(sc, func, num_args)) != sc->F);}
 
 static int32_t arity_to_int(s7_scheme *sc, s7_pointer clo)
 {
@@ -49064,7 +49063,7 @@ static s7_pointer g_is_sequence(s7_scheme *sc, s7_pointer args)
   check_boolean_method(sc, is_simple_sequence, sc->is_sequence_symbol, args);
 }
 
-static bool is_sequence_b(s7_pointer p) {return(is_simple_sequence(p));}
+static bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
 
 
 /* -------------------------------- setter ------------------------------------------------ */
@@ -49141,36 +49140,36 @@ static s7_pointer b_is_proper_list_setter(s7_scheme *sc, s7_pointer args)
   return(cadr(args));
 }
 
-static s7_pointer lambda_setter(s7_scheme *sc, s7_pointer p)
+static s7_pointer lambda_setter(s7_scheme *sc, s7_pointer clo)
 {
-  if (is_any_procedure(closure_setter_or_map_list(p)))        /* setter already known */
-    return(closure_setter(p));
-  if (is_pair(closure_setter_or_map_list(p)))  /* it's a map_list masquerading as a setter */
+  if (is_any_procedure(closure_setter_or_map_list(clo)))        /* setter already known */
+    return(closure_setter(clo));
+  if (is_pair(closure_setter_or_map_list(clo)))  /* it's a map_list masquerading as a setter */
     return(sc->F);
-  if (!closure_no_setter(p))
+  if (!closure_no_setter(clo))
     {
-      const s7_pointer f = funclet_entry(sc, p, sc->local_setter_symbol); /* look for +setter+, save value as closure_setter(p) */
-      if (f)
+      const s7_pointer setter = funclet_entry(sc, clo, sc->local_setter_symbol); /* look for +setter+, save value as closure_setter(clo) */
+      if (setter)
 	{
-	  if (f == sc->F)
+	  if (setter == sc->F)
 	    {
-	      closure_set_no_setter(p);
+	      closure_set_no_setter(clo);
 	      return(sc->F);
 	    }
-	  if (!is_any_procedure(f))
-	    sole_arg_wrong_type_error_nr(sc, sc->setter_symbol, p, wrap_string(sc, "a procedure or a reasonable facsimile thereof", 45));
-	  closure_set_setter(p, f);
-	  return(f);
+	  if (!is_any_procedure(setter))
+	    sole_arg_wrong_type_error_nr(sc, sc->setter_symbol, clo, wrap_string(sc, "a procedure or a reasonable facsimile thereof", 45));
+	  closure_set_setter(clo, setter);
+	  return(setter);
 	}
       /* we used to search for setter here, but that can find the built-in setter causing an infinite loop (maybe check for that??) */
-      closure_set_no_setter(p);
+      closure_set_no_setter(clo);
     }
   return(sc->F);
 }
 
 static s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer e)
 {
-  s7_pointer slot, setter;
+  s7_pointer slot;
   if (is_keyword(sym)) return(sc->F);
   if (e == sc->rootlet)
     slot = global_slot(sym);
@@ -49182,9 +49181,11 @@ static s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer e)
       set_curlet(sc, old_e);
     }
   if ((!is_slot(slot)) || (!slot_has_setter(slot))) return(sc->F);
-  setter = slot_setter(slot);
-  if ((is_any_procedure(setter)) && (is_bool_function(setter))) return(c_function_setter(setter));
-  return(setter);
+  {
+    s7_pointer setter = slot_setter(slot);
+    if ((is_any_procedure(setter)) && (is_bool_function(setter))) return(c_function_setter(setter));
+    return(setter);
+  }
 }
 
 static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer e)
@@ -49250,7 +49251,7 @@ static s7_pointer g_restore_setter(s7_scheme *sc, s7_pointer args) {closure_set_
 
 
 /* -------------------------------- set-setter -------------------------------- */
-static void protect_setter(s7_scheme *sc, s7_pointer sym, s7_pointer fnc)
+static void protect_setter(s7_scheme *sc, s7_pointer sym, s7_pointer setter)
 {
   s7_int loc;
   if (sc->protected_setters_size == sc->protected_setters_loc)
@@ -49278,7 +49279,7 @@ static void protect_setter(s7_scheme *sc, s7_pointer sym, s7_pointer fnc)
       sc->protected_setters_size = new_size;
     }
   loc = sc->protected_setters_loc++;
-  vector_element(sc->protected_setters, loc) = fnc; /* has_closure => T_Prc[Clo?](fnc) checked earlier */
+  vector_element(sc->protected_setters, loc) = setter; /* has_closure => T_Prc[Clo?](setter) checked earlier */
   vector_element(sc->protected_setter_symbols, loc) = sym;
 }
 
@@ -49442,7 +49443,6 @@ static s7_pointer call_c_function_setter(s7_scheme *sc, s7_pointer func, s7_poin
 static s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer new_value) /* see also op_set1 */
 {
   const s7_pointer func = slot_setter(slot);
-  s7_pointer result;
   if (is_c_function(func))
     return(call_c_function_setter(sc, func, slot_symbol(slot), new_value));
   if (!is_any_procedure(func))
@@ -49450,9 +49450,11 @@ static s7_pointer call_setter(s7_scheme *sc, s7_pointer slot, s7_pointer new_val
   sc->temp9 = (has_let_arg(func)) ? list_3(sc, slot_symbol(slot), new_value, sc->curlet) : list_2(sc, slot_symbol(slot), new_value);
   /* safe lists here are much slower -- the setters are called more often for some reason (see tset.scm) */
   /*  the following s7_call can clobber the temp var (perhaps setter is calling implicit set!?) */
-  result = s7_call(sc, func, sc->temp9);
-  sc->temp9 = sc->unused;
-  return(result);
+  {
+    s7_pointer result = s7_call(sc, func, sc->temp9);
+    sc->temp9 = sc->unused;
+    return(result);
+  }
 }
 
 static s7_pointer bind_symbol_with_setter(s7_scheme *sc, opcode_t op, s7_pointer symbol, s7_pointer new_value)
@@ -50017,7 +50019,7 @@ static bool iv_equivalent(const s7_int *ex, const s7_int *ey, s7_int len)
 
 static bool byte_vector_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
-  s7_int len = vector_length(x);
+  const s7_int len = vector_length(x);
   const uint8_t *xp = byte_vector_bytes(x);
   const uint8_t *yp = byte_vector_bytes(y);
   for (s7_int i = 0; i < len; i++)
@@ -50028,7 +50030,7 @@ static bool byte_vector_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static bool biv_equivalent(s7_pointer x, s7_pointer y)
 {
-  s7_int len = vector_length(x);
+  const s7_int len = vector_length(x);
   const uint8_t *xp = byte_vector_bytes(x);
   const s7_int *yp = int_vector_ints(y);
   for (s7_int i = 0; i < len; i++)
@@ -50197,7 +50199,6 @@ static bool vector_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
 	  return(false);
       return(true);
     }
-
   if (is_float_vector(x))
     return(fv_equivalent(sc, x, y, len));
   if (is_int_vector(x))
@@ -51017,28 +51018,28 @@ static s7_pointer hash_table_setter(s7_scheme *sc, s7_pointer e, s7_int loc, s7_
 
 static s7_pointer copy_hash_table(s7_scheme *sc, s7_pointer source)
 {
-  const s7_pointer new_hash = s7_make_hash_table(sc, hash_table_size(source));
-  gc_protect_via_stack(sc, new_hash);
-  hash_table_checker(new_hash) = hash_table_checker(source);
-  if (hash_chosen(source)) hash_set_chosen(new_hash);
-  hash_table_mapper(new_hash) = hash_table_mapper(source);
-  hash_table_set_procedures(new_hash, copy_hash_table_procedures(sc, source));
-  hash_table_copy(sc, source, new_hash, 0, hash_table_entries(source));
+  const s7_pointer new_table = s7_make_hash_table(sc, hash_table_size(source));
+  gc_protect_via_stack(sc, new_table);
+  hash_table_checker(new_table) = hash_table_checker(source);
+  if (hash_chosen(source)) hash_set_chosen(new_table);
+  hash_table_mapper(new_table) = hash_table_mapper(source);
+  hash_table_set_procedures(new_table, copy_hash_table_procedures(sc, source));
+  hash_table_copy(sc, source, new_table, 0, hash_table_entries(source));
   if (is_typed_hash_table(source))
     {
-      set_is_typed_hash_table(new_hash);
-      if (has_hash_key_type(source)) set_has_hash_key_type(new_hash);
-      if (has_hash_value_type(source)) set_has_hash_value_type(new_hash);
-      if (has_simple_keys(source)) set_has_simple_keys(new_hash);
-      if (has_simple_values(source)) set_has_simple_values(new_hash);
+      set_is_typed_hash_table(new_table);
+      if (has_hash_key_type(source)) set_has_hash_key_type(new_table);
+      if (has_hash_value_type(source)) set_has_hash_value_type(new_table);
+      if (has_simple_keys(source)) set_has_simple_keys(new_table);
+      if (has_simple_values(source)) set_has_simple_values(new_table);
     }
   if (is_weak_hash_table(source)) /* 16-May-23 */
     {
-      set_weak_hash_table(new_hash);
-      weak_hash_iters(new_hash) = 0;
+      set_weak_hash_table(new_table);
+      weak_hash_iters(new_table) = 0;
     }
   unstack_gc_protect(sc);
-  return(new_hash);
+  return(new_table);
 }
 
 static s7_pointer copy_vector(s7_scheme *sc, s7_pointer source)
@@ -51241,9 +51242,9 @@ static s7_pointer copy_to_same_type(s7_scheme *sc, s7_pointer dest, s7_pointer s
 
     case T_HASH_TABLE:
       {
-	s7_pointer new_hash;
+	s7_pointer new_table;
 	gc_protect_via_stack(sc, source);
-	new_hash = hash_table_copy(sc, source, dest, source_start, source_start + source_len);
+	new_table = hash_table_copy(sc, source, dest, source_start, source_start + source_len);
 	unstack_gc_protect(sc);
 	if ((hash_table_checker(source) != hash_table_checker(dest)) &&
 	    (hash_table_mapper(dest) == default_hash_map))
@@ -51255,7 +51256,7 @@ static s7_pointer copy_to_same_type(s7_scheme *sc, s7_pointer dest, s7_pointer s
 		hash_table_checker(dest) = hash_equal;
 		hash_set_chosen(dest);
 	      }}
-	return(new_hash);
+	return(new_table);
       }
 
     default:
@@ -52508,19 +52509,19 @@ static s7_pointer vector_append(s7_scheme *sc, s7_pointer args, uint8_t typ, s7_
 
 static s7_pointer hash_table_append(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer new_hash, key_typer = NULL, value_typer = NULL;
+  s7_pointer new_table, key_typer = NULL, value_typer = NULL;
   bool typed = true;
   gc_protect_via_stack(sc, args);
   check_stack_size(sc);
-  new_hash = s7_make_hash_table(sc, sc->default_hash_table_length);
-  set_gc_protected2(sc, new_hash);
+  new_table = s7_make_hash_table(sc, sc->default_hash_table_length);
+  set_gc_protected2(sc, new_table);
   for (s7_pointer seqs = args; is_pair(seqs); seqs = cdr(seqs))
     {
       const s7_pointer seq = car(seqs);
       if (!sequence_is_empty(sc, seq))
 	{
-	  /* perhaps check seq-length+hash_table_entries(new_hash) > sc->max_vector_length here? */
-	  s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, seq, new_hash));
+	  /* perhaps check seq-length+hash_table_entries(new_table) > sc->max_vector_length here? */
+	  s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, seq, new_table));
 	  if ((typed) && (is_hash_table(seq)) && (is_typed_hash_table(seq)))
 	    {
 	      if (!key_typer)
@@ -52537,19 +52538,19 @@ static s7_pointer hash_table_append(s7_scheme *sc, s7_pointer args)
 	}}
   if ((typed) && (key_typer))
     {
-      hash_table_set_procedures(new_hash, make_hash_table_procedures(sc));
-      set_is_typed_hash_table(new_hash);
-      hash_table_set_key_typer(new_hash, key_typer);
-      hash_table_set_value_typer(new_hash, value_typer);
+      hash_table_set_procedures(new_table, make_hash_table_procedures(sc));
+      set_is_typed_hash_table(new_table);
+      hash_table_set_key_typer(new_table, key_typer);
+      hash_table_set_value_typer(new_table, value_typer);
     }
   if (is_weak_hash_table(car(args))) /* 16-May-23, args gc protected above, should we limit weak-hash result to pure weak-hash args? */
     {
-      set_weak_hash_table(new_hash);
-      weak_hash_iters(new_hash) = 0;
+      set_weak_hash_table(new_table);
+      weak_hash_iters(new_table) = 0;
     }
   set_plist_2(sc, sc->nil, sc->nil);
   unstack_gc_protect(sc);
-  return(new_hash);
+  return(new_table);
 }
 
 static s7_pointer let_append(s7_scheme *sc, s7_pointer args)
