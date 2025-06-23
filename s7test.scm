@@ -10125,6 +10125,15 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let ((C (cons 1 2))) (set! (car C) 3) C) '(3 . 2))
 (test (let ((C (cons 1 2))) (set! (#_car C) 3) C) '(3 . 2))
 
+(let ()
+  (define (f)
+    (do ((x 0)
+         (lst (list 0 1))
+         (i 0 (+ i 1)))
+        ((= i 2) x)
+      (set! x (set-car! lst 32))))
+  (test (f) 32))
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; set-cdr!
@@ -10163,6 +10172,15 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let ((c (cons 1 2))) (set-cdr! c #f) (cdr c)) #f)
 (test (let ((c (cons 1 2))) (set-cdr! c _ht_) (cdr c)) _ht_)
 (test (let ((c (cons 1 2))) (set-cdr! c (list 3)) c) '(1 3))
+
+(let ()
+  (define (f)
+    (do ((x 0)
+         (lst (list 0 1))
+         (i 0 (+ i 1)))
+        ((= i 2) x)
+      (set! x (set-cdr! lst 32))))
+  (test (f) 32))
 
 
 ;;; --------------------------------------------------------------------------------

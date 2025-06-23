@@ -1290,10 +1290,6 @@ struct s7_scheme {
   block_t *block_lists[NUM_BLOCK_LISTS];
   size_t alloc_string_k;
   char *alloc_string_cells;
-#if S7_DEBUGGING
-  s7_int blocks_borrowed[NUM_BLOCK_LISTS], blocks_freed[NUM_BLOCK_LISTS], blocks_mallocated[NUM_BLOCK_LISTS];
-  s7_int string_wrapper_allocs, integer_wrapper_allocs, real_wrapper_allocs, complex_wrapper_allocs, c_pointer_wrapper_allocs, let_wrapper_allocs, slot_wrapper_allocs;
-#endif
 
   c_object_t **c_object_types;
   int32_t c_object_types_size, num_c_object_types;
@@ -1459,6 +1455,11 @@ struct s7_scheme {
   int32_t current_safe_list;
 #if S7_DEBUGGING
   s7_int safe_list_uses[NUM_SAFE_LISTS];
+  int32_t *tc_rec_calls;
+  bool printing_gc_info;
+  s7_int blocks_allocated, format_ports_allocated, c_functions_allocated;
+  s7_int blocks_borrowed[NUM_BLOCK_LISTS], blocks_freed[NUM_BLOCK_LISTS], blocks_mallocated[NUM_BLOCK_LISTS];
+  s7_int string_wrapper_allocs, integer_wrapper_allocs, real_wrapper_allocs, complex_wrapper_allocs, c_pointer_wrapper_allocs, let_wrapper_allocs, slot_wrapper_allocs;
 #endif
 
   s7_pointer autoload_table, starlet, starlet_symbol, temp_error_hook;
@@ -1482,12 +1483,6 @@ struct s7_scheme {
 
   s7_pointer type_names[NUM_TYPES];
   s7_int overall_start_time;
-
-#if S7_DEBUGGING
-  int32_t *tc_rec_calls;
-  bool printing_gc_info;
-  s7_int blocks_allocated, format_ports_allocated, c_functions_allocated;
-#endif
 };
 
 static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info);
@@ -2279,9 +2274,9 @@ static void init_types(void)
 #define T_MULTIPLE_VALUE               (1 << (8 + 7))
 #define is_multiple_value(p)           has_low_type_bit(T_Exs(p), T_MULTIPLE_VALUE) /* not T_Ext -- can be a slot */
 #if S7_DEBUGGING
-#define set_multiple_value(p)          do {if (!in_heap(p)) {fprintf(stderr, "%s[%d] (from set_multiple_value): arg not in heap\n", __func__, __LINE__); abort();} set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE);} while (0)
+  #define set_multiple_value(p)        do {if (!in_heap(p)) {fprintf(stderr, "%s[%d] (from set_multiple_value): arg not in heap\n", __func__, __LINE__); abort();} set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE);} while (0)
 #else
-#define set_multiple_value(p)          set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE)
+  #define set_multiple_value(p)        set_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE)
 #endif
 #define clear_multiple_value(p)        clear_low_type_bit(T_Pair(p), T_MULTIPLE_VALUE)
 #define multiple_value(p)              p
@@ -3102,11 +3097,11 @@ static void init_types(void)
 
 #if WITH_GCC
 #if S7_DEBUGGING
-#define fx_call(Sc, F)                 ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
-#define fn_call(Sc, F)                 ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
 #else
-#define fx_call(Sc, F)                 ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
-#define fn_call(Sc, F)                 ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
+  #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
+  #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
 #endif
 #else
 #define fx_call(Sc, F)                 fx_proc(F)(Sc, car(F))
@@ -3338,9 +3333,9 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define slot_setter(p)                 T_Prc((T_Slt(p)->object.slt.pending_value))
 #define slot_set_setter_1(p, Val)      (T_Slt(p))->object.slt.pending_value = T_Prc(Val)
 #if S7_DEBUGGING
-#define tis_slot(p) ((p) && (T_Slt(p)))
+  #define tis_slot(p)                  ((p) && (T_Slt(p)))
 #else
-#define tis_slot(p) (p) /* used for loop through let slots which end in null, not for general slot recognition */
+  #define tis_slot(p)                  (p) /* used for loop through let slots which end in null, not for general slot recognition */
 #endif
 #define slot_end NULL
 #define is_slot_end(p) (!(p))
@@ -3502,17 +3497,17 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define missing_key_value(Sc)                   hash_entry_value(Sc->unentry)
 
 #if S7_DEBUGGING
-#define T_Itr_Pos(p)                   titr_pos(sc, T_Itr(p), __func__, __LINE__)
-#define T_Itr_Len(p)                   titr_len(sc, T_Itr(p), __func__, __LINE__)
-#define T_Itr_Hash(p)                  titr_hash(sc, T_Itr(p), __func__, __LINE__)
-#define T_Itr_Let(p)                   titr_let(sc, T_Itr(p), __func__, __LINE__)
-#define T_Itr_Pair(p)                  titr_pair(sc, T_Itr(p), __func__, __LINE__)
+  #define T_Itr_Pos(p)                 titr_pos(sc, T_Itr(p), __func__, __LINE__)
+  #define T_Itr_Len(p)                 titr_len(sc, T_Itr(p), __func__, __LINE__)
+  #define T_Itr_Hash(p)                titr_hash(sc, T_Itr(p), __func__, __LINE__)
+  #define T_Itr_Let(p)                 titr_let(sc, T_Itr(p), __func__, __LINE__)
+  #define T_Itr_Pair(p)                titr_pair(sc, T_Itr(p), __func__, __LINE__)
 #else
-#define T_Itr_Pos(p)                   p
-#define T_Itr_Len(p)                   p
-#define T_Itr_Hash(p)                  p
-#define T_Itr_Let(p)                   p
-#define T_Itr_Pair(p)                  p
+  #define T_Itr_Pos(p)                 p
+  #define T_Itr_Len(p)                 p
+  #define T_Itr_Hash(p)                p
+  #define T_Itr_Let(p)                 p
+  #define T_Itr_Pair(p)                p
 #endif
 
 #define is_iterator(p)                 (type(p) == T_ITERATOR)
@@ -4001,10 +3996,10 @@ static void init_small_ints(void)
 #endif
 
 #if S7_DEBUGGING
-static void try_to_call_gc_1(s7_scheme *sc, const char *func, int32_t line);
-#define try_to_call_gc(Sc) try_to_call_gc_1(Sc, __func__, __LINE__)
+  static void try_to_call_gc_1(s7_scheme *sc, const char *func, int32_t line);
+  #define try_to_call_gc(Sc) try_to_call_gc_1(Sc, __func__, __LINE__)
 #else
-static void try_to_call_gc(s7_scheme *sc);
+  static void try_to_call_gc(s7_scheme *sc);
 #endif
 
 #define GC_STATS 1
@@ -39405,11 +39400,11 @@ static s7_pointer g_set_car(s7_scheme *sc, s7_pointer args)
   #define H_set_car "(set-car! pair val) sets the pair's first element to val"
   #define Q_set_car s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
 
-  s7_pointer lst = car(args);
+  s7_pointer lst = car(args), val = cadr(args);
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->set_car_symbol, args, sc->type_names[T_PAIR], 1));
-  set_car(lst, cadr(args));
-  return(car(lst));
+  set_car(lst, val);
+  return(val);
 }
 
 static Inline s7_pointer inline_set_car(s7_scheme *sc, s7_pointer lst, s7_pointer value)
@@ -39417,7 +39412,7 @@ static Inline s7_pointer inline_set_car(s7_scheme *sc, s7_pointer lst, s7_pointe
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->set_car_symbol, set_plist_2(sc, lst, value), sc->type_names[T_PAIR], 1));
   set_car(lst, value);
-  return(lst);
+  return(value);
 }
 
 static s7_pointer set_car_p_pp(s7_scheme *sc, s7_pointer lst, s7_pointer value) {return(inline_set_car(sc, lst, value));}
@@ -72287,17 +72282,11 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       pop_stack_no_op(sc);
       return(splice_in_values(sc, args));
 
-    case OP_GC_PROTECT: /* very rare and probably broken */
+    case OP_GC_PROTECT:
       /* (test (+ (let ((x 0)) (do ((i (values 0) (+ i 1))) (((values = i 10)) (values x 2 3)) (set! x (+ x i)))) 4) 54) ; (+ 45 2 3 4) = 54
 	 stack:
-	   gc_protect
+	   gc_protect, sc->code: (values x 2 3), args (the "c" in c_pc_1): '(45 2 3), sc->value: #t
 	   safe_c_pc_1
-	   catch
-	   let_one_p_old_1
-	 (test (+ 1 (do* ((i 0 (1+ i))) ((> i 10) (values i (1+ i))))) 24)
-	 stack:
-	   gc_protect
-	   safe_add_sp_1
 	   catch
 	   let_one_p_old_1
        */
@@ -91717,7 +91706,6 @@ static s7_pointer op_recur_if_a_a_if_a_l2a_opa_l2aq(s7_scheme *sc, s7_pointer co
 static opt_pid_t opinit_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p;
   tick_tc(sc, OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq);
   sc->rec_slot1 = let_slots(sc->curlet);
   sc->rec_slot2 = next_slot(sc->rec_slot1);
@@ -91772,15 +91760,17 @@ static opt_pid_t opinit_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc, s7_pointer code)
 #endif
   rec_set_test(sc, cadr(code));
   rec_set_res(sc, cdadr(code));
-  p = caddr(code);
-  rec_set_f1(sc, p);
-  p = cdadr(p);      /* not sc->rec_f1p = car(caddr(code)) */
-  rec_set_f2(sc, p);
-  rec_set_f3(sc, cdr(p));
-  rec_set_f4(sc, cdr(caller));
-  p = rec_call_clause(caller);
-  rec_set_f5(sc, p);
-  rec_set_f6(sc, cdr(p));
+  {
+    s7_pointer p = caddr(code);
+    rec_set_f1(sc, p);
+    p = cdadr(p);      /* not sc->rec_f1p = car(caddr(code)) */
+    rec_set_f2(sc, p);
+    rec_set_f3(sc, cdr(p));
+    rec_set_f4(sc, cdr(caller));
+    p = rec_call_clause(caller);
+    rec_set_f5(sc, p);
+    rec_set_f6(sc, cdr(p));
+  }
   sc->rec_loc = 0;
   return(opt_ptr);
 }
@@ -92515,7 +92505,7 @@ static bool op_safe_c_ap(s7_scheme *sc)
 
 static bool op_safe_c_pa(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
   push_stack_no_args_direct(sc, OP_SAFE_C_PA_1);
   sc->code = car(args);
@@ -93350,7 +93340,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
 	  if (*s == '\\')
 	    {
 	      /* all kinds of special cases here (resultant string is not the current string), so drop to loop below (setting "i") */
-	      s7_int len = (s7_int)(s - start);
+	      const s7_int len = (s7_int)(s - start);
 	      if (len > 0)
 		{
 		  if (len >= sc->strbuf_size)
@@ -101498,13 +101488,12 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * more type checks could be added like t_slt for hook
- * t718
  *
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
  *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
  *   (cond ((procedure? abs) => (lambda (f) (f -1))...))
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
- * can start/end args be keyword/val?
+ * can start/end args be keyword/val? start_and_end 28297
+ *   affects substring|vector, string|vector->list, fill!, copy, write-string [object->list?]
  */
