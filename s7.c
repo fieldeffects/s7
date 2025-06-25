@@ -2074,7 +2074,7 @@ static void init_types(void)
   #define T_Rel(P) check_ref_one(P, T_REAL,              __func__, __LINE__, NULL, NULL)
   #define T_Seq(P) check_ref_seq(P,                      __func__, __LINE__)                /* any sequence or structure */
   #define T_Sld(P) check_ref_two(P, T_SLOT, T_UNDEFINED, __func__, __LINE__, NULL, NULL)
-  #define T_Sln(P) check_ref_sln(P,                      __func__, __LINE__)                /* slot or nil (unset slots are nil, see new_symbol 8882) or NULL */
+  #define T_Sln(P) check_ref_sln(P,                      __func__, __LINE__)                /* slot, #<undefined> or end_slot, only for traversing let slot lists */
   #define T_Slt(P) check_ref_one(P, T_SLOT,              __func__, __LINE__, NULL, NULL)
   #define T_Stk(P) check_ref_one(P, T_STACK,             __func__, __LINE__, NULL, NULL)
   #define T_Str(P) check_ref_one(P, T_STRING,            __func__, __LINE__, "sweep", NULL)
@@ -2877,7 +2877,7 @@ static void init_types(void)
 
 #define is_pair(p)                     (type(p) == T_PAIR)
 #define is_mutable_pair(p)             ((is_pair(p)) && (!is_immutable(p))) /* same speed: ((full_type(p) & (TYPE_MASK | T_IMMUTABLE)) == T_PAIR) */
-#define is_null(p)                     ((T_Exs(p)) == sc->nil)  /* can be a slot */
+#define is_null(p)                     ((T_Exs(p)) == sc->nil)
 #define is_not_null(p)                 ((T_Exs(p)) != sc->nil)
 #define is_list(p)                     ((is_pair(p)) || (type(p) == T_NIL))
 #define is_quote(p)                    (((p) == sc->quote_symbol) || ((p) == sc->quote_function)) /* order here apparently does not matter */
@@ -3209,6 +3209,19 @@ static void init_types(void)
 #define set_safe_optimize_op(P, Q)     do {set_optimized(P); set_optimize_op(P, Q);} while (0)
 #define set_unsafe_optimize_op(P, Q)   do {set_unsafely_optimized(P); set_optimize_op(P, Q);} while (0)
 
+#if S7_DEBUGGING
+#define s7_t_slot(Sc, P) s7_t_slot_1(Sc, P, __func__, __LINE__)
+static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func, int line)
+{
+  s7_pointer p = s7_slot(sc, symbol);
+  if (type(p) == T_SLOT) return(p);
+  fprintf(stderr, "%s[%d]: slot: %d\n", func, line, (p == sc->undefined));
+  return(p);
+}
+#else
+#define s7_t_slot(Sc, P) s7_slot(Sc, P)
+#endif
+
 #define is_symbol(p)                   (type(p) == T_SYMBOL)
 #define is_normal_symbol(p)            ((is_symbol(p)) && (!is_keyword(p)))  /* ((full_type(p) & (0xff | T_KEYWORD)) == T_SYMBOL) is exactly the same speed */
 #define is_safe_symbol(p)              ((is_symbol(p)) && (is_slot(s7_slot(sc, p))))
@@ -3257,7 +3270,7 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 
 #define global_slot(p)                 T_Sld((T_Sym(p))->object.sym.global_slot)
 #define set_global_slot(p, Val)        (T_Sym(p))->object.sym.global_slot = T_Sld(Val)
-#define local_slot(p)                  T_Sln((T_Sym(p))->object.sym.local_slot)
+#define local_slot(p)                  T_Sld((T_Sym(p))->object.sym.local_slot)
 #define set_local_slot(p, Val)         (T_Sym(p))->object.sym.local_slot = T_Slt(Val)
 
 #define initial_value(p)               symbol_info(p)->ex.ex_ptr
@@ -3287,9 +3300,9 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 #define symbol_set_has_help(p)         set_documented(symbol_name_cell(p))
 
 #define symbol_set_local_slot_unchecked(Symbol, Id, Slot) \
-  do {(Symbol)->object.sym.local_slot = T_Sln(Slot); symbol_set_id_unchecked(Symbol, Id); symbol_increment_ctr(Symbol);} while (0)
+  do {(Symbol)->object.sym.local_slot = T_Sld(Slot); symbol_set_id_unchecked(Symbol, Id); symbol_increment_ctr(Symbol);} while (0)
 #define symbol_set_local_slot_unchecked_and_unincremented(Symbol, Id, Slot) \
-  do {(Symbol)->object.sym.local_slot = T_Sln(Slot); symbol_set_id_unchecked(Symbol, Id);} while (0)
+  do {(Symbol)->object.sym.local_slot = T_Sld(Slot); symbol_set_id_unchecked(Symbol, Id);} while (0)
 #define symbol_set_local_slot(Symbol, Id, Slot) \
   do {set_local_slot(Symbol, Slot); symbol_set_id(Symbol, Id); symbol_increment_ctr(Symbol);} while (0)
 #define symbol_set_local_slot_unincremented(Symbol, Id, Slot) \
@@ -3332,13 +3345,14 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define slot_just_set_expression(p, Val) (T_Slt(p))->object.slt.expr = T_Ext(Val)
 #define slot_setter(p)                 T_Prc((T_Slt(p)->object.slt.pending_value))
 #define slot_set_setter_1(p, Val)      (T_Slt(p))->object.slt.pending_value = T_Prc(Val)
+
 #if S7_DEBUGGING
   #define tis_slot(p)                  ((p) && (T_Slt(p)))
 #else
   #define tis_slot(p)                  (p) /* used for loop through let slots which end in null, not for general slot recognition */
 #endif
-#define slot_end NULL
-#define is_slot_end(p) (!(p))
+#define slot_end                       NULL
+#define is_slot_end(p)                 (!(p))
 
 #define is_syntax(p)                   (type(p) == T_SYNTAX)
 #define syntax_symbol(p)               T_Sym((T_Syn(p))->object.syn.symbol)
@@ -5422,7 +5436,7 @@ static s7_pointer check_ref_sln(s7_pointer p, const char *func, int32_t line)
   uint8_t typ;
   if (is_slot_end(p)) return(p);
   typ = unchecked_type(p);
-  if ((typ != T_SLOT) && (typ != T_NIL)) /* unset slots are nil */
+  if ((typ != T_SLOT) && (typ != T_UNDEFINED)) /* unset slots are #<undefined> */
     complain(cur_sc, "%s%s[%d]: slot is %s (%s)%s?\n", p, func, line, typ);
   return(p);
 }
@@ -5504,8 +5518,9 @@ static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
 {
-  const uint8_t typ = unchecked_type(p);
+  uint8_t typ;
   check_nref(p, func, line);
+  typ = unchecked_type(p);  /* must follow check_nref -- p might be NULL */
   if ((is_multiple_value(p)) &&
       (!safe_strcmp(func, "mark_slot"))) /* match == multiple-values which causes false error messages */
     complain(cur_sc, "%s%s[%d]: slot value is a multiple-value, %s (%s)%s?\n", p, func, line, typ);
@@ -5548,8 +5563,9 @@ static s7_pointer check_ref_key(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_ext(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ;
   check_nref(p, func, line);
+  typ = unchecked_type(p);
   if (t_ext_p[typ])
     {
       fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", bold_text, func, line, s7_type_names[typ], unbold_text);
@@ -5560,8 +5576,9 @@ static s7_pointer check_ref_ext(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_exs(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ;
   check_nref(p, func, line);
+  typ = unchecked_type(p);
   if (t_exs_p[typ])
     {
       fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", bold_text, func, line, s7_type_names[typ], unbold_text);
@@ -6752,7 +6769,7 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer p)
     {
       s7_pointer slot;
       if (is_keyword(p)) return(p);
-      slot = s7_slot(sc, p);
+      slot = s7_t_slot(sc, p);
       if (is_slot(slot))
 	set_immutable_slot(slot);
       /* symbol is not set immutable (as below) */
@@ -8879,7 +8896,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   set_global_slot(new_sym, sc->undefined);                       /* was sc->nil */
   symbol_info(new_sym) = (block_t *)(base + 3 * sizeof(s7_cell));
   set_initial_value(new_sym, sc->undefined);
-  symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->nil);
+  symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->undefined);
   set_big_symbol_tag(new_sym, 0);
   set_small_symbol_tag(new_sym, 0);
   symbol_set_shadows(new_sym, 0);
@@ -9127,7 +9144,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
       symbol_info(new_gensym) = ib;
       set_global_slot(new_gensym, sc->undefined);
       set_initial_value(new_gensym, sc->undefined);
-      symbol_set_local_slot_unchecked(new_gensym, 0LL, sc->nil);
+      symbol_set_local_slot_unchecked(new_gensym, 0LL, sc->undefined);
       symbol_clear_ctr(new_gensym);
       set_big_symbol_tag(new_gensym, 0);
       set_small_symbol_tag(new_gensym, 0);
@@ -11258,10 +11275,11 @@ static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer e)
     for (s7_pointer slot = let_slots(e); tis_slot(slot); slot = next_slot(slot))
       if (slot_symbol(slot) == symbol)
 	return(T_Slt(slot));
-  return(global_slot(symbol));
+  return(T_Sld(global_slot(symbol)));
 }
 
 s7_pointer s7_slot(s7_scheme *sc, s7_pointer symbol) {return(lookup_slot_from(symbol, sc->curlet));}
+
 static s7_pointer lookup_slot_with_let(s7_scheme *sc, s7_pointer symbol, s7_pointer let) {return(lookup_slot_from(symbol, let));}
 
 s7_pointer s7_slot_value(s7_pointer slot) {return(slot_value(slot));}
@@ -11350,7 +11368,7 @@ symbol sym in the given let: (let ((x 32)) (symbol->value 'x)) -> 32"
 
 s7_pointer s7_symbol_set_value(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_pointer slot = s7_slot(sc, sym);   /* if immutable should this return an error? */
+  s7_pointer slot = s7_t_slot(sc, sym);   /* if immutable should this return an error? */
   if (is_slot(slot))
     slot_set_value(slot, val); /* with_hook? */
   return(val);
@@ -11980,7 +11998,7 @@ bool s7_is_defined(s7_scheme *sc, const char *name)
 {
   s7_pointer symbol = s7_symbol_table_find_name(sc, name);
   if (!symbol) return(false);
-  return(is_slot(s7_slot(sc, symbol)));
+  return(is_slot(s7_t_slot(sc, symbol)));
 }
 
 static bool is_defined_b_7p(s7_scheme *sc, s7_pointer sym)
@@ -32274,7 +32292,7 @@ static s7_pointer c_provide(s7_scheme *sc, s7_pointer sym)
     s7_warn(sc, 256, "provide: *features* is immutable!\n");
   else
     {
-      const s7_pointer lst = slot_value(s7_slot(sc, sc->features_symbol)); /* in either case, we want the current *features* list */
+      const s7_pointer lst = slot_value(s7_t_slot(sc, sc->features_symbol)); /* in either case, we want the current *features* list */
       if (features == sc->undefined)
 	{
 	  /* (setter symbol) follows local lets, so we need to make sure this one is set */
@@ -56032,7 +56050,7 @@ static s7_pointer g_abort(s7_scheme *sc, s7_pointer args) {abort(); return(NULL)
 #if S7_DEBUGGING
 static void check_t_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (let_slots(e) != s7_slot(sc, var))
+  if (let_slots(e) != s7_t_slot(sc, var))
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(sc->curlet),
 	      (tis_slot(let_slots(e))) ? display(let_slots(e)) : "no slots", unbold_text);
@@ -56055,7 +56073,7 @@ static s7_pointer T_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
 
 static void check_u_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (next_slot(let_slots(e)) != s7_slot(sc, var))
+  if (next_slot(let_slots(e)) != s7_t_slot(sc, var))
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
 	      (tis_slot(next_slot(let_slots(e)))) ? display(next_slot(let_slots(e))) : "no next slot", unbold_text);
@@ -56077,7 +56095,7 @@ static s7_pointer U_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
 
 static void check_v_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (next_slot(next_slot(let_slots(e))) != s7_slot(sc, var))
+  if (next_slot(next_slot(let_slots(e))) != s7_t_slot(sc, var))
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
 	      (tis_slot(next_slot(next_slot(let_slots(e))))) ? display(next_slot(next_slot(let_slots(e)))) : "no next slot", unbold_text);
@@ -56099,7 +56117,7 @@ static s7_pointer V_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
 
 static void check_o_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
 {
-  s7_pointer slot = s7_slot(sc, var);
+  s7_pointer slot = s7_t_slot(sc, var);
   if (lookup_slot_with_let(sc, var, e) != slot)
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
@@ -61166,8 +61184,8 @@ static s7_pointer opt_integer_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (is_symbol(sym))
     {
-      s7_pointer slot = T_Sld(s7_slot(sc, sym));
-      if ((is_slot(slot)) &&              /* here and below, p can be #<undefined> (if in rootlet), but not sc->nil or NULL */
+      s7_pointer slot = s7_slot(sc, sym);
+      if ((is_slot(slot)) &&              /* here and below, p can be #<undefined> (if in rootlet) */
 	  (is_t_integer(slot_value(slot))))
 	return(slot);
     }
@@ -61178,7 +61196,7 @@ static s7_pointer opt_real_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (is_symbol(sym))
     {
-      s7_pointer slot = T_Sld(s7_slot(sc, sym));
+      s7_pointer slot = s7_slot(sc, sym);
       if ((is_slot(slot)) &&
 	  (is_small_real(slot_value(slot))))
 	return(slot);
@@ -61190,7 +61208,7 @@ static s7_pointer opt_float_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (is_symbol(sym))
     {
-      s7_pointer slot = T_Sld(s7_slot(sc, sym));
+      s7_pointer slot = s7_slot(sc, sym);
       if ((is_slot(slot)) &&
 	  (is_t_real(slot_value(slot))))
 	return(slot);
@@ -61200,7 +61218,7 @@ static s7_pointer opt_float_symbol(s7_scheme *sc, s7_pointer sym)
 
 static s7_pointer opt_simple_symbol(s7_scheme *sc, s7_pointer sym)
 {
-  s7_pointer slot = T_Sld(s7_slot(sc, sym));
+  s7_pointer slot = s7_slot(sc, sym);
   if ((is_slot(slot)) &&
       (!has_methods(slot_value(slot))))
     return(slot);
@@ -62608,7 +62626,7 @@ static bool d_ip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	{
 	  opc->v[3].d_ip_f = pfunc;
 	  opc->v[1].p = p;
-	  opc->v[2].p = s7_slot(sc, caddr(expr));
+	  opc->v[2].p = s7_t_slot(sc, caddr(expr));
 	  if (is_slot(opc->v[2].p))    /* (with-sound (:reverb jc-reverb) (fm-violin 0 .1 440 .4 :reverb-amount .5)) */
 	    {
 	      opc->v[0].fd = opt_d_ip_ss;
@@ -62632,7 +62650,7 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  const s7_pointer arg2 = caddr(expr);
 	  const int32_t start = sc->pc;
 	  opc->v[3].d_pd_f = func;
-	  opc->v[1].p = s7_slot(sc, cadr(expr));
+	  opc->v[1].p = s7_t_slot(sc, cadr(expr));
 	  if (!is_slot(opc->v[1].p))
 	    return_false(sc, expr);
 	  p = opt_float_symbol(sc, arg2);
@@ -62753,7 +62771,7 @@ static bool d_vd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 		  opc->v[0].fd = opt_d_vd_c;
 		  return_true(sc, expr);
 		}
-	      opc->v[2].p = s7_slot(sc, arg2);
+	      opc->v[2].p = s7_t_slot(sc, arg2);
 	      if (is_slot(opc->v[2].p))
 		{
 		  if (is_t_real(slot_value(opc->v[2].p)))
@@ -64656,7 +64674,7 @@ static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer ex
 	  opc->v[2].b_i_f = bif;
 	  if (is_symbol(cadr(expr)))
 	    {
-	      opc->v[1].p = s7_slot(sc, cadr(expr));
+	      opc->v[1].p = s7_t_slot(sc, cadr(expr));
 	      opc->v[0].fb = opt_b_i_s;
 	      return_true(sc, expr);
 	    }
@@ -64687,7 +64705,7 @@ static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer ex
 	    opc->v[2].b_d_f = bdf;
 	    if (is_symbol(cadr(expr)))
 	      {
-		opc->v[1].p = s7_slot(sc, cadr(expr));
+		opc->v[1].p = s7_t_slot(sc, cadr(expr));
 		opc->v[0].fb = (bdf == is_positive_d) ? opt_b_d_s_is_positive : opt_b_d_s;
 		return_true(sc, expr);
 	      }
@@ -64739,7 +64757,7 @@ static s7_pointer opt_arg_type(s7_scheme *sc, s7_pointer argp)
 	{
 	  if ((is_slot(global_slot(car(arg)))) &&
 	      ((is_global(car(arg))) ||
-	       (s7_slot(sc, car(arg)) == global_slot(car(arg)))))
+	       (s7_t_slot(sc, car(arg)) == global_slot(car(arg)))))
 	    {
 	      const s7_pointer a_func = global_value(car(arg));
 	      if (is_c_function(a_func))
@@ -65034,7 +65052,7 @@ static bool b_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	opc->v[10].o1 = sc->opts[sc->pc];
 	if (cell_optimize(sc, cdr(expr)))
 	  {
-	    opc->v[1].p = s7_slot(sc, arg2);
+	    opc->v[1].p = s7_slot(sc, arg2); /* can be #<undefined> */
 	    if ((!is_slot(opc->v[1].p)) ||
 		(has_methods(slot_value(opc->v[1].p))))
 	      return_false(sc, expr);
@@ -65098,7 +65116,7 @@ static bool b_pi_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  opc->v[11].fp = opc->v[10].o1->v[0].fp;
 	  if (is_symbol(arg2))
 	    {
-	      opc->v[1].p = s7_slot(sc, arg2); /* slot checked in opt_arg_type */
+	      opc->v[1].p = s7_t_slot(sc, arg2); /* slot checked in opt_arg_type */
 	      opc->v[0].fb = (bpif == num_eq_b_pi) ? opt_b_pi_fs_num_eq : opt_b_pi_fs;
 	      return_true(sc, expr);
 	    }
@@ -65150,10 +65168,10 @@ static bool b_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
   opc->v[3].b_dd_f = bif;
   if (is_symbol(arg1))
     {
-      opc->v[1].p = s7_slot(sc, arg1);
+      opc->v[1].p = s7_t_slot(sc, arg1);
       if (is_symbol(arg2))
 	{
-	  opc->v[2].p = s7_slot(sc, arg2);
+	  opc->v[2].p = s7_t_slot(sc, arg2);
 	  opc->v[0].fb = (bif == lt_b_dd) ? opt_b_dd_ss_lt : ((bif == gt_b_dd) ? opt_b_dd_ss_gt : opt_b_dd_ss);
 	  return_true(sc, expr);
 	}
@@ -65177,7 +65195,7 @@ static bool b_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
       opc->v[11].fd = opc->v[10].o1->v[0].fd;
       if (is_symbol(arg2))
 	{
-	  opc->v[1].p = s7_slot(sc, arg2);
+	  opc->v[1].p = s7_t_slot(sc, arg2);
 	  opc->v[0].fb = (bif == gt_b_dd) ? opt_b_dd_fs_gt : opt_b_dd_fs;
 	  return_true(sc, expr);
 	}
@@ -65250,10 +65268,10 @@ static bool b_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
   if (bif) opc->v[3].b_ii_f = bif; else opc->v[3].b_7ii_f = b7if;
   if (is_symbol(arg1))
     {
-      opc->v[1].p = s7_slot(sc, arg1);
+      opc->v[1].p = s7_t_slot(sc, arg1);
       if (is_symbol(arg2))
 	{
-	  opc->v[2].p = s7_slot(sc, arg2);
+	  opc->v[2].p = s7_t_slot(sc, arg2);
 	  opc->v[0].fb = (bif == lt_b_ii) ? opt_b_ii_ss_lt :
 	    ((bif == leq_b_ii) ? opt_b_ii_ss_leq :
 	     ((bif == gt_b_ii) ? opt_b_ii_ss_gt :
@@ -65292,7 +65310,7 @@ static bool b_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
       if (!int_optimize(sc, cdr(expr)))
 	return_false(sc, expr);
       opc->v[11].fi = opc->v[10].o1->v[0].fi;
-      opc->v[2].p = s7_slot(sc, arg2);
+      opc->v[2].p = s7_t_slot(sc, arg2);
       opc->v[0].fb = opt_b_ii_fs;
       return_true(sc, expr);
     }
@@ -66313,7 +66331,7 @@ static bool p_call_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, 
 	}
       if (is_symbol(arg1))
 	{
-	  opc->v[1].p = s7_slot(sc, arg1);
+	  opc->v[1].p = s7_slot(sc, arg1); /* can be #<undefined> */
 	  if ((is_slot(opc->v[1].p)) &&
 	      (!has_methods(slot_value(opc->v[1].p))))
 	    {
@@ -67837,7 +67855,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	      if ((port_type == sc->is_input_port_symbol) || (port_type == sc->is_output_port_symbol))
 		{
 		  const int32_t start_pc = sc->pc;
-		  opc->v[2].p = s7_slot(sc, index);
+		  opc->v[2].p = s7_t_slot(sc, index);
 		  if ((is_slot(opc->v[2].p)) && (is_string_port(slot_value(opc->v[2].p))) && (cell_optimize(sc, cddr(expr))))
 		    {
 		      opc->v[3].o1 = sc->opts[start_pc];
@@ -68866,7 +68884,7 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
     {
       s7_pointer p;
       opt_info *opc = alloc_opt_info(sc);
-      opc->v[1].p = s7_slot(sc, caaadr(expr));
+      opc->v[1].p = s7_t_slot(sc, caaadr(expr));
       if (!is_slot(opc->v[1].p))
 	return_false(sc, expr);
 
@@ -69453,7 +69471,7 @@ static bool all_integers(s7_scheme *sc, s7_pointer expr)
       s7_pointer p;
       for (p = cdr(expr); is_pair(p); p = cdr(p))
 	if (!((is_t_integer(car(p))) ||
-	      ((is_symbol(car(p))) && (is_t_integer(slot_value(s7_slot(sc, car(p)))))) ||
+	      ((is_symbol(car(p))) && (is_t_integer(slot_value(s7_t_slot(sc, car(p)))))) ||
 	      ((is_pair(car(p))) && (all_integers(sc, car(p))))))
 	  break;
       return(is_null(p));
@@ -69468,7 +69486,7 @@ static bool all_floats(s7_scheme *sc, s7_pointer expr)
       s7_pointer p;
       for (p = cdr(expr); is_pair(p); p = cdr(p))
 	if (!((is_t_real(car(p))) ||
-	      ((is_symbol(car(p))) && (is_t_real(slot_value(s7_slot(sc, car(p)))))) ||
+	      ((is_symbol(car(p))) && (is_t_real(slot_value(s7_t_slot(sc, car(p)))))) ||
 	      ((is_pair(car(p))) && (all_floats(sc, car(p))))))
 	  break;
       return(is_null(p));
@@ -69564,7 +69582,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	   *   and in some contexts might access variables that aren't set up yet.  So, we kludge around...
 	   */
 	  if (is_symbol(cadr(var)))
-	    slot_set_value(slot, slot_value(s7_slot(sc, cadr(var))));
+	    slot_set_value(slot, slot_value(s7_t_slot(sc, cadr(var))));
 	  else
 	    if (!is_pair(cadr(var)))
 	      slot_set_value(slot, cadr(var));
@@ -69842,7 +69860,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  {
 	    const s7_pointer slot = let_slots(let);
 	    let_set_dox_slot1(let, slot);
-	    let_set_dox_slot2_unchecked(let, (is_symbol(caddr(end))) ? s7_slot(sc, caddr(end)) : sc->undefined);
+	    let_set_dox_slot2_unchecked(let, (is_symbol(caddr(end))) ? s7_t_slot(sc, caddr(end)) : sc->undefined);
 	    slot_set_value(slot, make_mutable_integer(sc, integer(slot_value(slot))));
 	    opc->v[4].i = body_index;
 	    if (body_len == 1) /* opt_do_1 */
@@ -70292,7 +70310,7 @@ static bool cell_optimize_1(s7_scheme *sc, s7_pointer form)
 		else return_false(sc, expr);
 	    if ((is_symbol(let)) && ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sym))))
 	      {
-		const s7_pointer slot = s7_slot(sc, let);
+		const s7_pointer slot = s7_t_slot(sc, let);
 		if (!is_slot(slot)) return_false(sc, expr);
 		let = slot_value(slot);
 		if ((!is_let(let)) || (has_let_ref_fallback(let))) return_false(sc, expr);
@@ -70687,7 +70705,7 @@ static Inline s7_pointer inline_make_counter(s7_scheme *sc, s7_pointer iter) /* 
   counter_set_list(new_counter, iter);        /* iterator -- here it's always either an iterator or a pair */
   counter_set_capture(new_counter, 0);        /* will be capture_let_counter */
   counter_set_let(new_counter, sc->rootlet);  /* will be the saved let */
-  counter_set_slots(new_counter, sc->nil);    /* local let slots before body is evalled */
+  counter_set_slots(new_counter, slot_end);   /* local let slots before body is evalled */
   stack_set_has_counters(sc->stack);
   return(new_counter);
 }
@@ -80448,7 +80466,7 @@ static goto_t op_let_temp_init2(s7_scheme *sc)
 	  push_stack_direct(sc, OP_LET_TEMP_INIT2);
 	  return(goto_set_unchecked);
 	}
-      slot = s7_slot(sc, settee);
+      slot = s7_t_slot(sc, settee);
       if (!is_slot(slot))
 	unbound_variable_error_nr(sc, settee);
       if (is_immutable_slot(slot))
@@ -80498,7 +80516,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	      else sc->code = set_plist_3(sc, sc->set_symbol, settee, sc->value);
 	      return(false); /* goto set_unchecked */
 	    }
-	  slot = s7_slot(sc, settee);
+	  slot = s7_t_slot(sc, settee);
 	  if (is_immutable_slot(slot))
 	    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, settee));
 	  if (slot_has_setter(slot))             /* maybe setter changed in let-temp body? else setter has already checked the init value */
@@ -80621,7 +80639,7 @@ static bool op_let_temp_a(s7_scheme *sc) /* one entry */
   sc->code = cdr(sc->code);
   var = caar(sc->code);
   settee = car(var);
-  slot = s7_slot(sc, settee);
+  slot = s7_t_slot(sc, settee);
   if (!is_slot(slot))
     unbound_variable_error_nr(sc, settee);
   if (is_immutable_slot(slot))
@@ -80652,7 +80670,7 @@ static bool op_let_temp_setter(s7_scheme *sc)
   var = caaar(sc->code);
   sym = fx_call(sc, cdr(var));
   set_curlet(sc, fx_call(sc, cddr(var)));
-  slot = s7_slot(sc, sym);
+  slot = s7_t_slot(sc, sym);
   set_curlet(sc, e);
   push_stack(sc, OP_LET_TEMP_SETTER_UNWIND, slot_setter(slot), slot);
   slot_set_setter(slot, sc->F);
@@ -81636,7 +81654,7 @@ static void op_define_constant1(s7_scheme *sc)
     sc->code = car(sc->code); /* (define-constant (ex3 a)...) */
   if (is_symbol(sc->code))
     {
-      const s7_pointer slot = s7_slot(sc, sc->code);
+      const s7_pointer slot = s7_t_slot(sc, sc->code);
       set_possibly_constant(sc->code);
       set_immutable_slot(slot);
       if (is_any_closure(slot_value(slot)))
@@ -81870,7 +81888,7 @@ static goto_t op_expansion(s7_scheme *sc)
 	  s7_pointer slot;
 	  if ((is_global(symbol)) || (sc->curlet == sc->nil))
 	    slot = global_slot(symbol);
-	  else slot = s7_slot(sc, symbol);
+	  else slot = s7_t_slot(sc, symbol);
 	  sc->code = (is_slot(slot)) ? slot_value(slot) : sc->undefined;
 	}
       else sc->code = symbol;
@@ -82774,7 +82792,7 @@ static void check_set(s7_scheme *sc)
 
 static void op_set_s_c(s7_scheme *sc)
 {
-  s7_pointer slot = T_Slt(s7_slot(sc, cadr(sc->code)));
+  s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   if (is_immutable(slot))
     immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "~S, but ~S is immutable", 23), sc->code, cadr(sc->code)));
   slot_set_value(slot, sc->value = opt1_con(cdr(sc->code)));
@@ -82782,7 +82800,7 @@ static void op_set_s_c(s7_scheme *sc)
 
 static inline void op_set_s_s(s7_scheme *sc)
 {
-  s7_pointer slot = T_Slt(s7_slot(sc, cadr(sc->code)));
+  s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   if (is_immutable(slot))
     immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "~S, but ~S is immutable", 23), sc->code, cadr(sc->code)));
   slot_set_value(slot, sc->value = lookup(sc, opt2_sym(cdr(sc->code))));
@@ -82790,7 +82808,7 @@ static inline void op_set_s_s(s7_scheme *sc)
 
 static Inline void op_set_s_a(s7_scheme *sc)
 {
-  s7_pointer slot = T_Slt(s7_slot(sc, cadr(sc->code)));
+  s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   if (is_immutable(slot))
     immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "~S, but ~S is immutable", 23), sc->code, cadr(sc->code)));
   slot_set_value(slot, sc->value = fx_call(sc, cddr(sc->code)));
@@ -82805,7 +82823,7 @@ static void op_set_s_p(s7_scheme *sc)
 
 static void op_set_safe(s7_scheme *sc) /* name is misleading -- we need to check for immutable slot, but no setter */
 {
-  s7_pointer slot = s7_slot(sc, sc->code);
+  s7_pointer slot = s7_t_slot(sc, sc->code);
   if (is_slot(slot))
     {
       if (is_immutable_slot(slot))
@@ -82821,7 +82839,7 @@ static void op_set_safe(s7_scheme *sc) /* name is misleading -- we need to check
 static void op_set_from_let_temp(s7_scheme *sc)
 {
   s7_pointer settee = sc->code;
-  s7_pointer slot = s7_slot(sc, settee);
+  s7_pointer slot = s7_t_slot(sc, settee);
   if (!is_slot(slot))
     unbound_variable_error_nr(sc, settee);
   if (is_immutable_slot(slot))
@@ -82831,7 +82849,7 @@ static void op_set_from_let_temp(s7_scheme *sc)
 
 static inline void op_set_cons(s7_scheme *sc)
 {
-  s7_pointer slot = s7_slot(sc, cadr(sc->code));
+  s7_pointer slot = s7_t_slot(sc, cadr(sc->code));
   slot_set_value(slot, sc->value = cons(sc, lookup(sc, opt2_sym(cdr(sc->code))), slot_value(slot)));  /* ([set!] bindings (cons v bindings)) */
 }
 
@@ -82839,7 +82857,7 @@ static void op_increment_saa(s7_scheme *sc)
 {
   s7_pointer slot, arg, val;
   sc->code = cdr(sc->code);
-  slot = s7_slot(sc, car(sc->code));
+  slot = s7_t_slot(sc, car(sc->code));
   arg = opt2_pair(sc->code);               /* cddr(value) */
   val = fx_call(sc, cdr(arg));
   set_car(sc->t3_2, fx_call(sc, arg));
@@ -82852,7 +82870,7 @@ static void op_increment_sa(s7_scheme *sc)
 {
   s7_pointer slot, arg;
   sc->code = cdr(sc->code);
-  slot = s7_slot(sc, car(sc->code));
+  slot = s7_t_slot(sc, car(sc->code));
   arg = opt2_pair(sc->code);               /* cddr(value) */
   set_car(sc->t2_2, fx_call(sc, arg));
   set_car(sc->t2_1, slot_value(slot));
@@ -82863,7 +82881,7 @@ static void op_increment_ss(s7_scheme *sc)
 {
   s7_pointer slot, arg;
   sc->code = cdr(sc->code);
-  slot = s7_slot(sc, car(sc->code));
+  slot = s7_t_slot(sc, car(sc->code));
   arg = opt2_pair(sc->code);               /* cddr(value) */
   set_car(sc->t2_2, lookup(sc, car(arg)));
   set_car(sc->t2_1, slot_value(slot));
@@ -83376,7 +83394,7 @@ static bool op_set_normal(s7_scheme *sc)
 
 static Inline void inline_op_increment_by_1(s7_scheme *sc)  /* ([set!] ctr (+ ctr 1)) -- why is this always inlined? saves 22 in concordance */
 {
-  const s7_pointer slot = T_Slt(s7_slot(sc, cadr(sc->code)));
+  const s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   const s7_pointer val = slot_value(slot);
   if (is_t_integer(val))
     sc->value = make_integer(sc, integer(val) + 1);
@@ -83405,7 +83423,7 @@ static Inline void inline_op_increment_by_1(s7_scheme *sc)  /* ([set!] ctr (+ ct
 
 static void op_decrement_by_1(s7_scheme *sc)  /* ([set!] ctr (- ctr 1)) */
 {
-  const s7_pointer slot = T_Slt(s7_slot(sc, cadr(sc->code)));
+  const s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   const s7_pointer val = slot_value(slot);
   if (is_t_integer(val))
     sc->value = make_integer(sc, integer(val) - 1); /* increment (set!) returns the new value in sc->value */
@@ -85200,7 +85218,7 @@ static bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7
 {
   if ((fn_proc(endp) == g_num_eq_2) && (is_symbol(cadr(endp))) && (is_symbol(caddr(endp))))
     {
-      s7_pointer end_slot = s7_slot(sc, (cadr(endp) == slot_symbol(stepper)) ? caddr(endp) : cadr(endp));
+      s7_pointer end_slot = s7_t_slot(sc, (cadr(endp) == slot_symbol(stepper)) ? caddr(endp) : cadr(endp));
       if ((is_slot(end_slot)) && (is_t_integer(slot_value(end_slot))))
 	{
 	  copy_to_same_type(sc, dest, source, i, integer(slot_value(end_slot)), i);
@@ -86293,7 +86311,7 @@ static bool op_simple_do(s7_scheme *sc)
   let_set_dox_slot1(sc->curlet, add_slot_checked(sc, sc->curlet, caaar(code), sc->value));
 
   if (is_symbol(end))
-    let_set_dox_slot2(sc->curlet, s7_slot(sc, end));
+    let_set_dox_slot2(sc->curlet, s7_t_slot(sc, end));
   else let_set_dox_slot2(sc->curlet, make_slot(sc, caaar(code), end));
   set_car(sc->t2_1, let_dox1_value(sc->curlet));
   set_car(sc->t2_2, let_dox2_value(sc->curlet));
@@ -87041,7 +87059,7 @@ static goto_t op_safe_do(s7_scheme *sc)
     }
 
   if (is_symbol(end))
-    let_set_dox_slot2(sc->curlet, s7_slot(sc, end));
+    let_set_dox_slot2(sc->curlet, s7_t_slot(sc, end));
   else let_set_dox_slot2(sc->curlet, make_slot(sc, caaar(code), end));
   sc->args = let_dox_slot2(sc->curlet);  /* the various safe steps assume sc->args is the end slot */
   {
@@ -87079,7 +87097,7 @@ static goto_t op_safe_do(s7_scheme *sc)
 	    {
 	      const s7_int endi = integer(let_dox2_value(sc->curlet));
 	      const s7_pointer fx_p = cddr(body);
-	      s7_pointer val_slot = s7_slot(sc, cadr(body));
+	      s7_pointer val_slot = s7_t_slot(sc, cadr(body));
 	      s7_int step = integer(slot_value(step_slot));
 	      s7_pointer step_val = slot_value(step_slot);
 
@@ -87112,7 +87130,7 @@ static goto_t op_dotimes_p(s7_scheme *sc)
   set_opt2_pair(code, caadr(code));
   if (is_symbol(end))
     {
-      slot = s7_slot(sc, end);
+      slot = s7_t_slot(sc, end);
       end_val = slot_value(slot);
     }
   else
@@ -88250,7 +88268,7 @@ static bool op_define1(s7_scheme *sc)
 			 define1_caller(sc), define1_caller(sc), sc->code, sc->value));
   if (is_constant_symbol(sc, sc->code))             /* (define pi 3) or (define (pi a) a) */
     {
-      slot = (is_slot(global_slot(sc->code))) ? global_slot(sc->code) : s7_slot(sc, sc->code);
+      slot = (is_slot(global_slot(sc->code))) ? global_slot(sc->code) : s7_t_slot(sc, sc->code);
       /* local_slot can be free even if sc->code is immutable (local constant now defunct) */
 
       if (!((is_slot(slot)) &&
@@ -90797,7 +90815,7 @@ static opt_pid_t opinit_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code)
   if ((is_symbol(c_op)) &&
       ((is_slot(global_slot(c_op))) &&
        ((is_global(c_op)) ||
-	(s7_slot(sc, c_op) == global_slot(c_op)))))
+	(s7_t_slot(sc, c_op) == global_slot(c_op)))))
     {
       const s7_pointer s_func = global_value(c_op);
       const s7_pointer slot = let_slots(sc->curlet);
@@ -91244,7 +91262,7 @@ static opt_pid_t opinit_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
   if ((is_symbol(c_op)) &&
       ((is_slot(global_slot(c_op))) &&
        ((is_global(c_op)) ||
-	(s7_slot(sc, c_op) == global_slot(c_op)))))
+	(s7_t_slot(sc, c_op) == global_slot(c_op)))))
     {
       const s7_pointer s_func = global_value(c_op), slot = let_slots(sc->curlet);
       if (is_c_function(s_func))
@@ -93866,7 +93884,7 @@ static bool fixup_unknown_op(s7_scheme *sc, s7_pointer code, s7_pointer func, op
 static bool unknown_unknown(s7_scheme *sc, s7_pointer code, opcode_t op)
 {
   if ((is_symbol(car(code))) &&
-      (!is_slot(s7_slot(sc, car(code)))))
+      (!is_slot(s7_t_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
   set_optimize_op(code, op);
   return(true);
@@ -93881,7 +93899,7 @@ static bool is_immutable_and_stable(s7_scheme *sc, s7_pointer func)
   for (s7_pointer e = sc->curlet; e; e = let_outlet(e))
     if ((is_funclet(e)) && (funclet_function(e) != func))
       return(false);
-  return(is_immutable_slot(s7_slot(sc, func)));
+  return(is_immutable_slot(s7_t_slot(sc, func)));
 }
 
 static bool op_unknown(s7_scheme *sc)
@@ -94108,7 +94126,7 @@ static bool op_unknown_s(s7_scheme *sc)
     default: break;
     }
   if ((is_symbol(car(code))) &&
-      (!is_slot(s7_slot(sc, car(code)))))
+      (!is_slot(s7_t_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
   return(fixup_unknown_op(sc, code, f, OP_S_G));
 }
@@ -94319,7 +94337,7 @@ static bool op_unknown_gg(s7_scheme *sc)
     default: break;
     }
   if ((is_symbol(car(code))) &&
-      (!is_slot(s7_slot(sc, car(code)))))
+      (!is_slot(s7_t_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
   fx_annotate_args(sc, cdr(code), sc->curlet);
   return(fixup_unknown_op(sc, code, f, OP_S_AA));
@@ -94480,7 +94498,7 @@ static bool is_normal_happy_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (!is_normal_symbol(sym))
     return(false);
-  if (!is_slot(s7_slot(sc, sym)))
+  if (!is_slot(s7_t_slot(sc, sym)))
     unbound_variable_error_nr(sc, sym);
   return(true);
 }
@@ -99496,7 +99514,7 @@ static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointe
   set_initial_value(symbol, syn);  /* set_local_slot(x, global_slot(x)); */
   add_to_unlet(sc, symbol);
   set_type_bit(symbol, T_SYMBOL | T_SYNTACTIC | T_UNHEAP);
-  symbol_set_local_slot_unchecked(symbol, 0LL, sc->nil);
+  symbol_set_local_slot_unchecked(symbol, 0LL, sc->undefined);
   symbol_clear_ctr(symbol);
   return(symbol);
 }
@@ -101430,17 +101448,17 @@ int main(int argc, char **argv)
  *             19.0   21.0   23.0   25.0   25.4
  * ----------------------------------------------
  * tpeak        148    114    105    109    110
- * tref        1081    687    459    412    406
+ * tref        1081    687    459    412    407
  * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    984
  * tmock              1145   1042   1031   1031
  * tvect       3408   2464   1669   1457   1481
- * thook       7651   ----   2030   1731   1745
+ * thook       7651   ----   2030   1731   1742
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1830
  * s7test             1831   1829   1849   1892
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   2008
+ * dup                3788   2239   2012   2014
  * tread              2421   2408   2241   2249
  * tcopy              5546   2375   2352   2352
  * tload                     2404   2506   2467
@@ -101457,25 +101475,25 @@ int main(int argc, char **argv)
  * tcomplex           3869   3844   4215   4204
  * tcase              4793   4430   4376   4382
  * tmap               8774   4541   4380   4383
- * tlet        11.0   6974   5980   4470   4468
+ * tlet        11.0   6974   5980   4470   4465
  * tfft               7729   4476   4538   4585
  * tshoot             5447   5055   4833   4804
- * tstar              7121   5565   5237   5244
+ * tstar              7121   5565   5237   5243
  * tnum               6013   5396   5402   5380
  * concordance 10.0   6095   5165   5345   5395
- * tlist       9219   7546   6240   5770   5795
+ * tlist       9219   7546   6240   5770   5791
  * tari        14.3   12.5   6662   6292   5996
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6217
- * tset                      6260   6278   6281
- * tleft       12.2   9753   7331   6393   6411
- * tmisc                     7614   7130   7134
+ * tset                      6260   6278   6280
+ * tleft       12.2   9753   7331   6393   6407
+ * tmisc                     7614   7130   7126
  * tclo               8025   8809   7627   7653
- * tgc                10.4   7579   7619   7636
+ * tgc                10.4   7579   7619   7634
  * tlamb                     8003   7920   7917
  * tform                     9992   9626   9029
- * thash              11.7   9479   9283   9209
- * cb          12.9   11.0   9564   9657   9675
+ * thash              11.7   9479   9283   9203
+ * cb          12.9   11.0   9564   9657   9663
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
  * tall        15.9   15.6   15.6   15.1   15.1
