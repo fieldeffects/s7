@@ -1003,8 +1003,20 @@ int main(int argc, char **argv)
 
   s7_set_immutable(sc, p);
   if (!s7_is_immutable(p))
-    fprintf(stderr, "s7_set_immutable failed?\n");
+    fprintf(stderr, "%d: s7_set_immutable failed?\n", __LINE__);
   s7_gc_unprotect_at(sc, gc_loc);
+  p = s7_make_symbol(sc, "_asdf_");
+  s7_set_immutable(sc, p); /* hits s7_slot with an undefined slot */
+  if (s7_is_immutable(p))  /* p is the symbol -- see s7_set_immutable */
+    fprintf(stderr, "%d: s7_set_immutable worked?\n", __LINE__);
+  s7_symbol_set_value(sc, p, s7_nil(sc));  /* same as above */
+  {
+    s7_pointer p1 = s7_name_to_value(sc, "_asdf_");
+    if (p1 != s7_undefined(sc))
+      {fprintf(stderr, "%d: _asdf_: %s\n", __LINE__, s1 = TO_STR(p1)); free(s1);}
+  }
+  if (s7_is_defined(sc, "_asdf_")) /* same as above */
+    {fprintf(stderr, "%d: _asdf_ is defined?: %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
 
   p = s7_signature(sc, s7_name_to_value(sc, "abs"));
   if (!s7_is_pair(p))
