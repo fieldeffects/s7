@@ -6922,10 +6922,10 @@ static void process_iterator(s7_scheme *unused_sc, s7_pointer iter)
 {
   if (is_weak_hash_iterator(iter))
     {
-      s7_pointer h = iterator_sequence(iter);
+      s7_pointer seq = iterator_sequence(iter);
       clear_weak_hash_iterator(iter);
-      if (unchecked_type(h) == T_HASH_TABLE)
-	weak_hash_iters(h)--;
+      if (unchecked_type(seq) == T_HASH_TABLE)
+	weak_hash_iters(seq)--;
     }
 }
 
@@ -13856,53 +13856,53 @@ static s7_pointer string_to_either_complex(s7_scheme *sc, char *q, char *slash1,
   return(make_big_complex(sc, sc->mpfr_1, sc->mpfr_2));
 }
 
-static bool big_numbers_are_eqv(s7_scheme *sc, s7_pointer a, s7_pointer b)
+static bool big_numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   /* either or both can be big here, but not neither, and types might not match at all */
-  switch (type(a))
+  switch (type(x))
     {
     case T_INTEGER:
-      return((is_t_big_integer(b)) && (mpz_cmp_si(big_integer(b), integer(a)) == 0));
+      return((is_t_big_integer(y)) && (mpz_cmp_si(big_integer(y), integer(x)) == 0));
     case T_BIG_INTEGER:
-      if (is_t_big_integer(b)) return(mpz_cmp(big_integer(a), big_integer(b)) == 0);
-      return((is_t_integer(b)) && (mpz_cmp_si(big_integer(a), integer(b)) == 0));
+      if (is_t_big_integer(y)) return(mpz_cmp(big_integer(x), big_integer(y)) == 0);
+      return((is_t_integer(y)) && (mpz_cmp_si(big_integer(x), integer(y)) == 0));
     case T_RATIO:
-      if (!is_t_big_ratio(b)) return(false);
-      mpq_set_si(sc->mpq_1, numerator(a), denominator(a));
-      return(mpq_equal(sc->mpq_1, big_ratio(b)));
+      if (!is_t_big_ratio(y)) return(false);
+      mpq_set_si(sc->mpq_1, numerator(x), denominator(x));
+      return(mpq_equal(sc->mpq_1, big_ratio(y)));
     case T_BIG_RATIO:
-      if (is_t_big_ratio(b)) return(mpq_equal(big_ratio(a), big_ratio(b)));
-      if (!is_t_ratio(b)) return(false);
-      mpq_set_si(sc->mpq_1, numerator(b), denominator(b));
-      return(mpq_equal(sc->mpq_1, big_ratio(a)));
+      if (is_t_big_ratio(y)) return(mpq_equal(big_ratio(x), big_ratio(y)));
+      if (!is_t_ratio(y)) return(false);
+      mpq_set_si(sc->mpq_1, numerator(y), denominator(y));
+      return(mpq_equal(sc->mpq_1, big_ratio(x)));
     case T_REAL:
-      if (is_NaN(real(a))) return(false);
-      return((is_t_big_real(b)) && (!mpfr_nan_p(big_real(b))) && (mpfr_cmp_d(big_real(b), real(a)) == 0));
+      if (is_NaN(real(x))) return(false);
+      return((is_t_big_real(y)) && (!mpfr_nan_p(big_real(y))) && (mpfr_cmp_d(big_real(y), real(x)) == 0));
     case T_BIG_REAL:
-      if (mpfr_nan_p(big_real(a))) return(false);
-      if (is_t_big_real(b)) return((!mpfr_nan_p(big_real(b))) && (mpfr_equal_p(big_real(a), big_real(b))));
-      return((is_t_real(b)) && (!is_NaN(real(b))) && (mpfr_cmp_d(big_real(a), real(b)) == 0));
+      if (mpfr_nan_p(big_real(x))) return(false);
+      if (is_t_big_real(y)) return((!mpfr_nan_p(big_real(y))) && (mpfr_equal_p(big_real(x), big_real(y))));
+      return((is_t_real(y)) && (!is_NaN(real(y))) && (mpfr_cmp_d(big_real(x), real(y)) == 0));
     case T_COMPLEX:
-      if ((is_NaN(real_part(a))) || (is_NaN(imag_part(a)))) return(false);
-      if (!is_t_big_complex(b)) return(false);
-      if ((mpfr_nan_p(mpc_realref(big_complex(b)))) || (mpfr_nan_p(mpc_imagref(big_complex(b)))))
+      if ((is_NaN(real_part(x))) || (is_NaN(imag_part(x)))) return(false);
+      if (!is_t_big_complex(y)) return(false);
+      if ((mpfr_nan_p(mpc_realref(big_complex(y)))) || (mpfr_nan_p(mpc_imagref(big_complex(y)))))
 	return(false);
-      mpc_set_d_d(sc->mpc_1, real_part(a), imag_part(a), MPC_RNDNN);
-      return(mpc_cmp(sc->mpc_1, big_complex(b)) == 0);
+      mpc_set_d_d(sc->mpc_1, real_part(x), imag_part(x), MPC_RNDNN);
+      return(mpc_cmp(sc->mpc_1, big_complex(y)) == 0);
     case T_BIG_COMPLEX:
-      if ((mpfr_nan_p(mpc_realref(big_complex(a)))) || (mpfr_nan_p(mpc_imagref(big_complex(a)))))
+      if ((mpfr_nan_p(mpc_realref(big_complex(x)))) || (mpfr_nan_p(mpc_imagref(big_complex(x)))))
 	return(false);
-      if (is_t_big_complex(b))
+      if (is_t_big_complex(y))
 	{
-	  if ((mpfr_nan_p(mpc_realref(big_complex(b)))) || (mpfr_nan_p(mpc_imagref(big_complex(b)))))
+	  if ((mpfr_nan_p(mpc_realref(big_complex(y)))) || (mpfr_nan_p(mpc_imagref(big_complex(y)))))
 	    return(false);
-	  return(mpc_cmp(big_complex(a), big_complex(b)) == 0);
+	  return(mpc_cmp(big_complex(x), big_complex(y)) == 0);
 	}
-      if (is_t_complex(b))
+      if (is_t_complex(y))
 	{
-	  if ((is_NaN(real_part(b))) || (is_NaN(imag_part(b)))) return(false);
-	  mpc_set_d_d(sc->mpc_2, real_part(b), imag_part(b), MPC_RNDNN);
-	  return(mpc_cmp(big_complex(a), sc->mpc_1) == 0);
+	  if ((is_NaN(real_part(y))) || (is_NaN(imag_part(y)))) return(false);
+	  mpc_set_d_d(sc->mpc_2, real_part(y), imag_part(y), MPC_RNDNN);
+	  return(mpc_cmp(big_complex(x), sc->mpc_1) == 0);
 	}}
   return(false);
 }
@@ -40416,20 +40416,20 @@ static s7_pointer memq_chooser(s7_scheme *sc, s7_pointer func, int32_t unused_ar
   return(func);
 }
 
-static bool numbers_are_eqv(s7_scheme *sc, s7_pointer a, s7_pointer b)
+static bool numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
 #if WITH_GMP
-  if ((is_big_number(a)) || (is_big_number(b)))
-    return(big_numbers_are_eqv(sc, a, b));
-  if (type(a) != type(b)) return(false);
+  if ((is_big_number(x)) || (is_big_number(y)))
+    return(big_numbers_are_eqv(sc, x, y));
+  if (type(x) != type(y)) return(false);
 #endif
-  /* if (type(a) != type(b)) return(false); */   /* (eqv? 1 1.0) -> #f! but assume that we've checked types already */
+  /* if (type(x) != type(y)) return(false); */   /* (eqv? 1 1.0) -> #f! but assume that we've checked types already */
   /* switch is apparently as expensive as 3-4 if's! so this only loses if every call involves complex numbers? */
-  if (is_t_integer(a)) return(integer(a) == integer(b));
-  if (is_t_real(a)) return(real(a) == real(b)); /* NaNs are not equal to anything including themselves */
-  if (is_t_ratio(a)) return((numerator(a) == numerator(b)) && (denominator(a) == denominator(b)));
-  if (!is_t_complex(a)) return(false);
-  return((real_part(a) == real_part(b)) && (imag_part(a) == imag_part(b)));
+  if (is_t_integer(x)) return(integer(x) == integer(y));
+  if (is_t_real(x)) return(real(x) == real(y));  /* NaNs are not equal to anything including themselves */
+  if (is_t_ratio(x)) return((numerator(x) == numerator(y)) && (denominator(x) == denominator(y)));
+  if (!is_t_complex(x)) return(false);
+  return((real_part(x) == real_part(y)) && (imag_part(x) == imag_part(y)));
 }
 
 static s7_pointer memv_number(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
@@ -41690,14 +41690,14 @@ s7_pointer s7_vector_ref(s7_scheme *sc, s7_pointer vec, s7_int index)
   return(vector_getter(vec)(sc, vec, index));
 }
 
-s7_pointer s7_vector_set(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer a)
+s7_pointer s7_vector_set(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
   if (index >= vector_length(vec))
     out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), it_is_too_large_string);
   if (is_typed_vector(vec))
-    return(typed_vector_setter(sc, vec, index, a));
-  vector_setter(vec)(sc, vec, index, T_Ext(a));
-  return(a);
+    return(typed_vector_setter(sc, vec, index, value));
+  vector_setter(vec)(sc, vec, index, T_Ext(value));
+  return(value);
 }
 
 s7_pointer *s7_vector_elements(s7_pointer vec) {return(vector_elements(vec));}
@@ -41942,9 +41942,9 @@ static s7_pointer g_vector(s7_scheme *sc, s7_pointer args)
   #define H_vector "(vector ...) returns a vector whose elements are the arguments"
   #define Q_vector s7_make_circular_signature(sc, 1, 2, sc->is_vector_symbol, sc->T)
 
-  s7_pointer vec, b;
-  s7_int len = proper_list_length_with_end(args, &b);
-  if (!is_null(b))
+  s7_pointer vec, end;
+  s7_int len = proper_list_length_with_end(args, &end);
+  if (!is_null(end))
     error_nr(sc, sc->read_error_symbol, set_elist_1(sc, wrap_string(sc, "vector contents list is not a proper list", 41)));
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
@@ -49505,16 +49505,16 @@ static s7_pointer g_is_eq(s7_scheme *sc, s7_pointer args)
   /* (eq? (apply apply apply values '(())) #<unspecified>) should return #t */
 }
 
-bool s7_is_eqv(s7_scheme *sc, s7_pointer a, s7_pointer b)
+bool s7_is_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
 #if WITH_GMP
-  if ((is_big_number(a)) || (is_big_number(b))) return(big_numbers_are_eqv(sc, a, b));
+  if ((is_big_number(x)) || (is_big_number(y))) return(big_numbers_are_eqv(sc, x, y));
 #endif
-  if (type(a) != type(b)) return(false);
-  if ((a == b) && (!is_number(a)))         /* if a is NaN, a == b doesn't mean (eqv? a b) */
-    return(true);                          /* a == b means (let ((x "a")) (let ((y x)) (eqv? x y))) is #t */
-  if (is_number(a)) return(numbers_are_eqv(sc, a, b));
-  if (is_unspecified(a)) return(true);     /* types are the same so we know b is also unspecified */
+  if (type(x) != type(y)) return(false);
+  if ((x == y) && (!is_number(x)))         /* if x is NaN, x == y doesn't mean (eqv? x y) */
+    return(true);                          /* x == y means (let ((x "a")) (let ((y x)) (eqv? x y))) is #t */
+  if (is_number(x)) return(numbers_are_eqv(sc, x, y));
+  if (is_unspecified(x)) return(true);     /* types are the same so we know y is also unspecified */
   return(false);
 }
 
@@ -62655,7 +62655,7 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  const int32_t start = sc->pc;
 	  opc->v[3].d_pd_f = func;
 	  opc->v[1].p = s7_t_slot(sc, cadr(expr));
-	  /* if (!is_slot(opc->v[1].p)) return_false(sc, expr); */ /* 25-Jun-25 */
+	  if (!is_slot(opc->v[1].p)) return_false(sc, expr);
 	  p = opt_float_symbol(sc, arg2);
 	  if (p)
 	    {
@@ -62775,7 +62775,7 @@ static bool d_vd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 		  return_true(sc, expr);
 		}
 	      opc->v[2].p = s7_t_slot(sc, arg2);
-	      /* if (is_slot(opc->v[2].p)) */ /* 25-Jun-25 */
+	      if (is_slot(opc->v[2].p))
 		{
 		  if (is_t_real(slot_value(opc->v[2].p)))
 		    {
@@ -64011,11 +64011,11 @@ static s7_double opt_d_7piid_sssf_unchecked(opt_info *o) /* this could be subsum
 
 static bool d_7piid_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
 {
-  const s7_d_7piid_t f = s7_d_7piid_function(s_func);
-  if ((f) &&
+  const s7_d_7piid_t func = s7_d_7piid_function(s_func);
+  if ((func) &&
       (is_symbol(cadr(expr))))
     {
-      opc->v[4].d_7piid_f = f;
+      opc->v[4].d_7piid_f = func;
       if (is_target_or_its_alias(car(expr), s_func, sc->float_vector_set_symbol))
 	return(opt_float_vector_set(sc, opc, cadr(expr), cddr(expr), cdddr(expr), NULL, cddddr(expr)));
     }
@@ -67860,7 +67860,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		{
 		  const int32_t start_pc = sc->pc;
 		  opc->v[2].p = s7_t_slot(sc, index);
-		  if (/* (is_slot(opc->v[2].p)) && */ (is_string_port(slot_value(opc->v[2].p))) && (cell_optimize(sc, cddr(expr))))  /* 25-Jun-25 */
+		  if ((is_slot(opc->v[2].p)) && (is_string_port(slot_value(opc->v[2].p))) && (cell_optimize(sc, cddr(expr))))
 		    {
 		      opc->v[3].o1 = sc->opts[start_pc];
 		      opc->v[4].fp = sc->opts[start_pc]->v[0].fp;
@@ -68889,8 +68889,7 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
       s7_pointer p;
       opt_info *opc = alloc_opt_info(sc);
       opc->v[1].p = s7_t_slot(sc, caaadr(expr));
-      /* if (!is_slot(opc->v[1].p)) return_false(sc, expr); */ /* 25-Jun-25 */
-
+      if (!is_slot(opc->v[1].p)) return_false(sc, expr);
       opc->v[4].o1 = sc->opts[sc->pc];
       if (!cell_optimize(sc, cdaadr(expr)))
 	return_false(sc, expr);
@@ -70125,8 +70124,8 @@ static bool p_2x_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  if ((car(sig) == sc->is_float_symbol) ||
 	      (car(sig) == sc->is_real_symbol))
 	    {
-	      const s7_d_7pi_t f = s7_d_7pi_function(s_func);
-	      if (f)
+	      const s7_d_7pi_t func = s7_d_7pi_function(s_func);
+	      if (func)
 		{
 		  sc->pc = pstart - 1;
 		  if (float_optimize(sc, form))
@@ -70314,7 +70313,7 @@ static bool cell_optimize_1(s7_scheme *sc, s7_pointer form)
 	    if ((is_symbol(let)) && ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sym))))
 	      {
 		const s7_pointer slot = s7_t_slot(sc, let);
-		/* if (!is_slot(slot)) return_false(sc, expr); */ /* 25-Jun-25 */
+		if (!is_slot(slot)) return_false(sc, expr);
 		let = slot_value(slot);
 		if ((!is_let(let)) || (has_let_ref_fallback(let))) return_false(sc, expr);
 		sym = (is_pair(sym)) ? cadr(sym) : keyword_symbol(sym);
@@ -72751,146 +72750,146 @@ static s7_pointer set_function_chooser(s7_pointer sym, s7_pointer (*chooser)(s7_
 
 static void init_choosers(s7_scheme *sc)
 {
-  s7_pointer f;
+  s7_pointer func;
 
   /* + */
-  f = set_function_chooser(sc->add_symbol, add_chooser);
-  sc->add_class = c_function_class(f);
-  sc->add_2 = make_function_with_class(sc, f, "+", g_add_2, 2, 0, false);
-  sc->add_3 = make_function_with_class(sc, f, "+", g_add_3, 3, 0, false);
-  sc->add_4 = make_function_with_class(sc, f, "+", g_add_4, 4, 0, false);
-  sc->add_1x = make_function_with_class(sc, f, "+", g_add_1x, 2, 0, false);
-  sc->add_x1 = make_function_with_class(sc, f, "+", g_add_x1, 2, 0, false);
-  sc->add_i_random = make_function_with_class(sc, f, "+", g_add_i_random, 2, 0, false);
+  func = set_function_chooser(sc->add_symbol, add_chooser);
+  sc->add_class = c_function_class(func);
+  sc->add_2 = make_function_with_class(sc, func, "+", g_add_2, 2, 0, false);
+  sc->add_3 = make_function_with_class(sc, func, "+", g_add_3, 3, 0, false);
+  sc->add_4 = make_function_with_class(sc, func, "+", g_add_4, 4, 0, false);
+  sc->add_1x = make_function_with_class(sc, func, "+", g_add_1x, 2, 0, false);
+  sc->add_x1 = make_function_with_class(sc, func, "+", g_add_x1, 2, 0, false);
+  sc->add_i_random = make_function_with_class(sc, func, "+", g_add_i_random, 2, 0, false);
 
   /* - */
-  f = set_function_chooser(sc->subtract_symbol, subtract_chooser);
-  sc->subtract_class = c_function_class(f);
-  sc->subtract_1 = make_function_with_class(sc, f, "-", g_subtract_1, 1, 0, false);
-  sc->subtract_2 = make_function_with_class(sc, f, "-", g_subtract_2, 2, 0, false);
-  sc->subtract_3 = make_function_with_class(sc, f, "-", g_subtract_3, 3, 0, false);
-  sc->subtract_x1 = make_function_with_class(sc, f, "-", g_subtract_x1, 2, 0, false);
-  sc->subtract_2f = make_function_with_class(sc, f, "-", g_subtract_2f, 2, 0, false);
-  sc->subtract_f2 = make_function_with_class(sc, f, "-", g_subtract_f2, 2, 0, false);
+  func = set_function_chooser(sc->subtract_symbol, subtract_chooser);
+  sc->subtract_class = c_function_class(func);
+  sc->subtract_1 = make_function_with_class(sc, func, "-", g_subtract_1, 1, 0, false);
+  sc->subtract_2 = make_function_with_class(sc, func, "-", g_subtract_2, 2, 0, false);
+  sc->subtract_3 = make_function_with_class(sc, func, "-", g_subtract_3, 3, 0, false);
+  sc->subtract_x1 = make_function_with_class(sc, func, "-", g_subtract_x1, 2, 0, false);
+  sc->subtract_2f = make_function_with_class(sc, func, "-", g_subtract_2f, 2, 0, false);
+  sc->subtract_f2 = make_function_with_class(sc, func, "-", g_subtract_f2, 2, 0, false);
 
   /* * */
-  f = set_function_chooser(sc->multiply_symbol, multiply_chooser);
-  sc->multiply_class = c_function_class(f);
-  sc->multiply_2 = make_function_with_class(sc, f, "*", g_multiply_2, 2, 0, false);
-  sc->multiply_3 = make_function_with_class(sc, f, "*", g_multiply_3, 3, 0, false);
+  func = set_function_chooser(sc->multiply_symbol, multiply_chooser);
+  sc->multiply_class = c_function_class(func);
+  sc->multiply_2 = make_function_with_class(sc, func, "*", g_multiply_2, 2, 0, false);
+  sc->multiply_3 = make_function_with_class(sc, func, "*", g_multiply_3, 3, 0, false);
 
   /* / */
-  f = set_function_chooser(sc->divide_symbol, divide_chooser);
-  sc->invert_1 = make_function_with_class(sc, f, "/", g_invert_1, 1, 0, false);
-  sc->divide_2 = make_function_with_class(sc, f, "/", g_divide_2, 2, 0, false);
-  sc->invert_x = make_function_with_class(sc, f, "/", g_invert_x, 2, 0, false);
-  sc->divide_by_2 = make_function_with_class(sc, f, "/", g_divide_by_2, 2, 0, false);
+  func = set_function_chooser(sc->divide_symbol, divide_chooser);
+  sc->invert_1 = make_function_with_class(sc, func, "/", g_invert_1, 1, 0, false);
+  sc->divide_2 = make_function_with_class(sc, func, "/", g_divide_2, 2, 0, false);
+  sc->invert_x = make_function_with_class(sc, func, "/", g_invert_x, 2, 0, false);
+  sc->divide_by_2 = make_function_with_class(sc, func, "/", g_divide_by_2, 2, 0, false);
 
   /* = */
-  f = set_function_chooser(sc->num_eq_symbol, num_eq_chooser);
-  sc->num_eq_class = c_function_class(f);
-  sc->num_eq_2 = make_function_with_class(sc, f, "=", g_num_eq_2, 2, 0, false);
-  sc->num_eq_xi = make_function_with_class(sc, f, "=", g_num_eq_xi, 2, 0, false);
-  sc->num_eq_ix = make_function_with_class(sc, f, "=", g_num_eq_ix, 2, 0, false);
+  func = set_function_chooser(sc->num_eq_symbol, num_eq_chooser);
+  sc->num_eq_class = c_function_class(func);
+  sc->num_eq_2 = make_function_with_class(sc, func, "=", g_num_eq_2, 2, 0, false);
+  sc->num_eq_xi = make_function_with_class(sc, func, "=", g_num_eq_xi, 2, 0, false);
+  sc->num_eq_ix = make_function_with_class(sc, func, "=", g_num_eq_ix, 2, 0, false);
 
   /* min */
-  f = set_function_chooser(sc->min_symbol, min_chooser);
-  sc->min_2 = make_function_with_class(sc, f, "min", g_min_2, 2, 0, false);
-  sc->min_3 = make_function_with_class(sc, f, "min", g_min_3, 3, 0, false);
+  func = set_function_chooser(sc->min_symbol, min_chooser);
+  sc->min_2 = make_function_with_class(sc, func, "min", g_min_2, 2, 0, false);
+  sc->min_3 = make_function_with_class(sc, func, "min", g_min_3, 3, 0, false);
 
   /* max */
-  f = set_function_chooser(sc->max_symbol, max_chooser);
-  sc->max_2 = make_function_with_class(sc, f, "max", g_max_2, 2, 0, false);
-  sc->max_3 = make_function_with_class(sc, f, "max", g_max_3, 3, 0, false);
+  func = set_function_chooser(sc->max_symbol, max_chooser);
+  sc->max_2 = make_function_with_class(sc, func, "max", g_max_2, 2, 0, false);
+  sc->max_3 = make_function_with_class(sc, func, "max", g_max_3, 3, 0, false);
 
   /* < */
-  f = set_function_chooser(sc->lt_symbol, less_chooser);
-  sc->less_xi = make_function_with_class(sc, f, "<", g_less_xi, 2, 0, false);
-  sc->less_x0 = make_function_with_class(sc, f, "<", g_less_x0, 2, 0, false);
-  sc->less_xf = make_function_with_class(sc, f, "<", g_less_xf, 2, 0, false);
-  sc->less_2 = make_function_with_class(sc, f, "<", g_less_2, 2, 0, false);
+  func = set_function_chooser(sc->lt_symbol, less_chooser);
+  sc->less_xi = make_function_with_class(sc, func, "<", g_less_xi, 2, 0, false);
+  sc->less_x0 = make_function_with_class(sc, func, "<", g_less_x0, 2, 0, false);
+  sc->less_xf = make_function_with_class(sc, func, "<", g_less_xf, 2, 0, false);
+  sc->less_2 = make_function_with_class(sc, func, "<", g_less_2, 2, 0, false);
 
   /* > */
-  f = set_function_chooser(sc->gt_symbol, greater_chooser);
-  sc->greater_xi = make_function_with_class(sc, f, ">", g_greater_xi, 2, 0, false);
-  sc->greater_xf = make_function_with_class(sc, f, ">", g_greater_xf, 2, 0, false);
-  sc->greater_2 = make_function_with_class(sc, f, ">", g_greater_2, 2, 0, false);
+  func = set_function_chooser(sc->gt_symbol, greater_chooser);
+  sc->greater_xi = make_function_with_class(sc, func, ">", g_greater_xi, 2, 0, false);
+  sc->greater_xf = make_function_with_class(sc, func, ">", g_greater_xf, 2, 0, false);
+  sc->greater_2 = make_function_with_class(sc, func, ">", g_greater_2, 2, 0, false);
 
   /* <= */
-  f = set_function_chooser(sc->leq_symbol, leq_chooser);
-  sc->leq_xi = make_function_with_class(sc, f, "<=", g_leq_xi, 2, 0, false);
-  sc->leq_2 = make_function_with_class(sc, f, "<=", g_leq_2, 2, 0, false);
-  sc->leq_ixx = make_function_with_class(sc, f, "<=", g_leq_ixx, 3, 0, false);
+  func = set_function_chooser(sc->leq_symbol, leq_chooser);
+  sc->leq_xi = make_function_with_class(sc, func, "<=", g_leq_xi, 2, 0, false);
+  sc->leq_2 = make_function_with_class(sc, func, "<=", g_leq_2, 2, 0, false);
+  sc->leq_ixx = make_function_with_class(sc, func, "<=", g_leq_ixx, 3, 0, false);
 
   /* >= */
-  f = set_function_chooser(sc->geq_symbol, geq_chooser);
-  sc->geq_xi = make_function_with_class(sc, f, ">=", g_geq_xi, 2, 0, false);
-  sc->geq_xf = make_function_with_class(sc, f, ">=", g_geq_xf, 2, 0, false);
-  sc->geq_2 = make_function_with_class(sc, f, ">=", g_geq_2, 2, 0, false);
+  func = set_function_chooser(sc->geq_symbol, geq_chooser);
+  sc->geq_xi = make_function_with_class(sc, func, ">=", g_geq_xi, 2, 0, false);
+  sc->geq_xf = make_function_with_class(sc, func, ">=", g_geq_xf, 2, 0, false);
+  sc->geq_2 = make_function_with_class(sc, func, ">=", g_geq_2, 2, 0, false);
 
   /* log */
-  f = set_function_chooser(sc->log_symbol, log_chooser);
-  sc->int_log2 = make_function_with_class(sc, f, "log", g_int_log2, 2, 0, false);
+  func = set_function_chooser(sc->log_symbol, log_chooser);
+  sc->int_log2 = make_function_with_class(sc, func, "log", g_int_log2, 2, 0, false);
 
   /* logior */
-  f = set_function_chooser(sc->logior_symbol, logior_chooser);
-  sc->logior_2 = make_function_with_class(sc, f, "logior", g_logior_2, 2, 0, false);
-  sc->logior_ii = make_function_with_class(sc, f, "logior", g_logior_ii, 2, 0, false);
+  func = set_function_chooser(sc->logior_symbol, logior_chooser);
+  sc->logior_2 = make_function_with_class(sc, func, "logior", g_logior_2, 2, 0, false);
+  sc->logior_ii = make_function_with_class(sc, func, "logior", g_logior_ii, 2, 0, false);
 
   /* logand */
-  f = set_function_chooser(sc->logand_symbol, logand_chooser);
-  sc->logand_2 = make_function_with_class(sc, f, "logand", g_logand_2, 2, 0, false);
-  sc->logand_ii = make_function_with_class(sc, f, "logand", g_logand_ii, 2, 0, false);
+  func = set_function_chooser(sc->logand_symbol, logand_chooser);
+  sc->logand_2 = make_function_with_class(sc, func, "logand", g_logand_2, 2, 0, false);
+  sc->logand_ii = make_function_with_class(sc, func, "logand", g_logand_ii, 2, 0, false);
 
   /* logxor */
-  f = set_function_chooser(sc->logxor_symbol, logxor_chooser);
-  sc->logxor_2 = make_function_with_class(sc, f, "logxor", g_logxor_2, 2, 0, false);
+  func = set_function_chooser(sc->logxor_symbol, logxor_chooser);
+  sc->logxor_2 = make_function_with_class(sc, func, "logxor", g_logxor_2, 2, 0, false);
 
 #if !WITH_GMP
   /* ash */
-  f = set_function_chooser(sc->ash_symbol, ash_chooser);
-  sc->ash_ii = make_function_with_class(sc, f, "ash", g_ash_ii, 2, 0, false);
-  sc->ash_ic = make_function_with_class(sc, f, "ash", g_ash_ic, 2, 0, false);
+  func = set_function_chooser(sc->ash_symbol, ash_chooser);
+  sc->ash_ii = make_function_with_class(sc, func, "ash", g_ash_ii, 2, 0, false);
+  sc->ash_ic = make_function_with_class(sc, func, "ash", g_ash_ic, 2, 0, false);
 #endif
 
   /* random */
-  f = set_function_chooser(sc->random_symbol, random_chooser);
-  sc->random_1 = make_function_with_class(sc, f, "random", g_random_1, 1, 0, false);
-  sc->random_i = make_function_with_class(sc, f, "random", g_random_i, 1, 0, false);
-  sc->random_f = make_function_with_class(sc, f, "random", g_random_f, 1, 0, false);
+  func = set_function_chooser(sc->random_symbol, random_chooser);
+  sc->random_1 = make_function_with_class(sc, func, "random", g_random_1, 1, 0, false);
+  sc->random_i = make_function_with_class(sc, func, "random", g_random_i, 1, 0, false);
+  sc->random_f = make_function_with_class(sc, func, "random", g_random_f, 1, 0, false);
 
   /* defined? */
-  f = set_function_chooser(sc->is_defined_symbol, is_defined_chooser);
-  sc->is_defined_in_rootlet = make_function_with_class(sc, f, "defined?", g_is_defined_in_rootlet, 2, 0, false);
-  sc->is_defined_in_unlet = make_function_with_class(sc, f, "defined?", g_is_defined_in_unlet, 2, 0, false);
+  func = set_function_chooser(sc->is_defined_symbol, is_defined_chooser);
+  sc->is_defined_in_rootlet = make_function_with_class(sc, func, "defined?", g_is_defined_in_rootlet, 2, 0, false);
+  sc->is_defined_in_unlet = make_function_with_class(sc, func, "defined?", g_is_defined_in_unlet, 2, 0, false);
 
   /* char=? */
-  f = set_function_chooser(sc->char_eq_symbol, char_equal_chooser);
-  sc->simple_char_eq = make_function_with_class(sc, f, "char=?", g_simple_char_eq, 2, 0, false);
-  sc->simple_char_eq1 = make_function_with_class(sc, f, "char=?", g_simple_char_eq1, 2, 0, false);
-  sc->simple_char_eq2 = make_function_with_class(sc, f, "char=?", g_simple_char_eq2, 2, 0, false);
-  sc->char_equal_2 = make_function_with_class(sc, f, "char=?", g_char_equal_2, 2, 0, false);
+  func = set_function_chooser(sc->char_eq_symbol, char_equal_chooser);
+  sc->simple_char_eq = make_function_with_class(sc, func, "char=?", g_simple_char_eq, 2, 0, false);
+  sc->simple_char_eq1 = make_function_with_class(sc, func, "char=?", g_simple_char_eq1, 2, 0, false);
+  sc->simple_char_eq2 = make_function_with_class(sc, func, "char=?", g_simple_char_eq2, 2, 0, false);
+  sc->char_equal_2 = make_function_with_class(sc, func, "char=?", g_char_equal_2, 2, 0, false);
 
   /* char>? */
-  f = set_function_chooser(sc->char_gt_symbol, char_greater_chooser);
-  sc->char_greater_2 = make_function_with_class(sc, f, "char>?", g_char_greater_2, 2, 0, false);
+  func = set_function_chooser(sc->char_gt_symbol, char_greater_chooser);
+  sc->char_greater_2 = make_function_with_class(sc, func, "char>?", g_char_greater_2, 2, 0, false);
 
   /* char<? */
-  f = set_function_chooser(sc->char_lt_symbol, char_less_chooser);
-  sc->char_less_2 = make_function_with_class(sc, f, "char<?", g_char_less_2, 2, 0, false);
+  func = set_function_chooser(sc->char_lt_symbol, char_less_chooser);
+  sc->char_less_2 = make_function_with_class(sc, func, "char<?", g_char_less_2, 2, 0, false);
 
   /* read-char */
-  f = set_function_chooser(sc->read_char_symbol, read_char_chooser);
-  sc->read_char_1 = make_function_with_class(sc, f, "read-char", g_read_char_1, 1, 0, false);
+  func = set_function_chooser(sc->read_char_symbol, read_char_chooser);
+  sc->read_char_1 = make_function_with_class(sc, func, "read-char", g_read_char_1, 1, 0, false);
 
   /* char-position */
-  f = set_function_chooser(sc->char_position_symbol, char_position_chooser);
-  sc->char_position_csi = make_function_with_class(sc, f, "char-position", g_char_position_csi, 2, 1, false);
+  func = set_function_chooser(sc->char_position_symbol, char_position_chooser);
+  sc->char_position_csi = make_function_with_class(sc, func, "char-position", g_char_position_csi, 2, 1, false);
 
   /* string=? */
-  f = set_function_chooser(sc->string_eq_symbol, string_equal_chooser);
-  sc->string_equal_2 = make_function_with_class(sc, f, "string=?", g_string_equal_2, 2, 0, false);
-  sc->string_equal_2c = make_function_with_class(sc, f, "string=?", g_string_equal_2c, 2, 0, false);
+  func = set_function_chooser(sc->string_eq_symbol, string_equal_chooser);
+  sc->string_equal_2 = make_function_with_class(sc, func, "string=?", g_string_equal_2, 2, 0, false);
+  sc->string_equal_2c = make_function_with_class(sc, func, "string=?", g_string_equal_2c, 2, 0, false);
 
   /* substring */
   /* sc->substring_uncopied = s7_make_safe_function(sc, "substring", g_substring_uncopied, 1, 2, false, NULL); */ /* now exported to Scheme 28-May-24 */
@@ -72898,20 +72897,20 @@ static void init_choosers(s7_scheme *sc)
   s7_function_set_class(sc, sc->substring_uncopied, global_value(sc->substring_symbol));
 
   /* string>? */
-  f = set_function_chooser(sc->string_gt_symbol, string_greater_chooser);
-  sc->string_greater_2 = make_function_with_class(sc, f, "string>?", g_string_greater_2, 2, 0, false);
+  func = set_function_chooser(sc->string_gt_symbol, string_greater_chooser);
+  sc->string_greater_2 = make_function_with_class(sc, func, "string>?", g_string_greater_2, 2, 0, false);
 
   /* string<? */
-  f = set_function_chooser(sc->string_lt_symbol, string_less_chooser);
-  sc->string_less_2 = make_function_with_class(sc, f, "string<?", g_string_less_2, 2, 0, false);
+  func = set_function_chooser(sc->string_lt_symbol, string_less_chooser);
+  sc->string_less_2 = make_function_with_class(sc, func, "string<?", g_string_less_2, 2, 0, false);
 
   /* string */
-  f = set_function_chooser(sc->string_symbol, string_chooser);
-  sc->string_c1 = make_function_with_class(sc, f, "string", g_string_c1, 1, 0, false);
+  func = set_function_chooser(sc->string_symbol, string_chooser);
+  sc->string_c1 = make_function_with_class(sc, func, "string", g_string_c1, 1, 0, false);
 
   /* string-append */
-  f = set_function_chooser(sc->string_append_symbol, string_append_chooser);
-  sc->string_append_2 = make_function_with_class(sc, f, "string-append", g_string_append_2, 2, 0, false);
+  func = set_function_chooser(sc->string_append_symbol, string_append_chooser);
+  sc->string_append_2 = make_function_with_class(sc, func, "string-append", g_string_append_2, 2, 0, false);
 
   /* string-ref et al */
   set_function_chooser(sc->string_ref_symbol, string_substring_chooser);
@@ -72946,116 +72945,116 @@ static void init_choosers(s7_scheme *sc)
    */
 
   /* symbol->string */
-  f = global_value(sc->symbol_to_string_symbol);
+  func = global_value(sc->symbol_to_string_symbol);
   sc->symbol_to_string_uncopied = s7_make_safe_function(sc, "symbol->string", g_symbol_to_string_uncopied, 1, 0, false, NULL);
-  s7_function_set_class(sc, sc->symbol_to_string_uncopied, f);
+  s7_function_set_class(sc, sc->symbol_to_string_uncopied, func);
 
   /* symbol->value */
-  f = global_value(sc->symbol_to_value_symbol);
+  func = global_value(sc->symbol_to_value_symbol);
   set_function_chooser(sc->symbol_to_value_symbol, symbol_to_value_chooser);
-  sc->sv_unlet_ref = make_function_with_class(sc, f, "symbol->value", g_sv_unlet_ref, 1, 1, false);
+  sc->sv_unlet_ref = make_function_with_class(sc, func, "symbol->value", g_sv_unlet_ref, 1, 1, false);
 
   /* display */
-  f = set_function_chooser(sc->display_symbol, display_chooser);
-  sc->display_f = make_function_with_class(sc, f, "display", g_display_f, 2, 0, false);
-  sc->display_2 = make_function_with_class(sc, f, "display", g_display_2, 2, 0, false);
+  func = set_function_chooser(sc->display_symbol, display_chooser);
+  sc->display_f = make_function_with_class(sc, func, "display", g_display_f, 2, 0, false);
+  sc->display_2 = make_function_with_class(sc, func, "display", g_display_2, 2, 0, false);
 
   /* write */
-  f = set_function_chooser(sc->write_symbol, write_chooser);
-  sc->write_2 = make_function_with_class(sc, f, "write", g_write_2, 2, 0, false);
+  func = set_function_chooser(sc->write_symbol, write_chooser);
+  sc->write_2 = make_function_with_class(sc, func, "write", g_write_2, 2, 0, false);
 
   /* vector */
-  f = set_function_chooser(sc->vector_symbol, vector_chooser);
-  sc->vector_2 = make_function_with_class(sc, f, "vector", g_vector_2, 2, 0, false);
-  sc->vector_3 = make_function_with_class(sc, f, "vector", g_vector_3, 3, 0, false);
+  func = set_function_chooser(sc->vector_symbol, vector_chooser);
+  sc->vector_2 = make_function_with_class(sc, func, "vector", g_vector_2, 2, 0, false);
+  sc->vector_3 = make_function_with_class(sc, func, "vector", g_vector_3, 3, 0, false);
 
   /* vector-ref */
-  f = set_function_chooser(sc->vector_ref_symbol, vector_ref_chooser);
-  sc->vector_ref_2 = make_function_with_class(sc, f, "vector-ref", g_vector_ref_2, 2, 0, false);
-  sc->vector_ref_3 = make_function_with_class(sc, f, "vector-ref", g_vector_ref_3, 3, 0, false);
+  func = set_function_chooser(sc->vector_ref_symbol, vector_ref_chooser);
+  sc->vector_ref_2 = make_function_with_class(sc, func, "vector-ref", g_vector_ref_2, 2, 0, false);
+  sc->vector_ref_3 = make_function_with_class(sc, func, "vector-ref", g_vector_ref_3, 3, 0, false);
 
   /* vector-set! */
-  f = set_function_chooser(sc->vector_set_symbol, vector_set_chooser);
-  sc->vector_set_3 = make_function_with_class(sc, f, "vector-set!", g_vector_set_3, 3, 0, false);
-  sc->vector_set_4 = make_function_with_class(sc, f, "vector-set!", g_vector_set_4, 4, 0, false);
+  func = set_function_chooser(sc->vector_set_symbol, vector_set_chooser);
+  sc->vector_set_3 = make_function_with_class(sc, func, "vector-set!", g_vector_set_3, 3, 0, false);
+  sc->vector_set_4 = make_function_with_class(sc, func, "vector-set!", g_vector_set_4, 4, 0, false);
 
   /* complex-vector-ref */
-  f = set_function_chooser(sc->complex_vector_ref_symbol, complex_vector_ref_chooser);
-  sc->cv_ref_2 = make_function_with_class(sc, f, "complex-vector-ref", g_cv_ref_2, 2, 0, false);
+  func = set_function_chooser(sc->complex_vector_ref_symbol, complex_vector_ref_chooser);
+  sc->cv_ref_2 = make_function_with_class(sc, func, "complex-vector-ref", g_cv_ref_2, 2, 0, false);
 
   /* complex-vector-set */
-  f = set_function_chooser(sc->complex_vector_set_symbol, complex_vector_set_chooser);
-  sc->cv_set_3 = make_function_with_class(sc, f, "complex-vector-set!", g_cv_set_3, 3, 0, false);
-  sc->complex_wrapped = make_function_with_class(sc, f, "complex", g_complex_wrapped, 2, 0, false); /* not used currently? */
+  func = set_function_chooser(sc->complex_vector_set_symbol, complex_vector_set_chooser);
+  sc->cv_set_3 = make_function_with_class(sc, func, "complex-vector-set!", g_cv_set_3, 3, 0, false);
+  sc->complex_wrapped = make_function_with_class(sc, func, "complex", g_complex_wrapped, 2, 0, false); /* not used currently? */
 
   /* float-vector-ref */
-  f = set_function_chooser(sc->float_vector_ref_symbol, float_vector_ref_chooser);
-  sc->fv_ref_2 = make_function_with_class(sc, f, "float-vector-ref", g_fv_ref_2, 2, 0, false);
-  sc->fv_ref_3 = make_function_with_class(sc, f, "float-vector-ref", g_fv_ref_3, 3, 0, false);
+  func = set_function_chooser(sc->float_vector_ref_symbol, float_vector_ref_chooser);
+  sc->fv_ref_2 = make_function_with_class(sc, func, "float-vector-ref", g_fv_ref_2, 2, 0, false);
+  sc->fv_ref_3 = make_function_with_class(sc, func, "float-vector-ref", g_fv_ref_3, 3, 0, false);
 
   /* float-vector-set */
-  f = set_function_chooser(sc->float_vector_set_symbol, float_vector_set_chooser);
-  sc->fv_set_3 = make_function_with_class(sc, f, "float-vector-set!", g_fv_set_3, 3, 0, false);
-  sc->fv_set_unchecked = make_function_with_class(sc, f, "float-vector-set!", g_fv_set_unchecked, 3, 0, false);
+  func = set_function_chooser(sc->float_vector_set_symbol, float_vector_set_chooser);
+  sc->fv_set_3 = make_function_with_class(sc, func, "float-vector-set!", g_fv_set_3, 3, 0, false);
+  sc->fv_set_unchecked = make_function_with_class(sc, func, "float-vector-set!", g_fv_set_unchecked, 3, 0, false);
 
   /* int-vector-ref */
-  f = set_function_chooser(sc->int_vector_ref_symbol, int_vector_ref_chooser);
-  sc->iv_ref_2 = make_function_with_class(sc, f, "int-vector-ref", g_iv_ref_2, 2, 0, false);
-  sc->iv_ref_3 = make_function_with_class(sc, f, "int-vector-ref", g_iv_ref_3, 3, 0, false);
+  func = set_function_chooser(sc->int_vector_ref_symbol, int_vector_ref_chooser);
+  sc->iv_ref_2 = make_function_with_class(sc, func, "int-vector-ref", g_iv_ref_2, 2, 0, false);
+  sc->iv_ref_3 = make_function_with_class(sc, func, "int-vector-ref", g_iv_ref_3, 3, 0, false);
 
   /* int-vector-set */
-  f = set_function_chooser(sc->int_vector_set_symbol, int_vector_set_chooser);
-  sc->iv_set_3 = make_function_with_class(sc, f, "int-vector-set!", g_iv_set_3, 3, 0, false);
+  func = set_function_chooser(sc->int_vector_set_symbol, int_vector_set_chooser);
+  sc->iv_set_3 = make_function_with_class(sc, func, "int-vector-set!", g_iv_set_3, 3, 0, false);
 
   /* byte-vector-ref */
-  f = set_function_chooser(sc->byte_vector_ref_symbol, byte_vector_ref_chooser);
-  sc->bv_ref_2 = make_function_with_class(sc, f, "byte-vector-ref", g_bv_ref_2, 2, 0, false);
-  sc->bv_ref_3 = make_function_with_class(sc, f, "byte-vector-ref", g_bv_ref_3, 3, 0, false);
+  func = set_function_chooser(sc->byte_vector_ref_symbol, byte_vector_ref_chooser);
+  sc->bv_ref_2 = make_function_with_class(sc, func, "byte-vector-ref", g_bv_ref_2, 2, 0, false);
+  sc->bv_ref_3 = make_function_with_class(sc, func, "byte-vector-ref", g_bv_ref_3, 3, 0, false);
 
   /* byte-vector-set */
-  f = set_function_chooser(sc->byte_vector_set_symbol, byte_vector_set_chooser);
-  sc->bv_set_3 = make_function_with_class(sc, f, "byte-vector-set!", g_bv_set_3, 3, 0, false);
+  func = set_function_chooser(sc->byte_vector_set_symbol, byte_vector_set_chooser);
+  sc->bv_set_3 = make_function_with_class(sc, func, "byte-vector-set!", g_bv_set_3, 3, 0, false);
 
   /* list-set! */
-  f = set_function_chooser(sc->list_set_symbol, list_set_chooser);
-  sc->list_set_i = make_function_with_class(sc, f, "list-set!", g_list_set_i, 3, 0, false);
+  func = set_function_chooser(sc->list_set_symbol, list_set_chooser);
+  sc->list_set_i = make_function_with_class(sc, func, "list-set!", g_list_set_i, 3, 0, false);
 
   /* hash-table-ref */
-  f = set_function_chooser(sc->hash_table_ref_symbol, hash_table_ref_chooser);
-  sc->hash_table_ref_2 = make_function_with_class(sc, f, "hash-table-ref", g_hash_table_ref_2, 2, 0, false);
+  func = set_function_chooser(sc->hash_table_ref_symbol, hash_table_ref_chooser);
+  sc->hash_table_ref_2 = make_function_with_class(sc, func, "hash-table-ref", g_hash_table_ref_2, 2, 0, false);
 
   /* hash-table-set! */
   set_function_chooser(sc->hash_table_set_symbol, hash_table_set_chooser);
 
   /* hash-table */
-  f = set_function_chooser(sc->hash_table_symbol, hash_table_chooser);
-  sc->hash_table_2 = make_function_with_class(sc, f, "hash-table", g_hash_table_2, 2, 0, false);
+  func = set_function_chooser(sc->hash_table_symbol, hash_table_chooser);
+  sc->hash_table_2 = make_function_with_class(sc, func, "hash-table", g_hash_table_2, 2, 0, false);
 
   /* format */
-  f = set_function_chooser(sc->format_symbol, format_chooser);
-  sc->format_f = make_function_with_class(sc, f, "format", g_format_f, 1, 0, true);
-  /* sc->format_nr = make_function_with_class(sc, f, "format", g_format_nr, 1, 0, true); */
-  sc->format_no_column = make_function_with_class(sc, f, "format", g_format_no_column, 1, 0, true);
-  sc->format_just_control_string = make_function_with_class(sc, f, "format", g_format_just_control_string, 2, 0, false);
-  sc->format_as_objstr = make_function_with_class(sc, f, "format", g_format_as_objstr, 3, 0, true);
+  func = set_function_chooser(sc->format_symbol, format_chooser);
+  sc->format_f = make_function_with_class(sc, func, "format", g_format_f, 1, 0, true);
+  /* sc->format_nr = make_function_with_class(sc, func, "format", g_format_nr, 1, 0, true); */
+  sc->format_no_column = make_function_with_class(sc, func, "format", g_format_no_column, 1, 0, true);
+  sc->format_just_control_string = make_function_with_class(sc, func, "format", g_format_just_control_string, 2, 0, false);
+  sc->format_as_objstr = make_function_with_class(sc, func, "format", g_format_as_objstr, 3, 0, true);
 
   /* list */
-  f = set_function_chooser(sc->list_symbol, list_chooser);
-  sc->list_0 = make_function_with_class(sc, f, "list", g_list_0, 0, 0, false);
-  sc->list_1 = make_function_with_class(sc, f, "list", g_list_1, 1, 0, false);
-  sc->list_2 = make_function_with_class(sc, f, "list", g_list_2, 2, 0, false);
-  sc->list_3 = make_function_with_class(sc, f, "list", g_list_3, 3, 0, false);
-  sc->list_4 = make_function_with_class(sc, f, "list", g_list_4, 4, 0, false);
+  func = set_function_chooser(sc->list_symbol, list_chooser);
+  sc->list_0 = make_function_with_class(sc, func, "list", g_list_0, 0, 0, false);
+  sc->list_1 = make_function_with_class(sc, func, "list", g_list_1, 1, 0, false);
+  sc->list_2 = make_function_with_class(sc, func, "list", g_list_2, 2, 0, false);
+  sc->list_3 = make_function_with_class(sc, func, "list", g_list_3, 3, 0, false);
+  sc->list_4 = make_function_with_class(sc, func, "list", g_list_4, 4, 0, false);
 
   /* append */
-  f = set_function_chooser(sc->append_symbol, append_chooser);
-  sc->append_2 = make_function_with_class(sc, f, "append", g_append_2, 2, 0, false);
+  func = set_function_chooser(sc->append_symbol, append_chooser);
+  sc->append_2 = make_function_with_class(sc, func, "append", g_append_2, 2, 0, false);
 
   /* list-ref */
-  f = set_function_chooser(sc->list_ref_symbol, list_ref_chooser);
-  sc->list_ref_at_0 = make_function_with_class(sc, f, "list", g_list_ref_at_0, 2, 0, false);
-  sc->list_ref_at_1 = make_function_with_class(sc, f, "list", g_list_ref_at_1, 2, 0, false);
-  sc->list_ref_at_2 = make_function_with_class(sc, f, "list", g_list_ref_at_2, 2, 0, false);
+  func = set_function_chooser(sc->list_ref_symbol, list_ref_chooser);
+  sc->list_ref_at_0 = make_function_with_class(sc, func, "list", g_list_ref_at_0, 2, 0, false);
+  sc->list_ref_at_1 = make_function_with_class(sc, func, "list", g_list_ref_at_1, 2, 0, false);
+  sc->list_ref_at_2 = make_function_with_class(sc, func, "list", g_list_ref_at_2, 2, 0, false);
 
   /* assoc */
   set_function_chooser(sc->assoc_symbol, assoc_chooser);
@@ -73064,58 +73063,58 @@ static void init_choosers(s7_scheme *sc)
   set_function_chooser(sc->member_symbol, member_chooser);
 
   /* memq */
-  f = set_function_chooser(sc->memq_symbol, memq_chooser);  /* in pure-s7, use member here */
-  sc->memq_2 = make_function_with_class(sc, f, "memq", g_memq_2, 2, 0, false);
-  sc->memq_3 = make_function_with_class(sc, f, "memq", g_memq_3, 2, 0, false);
-  sc->memq_4 = make_function_with_class(sc, f, "memq", g_memq_4, 2, 0, false);
-  sc->memq_any = make_function_with_class(sc, f, "memq", g_memq_any, 2, 0, false);
+  func = set_function_chooser(sc->memq_symbol, memq_chooser);  /* in pure-s7, use member here */
+  sc->memq_2 = make_function_with_class(sc, func, "memq", g_memq_2, 2, 0, false);
+  sc->memq_3 = make_function_with_class(sc, func, "memq", g_memq_3, 2, 0, false);
+  sc->memq_4 = make_function_with_class(sc, func, "memq", g_memq_4, 2, 0, false);
+  sc->memq_any = make_function_with_class(sc, func, "memq", g_memq_any, 2, 0, false);
 
   /* tree-set-memq */
-  f = set_function_chooser(sc->tree_set_memq_symbol, tree_set_memq_chooser);
-  sc->tree_set_memq_syms = make_function_with_class(sc, f, "tree-set-memq", g_tree_set_memq_syms, 2, 0, false);
+  func = set_function_chooser(sc->tree_set_memq_symbol, tree_set_memq_chooser);
+  sc->tree_set_memq_syms = make_function_with_class(sc, func, "tree-set-memq", g_tree_set_memq_syms, 2, 0, false);
 
   /* dynamic-wind */
-  f = set_function_chooser(sc->dynamic_wind_symbol, dynamic_wind_chooser);
-  sc->dynamic_wind_unchecked = make_unsafe_function_with_class(sc, f, "dynamic-wind", g_dynamic_wind_unchecked, 3, 0, false);
-  sc->dynamic_wind_body = make_unsafe_function_with_class(sc, f, "dynamic-wind", g_dynamic_wind_body, 3, 0, false);
-  sc->dynamic_wind_init = make_unsafe_function_with_class(sc, f, "dynamic-wind", g_dynamic_wind_init, 3, 0, false);
+  func = set_function_chooser(sc->dynamic_wind_symbol, dynamic_wind_chooser);
+  sc->dynamic_wind_unchecked = make_unsafe_function_with_class(sc, func, "dynamic-wind", g_dynamic_wind_unchecked, 3, 0, false);
+  sc->dynamic_wind_body = make_unsafe_function_with_class(sc, func, "dynamic-wind", g_dynamic_wind_body, 3, 0, false);
+  sc->dynamic_wind_init = make_unsafe_function_with_class(sc, func, "dynamic-wind", g_dynamic_wind_init, 3, 0, false);
 
   /* unlet */
   sc->unlet_disabled = make_function_with_class(sc, global_value(sc->unlet_symbol), "unlet", g_unlet_disabled, 0, 0, false);
 
   /* outlet */
-  f = set_function_chooser(sc->outlet_symbol, outlet_chooser);
-  sc->outlet_unlet = make_function_with_class(sc, f, "outlet", g_outlet_unlet, 1, 0, false);
+  func = set_function_chooser(sc->outlet_symbol, outlet_chooser);
+  sc->outlet_unlet = make_function_with_class(sc, func, "outlet", g_outlet_unlet, 1, 0, false);
 
   /* inlet */
-  f = set_function_chooser(sc->inlet_symbol, inlet_chooser);
-  sc->simple_inlet = make_function_with_class(sc, f, "inlet", g_simple_inlet, 0, 0, true);
+  func = set_function_chooser(sc->inlet_symbol, inlet_chooser);
+  sc->simple_inlet = make_function_with_class(sc, func, "inlet", g_simple_inlet, 0, 0, true);
 
   /* sublet */
-  f = set_function_chooser(sc->sublet_symbol, sublet_chooser);
-  sc->sublet_curlet = make_function_with_class(sc, f, "sublet", g_sublet_curlet, 3, 0, false);
+  func = set_function_chooser(sc->sublet_symbol, sublet_chooser);
+  sc->sublet_curlet = make_function_with_class(sc, func, "sublet", g_sublet_curlet, 3, 0, false);
 
   /* let-ref */
-  f = set_function_chooser(sc->let_ref_symbol, let_ref_chooser);
-  sc->cdr_let_ref = make_function_with_class(sc, f, "let-ref", g_cdr_let_ref, 2, 0, false);
-  sc->starlet_ref = make_function_with_class(sc, f, "let-ref", g_starlet_ref, 2, 0, false);
-  sc->rootlet_ref = make_function_with_class(sc, f, "let-ref", g_rootlet_ref, 2, 0, false);
-  sc->curlet_ref = make_function_with_class(sc, f, "let-ref", g_curlet_ref, 2, 0, false);
-  sc->unlet_ref = make_function_with_class(sc, f, "let-ref", g_unlet_ref, 2, 0, false);
+  func = set_function_chooser(sc->let_ref_symbol, let_ref_chooser);
+  sc->cdr_let_ref = make_function_with_class(sc, func, "let-ref", g_cdr_let_ref, 2, 0, false);
+  sc->starlet_ref = make_function_with_class(sc, func, "let-ref", g_starlet_ref, 2, 0, false);
+  sc->rootlet_ref = make_function_with_class(sc, func, "let-ref", g_rootlet_ref, 2, 0, false);
+  sc->curlet_ref = make_function_with_class(sc, func, "let-ref", g_curlet_ref, 2, 0, false);
+  sc->unlet_ref = make_function_with_class(sc, func, "let-ref", g_unlet_ref, 2, 0, false);
 
   /* let-set */
-  f = set_function_chooser(sc->let_set_symbol, let_set_chooser);
-  sc->cdr_let_set = make_function_with_class(sc, f, "let-set!", g_cdr_let_set, 3, 0, false);
-  sc->unlet_set = make_function_with_class(sc, f, "let-set!", g_unlet_set, 3, 0, false);
-  sc->starlet_set = make_function_with_class(sc, f, "let-set!", g_starlet_set, 3, 0, false);
+  func = set_function_chooser(sc->let_set_symbol, let_set_chooser);
+  sc->cdr_let_set = make_function_with_class(sc, func, "let-set!", g_cdr_let_set, 3, 0, false);
+  sc->unlet_set = make_function_with_class(sc, func, "let-set!", g_unlet_set, 3, 0, false);
+  sc->starlet_set = make_function_with_class(sc, func, "let-set!", g_starlet_set, 3, 0, false);
 
   /* values */
-  f = set_function_chooser(sc->values_symbol, values_chooser);
-  sc->values_uncopied = make_unsafe_function_with_class(sc, f, "values", splice_in_values, 0, 0, true);
+  func = set_function_chooser(sc->values_symbol, values_chooser);
+  sc->values_uncopied = make_unsafe_function_with_class(sc, func, "values", splice_in_values, 0, 0, true);
 
   /* list-values */
-  f = set_function_chooser(sc->list_values_symbol, list_values_chooser);
-  sc->simple_list_values = make_function_with_class(sc, f, "list-values", g_simple_list_values, 0, 0, true);
+  func = set_function_chooser(sc->list_values_symbol, list_values_chooser);
+  sc->simple_list_values = make_function_with_class(sc, func, "list-values", g_simple_list_values, 0, 0, true);
 
   sc->restore_setter = s7_make_function(sc, "#<restore-setter>", g_restore_setter, 1, 0, false, "map closure-setter restoration (for dynamic-unwind)");
 }
@@ -73764,14 +73763,15 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
       (closure_star_arity_to_int(sc, func) >= n_args) &&
       (!arglist_has_rest(sc, closure_pars(func))))
     {
+      bool safe_case = is_safe_closure(func);
       set_unsafely_optimized(expr);
       if (n_args == 1)
-	set_optimize_op(expr, ((is_safe_closure(func)) ? OP_SAFE_CLOSURE_STAR_A : OP_CLOSURE_STAR_A));
+	set_optimize_op(expr, ((safe_case) ? OP_SAFE_CLOSURE_STAR_A : OP_CLOSURE_STAR_A));
       else
 	if (closure_star_arity_to_int(sc, func) == 2)
-	  set_optimize_op(expr, ((is_safe_closure(func)) ? ((is_null(cdr(closure_body(func)))) ? OP_SAFE_CLOSURE_STAR_AA_O : /* aa_a was not faster */
-							    OP_SAFE_CLOSURE_STAR_AA) : OP_CLOSURE_STAR_NA));
-	else set_optimize_op(expr, ((is_safe_closure(func)) ? OP_SAFE_CLOSURE_STAR_NA : OP_CLOSURE_STAR_NA));
+	  set_optimize_op(expr, ((safe_case) ? ((is_null(cdr(closure_body(func)))) ? OP_SAFE_CLOSURE_STAR_AA_O : /* aa_a was not faster */
+						OP_SAFE_CLOSURE_STAR_AA) : OP_CLOSURE_STAR_NA));
+	else set_optimize_op(expr, (safe_case) ? OP_SAFE_CLOSURE_STAR_NA : OP_CLOSURE_STAR_NA);
       set_opt1_lambda_add(expr, func);
     }
   return(opt_bad);
@@ -74336,12 +74336,13 @@ static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer fu
   return((is_optimized(expr)) ? opt_ok : opt_bad);
 }
 
-static bool unsafe_is_safe(s7_scheme *sc, s7_pointer f, s7_pointer e)
+static bool unsafe_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
 {
-  if (!is_symbol(f)) return(false);
-  f = find_uncomplicated_symbol(sc, f, e); /* how to catch local c-funcs here? */
-  if (!is_slot(f)) return(false);
-  return(is_safe_c_function(slot_value(f)));
+  s7_pointer slot;
+  if (!is_symbol(sym)) return(false);
+  slot = find_uncomplicated_symbol(sc, sym, e); /* how to catch local c-funcs here? */
+  if (!is_slot(slot)) return(false);
+  return(is_safe_c_function(slot_value(slot)));
 }
 
 static opt_t set_any_closure_np(s7_scheme *sc, s7_pointer func, s7_pointer expr, s7_pointer e, int32_t num_args, opcode_t op)
@@ -74407,9 +74408,8 @@ static void fixup_closure_star_aa(s7_scheme *sc, s7_pointer clo, s7_pointer code
     set_optimize_op(code, hop + ((safe_case) ? OP_SAFE_CLOSURE_STAR_KA : OP_CLOSURE_STAR_KA));
   else
     if ((lambda_has_simple_defaults(clo)) && (arity == 2))
-      set_optimize_op(code, hop + ((is_safe_closure(clo)) ? ((is_null(cdr(closure_body(clo)))) ? OP_SAFE_CLOSURE_STAR_AA_O :
-							   OP_SAFE_CLOSURE_STAR_AA) : OP_CLOSURE_STAR_NA));
-    else set_optimize_op(code, hop + ((is_safe_closure(clo)) ? OP_SAFE_CLOSURE_STAR_NA_2 : OP_CLOSURE_STAR_NA));
+      set_optimize_op(code, hop + ((safe_case) ? ((is_null(cdr(closure_body(clo)))) ? OP_SAFE_CLOSURE_STAR_AA_O : OP_SAFE_CLOSURE_STAR_AA) : OP_CLOSURE_STAR_NA));
+    else set_optimize_op(code, hop + ((safe_case) ? OP_SAFE_CLOSURE_STAR_NA_2 : OP_CLOSURE_STAR_NA));
 }
 
 static int32_t check_lambda(s7_scheme *sc, s7_pointer form, bool optl);
@@ -76981,7 +76981,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	}
       if (is_symbol(expr)) /* expr=car(form) */
 	{
-	  s7_pointer f, f_slot;
+	  s7_pointer head_f, f_slot;
 	  bool c_safe;
 
 	  if (symbol_is_in_small_symbol_set(sc, expr)) return(unsafe_body);
@@ -76991,8 +76991,8 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  f_slot = s7_slot(sc, expr);
 	  if (!is_slot(f_slot)) return(unsafe_body);
 
-	  f = slot_value(f_slot);
-	  if (is_c_function(f))
+	  head_f = slot_value(f_slot);
+	  if (is_c_function(head_f))
 	    {
 	      if ((expr == sc->apply_symbol) && (is_pair(cdr(form))) && (is_symbol(cadr(form)))) /* (apply <safe_c_function> ...) */
 		{
@@ -77001,17 +77001,17 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 			    ((is_safe_c_function(apply_f)) ||
 			     ((is_closure(apply_f)) && (is_very_safe_closure(apply_f)))));
 		}
-	      else c_safe = (is_safe_or_scope_safe_procedure(f));
+	      else c_safe = (is_safe_or_scope_safe_procedure(head_f));
 	    }
 	  else c_safe = false;
 
-	  result = ((is_simple_sequence(f)) || /* was is_sequence? */
-		    ((is_closure(f)) && (is_very_safe_closure(f))) ||
+	  result = ((is_simple_sequence(head_f)) || /* was is_sequence? */
+		    ((is_closure(head_f)) && (is_very_safe_closure(head_f))) ||
 		    ((c_safe) && ((is_immutable_slot(f_slot)) || (is_defined_global(expr))))) ? very_safe_body : safe_body;
 
 	  if ((c_safe) ||
-	      ((is_any_closure(f)) && (is_safe_closure(f))) ||
-	      (is_simple_sequence(f)))  /* was is_sequence? */
+	      ((is_any_closure(head_f)) && (is_safe_closure(head_f))) ||
+	      (is_simple_sequence(head_f)))  /* was is_sequence? */
 	    {
 	      bool follow = false;
 	      s7_pointer sp = form, p = cdr(form);
@@ -77026,7 +77026,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 			  set_rec_tc_args(sc, proper_list_length(cdar(p)));
 			  return(recur_body);
 			}
-		      if ((is_c_function(f)) && (is_scope_safe(f)) &&
+		      if ((is_c_function(head_f)) && (is_scope_safe(head_f)) &&
 			  (caar(p) == sc->lambda_symbol))
 			{
 			  s7_pointer argp, lbody;
@@ -80469,7 +80469,8 @@ static goto_t op_let_temp_init2(s7_scheme *sc)
 	  return(goto_set_unchecked);
 	}
       slot = s7_t_slot(sc, settee);
-      /* if (!is_slot(slot)) unbound_variable_error_nr(sc, settee); */ /* 25-Jun-25 */
+      if (!is_slot(slot))
+	unbound_variable_error_nr(sc, settee);
       if (is_immutable_slot(slot))
 	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, settee));
       if (is_symbol(new_value))
@@ -80639,8 +80640,9 @@ static bool op_let_temp_a(s7_scheme *sc) /* one entry */
   sc->code = cdr(sc->code);
   var = caar(sc->code);
   settee = car(var);
-  slot = s7_t_slot(sc, settee);
-  /* if (!is_slot(slot)) unbound_variable_error_nr(sc, settee); */ /* 25-Jun-25 */
+  slot = s7_slot(sc, settee);
+  if (!is_slot(slot))        /* (define (f) (let-temporarily ((_asdf_ 32)) (+ 1 2))) (catch #t f (lambda args args)) (f) */
+    unbound_variable_error_nr(sc, settee);
   if (is_immutable_slot(slot))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, settee));
   push_stack(sc, OP_LET_TEMP_UNWIND, slot_value(slot), slot);
@@ -81810,7 +81812,7 @@ static void op_define_macro(s7_scheme *sc)
   sc->value = make_macro(sc, sc->cur_op, true);
 }
 
-static bool unknown_any(s7_scheme *sc, s7_pointer f, s7_pointer code);
+static bool unknown_any(s7_scheme *sc, s7_pointer func, s7_pointer code);
 
 static opcode_t fixup_macro_d(s7_scheme *sc, opcode_t op, s7_pointer mac)
 {
@@ -82213,8 +82215,8 @@ static void check_cond(s7_scheme *sc)
       for (clause = cdr(clause); is_pair(clause); clause = cdr(clause))
 	if (!has_fx(clause))
 	  {
-	    s7_function f = fx_choose(sc, clause, sc->curlet, let_symbol_is_safe);
-	    if (f) set_fx_direct(clause, f); else result_fx = false;
+	    s7_function func = fx_choose(sc, clause, sc->curlet, let_symbol_is_safe);
+	    if (func) set_fx_direct(clause, func); else result_fx = false;
 	  }}
   if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
 
@@ -82223,16 +82225,16 @@ static void check_cond(s7_scheme *sc)
       pair_set_syntax_op(form, OP_COND_UNCHECKED);
       if (is_null(cdr(code)))
 	{
-	  const s7_pointer expr = car(code), f = caddr(expr);
-	  if ((is_proper_list_3(sc, f)) &&
-	      (car(f) == sc->lambda_symbol))
+	  const s7_pointer arg2 = caddar(code);
+	  if ((is_proper_list_3(sc, arg2)) &&
+	      (car(arg2) == sc->lambda_symbol))
 	    {
-	      const s7_pointer arg = cadr(f);
+	      const s7_pointer arg = cadr(arg2);
 	      if ((is_pair(arg)) &&
 		  (is_null(cdr(arg))) &&
-		  (is_symbol(car(arg)))) /* (define (hi) (cond (#t => (lambda (s) s)))) */
+		  (is_symbol(car(arg)))) /* (define (hi) (cond (#t => (lambda (s) s)))) looking at (s) */
 		{
-		  set_opt2_lambda(code, caddar(code));  /* (lambda ...) above */
+		  set_opt2_lambda(code, arg2);  /* (lambda ...) above */
 		  pair_set_syntax_op(form, OP_COND_FEED);
 		}}}}
   else
@@ -82823,25 +82825,23 @@ static void op_set_s_p(s7_scheme *sc)
 static void op_set_safe(s7_scheme *sc) /* name is misleading -- we need to check for immutable slot, but no setter */
 {
   s7_pointer slot = s7_t_slot(sc, sc->code);
-  /* if (is_slot(slot)) */ /* 25-Jun-25 */
+  if (is_slot(slot))
     {
       if (is_immutable_slot(slot))
 	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->set_symbol, sc->code));
       slot_set_value(slot, sc->value);
     }
-#if 0 /* 25-Jun-25 */
   else
     if ((is_let(sc->curlet)) && (has_let_set_fallback(sc->curlet)))
       sc->value = call_let_set_fallback(sc, sc->curlet, sc->code, sc->value);
     else unbound_variable_error_nr(sc, sc->code);
-#endif
 }
 
 static void op_set_from_let_temp(s7_scheme *sc)
 {
   s7_pointer settee = sc->code;
   s7_pointer slot = s7_t_slot(sc, settee);
-  /* if (!is_slot(slot)) unbound_variable_error_nr(sc, settee); */ /* 25-Jun-25 */
+  if (!is_slot(slot)) unbound_variable_error_nr(sc, settee);
   if (is_immutable_slot(slot))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "let-temporarily can't reset ~S: it is immutable!", 48), settee));
   slot_set_value(slot, (slot_has_setter(slot)) ? call_setter(sc, slot, sc->value) : sc->value);
@@ -85219,7 +85219,7 @@ static bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7
   if ((fn_proc(endp) == g_num_eq_2) && (is_symbol(cadr(endp))) && (is_symbol(caddr(endp))))
     {
       s7_pointer end_slot = s7_t_slot(sc, (cadr(endp) == slot_symbol(stepper)) ? caddr(endp) : cadr(endp));
-      if (/* (is_slot(end_slot)) && */ (is_t_integer(slot_value(end_slot)))) /* 25-Jun-25 */
+      if ((is_slot(end_slot)) && (is_t_integer(slot_value(end_slot))))
 	{
 	  copy_to_same_type(sc, dest, source, i, integer(slot_value(end_slot)), i);
 	  return(true);
@@ -89255,17 +89255,17 @@ static bool check_closure_sym(s7_scheme *sc, int32_t args)
   if ((symbol_ctr(car(sc->code)) != 1) ||
       (unchecked_local_value(car(sc->code)) != opt1_lambda_unchecked(sc->code)))
     {
-      const s7_pointer f = lookup_unexamined(sc, car(sc->code));
-      if ((f != opt1_lambda_unchecked(sc->code)) &&
-	  ((!f) ||
-	   ((low_type_bits(f) & (TYPE_MASK | T_SAFE_CLOSURE)) != T_CLOSURE) ||
-	   (((args == 1) && (!is_symbol(closure_pars(f)))) ||
-	    ((args == 2) && ((!is_pair(closure_pars(f))) || (!is_symbol(cdr(closure_pars(f)))))))))
+      const s7_pointer func = lookup_unexamined(sc, car(sc->code));
+      if ((func != opt1_lambda_unchecked(sc->code)) &&
+	  ((!func) ||
+	   ((low_type_bits(func) & (TYPE_MASK | T_SAFE_CLOSURE)) != T_CLOSURE) ||
+	   (((args == 1) && (!is_symbol(closure_pars(func)))) ||
+	    ((args == 2) && ((!is_pair(closure_pars(func))) || (!is_symbol(cdr(closure_pars(func)))))))))
 	{
-	  sc->last_function = f;
+	  sc->last_function = func;
 	  return(false);
 	}
-      set_opt1_lambda(sc->code, f);
+      set_opt1_lambda(sc->code, func);
     }
   return(true);
 }
@@ -91978,96 +91978,96 @@ static bool op_s_g(s7_scheme *sc)
   return(false);
 }
 
-static bool op_x_a(s7_scheme *sc, s7_pointer f)
+static bool op_x_a(s7_scheme *sc, s7_pointer func)
 {
-  if ((((type(f) == T_C_FUNCTION) && (c_function_is_aritable(f, 1))) ||
-       ((type(f) == T_C_RST_NO_REQ_FUNCTION) && (!has_even_args(f)))) &&
-      (!needs_copied_args(f)))
+  if ((((type(func) == T_C_FUNCTION) && (c_function_is_aritable(func, 1))) ||
+       ((type(func) == T_C_RST_NO_REQ_FUNCTION) && (!has_even_args(func)))) &&
+      (!needs_copied_args(func)))
     {
-      sc->value = c_function_call(f)(sc, with_list_t1(fx_call(sc, cdr(sc->code))));
+      sc->value = c_function_call(func)(sc, with_list_t1(fx_call(sc, cdr(sc->code))));
       return(true);
     }
-  if (is_any_vector(f))
+  if (is_any_vector(func))
     {
       sc->args = set_plist_1(sc, fx_call(sc, cdr(sc->code)));
-      sc->code = f;
+      sc->code = func;
       apply_vector(sc);
       return(true);
     }
-  if (!is_applicable(f))
-    apply_error_nr(sc, f, cdr(sc->code));
-  if (dont_eval_args(f))
+  if (!is_applicable(func))
+    apply_error_nr(sc, func, cdr(sc->code));
+  if (dont_eval_args(func))
     sc->args = cdr(sc->code); /* list_1(sc, cadr(sc->code)); */
   else
-    if (!needs_copied_args(f))
+    if (!needs_copied_args(func))
       sc->args = set_plist_1(sc, fx_call(sc, cdr(sc->code)));
     else
       {
 	sc->args = fx_call(sc, cdr(sc->code));
 	sc->args = list_1(sc, sc->args);
       }
-  sc->code = f;
+  sc->code = func;
   return(false); /* goto APPLY */
 }
 
-static bool op_x_sc(s7_scheme *sc, s7_pointer f)
+static bool op_x_sc(s7_scheme *sc, s7_pointer func)
 {
   const s7_pointer code = sc->code;
-  if (((type(f) == T_C_FUNCTION) && (c_function_is_aritable(f, 2))) ||
-      (type(f) == T_C_RST_NO_REQ_FUNCTION)) /* ((L 'abs) x 0.0001) where 'abs is '* in timp.scm */
+  if (((type(func) == T_C_FUNCTION) && (c_function_is_aritable(func, 2))) ||
+      (type(func) == T_C_RST_NO_REQ_FUNCTION)) /* ((L 'abs) x 0.0001) where 'abs is '* in timp.scm */
     {
-      if (!needs_copied_args(f))
+      if (!needs_copied_args(func))
 	{
-	  sc->value = c_function_call(f)(sc, set_plist_2(sc, lookup_checked(sc, cadr(code)), caddr(code)));
+	  sc->value = c_function_call(func)(sc, set_plist_2(sc, lookup_checked(sc, cadr(code)), caddr(code)));
 	  return(true);
 	}
       sc->args = list_2(sc, lookup_checked(sc, cadr(code)), caddr(code));
-      sc->value = c_function_call(f)(sc, sc->args);
+      sc->value = c_function_call(func)(sc, sc->args);
       return(true);
     }
-  if (!is_applicable(f))
-    apply_error_nr(sc, f, cdr(code));
-  if (dont_eval_args(f))
+  if (!is_applicable(func))
+    apply_error_nr(sc, func, cdr(code));
+  if (dont_eval_args(func))
     sc->args = list_2(sc, cadr(code), caddr(code));
   else
-    if (!needs_copied_args(f))
+    if (!needs_copied_args(func))
       sc->args = set_plist_2(sc, lookup_checked(sc, cadr(code)), caddr(code));
     else sc->args = list_2(sc, lookup_checked(sc, cadr(code)), caddr(code));
-  sc->code = f;
+  sc->code = func;
   return(false); /* goto APPLY */
 }
 
-static bool op_x_aa(s7_scheme *sc, s7_pointer f)
+static bool op_x_aa(s7_scheme *sc, s7_pointer func)
 {
   const s7_pointer code = sc->code;
-  if (((type(f) == T_C_FUNCTION) && (c_function_is_aritable(f, 2))) ||
-      (type(f) == T_C_RST_NO_REQ_FUNCTION))
+  if (((type(func) == T_C_FUNCTION) && (c_function_is_aritable(func, 2))) ||
+      (type(func) == T_C_RST_NO_REQ_FUNCTION))
     {
-      if (!needs_copied_args(f))
+      if (!needs_copied_args(func))
 	{
 	  set_car(sc->elist_7, fx_call(sc, cdr(code))); /* heh heh... (I'm going to regret this someday) */
 	  sc->value = fx_call(sc, cddr(code));
-	  sc->value = c_function_call(f)(sc, with_list_t2(car(sc->elist_7), sc->value));
+	  sc->value = c_function_call(func)(sc, with_list_t2(car(sc->elist_7), sc->value));
 	  set_car(sc->elist_7, sc->F);
 	  return(true);
 	}
       sc->args = fx_call(sc, cddr(code));
       sc->args = list_2(sc, sc->value = fx_call(sc, cdr(code)), sc->args);
-      sc->value = c_function_call(f)(sc, sc->args);
+      sc->value = c_function_call(func)(sc, sc->args);
       return(true);
     }
-  if (!is_applicable(f))
-    apply_error_nr(sc, f, cdr(code));
-  if (dont_eval_args(f))
+  if (!is_applicable(func))
+    apply_error_nr(sc, func, cdr(code));
+  if (dont_eval_args(func))
     sc->args = list_2(sc, cadr(code), caddr(code));
   else
     {
       sc->args = fx_call(sc, cddr(code));
-      if (!needs_copied_args(f))
+      if (!needs_copied_args(func))
 	sc->args = set_plist_2(sc, fx_call(sc, cdr(code)), sc->args);
       else sc->args = list_2(sc, sc->value = fx_call(sc, cdr(code)), sc->args);
     }
-  sc->code = f;
+  sc->code = func;
   return(false); /* goto APPLY */
 }
 
@@ -92250,9 +92250,9 @@ static inline void op_map_for_each_fa(s7_scheme *sc)
 
 static void op_map_for_each_faa(s7_scheme *sc)
 {
-  const s7_pointer f = cddr(sc->code), code = sc->code;
-  sc->value = fx_call(sc, f);
-  sc->args = fx_call(sc, cdr(f));
+  const s7_pointer arg2p = cddr(sc->code), code = sc->code;
+  sc->value = fx_call(sc, arg2p);
+  sc->args = fx_call(sc, cdr(arg2p));
   if ((is_null(sc->value)) || (is_null(sc->args)))
     sc->value = (fn_proc_unchecked(code)) ? sc->unspecified : sc->nil;
   else
@@ -92476,18 +92476,17 @@ static void op_any_closure_np(s7_scheme *sc)
 
 static void op_any_closure_np_end(s7_scheme *sc)
 {
-  s7_pointer args, f;
+  s7_pointer args, func;
   s7_int id;
-
-  sc->args = proper_list_reverse_in_place(sc, sc->args); /* needed in either case -- closure_pars(f) is not reversed */
+  sc->args = proper_list_reverse_in_place(sc, sc->args); /* needed in either case -- closure_pars(func) is not reversed */
   sc->code = pop_op_stack(sc);
-  f = opt1_lambda(sc->code);
+  func = opt1_lambda(sc->code);
 
-  if (is_safe_closure(f))
+  if (is_safe_closure(func))
     {
       s7_pointer slot;
       id = ++sc->let_number;
-      set_curlet(sc, closure_let(f));
+      set_curlet(sc, closure_let(func));
       let_set_id(sc->curlet, id);
       for (slot = let_slots(sc->curlet), args = sc->args; tis_slot(slot); slot = next_slot(slot), args = cdr(args))
 	{
@@ -92500,8 +92499,8 @@ static void op_any_closure_np_end(s7_scheme *sc)
     }
   else
     {
-      s7_pointer pars = closure_pars(f), last_slot;
-      const s7_pointer e = inline_make_let(sc, closure_let(f));
+      s7_pointer pars = closure_pars(func), last_slot;
+      const s7_pointer e = inline_make_let(sc, closure_let(func));
       begin_temp(sc->y, e);
       id = let_id(e);
       last_slot = make_slot(sc, car(pars), car(sc->args));
@@ -92519,7 +92518,7 @@ static void op_any_closure_np_end(s7_scheme *sc)
     }
   if (is_pair(args))  /* these checks are needed because multiple-values might evade earlier arg num checks */
     error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, too_many_arguments_string, sc->code, sc->args));
-  sc->code = closure_body(f);
+  sc->code = closure_body(func);
   if_pair_set_up_begin(sc);
 }
 
@@ -93904,32 +93903,32 @@ static bool is_immutable_and_stable(s7_scheme *sc, s7_pointer func)
 
 static bool op_unknown(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function;
-  if (!f) /* can be NULL if unbound variable */
+  const s7_pointer code = sc->code, func = sc->last_function;
+  if (!func) /* can be NULL if unbound variable */
     unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s %s\n", __func__, display_truncated(f), s7_type_names[type(f)]);
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s %s\n", __func__, display_truncated(func), s7_type_names[type(func)]);
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_CLOSURE:
     case T_CLOSURE_STAR:
-      if (!has_methods(f))
+      if (!has_methods(func))
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
-	  if (is_null(closure_pars(f)))
+	  if (is_null(closure_pars(func)))
 	    {
-	      const s7_pointer body = closure_body(f);
+	      const s7_pointer body = closure_body(func);
 	      const bool one_form = is_null(cdr(body));
-	      const bool safe_case = is_safe_closure(f);
-	      set_opt1_lambda_add(code, f);
+	      const bool safe_case = is_safe_closure(func);
+	      set_opt1_lambda_add(code, func);
 	      if (one_form)
 		{
 		  if ((safe_case) && (is_fxable(sc, car(body))))
 		    {
-		      set_safe_closure(f);   /* safe because no args so no reference to funclet? needed because op_safe_thunk_a will check for it */
+		      set_safe_closure(func);   /* safe because no args so no reference to funclet? needed because op_safe_thunk_a will check for it */
 		      fx_annotate_arg(sc, body, sc->curlet);
 		      set_safe_optimize_op(code, hop + OP_SAFE_THUNK_A);
-		      set_closure_one_form_fx_arg(f);
+		      set_closure_one_form_fx_arg(func);
 		      sc->value = fx_safe_thunk_a(sc, sc->code);
 		      return(false);
 		    }
@@ -93938,25 +93937,25 @@ static bool op_unknown(s7_scheme *sc)
 	      set_safe_optimize_op(code, hop + ((safe_case) ? OP_SAFE_THUNK : ((one_form) ? OP_THUNK_O : OP_THUNK)));
 	      return(true);
 	    }
-	  if (is_closure_star(f))
+	  if (is_closure_star(func))
 	    {
-	      set_safe_optimize_op(code, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_STAR_NA_0 : OP_CLOSURE_STAR_NA));
-	      set_opt1_lambda_add(code, f);
+	      set_safe_optimize_op(code, hop + ((is_safe_closure(func)) ? OP_SAFE_CLOSURE_STAR_NA_0 : OP_CLOSURE_STAR_NA));
+	      set_opt1_lambda_add(code, func);
 	      return(true);
 	    }}
       break;
 
-    case T_GOTO:                          return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_GOTO));
-    case T_ITERATOR:                      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_ITERATE));
-    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
-    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_GOTO:                          return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_GOTO));
+    case T_ITERATOR:                      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_ITERATE));
+    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
+    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
     default:
       if ((is_symbol(car(code))) &&
 	  (!is_slot(s7_slot(sc, car(code)))))
 	unbound_variable_error_nr(sc, car(code));
     }
-  return(fixup_unknown_op(sc, code, f, OP_S));
+  return(fixup_unknown_op(sc, code, func, OP_S));
 }
 
 static bool fxify_closure_star_g(s7_scheme *sc, s7_pointer clo, s7_pointer code)
@@ -94043,24 +94042,24 @@ static bool op_unknown_closure_s(s7_scheme *sc, s7_pointer clo, s7_pointer code)
 
 static bool op_unknown_s(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function;
+  const s7_pointer code = sc->code, func = sc->last_function;
 
-  if (!f) unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
+  if (!func) unbound_variable_error_nr(sc, car(sc->code));
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
   if ((S7_DEBUGGING) && (!is_normal_symbol(cadr(code)))) fprintf(stderr, "%s[%d]: not a symbol: %s\n", __func__, __LINE__, display(code));
-  if ((!is_any_macro(f)) &&   /* if f is a macro, its argument can be unbound legitimately */
+  if ((!is_any_macro(func)) &&   /* if func is a macro, its argument can be unbound legitimately */
       (!is_slot(s7_slot(sc, cadr(code)))))
     return(unknown_unknown(sc, sc->code, (is_normal_symbol(cadr(sc->code))) ? OP_CLEAR_OPTS : OP_S_G));
-  if ((is_unknopt(code)) && (!is_closure(f)))
-    return(fixup_unknown_op(sc, code, f, OP_S_G));
+  if ((is_unknopt(code)) && (!is_closure(func)))
+    return(fixup_unknown_op(sc, code, func, OP_S_G));
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, 1)) break;
+      if (!c_function_is_aritable(func, 1)) break;
     case T_C_RST_NO_REQ_FUNCTION:
-      set_class_and_fn_proc(code, f);
-      if ((is_safe_procedure(f)) || (c_function_call(f) == g_values))
+      set_class_and_fn_proc(code, func);
+      if ((is_safe_procedure(func)) || (c_function_call(func) == g_values))
 	{
 	  set_optimize_op(code, OP_SAFE_C_S);
 	  sc->value = fx_c_s(sc, sc->code);
@@ -94073,78 +94072,78 @@ static bool op_unknown_s(s7_scheme *sc)
       return(false);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) && (closure_arity_to_int(sc, f) == 1))
-	return(op_unknown_closure_s(sc, f, code));
+      if ((!has_methods(func)) && (closure_arity_to_int(sc, func) == 1))
+	return(op_unknown_closure_s(sc, func, code));
       break;
 
     case T_CLOSURE_STAR:
-      if (fxify_closure_star_g(sc, f, code)) return(true);
+      if (fxify_closure_star_g(sc, func, code)) return(true);
       break;
 
     case T_GOTO:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
       set_opt3_arglen(cdr(code), 1);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_GOTO_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_GOTO_A));
 
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_VECTOR_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_VECTOR_REF_A));
 
     case T_STRING:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_STRING_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_STRING_REF_A));
 
     case T_PAIR:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_PAIR_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_PAIR_REF_A));
 
     case T_C_OBJECT:
-      if (s7_is_aritable(sc, f, 1))
+      if (s7_is_aritable(sc, func, 1))
 	{
 	  fx_annotate_arg(sc, cdr(code), sc->curlet);
-	  return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_C_OBJECT_REF_A));
+	  return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_C_OBJECT_REF_A));
 	}
       break;
 
     case T_LET:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_LET_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_LET_REF_A));
 
     case T_HASH_TABLE:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_HASH_TABLE_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_HASH_TABLE_REF_A));
 
     case T_CONTINUATION:
       fx_annotate_arg(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_CONTINUATION_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_CONTINUATION_A));
 
     case T_BACRO: case T_MACRO:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
     case T_BACRO_STAR: case T_MACRO_STAR:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
     default: break;
     }
   if ((is_symbol(car(code))) &&
       (!is_slot(s7_t_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
-  return(fixup_unknown_op(sc, code, f, OP_S_G));
+  return(fixup_unknown_op(sc, code, func, OP_S_G));
 }
 
 static bool op_unknown_a(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function;
-  if (!f) unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
+  const s7_pointer code = sc->code, func = sc->last_function;
+  if (!func) unbound_variable_error_nr(sc, car(sc->code));
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, 1)) break;
+      if (!c_function_is_aritable(func, 1)) break;
     case T_C_RST_NO_REQ_FUNCTION:
       clear_has_fx(code);
-      set_class_and_fn_proc(code, f);
-      if (is_safe_procedure(f))
+      set_class_and_fn_proc(code, func);
+      if (is_safe_procedure(func))
 	{
 	  set_optimize_op(code, OP_SAFE_C_A);
 	  sc->value = fx_c_a(sc, code);
@@ -94157,37 +94156,37 @@ static bool op_unknown_a(s7_scheme *sc)
       return(false);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) &&
-	  (closure_arity_to_int(sc, f) == 1))
+      if ((!has_methods(func)) &&
+	  (closure_arity_to_int(sc, func) == 1))
 	{
-	  const s7_pointer body = closure_body(f);
-	  const bool safe_case = is_safe_closure(f);
+	  const s7_pointer body = closure_body(func);
+	  const bool safe_case = is_safe_closure(func);
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  const bool one_form = is_null(cdr(body));
 
-	  fxify_closure_a(sc, f, one_form, safe_case, hop, code, sc->curlet);
-	  set_opt1_lambda_add(code, f);
+	  fxify_closure_a(sc, func, one_form, safe_case, hop, code, sc->curlet);
+	  set_opt1_lambda_add(code, func);
 	  return(true);
 	}
       break;
 
     case T_CLOSURE_STAR:
-      if (fxify_closure_star_g(sc, f, code)) return(true);
+      if (fxify_closure_star_g(sc, func, code)) return(true);
       break;
 
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_VECTOR_REF_A));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_VECTOR_REF_A));
 
-    case T_STRING:       return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_STRING_REF_A));
-    case T_PAIR:         return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_PAIR_REF_A));
-    case T_C_OBJECT:     return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_C_OBJECT_REF_A));
-    case T_HASH_TABLE:   return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_HASH_TABLE_REF_A));
-    case T_GOTO:         return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_GOTO_A));
-    case T_CONTINUATION: return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_CONTINUATION_A));
+    case T_STRING:       return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_STRING_REF_A));
+    case T_PAIR:         return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_PAIR_REF_A));
+    case T_C_OBJECT:     return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_C_OBJECT_REF_A));
+    case T_HASH_TABLE:   return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_HASH_TABLE_REF_A));
+    case T_GOTO:         return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_GOTO_A));
+    case T_CONTINUATION: return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_CONTINUATION_A));
     case T_BACRO:
-    case T_MACRO:        return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
+    case T_MACRO:        return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
     case T_BACRO_STAR:
-    case T_MACRO_STAR:   return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_MACRO_STAR:   return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
     case T_LET:
       {
@@ -94197,9 +94196,9 @@ static bool op_unknown_a(s7_scheme *sc)
 	    s7_pointer sym = (is_pair(arg1)) ? cadr(arg1) : arg1;
 	    if (is_keyword(sym)) sym = keyword_symbol(sym);
 	    set_opt3_con(code, sym);
-	    return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_LET_REF_C));
+	    return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_LET_REF_C));
 	  }
-	return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_LET_REF_A)); /* "A" might be a symbol */
+	return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_LET_REF_A)); /* "A" might be a symbol */
       }
 
     default: break;
@@ -94207,15 +94206,15 @@ static bool op_unknown_a(s7_scheme *sc)
   if ((is_symbol(car(code))) &&
       (!is_slot(s7_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
-  return(fixup_unknown_op(sc, code, f, OP_S_A)); /* closure with methods etc */
+  return(fixup_unknown_op(sc, code, func, OP_S_A)); /* closure with methods etc */
 }
 
 static bool op_unknown_gg(s7_scheme *sc)
 {
   bool s1, s2;
-  const s7_pointer code = sc->code, f = sc->last_function;
-  if (!f) unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
+  const s7_pointer code = sc->code, func = sc->last_function;
+  if (!func) unbound_variable_error_nr(sc, car(sc->code));
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   s1 = is_normal_symbol(cadr(code));
   if ((s1) &&
@@ -94226,12 +94225,12 @@ static bool op_unknown_gg(s7_scheme *sc)
       (!is_slot(s7_slot(sc, caddr(code)))))
     return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, 2)) break;
+      if (!c_function_is_aritable(func, 2)) break;
     case T_C_RST_NO_REQ_FUNCTION:
-      if (is_safe_procedure(f))
+      if (is_safe_procedure(func))
 	{
 	  if (s1)
 	    {
@@ -94248,19 +94247,19 @@ static bool op_unknown_gg(s7_scheme *sc)
 	    }}
       else
 	{
-	  set_optimize_op(code, (is_semisafe(f)) ? OP_CL_NA : OP_C_NA);
+	  set_optimize_op(code, (is_semisafe(func)) ? OP_CL_NA : OP_C_NA);
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
 	}
       set_opt3_arglen(cdr(code), 2);
-      set_class_and_fn_proc(code, f);
+      set_class_and_fn_proc(code, func);
       return(true);
 
     case T_CLOSURE:
-      if (has_methods(f)) break;
-      if (closure_arity_to_int(sc, f) == 2)
+      if (has_methods(func)) break;
+      if (closure_arity_to_int(sc, func) == 2)
 	{
-	  const s7_pointer body = closure_body(f);
-	  const bool safe_case = is_safe_closure(f);
+	  const s7_pointer body = closure_body(func);
+	  const bool safe_case = is_safe_closure(func);
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  const bool one_form = is_null(cdr(body));
 
@@ -94278,9 +94277,9 @@ static bool op_unknown_gg(s7_scheme *sc)
 		  else
 		    {
 		      fx_annotate_arg(sc, body, sc->curlet);
-		      fx_tree(sc, body, car(closure_pars(f)), cadr(closure_pars(f)), NULL, false);
+		      fx_tree(sc, body, car(closure_pars(func)), cadr(closure_pars(func)), NULL, false);
 		      set_safe_optimize_op(code, hop + OP_SAFE_CLOSURE_SS_A);
-		      set_closure_one_form_fx_arg(f);
+		      set_closure_one_form_fx_arg(func);
 		    }}
 	  else
 	    if (s1)
@@ -94298,20 +94297,20 @@ static bool op_unknown_gg(s7_scheme *sc)
 		  set_safe_optimize_op(code, hop + ((one_form) ? OP_SAFE_CLOSURE_AA_O : OP_SAFE_CLOSURE_AA));
 		else set_safe_optimize_op(code, hop + ((one_form) ? OP_CLOSURE_AA_O : OP_CLOSURE_AA));
 	      }
-	  set_opt1_lambda_add(code, f);
+	  set_opt1_lambda_add(code, func);
 	  return(true);
 	}
       break;
 
     case T_CLOSURE_STAR:
-      if ((closure_star_arity_to_int(sc, f) != 0) &&
-	  (closure_star_arity_to_int(sc, f) != 1))
+      if ((closure_star_arity_to_int(sc, func) != 0) &&
+	  (closure_star_arity_to_int(sc, func) != 1))
 	{
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
-	  if (!has_methods(f))
+	  if (!has_methods(func))
 	    {
-	      fixup_closure_star_aa(sc, f, code, (is_immutable_and_stable(sc, car(code))) ? 1 : 0);
-	      set_opt1_lambda_add(code, f);
+	      fixup_closure_star_aa(sc, func, code, (is_immutable_and_stable(sc, car(code))) ? 1 : 0);
+	      set_opt1_lambda_add(code, func);
 	    }
 	  else set_optimize_op(code, OP_S_AA);
 	  return(true);
@@ -94321,18 +94320,18 @@ static bool op_unknown_gg(s7_scheme *sc)
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_VECTOR: case T_BYTE_VECTOR: case T_PAIR: case T_COMPLEX_VECTOR:
       set_opt3_arglen(cdr(code), 2);
       fx_annotate_args(sc, cdr(code), sc->curlet);
-      if ((!is_pair(f)) && (vector_rank(f) != 2))
-	return(fixup_unknown_op(sc, code, f, OP_S_AA));
-      return(fixup_unknown_op(sc, code, f, (is_pair(f)) ? OP_IMPLICIT_PAIR_REF_AA : OP_IMPLICIT_VECTOR_REF_AA));
+      if ((!is_pair(func)) && (vector_rank(func) != 2))
+	return(fixup_unknown_op(sc, code, func, OP_S_AA));
+      return(fixup_unknown_op(sc, code, func, (is_pair(func)) ? OP_IMPLICIT_PAIR_REF_AA : OP_IMPLICIT_VECTOR_REF_AA));
 
     case T_HASH_TABLE:
       fx_annotate_args(sc, cdr(code), sc->curlet);
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_HASH_TABLE_REF_AA));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_HASH_TABLE_REF_AA));
 
     case T_BACRO: case T_MACRO:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
     case T_BACRO_STAR: case T_MACRO_STAR:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
     default: break;
     }
@@ -94340,27 +94339,27 @@ static bool op_unknown_gg(s7_scheme *sc)
       (!is_slot(s7_t_slot(sc, car(code)))))
     unbound_variable_error_nr(sc, car(code));
   fx_annotate_args(sc, cdr(code), sc->curlet);
-  return(fixup_unknown_op(sc, code, f, OP_S_AA));
+  return(fixup_unknown_op(sc, code, func, OP_S_AA));
 }
 
 static bool op_unknown_ns(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function;
+  const s7_pointer code = sc->code, func = sc->last_function;
   const int32_t num_args = opt3_arglen(cdr(code));
 
-  if (!f) unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
+  if (!func) unbound_variable_error_nr(sc, car(sc->code));
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   for (s7_pointer arg = cdr(code); is_pair(arg); arg = cdr(arg))
     if (!is_slot(s7_slot(sc, car(arg))))
       unbound_variable_error_nr(sc, car(arg));
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, num_args)) break;
+      if (!c_function_is_aritable(func, num_args)) break;
     case T_C_RST_NO_REQ_FUNCTION:
-      if (is_safe_procedure(f))
+      if (is_safe_procedure(func))
 	{
 	  if (num_args == 3)
 	    {
@@ -94372,43 +94371,44 @@ static bool op_unknown_ns(s7_scheme *sc)
 	}
       else
 	{
-	  set_optimize_op(code, (is_semisafe(f)) ? OP_CL_NA : OP_C_NA);
+	  set_optimize_op(code, (is_semisafe(func)) ? OP_CL_NA : OP_C_NA);
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
 	}
-      set_class_and_fn_proc(code, f);
+      set_class_and_fn_proc(code, func);
       return(true);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) &&
-	  (closure_arity_to_int(sc, f) == num_args))
+      if ((!has_methods(func)) &&
+	  (closure_arity_to_int(sc, func) == num_args))
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
-	  const bool one_form = is_null(cdr(closure_body(f)));
+	  const bool one_form = is_null(cdr(closure_body(func)));
+	  const bool safe_case = is_safe_closure(func);
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
 	  if (num_args == 3)
-	    return(fixup_unknown_op(sc, code, f, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_3S : ((one_form) ? OP_CLOSURE_3S_O : OP_CLOSURE_3S))));
+	    return(fixup_unknown_op(sc, code, func, hop + ((safe_case) ? OP_SAFE_CLOSURE_3S : ((one_form) ? OP_CLOSURE_3S_O : OP_CLOSURE_3S))));
 	  if (num_args == 4)
-	    return(fixup_unknown_op(sc, code, f, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_NS : ((one_form) ? OP_CLOSURE_4S_O : OP_CLOSURE_4S))));
-	  return(fixup_unknown_op(sc, code, f, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_NS : ((num_args == 5) ? OP_CLOSURE_5S : OP_CLOSURE_NS))));
+	    return(fixup_unknown_op(sc, code, func, hop + ((safe_case) ? OP_SAFE_CLOSURE_NS : ((one_form) ? OP_CLOSURE_4S_O : OP_CLOSURE_4S))));
+	  return(fixup_unknown_op(sc, code, func, hop + ((safe_case) ? OP_SAFE_CLOSURE_NS : ((num_args == 5) ? OP_CLOSURE_5S : OP_CLOSURE_NS))));
 	}
       break;
 
     case T_CLOSURE_STAR:
-      if ((!has_methods(f)) &&
-	  ((closure_star_arity_to_int(sc, f) < 0) || ((closure_star_arity_to_int(sc, f) * 2) >= num_args)))
+      if ((!has_methods(func)) &&
+	  ((closure_star_arity_to_int(sc, func) < 0) || ((closure_star_arity_to_int(sc, func) * 2) >= num_args)))
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
-	  if ((is_safe_closure(f)) && (num_args == 3) && (closure_star_arity_to_int(sc, f) == 3))
-	    return(fixup_unknown_op(sc, code, f, OP_SAFE_CLOSURE_STAR_3A));
-	  return(fixup_unknown_op(sc, code, f, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_STAR_NA : OP_CLOSURE_STAR_NA)));
+	  if ((is_safe_closure(func)) && (num_args == 3) && (closure_star_arity_to_int(sc, func) == 3))
+	    return(fixup_unknown_op(sc, code, func, OP_SAFE_CLOSURE_STAR_3A));
+	  return(fixup_unknown_op(sc, code, func, hop + ((is_safe_closure(func)) ? OP_SAFE_CLOSURE_STAR_NA : OP_CLOSURE_STAR_NA)));
 	}
       break;
 
     case T_BACRO: case T_MACRO:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
     case T_BACRO_STAR: case T_MACRO_STAR:
-      return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+      return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
       /* PERHAPS: vector, but need op_implicit_vector_ns? */
     default: break;
@@ -94418,33 +94418,33 @@ static bool op_unknown_ns(s7_scheme *sc)
 
 static bool op_unknown_aa(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function, head = car(sc->code);
+  const s7_pointer code = sc->code, func = sc->last_function, head = car(sc->code);
 
-  if (!f) unbound_variable_error_nr(sc, head);
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(f));
+  if (!func) unbound_variable_error_nr(sc, head);
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, 2)) break;
+      if (!c_function_is_aritable(func, 2)) break;
     case T_C_RST_NO_REQ_FUNCTION:
-      if (is_safe_procedure(f)) /* why is this different from unknown_a and unknown_na? */
+      if (is_safe_procedure(func)) /* why is this different from unknown_a and unknown_na? */
 	{
 	  if (!safe_c_aa_to_ag_ga(sc, code, 0))
 	    {
 	      set_safe_optimize_op(code, OP_SAFE_C_AA);
 	      set_opt3_pair(code, cddr(code));
 	    }}
-      else set_optimize_op(code, (is_semisafe(f)) ? OP_CL_NA : OP_C_NA);
-      set_class_and_fn_proc(code, f);
+      else set_optimize_op(code, (is_semisafe(func)) ? OP_CL_NA : OP_C_NA);
+      set_class_and_fn_proc(code, func);
       return(true);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) &&
-	  (closure_arity_to_int(sc, f) == 2))
+      if ((!has_methods(func)) &&
+	  (closure_arity_to_int(sc, func) == 2))
 	{
-	  const s7_pointer body = closure_body(f);
-	  const bool safe_case = is_safe_closure(f);
+	  const s7_pointer body = closure_body(func);
+	  const bool safe_case = is_safe_closure(func);
 	  const int32_t hop = (is_immutable_and_stable(sc, head)) ? 1 : 0;
 	  const bool one_form = is_null(cdr(body));
 	  if (!one_form)
@@ -94459,68 +94459,64 @@ static bool op_unknown_aa(s7_scheme *sc)
 		{
 		  fx_annotate_arg(sc, body, sc->curlet);
 		  set_safe_optimize_op(code, hop + OP_SAFE_CLOSURE_AA_A);
-		  set_closure_one_form_fx_arg(f);
+		  set_closure_one_form_fx_arg(func);
 		}
 	  if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
-	  set_opt1_lambda_add(code, f);
+	  set_opt1_lambda_add(code, func);
 	  return(true);
 	}
       break;
 
     case T_CLOSURE_STAR:
-      if (!has_methods(f))
+      if (!has_methods(func))
 	{
-	  fixup_closure_star_aa(sc, f, code, (is_immutable_and_stable(sc, head)) ? 1 : 0);
-	  set_opt1_lambda_add(code, f);
+	  fixup_closure_star_aa(sc, func, code, (is_immutable_and_stable(sc, head)) ? 1 : 0);
+	  set_opt1_lambda_add(code, func);
 	}
       else set_optimize_op(code, OP_S_AA);
       return(true);
 
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
-      if (vector_rank(f) != 2)
-	return(fixup_unknown_op(sc, code, f, OP_S_AA));
-      return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_VECTOR_REF_AA));
+      if (vector_rank(func) != 2)
+	return(fixup_unknown_op(sc, code, func, OP_S_AA));
+      return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_VECTOR_REF_AA));
 
-    case T_PAIR:       return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_PAIR_REF_AA));
-    case T_HASH_TABLE: return(fixup_unknown_op(sc, code, f, OP_IMPLICIT_HASH_TABLE_REF_AA));
-    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
-    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_PAIR:       return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_PAIR_REF_AA));
+    case T_HASH_TABLE: return(fixup_unknown_op(sc, code, func, OP_IMPLICIT_HASH_TABLE_REF_AA));
+    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
+    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
 
     default: break;
     }
   if ((is_symbol(head)) &&
       (!is_slot(s7_slot(sc, head))))
     unbound_variable_error_nr(sc, head);
-  return(fixup_unknown_op(sc, code, f, OP_S_AA));
+  return(fixup_unknown_op(sc, code, func, OP_S_AA));
 }
 
-#if 0
 static bool is_normal_happy_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (!is_normal_symbol(sym))
     return(false);
-  /* if (!is_slot(s7_t_slot(sc, sym))) unbound_variable_error_nr(sc, sym); */ /* 25-Jun-25 */
+  if (!is_slot(s7_t_slot(sc, sym))) unbound_variable_error_nr(sc, sym);
   return(true);
 }
-#else
-#define is_normal_happy_symbol(Sc, Sym) is_normal_symbol(Sym)
-#endif
 
 static bool op_unknown_na(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function;
+  const s7_pointer code = sc->code, func = sc->last_function;
   const int32_t num_args = (is_pair(cdr(code))) ? opt3_arglen(cdr(code)) : 0;
 
-  if (!f) unbound_variable_error_nr(sc, car(sc->code));
-  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: %s %s\n", __func__, __LINE__, display_truncated(f), display_truncated(sc->code));
-  if (num_args == 0) return(fixup_unknown_op(sc, code, f, OP_S));  /* via op_closure*-fx where original had 0 args, safe case -> op_safe_closure*_0 */
+  if (!func) unbound_variable_error_nr(sc, car(sc->code));
+  if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: %s %s\n", __func__, __LINE__, display_truncated(func), display_truncated(sc->code));
+  if (num_args == 0) return(fixup_unknown_op(sc, code, func, OP_S));  /* via op_closure*-fx where original had 0 args, safe case -> op_safe_closure*_0 */
 
-  switch (type(f))
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, num_args)) break;
+      if (!c_function_is_aritable(func, num_args)) break;
     case T_C_RST_NO_REQ_FUNCTION:
-      if (is_safe_procedure(f))
+      if (is_safe_procedure(func))
 	{
 	  if (num_args == 3)
 	    {
@@ -94537,7 +94533,7 @@ static bool op_unknown_na(s7_scheme *sc)
 			if (is_proper_quote(sc, arg))
 			  quotes++;
 		      }}
-	      if (optimize_safe_c_func_three_args(sc, code, f, 0 /* hop */, pairs, symbols, quotes, sc->curlet) == opt_ok)
+	      if (optimize_safe_c_func_three_args(sc, code, func, 0 /* hop */, pairs, symbols, quotes, sc->curlet) == opt_ok)
 		return(true);
 	      set_opt3_pair(cdr(code), cdddr(code));
 	      set_opt3_pair(code, cddr(code));
@@ -94545,19 +94541,19 @@ static bool op_unknown_na(s7_scheme *sc)
 	    }
 	  else set_safe_optimize_op(code, (num_args == 4) ? OP_SAFE_C_4A : OP_SAFE_C_NA);
 	}
-      else set_safe_optimize_op(code, (is_semisafe(f)) ? OP_CL_NA : OP_C_NA);
+      else set_safe_optimize_op(code, (is_semisafe(func)) ? OP_CL_NA : OP_C_NA);
       fx_annotate_args(sc, cdr(code), sc->curlet);
-      set_class_and_fn_proc(code, f);
+      set_class_and_fn_proc(code, func);
       return(true);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) &&
-	  (closure_arity_to_int(sc, f) == num_args))
+      if ((!has_methods(func)) &&
+	  (closure_arity_to_int(sc, func) == num_args))
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
 	  if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
-	  if (is_safe_closure(f))
+	  if (is_safe_closure(func))
 	    {
 	      if (num_args != 3)
 		set_safe_optimize_op(code, hop + OP_SAFE_CLOSURE_NA);
@@ -94579,19 +94575,19 @@ static bool op_unknown_na(s7_scheme *sc)
 		  if (is_normal_happy_symbol(sc, caddr(code)))
 		    set_safe_optimize_op(code, hop + OP_CLOSURE_ASA);
 		  else set_safe_optimize_op(code, hop + ((is_normal_happy_symbol(sc, cadddr(code))) ? OP_CLOSURE_AAS : OP_CLOSURE_3A));
-	  set_opt1_lambda_add(code, f);
+	  set_opt1_lambda_add(code, func);
 	  return(true);
 	}
-      if (is_symbol(closure_pars(f)))
+      if (is_symbol(closure_pars(func)))
 	{
-	  optimize_closure_sym(sc, code, f, 0, num_args, sc->curlet);
+	  optimize_closure_sym(sc, code, func, 0, num_args, sc->curlet);
 	  if (optimize_op(code) == OP_ANY_CLOSURE_SYM) return(true);
 	}
       break;
 
     case T_CLOSURE_STAR:
-      if ((!has_methods(f)) &&
-	  ((closure_star_arity_to_int(sc, f) < 0) || ((closure_star_arity_to_int(sc, f) * 2) >= num_args)))
+      if ((!has_methods(func)) &&
+	  ((closure_star_arity_to_int(sc, func) < 0) || ((closure_star_arity_to_int(sc, func) * 2) >= num_args)))
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  if (num_args > 0)
@@ -94600,21 +94596,21 @@ static bool op_unknown_na(s7_scheme *sc)
 	      fx_annotate_args(sc, cdr(code), sc->curlet);
 	      if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
 	    }
-	  if (is_safe_closure(f))
+	  if (is_safe_closure(func))
 	    switch (num_args)
 	      {
-	      case 0: return(fixup_unknown_op(sc, code, f, hop + OP_SAFE_CLOSURE_STAR_NA_0));
-	      case 1: return(fixup_unknown_op(sc, code, f, hop + OP_SAFE_CLOSURE_STAR_NA_1));
-	      case 2: return(fixup_unknown_op(sc, code, f, hop + OP_SAFE_CLOSURE_STAR_NA_2));
-	      case 3: if (closure_star_arity_to_int(sc, f) == 3) return(fixup_unknown_op(sc, code, f, OP_SAFE_CLOSURE_STAR_3A));
-	      default: return(fixup_unknown_op(sc, code, f, hop + OP_SAFE_CLOSURE_STAR_NA));
+	      case 0: return(fixup_unknown_op(sc, code, func, hop + OP_SAFE_CLOSURE_STAR_NA_0));
+	      case 1: return(fixup_unknown_op(sc, code, func, hop + OP_SAFE_CLOSURE_STAR_NA_1));
+	      case 2: return(fixup_unknown_op(sc, code, func, hop + OP_SAFE_CLOSURE_STAR_NA_2));
+	      case 3: if (closure_star_arity_to_int(sc, func) == 3) return(fixup_unknown_op(sc, code, func, OP_SAFE_CLOSURE_STAR_3A));
+	      default: return(fixup_unknown_op(sc, code, func, hop + OP_SAFE_CLOSURE_STAR_NA));
 	      }
-	  return(fixup_unknown_op(sc, code, f, hop + OP_CLOSURE_STAR_NA));
+	  return(fixup_unknown_op(sc, code, func, hop + OP_CLOSURE_STAR_NA));
 	}
       break;
 
-    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
-    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
+    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
       /* implicit vector doesn't happen */
 
     default: break;
@@ -94626,46 +94622,47 @@ static bool op_unknown_na(s7_scheme *sc)
 
 static bool op_unknown_np(s7_scheme *sc)
 {
-  const s7_pointer code = sc->code, f = sc->last_function, head = car(sc->code);
+  const s7_pointer code = sc->code, func = sc->last_function, head = car(sc->code);
   const int32_t num_args = (is_pair(cdr(code))) ? opt3_arglen(cdr(code)) : 0;
 
-  if (!f) unbound_variable_error_nr(sc, head);
+  if (!func) unbound_variable_error_nr(sc, head);
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: %s %s %s\n",
-			     __func__, __LINE__, display_truncated(f), type_name(sc, f, no_article), display_truncated(sc->code));
-  switch (type(f))
+			     __func__, __LINE__, display_truncated(func), type_name(sc, func, no_article), display_truncated(sc->code));
+  switch (type(func))
     {
     case T_C_FUNCTION:
-      if (!c_function_is_aritable(f, num_args)) break;
+      if (!c_function_is_aritable(func, num_args)) break;
     case T_C_RST_NO_REQ_FUNCTION:
       if (num_args == 1)
-	set_any_c_np(sc, f, code, sc->curlet, num_args, (is_safe_procedure(f)) ? OP_SAFE_C_P : OP_C_P);
+	set_any_c_np(sc, func, code, sc->curlet, num_args, (is_safe_procedure(func)) ? OP_SAFE_C_P : OP_C_P);
       else
-	if ((num_args == 2) && (is_safe_procedure(f)))
+	if ((num_args == 2) && (is_safe_procedure(func)))
 	  {
-	    set_any_c_np(sc, f, code, sc->curlet, 2, OP_SAFE_C_PP);
-	    opt_sp_1(sc, c_function_call(f), code);
+	    set_any_c_np(sc, func, code, sc->curlet, 2, OP_SAFE_C_PP);
+	    opt_sp_1(sc, c_function_call(func), code);
 	  }
 	else
 	  if ((num_args == 3) &&
-	      ((is_safe_procedure(f)) ||
-	       ((is_semisafe(f)) &&
+	      ((is_safe_procedure(func)) ||
+	       ((is_semisafe(func)) &&
 		(((head != sc->assoc_symbol) && (head != sc->member_symbol)) ||
 		 (unsafe_is_safe(sc, cadddr(code), sc->curlet))))))
-	    set_any_c_np(sc, f, code, sc->curlet, 3, OP_SAFE_C_3P);
-	  else set_any_c_np(sc, f, code, sc->curlet, num_args, OP_ANY_C_NP);
+	    set_any_c_np(sc, func, code, sc->curlet, 3, OP_SAFE_C_3P);
+	  else set_any_c_np(sc, func, code, sc->curlet, num_args, OP_ANY_C_NP);
       return(true);
 
     case T_CLOSURE:
-      if ((!has_methods(f)) &&
-	  (closure_arity_to_int(sc, f) == num_args)) /* if values clo as arg, we need to know how many values etc */
+      if ((!has_methods(func)) &&
+	  (closure_arity_to_int(sc, func) == num_args)) /* if values clo as arg, we need to know how many values etc */
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, head)) ? 1 : 0;
+	  const bool safe_case = is_safe_closure(func);
 	  switch (num_args)
 	    {
 	    case 1:
-	      if (is_safe_closure(f))
+	      if (safe_case)
 		{
-		  const s7_pointer body = closure_body(f);
+		  const s7_pointer body = closure_body(func);
 		  if ((is_null(cdr(body))) && (is_fxable(sc, car(body))))
 		    {
 		      set_optimize_op(code, hop + OP_SAFE_CLOSURE_P_A);
@@ -94674,7 +94671,7 @@ static bool op_unknown_np(s7_scheme *sc)
 		  else set_optimize_op(code, hop + OP_SAFE_CLOSURE_P);
 		}
 	      else set_optimize_op(code, hop + OP_CLOSURE_P);
-	      set_opt1_lambda_add(code, f); /* added 8-Jun-22 */
+	      set_opt1_lambda_add(code, func); /* added 8-Jun-22 */
 	      set_opt3_arglen(cdr(code), 1);
 	      set_unsafely_optimized(code);
 	      break;
@@ -94683,38 +94680,38 @@ static bool op_unknown_np(s7_scheme *sc)
 	      if (is_fxable(sc, cadr(code)))
 		{
 		  fx_annotate_arg(sc, cdr(code), sc->curlet);
-		  set_optimize_op(code, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_AP : OP_CLOSURE_AP));
+		  set_optimize_op(code, hop + ((safe_case) ? OP_SAFE_CLOSURE_AP : OP_CLOSURE_AP));
 		}
 	      else
 		if (is_fxable(sc, caddr(code)))
 		  {
 		    fx_annotate_arg(sc, cddr(code), sc->curlet);
-		    set_optimize_op(code, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_PA : OP_CLOSURE_PA));
+		    set_optimize_op(code, hop + ((safe_case) ? OP_SAFE_CLOSURE_PA : OP_CLOSURE_PA));
 		  }
-		else set_optimize_op(code, hop + ((is_safe_closure(f)) ? OP_SAFE_CLOSURE_PP : OP_CLOSURE_PP));
-	      set_opt1_lambda_add(code, f);  /* added 8-Jun-22 */
-	      set_opt3_arglen(cdr(code), 2); /* for later op_unknown_np */
+		else set_optimize_op(code, hop + ((safe_case) ? OP_SAFE_CLOSURE_PP : OP_CLOSURE_PP));
+	      set_opt1_lambda_add(code, func);  /* added 8-Jun-22 */
+	      set_opt3_arglen(cdr(code), 2);    /* for later op_unknown_np */
 	      set_unsafely_optimized(code);
 	      break;
 
-	    case 3:  set_any_closure_np(sc, f, code, sc->curlet, 3, hop + OP_ANY_CLOSURE_3P);        break;
-	    case 4:  set_any_closure_np(sc, f, code, sc->curlet, 4, hop + OP_ANY_CLOSURE_4P);        break;
-	    default: set_any_closure_np(sc, f, code, sc->curlet, num_args, hop + OP_ANY_CLOSURE_NP); break;
+	    case 3:  set_any_closure_np(sc, func, code, sc->curlet, 3, hop + OP_ANY_CLOSURE_3P);        break;
+	    case 4:  set_any_closure_np(sc, func, code, sc->curlet, 4, hop + OP_ANY_CLOSURE_4P);        break;
+	    default: set_any_closure_np(sc, func, code, sc->curlet, num_args, hop + OP_ANY_CLOSURE_NP); break;
 	    }
 	  return(true);
 	}
       break;
 
       /* PERHAPS: T_CLOSURE_STAR? */
-    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_D, f)));
-    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, f, fixup_macro_d(sc, OP_MACRO_STAR_D, f)));
+    case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
+    case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
     }
   return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
 }
 
-static bool unknown_any(s7_scheme *sc, s7_pointer f, s7_pointer code)
+static bool unknown_any(s7_scheme *sc, s7_pointer func, s7_pointer code)
 {
-  sc->last_function = f;
+  sc->last_function = func;
   if (is_null(cdr(code))) return(op_unknown(sc));
   if ((is_null(cddr(code))) && (is_normal_symbol(cadr(code)))) return(op_unknown_s(sc));
   set_opt3_arglen(cdr(code), proper_list_length(cdr(code)));
@@ -101522,6 +101519,7 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * for immutable... error, would be nice to give location of setting
  *
  * function|format-match
  * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter

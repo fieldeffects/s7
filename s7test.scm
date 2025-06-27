@@ -56483,6 +56483,10 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 	     (> a b))))
   (test x #f))
 
+(let ()
+  (define (f) (let-temporarily ((___asdf___ 32)) (+ 1 2)))
+  (catch #t f (lambda args args))
+  (test (f) 'error)) ; s7_slot is_slot check op_let_temp_1
 
 
 ;;; --------------------------------------------------------------------------------
