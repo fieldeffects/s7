@@ -5,6 +5,7 @@
 (when (provided? 'number-separator) (set! (*s7* 'number-separator) #\,))
 ;(set! (*s7* 'gc-stats) 4) ; stack-stats
 (set! (*s7* 'float-format-precision) 4)
+(set! *stdin* #f)
 
 (unless (defined? 'fuzzies)
   (define fuzzies 100000))
@@ -43,15 +44,14 @@
 	(time.free p)
 	(substring timestr 0 len)))))
 
-#|
+
 (define (memory-rusage)
   (with-let (sublet *libc*)
     (let ((v (rusage.make)))
       (getrusage RUSAGE_SELF v)
       (let ((mem (rusage.ru_maxrss v)))
 	(free v)
-	mem)))) ; 99 414 [016] -- this is in kbytes
-|#
+	(/ mem 1024.0))))) ; this is in mbytes
 
 (define (cycler size)
   (let ((cp-lst (make-list 3 #f))
@@ -161,6 +161,7 @@
 (set! (*s7* 'max-vector-length) 10000)
 (set! (*s7* 'max-vector-dimensions) 10)
 (set! (*s7* 'autoloading?) #f)
+(set! (*s7* 'muffle-warnings?) #t)
 (set! (*s7* 'equivalent-float-epsilon) 1.0e-6)
 (set! (current-output-port) #f)
 
@@ -242,8 +243,8 @@
 						 (cons eqf mapf))))
 			   (last-key #f))
 		       (define (valtyp val)
-			 (or (memq last-key '(#f v1))
-			     (and (eq? last-key 'v2)
+			 (or (memq last-key '(#f V_1))
+			     (and (eq? last-key 'V_2)
 				  (<= 0 val 32))))
 		       (define (keytyp key)
 			 (set! last-key key)
@@ -960,7 +961,7 @@
 			  'set! ; this can clobber stuff making recreating a bug tricky
 			  'set-car!
 			  ;'call-with-output-file 'with-output-to-file
-			  ;'read-char 'read-byte 'read-line 'read-string 'read ; stdin=>hangs
+			  'read-char 'read-byte 'read-line 'read-string 'read ; stdin=>hangs (but now it is #f)
 			  'checked-read-char 'checked-read-line 'checked-read-string 'checked-read-byte ;'checked-read
 			  'checked-reverse! 'checked-port-line-number 'checked-*function*
 			  'close-input-port
@@ -968,7 +969,7 @@
 			  ;'set-current-input-port ; -- collides with rd8 etc
                           ;'set-cdr! ; can create cyclic code
                           ;'unlet ;-- spurious diffs
-                          ;'port-line-number ;-- too many spurious diffs
+                          'port-line-number ;-- too many spurious diffs
 			  ;'load  ; -- (load (port-filename)) ;'current-error-port ;-- spurious output ; (load <any string>) etc
 			  ;'close-output-port
 			  'hash-table ; -- handled as equivalent via checked-hash-table
@@ -1018,7 +1019,7 @@
 			  'random-state? 'throw 'float-vector-set! 'make-iterator 'complex 'complex-vector-set!
 			  'let-ref 'int-vector 'aritable? 'gensym? 'syntax? 'iterator-at-end? 'let? 'gensym
 			  'subvector 'float-vector 'iterator-sequence 'getenv 'float-vector-ref 'complex-vector 'complex-vector-ref
-			  'cyclic-sequences 'let->list
+			  'cyclic-sequences ;'let->list ; with let extensions this complains too much
 			  ;'checked-linter
 
 			  'setter 'int-vector?
@@ -1040,7 +1041,7 @@
 			  'checked-pp
 			  's7-undefined-identifier-warnings
 			  's7-profile-info
-			  's7-autoloading?
+			  ;'s7-autoloading?
 			  's7-safety
 			  's7-c-types
 			  's7-initial-string-port-length 's7-history-size
@@ -1100,9 +1101,10 @@
                           ;'function-open-output 'function-open-input 'function-get-output 'function-close-output ;see s7test, not set up for t725
 
 			  'symbol-initial-value
-			  'swap!
+			  ;'swap!
 			  'continuer
 			  'recall1 'recall2
+			  '_asdf_
 			  ))
 
       (args (vector "-123" "1234" "-3/4" "-1" "1/2" "1+i" "1-i" "0+i" "0-i" "(expt 2 32)" "4294967297" "1001" "10001"
@@ -1239,7 +1241,7 @@
 		    ;"(+ 10 (random 90))" ; number->string so lengths differ
 		    "(random 1)" "(random 0)" "(random -1)"
 		    ;"(else ())" "(else (f x) B)"
-		    "(else)"
+		    "(else)" "'__asdf__" "___asdf___" "(+ 1 ____asdf____)"
 		    "else" "x" "i" "j" "(+ x 1)" "(+ 1/2 x)" "(abs x)" "(+ x 1 2+i)" "(* 2 x 3.0 4)" "((x 1234))" "((x 1234) (y 1/2))" "'x" "(x 1)"
 		    "_undef_" "(begin |undef1|)" "(setter 'x)" "(setter 'i)"
 
@@ -1397,7 +1399,7 @@
 		    "(begin (define (f x) (+ x 1)) (define (g x) (f x)) (define (f x) (+ x 2)) (g 1))"
 ;#|
 		    "(*s7* 'accept-all-keyword-arguments)"
-		    "(*s7* 'autoloading?)"
+		    ;"(*s7* 'autoloading?)" ; require warnings
 		    "(*s7* 'bignum-precision)"
 		    ;"(*s7* 'catches)"
 		    ;"(*s7* 'cpu-time)"
@@ -1418,14 +1420,16 @@
 		    "(*s7* 'gc-resize-heap-by-4-fraction)"
 		    "(*s7* 'gc-resize-heap-fraction)"
 		    ;"(*s7* 'gc-stats)"
-		    "(*s7* 'gc-temps-size)"
+		    ;"(*s7* 'gc-temps-size)" ; almost equivalent to calling (gc) anywhere (set! (*s7* 'gc-temps-size) 2)
 		    ;"(*s7* 'gc-total-freed)"
 		    "(*s7* 'hash-table-float-epsilon)"
+		    ;"(*s7* 'hash-table-missing-key-value)" ; needs GC protection
 		    "(*s7* 'heap-size)"
 		    ;"(*s7* 'history)"
 		    "(*s7* 'history-enabled)"
 		    ;"(*s7* 'history-size)" ; if 1M, tests slow down to a near halt clearing history
 		    "(*s7* 'initial-string-port-length)"
+		    ;"(*s7* 'iterator-at-end-value)" ; needs GC protection
 		    "(*s7* 'major-version)"
 		    ;"(*s7* 'max-heap-size)"
 		    ;"(*s7* 'max-list-length)"
@@ -1434,11 +1438,12 @@
 		    ;"(*s7* 'max-string-length)"
 		    ;"(*s7* 'max-vector-dimensions)"
 		    ;"(*s7* 'max-vector-length)"
-		    "(*s7* 'memory-usage)"
+		    ;"(*s7* 'memory-usage)" ; much printout
+		    ;"(memory-rusage)"
 		    "(*s7* 'minor-version)"
 		    ;"(*s7* 'most-negative-fixnum)"
 		    ;"(*s7* 'most-positive-fixnum)"
-		    "(*s7* 'muffle-warnings?)"
+		    ;"(*s7* 'muffle-warnings?)" ; require warnings
 		    (reader-cond ((provided? 'number-separator) "(*s7* 'number-separator)"))
 		    "(*s7* 'openlets)"
 		    "(*s7* 'output-file-port-length)"
@@ -1458,9 +1463,9 @@
 		    ;"(*s7* 'undefined-identifier-warnings)" ; infinite output
 		    "(*s7* 'version)"
 		    ;"(let->list *s7*)" ; to much uninteresting output
-		    "(make-iterator *s7*)"
-		    "(make-iterator (rootlet))"
-		    "(make-iterator (symbol-table))"
+		    ;"(make-iterator *s7*)"
+		    ;"(make-iterator (rootlet))"
+		    ;"(make-iterator (symbol-table))"
 ;|#
 		    #f #f #f ; cyclic here (see get-arg)
 		    ))
@@ -1532,16 +1537,16 @@
                     (lambda (s) (string-append "(_ft2_ " s ")")))
 	      (list (lambda (s) (string-append "(_rd3_ " s ")"))
                     (lambda (s) (string-append "(_rd4_ " s ")")))
-	      (list (lambda (s) (string-append "(_rd5_ " s ")"))
-                    (lambda (s) (string-append "(_rd6_ " s ")")))
+;	      (list (lambda (s) (string-append "(_rd5_ " s ")"))
+;                    (lambda (s) (string-append "(_rd6_ " s ")")))
 ;	      (list (lambda (s) (string-append "(_rd7_ " s ")"))
 ;                    (lambda (s) (string-append "(_rd8_ " s ")")))
 ;	      (list (lambda (s) (string-append "(format #f \"~S\" (list " s "))"))
 ;		    (lambda (s) (string-append "(object->string (list " s "))")))
 ;	      (list (lambda (s) (string-append "(_wr1_ " s ")"))
 ;                    (lambda (s) (string-append "(_wr2_ " s ")")))
-	      (list (lambda (s) (string-append "(_wr3_ " s ")"))
-                    (lambda (s) (string-append "(_wr4_ " s ")")))
+;	      (list (lambda (s) (string-append "(_wr3_ " s ")"))
+;                   (lambda (s) (string-append "(_wr4_ " s ")")))
 	      (list (lambda (s) (string-append "(vector " s ")"))
                     (lambda (s) (string-append "(apply vector (list " s "))")))
 	      (list (lambda (s) (string-append "(hash-table 'a " s ")"))
