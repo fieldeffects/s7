@@ -45078,7 +45078,7 @@ who says the continuation has to restart the map from the top?
 ;;; throw
 (test (catch 'xyzzy (lambda () (throw 'xyzzy 123)) (lambda args args)) '(xyzzy (123))) ; catch_1_function
 
-(define (catch-test sym)
+(define (catch-test-2 sym)
   (let ((errs ()))
     (catch 'a1
 	 (lambda ()
@@ -45103,12 +45103,12 @@ who says the continuation has to restart the map from the top?
 	   'a1))
     errs))
 
-(test (catch-test 'a1) '(a1))
-(test (catch-test 'a2) '(a2))
-(test (catch-test 'a3) '(a3))
-(test (catch-test 'a4) '(a4))
+(test (catch-test-2 'a1) '(a1))
+(test (catch-test-2 'a2) '(a2))
+(test (catch-test-2 'a3) '(a3))
+(test (catch-test-2 'a4) '(a4))
 
-(define (catch-test-1 sym)
+(define (catch-test-3 sym)
   (let ((errs ()))
     (catch 'a1
 	 (lambda ()
@@ -45136,10 +45136,10 @@ who says the continuation has to restart the map from the top?
 	   'a1))
     errs))
 
-(test (catch-test-1 'a1) '(a1))
-(test (catch-test-1 'a2) '(a1 a2))
-(test (catch-test-1 'a3) '(a1 a2 a3))
-(test (catch-test-1 'a4) '(a1 a2 a3 a4))
+(test (catch-test-3 'a1) '(a1))
+(test (catch-test-3 'a2) '(a1 a2))
+(test (catch-test-3 'a3) '(a1 a2 a3))
+(test (catch-test-3 'a4) '(a1 a2 a3 a4))
 
 (test (catch #t (catch #t (lambda () (throw 'oops)) (lambda args (lambda () 1))) (lambda args 'error)) 1)
 (test ((catch #t (lambda () (throw 'oops)) (lambda args (lambda () 1)))) 1)
