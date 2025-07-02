@@ -43836,6 +43836,17 @@ who says the continuation has to restart the map from the top?
   (test (gensym? g) #t)
   (test (gensym? g g) 'error))
 
+(when full-s7test
+  (let ()
+    (define (f)
+      (do ((i 0 (+ i 1)))
+	  ((= i 1000000))
+        (gensym)))
+    (do ((i 0 (+ i 1))) ((= i 10)) (f)) ; test GC etc
+    (gc)
+    (display (*s7* 'memory-usage))
+    (newline)))
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; provided?

@@ -2007,6 +2007,7 @@ static void init_types(void)
   static s7_pointer check_ref_exs(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_ref_out(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_ref_sln(s7_pointer p, const char *func, int32_t line);
+  static s7_pointer check_ref_syng(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line);
@@ -2080,6 +2081,7 @@ static void init_types(void)
   #define T_Str(P) check_ref_one(P, T_STRING,            __func__, __LINE__, "sweep", NULL)
   #define T_SVec(P) check_ref_svec(P,                    __func__, __LINE__)                /* subvector */
   #define T_Sym(P) check_ref_one(P, T_SYMBOL,            __func__, __LINE__, "sweep", "remove_gensym_from_symbol_table")
+  #define T_Syng(P) check_ref_syng(P,                    __func__, __LINE__)
   #define T_Syn(P) check_ref_one(P, T_SYNTAX,            __func__, __LINE__, NULL, NULL)
   #define T_Undf(P) check_ref_one(P, T_UNDEFINED,        __func__, __LINE__, "sweep", NULL)
   #define T_Vec(P) check_ref_vec(P,                      __func__, __LINE__)                /* any vector */
@@ -2145,6 +2147,7 @@ static void init_types(void)
   #define T_Str(P)  P
   #define T_SVec(P) P
   #define T_Sym(P)  P
+  #define T_Syng(P) P
   #define T_Syn(P)  P
   #define T_Undf(P) P
   #define T_Vec(P)  P
@@ -3224,7 +3227,8 @@ static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func
 
 #define is_symbol(p)                   (type(p) == T_SYMBOL)
 #define is_normal_symbol(p)            ((is_symbol(p)) && (!is_keyword(p)))  /* ((full_type(p) & (0xff | T_KEYWORD)) == T_SYMBOL) is exactly the same speed */
-#define is_safe_symbol(p)              ((is_symbol(p)) && (is_slot(s7_slot(sc, p))))
+#define is_bound_symbol(Sc, p)         (is_slot(s7_slot(Sc, p))) /* (s7_slot(Sc, p) != sc->undefined) is the same speed apparently */
+#define is_safe_symbol(Sc, p)          ((is_symbol(p)) && (is_bound_symbol(Sc, p)))
 #define symbol_name_cell(p)            T_Str((T_Sym(p))->object.sym.name)
 #define symbol_set_name_cell(p, S)     (T_Sym(p))->object.sym.name = T_Str(S)
 #define symbol_name(p)                 string_value(symbol_name_cell(p))
@@ -3251,10 +3255,10 @@ static void symbol_set_id(s7_pointer p, s7_int id)
  */
 #define symbol_info(p)                 (symbol_name_cell(p))->object.string.block
 #define symbol_type(p)                 (block_size(symbol_info(p)) & 0xff)                    /* boolean function bool type */
-#define symbol_set_type(p, Type)       block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff) | ((Type) & 0xff))
+#define symbol_set_type(p, Type)       block_size(symbol_info(T_Syng(p))) = ((block_size(symbol_info(p)) & ~0xff) | ((Type) & 0xff))
 #define symbol_clear_type(p)           block_size(symbol_info(p)) = 0
-#define starlet_symbol_id(p)           ((uint8_t)((block_size(symbol_info(p)) >> 8) & 0xff))  /* *s7* id */
-#define starlet_symbol_set_id(p, F)    block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
+#define starlet_symbol_id(p)           ((uint8_t)((block_size(symbol_info(T_Syng(p))) >> 8) & 0xff))  /* *s7* id */
+#define starlet_symbol_set_id(p, F)    block_size(symbol_info(T_Syng(p))) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
 
 #define REPORT_ROOTLET_REDEF 0
 #if REPORT_ROOTLET_REDEF
@@ -3291,7 +3295,8 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 #define small_symbol_tag(p)            (T_Sym(p))->object.sym.small_symbol_tag
 #define set_small_symbol_tag(p, Val)   (T_Sym(p))->object.sym.small_symbol_tag = Val
 #define symbol_shadows(p)              symbol_info(p)->ln.iter_or_size
-#define symbol_set_shadows(p, Val)     symbol_info(p)->ln.iter_or_size = Val
+#define symbol_set_shadows(p, Val)     symbol_info(p)->ln.iter_or_size = Val /* checked in new_symbol that it's 0 for a gensym */
+#define symbol_clear_shadows(p)        symbol_info(p)->ln.iter_or_size = 0
 
 #define symbol_ctr(p)                  (T_Sym(p))->object.sym.ctr            /* needs to be in the symbol object (not symbol_info) for speed */
 #define symbol_clear_ctr(p)            (T_Sym(p))->object.sym.ctr = 0        /* used only to set initial ctr value */
@@ -3308,6 +3313,10 @@ static void symbol_set_id(s7_pointer p, s7_int id)
 #define symbol_set_local_slot_unincremented(Symbol, Id, Slot) \
   do {set_local_slot(Symbol, Slot); symbol_set_id(Symbol, Id);} while (0)
 /* set slot before id in case Slot is an expression that tries to find the current Symbol slot (using its old Id obviously) */
+
+/* block_index(symbol_info()) is free. We won't deallocate a symbol unless it is a gensym.  remove_gensym_from_symbol_table could be opt'd by using this as the location.
+ * high bits of block_size(symbol_info()) might be free.  Maybe use the gensym block instead?
+ */
 
 #define is_slot(p)                     (type(p) == T_SLOT)
 #define slot_symbol(p)                 T_Sym((T_Slt(p))->object.slt.sym)
@@ -5443,6 +5452,18 @@ static s7_pointer check_ref_sln(s7_pointer p, const char *func, int32_t line)
   typ = unchecked_type(p);
   if ((typ != T_SLOT) && (typ != T_UNDEFINED)) /* unset slots are #<undefined> */
     complain(cur_sc, "%s%s[%d]: slot is %s (%s)%s?\n", p, func, line, typ);
+  return(p);
+}
+
+static s7_pointer check_ref_syng(s7_pointer p, const char *func, int32_t line)
+{
+  uint8_t typ = unchecked_type(p);
+  if (typ != T_SYMBOL)
+    {fprintf(stderr, "%s%s[%d]: want symbol, got %s%s\n", bold_text, func, line, checked_type_name(cur_sc, typ), unbold_text); if (cur_sc->stop_at_error) abort();}
+  if (is_keyword(p))
+    {fprintf(stderr, "%s%s[%d]: got keyword%s\n", bold_text, func, line, unbold_text); if (cur_sc->stop_at_error) abort();}
+  if (is_gensym(p))
+    {fprintf(stderr, "%s%s[%d]: got gensym%s\n", bold_text, func, line, unbold_text); if (cur_sc->stop_at_error) abort();}
   return(p);
 }
 
@@ -8905,7 +8926,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->undefined);
   set_big_symbol_tag(new_sym, 0);
   set_small_symbol_tag(new_sym, 0);
-  symbol_set_shadows(new_sym, 0);
+  symbol_clear_shadows(new_sym);
   symbol_clear_ctr(new_sym); /* alloc_symbol uses malloc */
   symbol_clear_type(new_sym);
 
@@ -8935,6 +8956,19 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   pair_set_raw_hash(p, hash);
   pair_set_raw_len(p, (s7_uint)len); /* symbol name length, so it ought to fit! */
   pair_set_raw_name(p, string_value(str));
+
+#if 0
+  { /* high 6 bytes are probably unused, and index */
+    uint32_t high_bits = block_size(symbol_info(new_sym)) >> 32;
+    int32_t index = block_index(symbol_info(new_sym));
+    if (high_bits != 0) fprintf(stderr, "%x ", high_bits);
+    /* for use of index, need this above:
+     * block_set_index(symbol_info(new_sym), location); symbol_location(new_sym), if gensym clear before free, or use only if not gensym
+     *    or use sz bits instead -- only useful in remove_gensym_from_symbol_table.
+     * if (index != location) fprintf(stderr, "index: %d ", index);
+     */
+  }
+#endif
   return(new_sym);
 }
 
@@ -9154,7 +9188,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
       symbol_clear_ctr(new_gensym);
       set_big_symbol_tag(new_gensym, 0);
       set_small_symbol_tag(new_gensym, 0);
-      symbol_set_shadows(new_gensym, 0);
+      symbol_clear_shadows(new_gensym);
       symbol_clear_type(new_gensym);
       gensym_block(new_gensym) = b;
 
@@ -9516,7 +9550,7 @@ static /* inline */ void clear_small_symbol_set(s7_scheme *sc)
 
 static s7_pointer add_symbol_to_big_symbol_set(s7_scheme *sc, s7_pointer sym)
 {
-  if (symbol_is_in_big_symbol_set(sc, sym)) symbol_shadows(sym)++; else symbol_set_shadows(sym, 0);
+  if (symbol_is_in_big_symbol_set(sc, sym)) symbol_shadows(sym)++; else symbol_clear_shadows(sym);
   set_big_symbol_tag(sym, sc->big_symbol_tag);
   return(sym);
 }
@@ -11478,7 +11512,7 @@ static bool do_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
 {
   return((is_slot(global_slot(sym))) ||
 	 (direct_assq(sym, e)) ||
-	 (is_slot(s7_slot(sc, sym))));
+	 (is_bound_symbol(sc, sym)));
 }
 
 static bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
@@ -11487,7 +11521,7 @@ static bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
     return(true);
   if (e == sc->rootlet)
     return(false);
-  return((!is_with_let_let(e)) && (is_slot(s7_slot(sc, sym))));
+  return((!is_with_let_let(e)) && (is_bound_symbol(sc, sym)));
 }
 
 static bool let_symbol_is_safe_or_listed(s7_scheme *sc, s7_pointer sym, s7_pointer e)
@@ -11500,7 +11534,7 @@ static bool let_star_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
 {
   return((symbol_is_in_big_symbol_set(sc, sym)) ||
 	 (is_slot(global_slot(sym))) ||
-	 ((is_let(e)) && (!is_with_let_let(e)) && (is_slot(s7_slot(sc, sym)))));
+	 ((is_let(e)) && (!is_with_let_let(e)) && (is_bound_symbol(sc, sym))));
 }
 
 static bool pair_symbol_is_safe(s7_scheme *unused_sc, s7_pointer sym, s7_pointer e)
@@ -11963,7 +11997,7 @@ Only the let is searched if ignore-globals is #t."
       if (is_slot(symbol_to_local_slot(sc, sym, T_Let(e)))) return(sc->T);
       return((ignore_globals == sc->T) ? sc->F : make_boolean(sc, is_slot(global_slot(sym))));
     }
-  return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_slot(s7_slot(sc, sym))));
+  return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_bound_symbol(sc, sym)));
 }
 
 static s7_pointer g_is_defined_in_unlet(s7_scheme *sc, s7_pointer args)
@@ -12004,13 +12038,13 @@ bool s7_is_defined(s7_scheme *sc, const char *name)
 {
   s7_pointer symbol = s7_symbol_table_find_name(sc, name);
   if (!symbol) return(false);
-  return(is_slot(s7_slot(sc, symbol)));
+  return(is_bound_symbol(sc, symbol));
 }
 
 static bool is_defined_b_7p(s7_scheme *sc, s7_pointer sym)
 {
   if (!is_symbol(sym)) return(method_or_bust(sc, sym, sc->is_defined_symbol, set_plist_1(sc, sym), sc->type_names[T_SYMBOL], 1) != sc->F);
-  return(is_slot(s7_slot(sc, sym)));
+  return(is_bound_symbol(sc, sym));
 }
 
 static bool is_defined_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer e) {return(g_is_defined(sc, set_plist_2(sc, sym, e)) != sc->F);}
@@ -12689,7 +12723,7 @@ static bool check_for_dynamic_winds(s7_scheme *sc, s7_pointer cont)
 	  break;
 
 	case OP_LET_TEMP_S7_UNWIND:
-	  starlet_set_1(sc, T_Sym(stack_code(sc->stack, op_loc)), stack_args(sc->stack, op_loc));
+	  starlet_set_1(sc, T_Syng(stack_code(sc->stack, op_loc)), stack_args(sc->stack, op_loc));
 	  break;
 
 	case OP_LET_TEMP_S7_OPENLETS_UNWIND:
@@ -12917,7 +12951,7 @@ static void call_with_exit(s7_scheme *sc)
 	break;
 
       case OP_LET_TEMP_S7_UNWIND:
-	starlet_set_1(sc, T_Sym(stack_code(sc->stack, op_loc)), stack_args(sc->stack, op_loc));
+	starlet_set_1(sc, T_Syng(stack_code(sc->stack, op_loc)), stack_args(sc->stack, op_loc));
 	break;
 
       case OP_LET_TEMP_S7_OPENLETS_UNWIND:
@@ -54523,7 +54557,7 @@ static bool catch_let_temp_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_p
 
 static bool catch_let_temp_s7_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
 {
-  const s7_pointer symbol = T_Sym(stack_code(sc->stack, catch_loc));
+  const s7_pointer symbol = T_Syng(stack_code(sc->stack, catch_loc));
   if (SHOW_EVAL_OPS) fprintf(stderr, "catcher: %s\n", __func__);
   if (starlet_symbol_id(symbol) != sl_no_field) /* we could be unwinding from an error that the symbol is not defined in *s7*! */
     starlet_set_1(sc, symbol, stack_args(sc->stack, catch_loc));
@@ -73700,7 +73734,7 @@ static bool arg_findable(s7_scheme *sc, s7_pointer arg1, s7_pointer e)
 {
   if (pair_symbol_is_safe(sc, arg1, e)) return(true); /* includes global_slot check */
   return((!sc->in_with_let) &&
-	 (is_slot(s7_slot(sc, arg1))));
+	 (is_bound_symbol(sc, arg1)));
 }
 
 static bool symbol_is_safe(s7_scheme *sc, s7_pointer arg, s7_pointer e)
@@ -81071,7 +81105,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			set_opt3_pair(code, (not_case) ? cdadar(code) : cdar(code));
 		      }}}}}
   else /* test is symbol or constant, but constant here is nutty */
-    if (is_safe_symbol(test))
+    if (is_safe_symbol(sc, test))
       {
 	pair_set_syntax_op(form, choose_if_optc(IF_S, one_branch, reversed, not_case));
 	if (not_case) set_opt1_sym(code, cadar(code)); /* code is cdr(if...): ((not sym) ...) */
@@ -81179,7 +81213,7 @@ static void check_when(s7_scheme *sc)
   else
     {
       const s7_pointer test = car(code);
-      if (is_safe_symbol(test))
+      if (is_safe_symbol(sc, test))
 	{
 	  pair_set_syntax_op(form, OP_WHEN_S);
 	  set_opt2_con(form, cadr(code));
@@ -81311,7 +81345,7 @@ static void check_unless(s7_scheme *sc)
   if (is_null(cddr(code)))
     set_if_opts(sc, form, true, true);
   else
-    if (is_safe_symbol(car(code)))
+    if (is_safe_symbol(sc, car(code)))
       {
 	pair_set_syntax_op(form, OP_UNLESS_S);
 	set_opt2_con(form, cadr(code));
@@ -82801,7 +82835,7 @@ static void check_set(s7_scheme *sc)
 			    pair_set_syntax_op(form, OP_INCREMENT_BY_1);
 			  else
 			    if ((settee == caddr(value)) &&
-				(is_safe_symbol(cadr(value))) &&
+				(is_safe_symbol(sc, cadr(value))) &&
 				(car(value) == sc->cons_symbol))
 			      {
 				pair_set_syntax_op(form, OP_SET_CONS);
@@ -93912,7 +93946,7 @@ static bool fixup_unknown_op(s7_scheme *sc, s7_pointer code, s7_pointer func, op
 static bool unknown_unknown(s7_scheme *sc, s7_pointer code, opcode_t op)
 {
   if ((is_symbol(car(code))) &&
-      (!is_slot(s7_t_slot(sc, car(code)))))
+      (!is_bound_symbol(sc, car(code))))
     unbound_variable_error_nr(sc, car(code));
   set_optimize_op(code, op);
   return(true);
@@ -93981,7 +94015,7 @@ static bool op_unknown(s7_scheme *sc)
 
     default:
       if ((is_symbol(car(code))) &&
-	  (!is_slot(s7_slot(sc, car(code)))))
+	  (!is_bound_symbol(sc, car(code))))
 	unbound_variable_error_nr(sc, car(code));
     }
   return(fixup_unknown_op(sc, code, func, OP_S));
@@ -94077,7 +94111,7 @@ static bool op_unknown_s(s7_scheme *sc)
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
   if ((S7_DEBUGGING) && (!is_normal_symbol(cadr(code)))) fprintf(stderr, "%s[%d]: not a symbol: %s\n", __func__, __LINE__, display(code));
   if ((!is_any_macro(func)) &&   /* if func is a macro, its argument can be unbound legitimately */
-      (!is_slot(s7_slot(sc, cadr(code)))))
+      (!is_bound_symbol(sc, cadr(code))))
     return(unknown_unknown(sc, sc->code, (is_normal_symbol(cadr(sc->code))) ? OP_CLEAR_OPTS : OP_S_G));
   if ((is_unknopt(code)) && (!is_closure(func)))
     return(fixup_unknown_op(sc, code, func, OP_S_G));
@@ -94233,7 +94267,7 @@ static bool op_unknown_a(s7_scheme *sc)
     default: break;
     }
   if ((is_symbol(car(code))) &&
-      (!is_slot(s7_slot(sc, car(code)))))
+      (!is_bound_symbol(sc, car(code))))
     unbound_variable_error_nr(sc, car(code));
   return(fixup_unknown_op(sc, code, func, OP_S_A)); /* closure with methods etc */
 }
@@ -94247,11 +94281,11 @@ static bool op_unknown_gg(s7_scheme *sc)
 
   s1 = is_normal_symbol(cadr(code));
   if ((s1) &&
-      (!is_slot(s7_slot(sc, cadr(code)))))
+      (!is_bound_symbol(sc, cadr(code))))
     return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
   s2 = is_normal_symbol(caddr(code));
   if ((s2) &&
-      (!is_slot(s7_slot(sc, caddr(code)))))
+      (!is_bound_symbol(sc, caddr(code))))
     return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
 
   switch (type(func))
@@ -94380,7 +94414,7 @@ static bool op_unknown_ns(s7_scheme *sc)
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   for (s7_pointer arg = cdr(code); is_pair(arg); arg = cdr(arg))
-    if (!is_slot(s7_slot(sc, car(arg))))
+    if (!is_bound_symbol(sc, car(arg)))
       unbound_variable_error_nr(sc, car(arg));
 
   switch (type(func))
@@ -94518,7 +94552,7 @@ static bool op_unknown_aa(s7_scheme *sc)
     default: break;
     }
   if ((is_symbol(head)) &&
-      (!is_slot(s7_slot(sc, head))))
+      (!is_bound_symbol(sc, head)))
     unbound_variable_error_nr(sc, head);
   return(fixup_unknown_op(sc, code, func, OP_S_AA));
 }
@@ -94527,7 +94561,7 @@ static bool is_normal_happy_symbol(s7_scheme *sc, s7_pointer sym)
 {
   if (!is_normal_symbol(sym))
     return(false);
-  if (!is_slot(s7_t_slot(sc, sym))) unbound_variable_error_nr(sc, sym);
+  if (!is_bound_symbol(sc, sym)) unbound_variable_error_nr(sc, sym);
   return(true);
 }
 
@@ -101549,13 +101583,8 @@ int main(int argc, char **argv)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  * for immutable... error, would be nice to give location of setting
- * (s7_slot()==sc->undefined)?
- * t718 read
  *
  * function|format-match
- * bool ops return either #f or arg? (integer 1)->1, #t erases info unnecessarily, integer? as a filter
- *   (let ((y ...)) (set! x (and (integer? y) y))) -> (set! x (integer? ...))?
- *   (cond ((procedure? abs) => (lambda (f) (f -1))...))
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  * can start/end args be keyword/val? start_and_end 28297
  *   affects substring|vector, string|vector->list, fill!, copy, write-string [object->list?]
