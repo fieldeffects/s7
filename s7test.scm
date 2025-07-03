@@ -113671,9 +113671,8 @@ int main(void)
                           (lambda () (display 'quit) (newline)))");
 }
 /* gcc -o exiter exit.c s7.o -Wl,-export-dynamic -lm -I. -ldl */
-|#
 
-#|
+
 ;;; this hits the heap-overflow code, checking that we can actually keep going and run (*s7* 'memory-usage)
 (let-temporarily (((*s7* 'max-heap-size) (ash 1 20))
 		  ((*s7* 'max-list-length) (ash 1 24)))

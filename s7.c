@@ -2081,7 +2081,7 @@ static void init_types(void)
   #define T_Str(P) check_ref_one(P, T_STRING,            __func__, __LINE__, "sweep", NULL)
   #define T_SVec(P) check_ref_svec(P,                    __func__, __LINE__)                /* subvector */
   #define T_Sym(P) check_ref_one(P, T_SYMBOL,            __func__, __LINE__, "sweep", "remove_gensym_from_symbol_table")
-  #define T_Syng(P) check_ref_syng(P,                    __func__, __LINE__)
+  #define T_Syng(P) check_ref_syng(P,                    __func__, __LINE__)                /* symbol, but not keyword or gensym */
   #define T_Syn(P) check_ref_one(P, T_SYNTAX,            __func__, __LINE__, NULL, NULL)
   #define T_Undf(P) check_ref_one(P, T_UNDEFINED,        __func__, __LINE__, "sweep", NULL)
   #define T_Vec(P) check_ref_vec(P,                      __func__, __LINE__)                /* any vector */
@@ -3362,6 +3362,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #endif
 #define slot_end                       NULL
 #define is_slot_end(p)                 (!(p))
+#define curlet_has_slots(Sc)           tis_slot(let_slots(Sc->curlet))
 
 #define is_syntax(p)                   (type(p) == T_SYNTAX)
 #define syntax_symbol(p)               T_Sym((T_Syn(p))->object.syn.symbol)
@@ -6838,10 +6839,9 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	set_immutable_slot(slot);
       return(obj);  /* symbol is not set immutable ? */
     }
-  if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2) */
+  if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
     wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
-  set_immutable(obj);   /* could set_immutable save the current file/line? Then the immutable error checks for define-constant and this setting */
-                      /*   T_LOCATION -> T_IMMUTABLE_LOCATION but can't do this for a pair */
+  set_immutable(obj);
   return(obj);
 }
 
@@ -11078,9 +11078,9 @@ static s7_pointer let_set_chooser(s7_scheme *sc, s7_pointer func, int32_t unused
 }
 
 
-static s7_pointer reverse_slots(s7_pointer list)
+static s7_pointer reverse_slots(s7_pointer let_slots)
 {
-  s7_pointer p = list, result = slot_end;
+  s7_pointer p = let_slots, result = slot_end;
   while (tis_slot(p))
     {
       s7_pointer q = next_slot(p);
@@ -16929,7 +16929,11 @@ static s7_pointer g_abs(s7_scheme *sc, s7_pointer args)
   return(abs_p_p(sc, car(args)));
 }
 
-static s7_double abs_d_d(s7_double x) {return((signbit(x)) ? (-x) : x);} /* TODO: very slow in tcc */
+#ifdef __TINYC__
+  static s7_double abs_d_d(s7_double x) {return((x < 0) ? (-x) : x);} /* signbit is very slow in tcc */
+#else
+  static s7_double abs_d_d(s7_double x) {return((signbit(x)) ? (-x) : x);}
+#endif
 static s7_int abs_i_i(s7_int x) {return((x < 0) ? (-x) : x);}
 /* TODO: (abs|magnitude -9223372036854775808) won't work here */
 
@@ -51007,7 +51011,7 @@ static s7_pointer string_setter(s7_scheme *sc, s7_pointer str, s7_int loc, s7_po
       string_value(str)[loc] = s7_character(chr);
       return(chr);
     }
-  set_car(sc->elist_3, wrap_string(sc, "~S: ~S is not a character", 25)); /* TODO: why not set_elist_3, and cadr=caller? */
+  set_car(sc->elist_3, wrap_string(sc, "~S: ~S is not a character", 25)); /* cadr (caller) is set in s7_copy_1 */
   set_caddr(sc->elist_3, chr);
   error_nr(sc, sc->wrong_type_arg_symbol, sc->elist_3);
   return(NULL);
@@ -51054,12 +51058,12 @@ static s7_pointer let_setter(s7_scheme *sc, s7_pointer e, s7_int loc, s7_pointer
 
 static s7_pointer hash_table_setter(s7_scheme *sc, s7_pointer table, s7_int loc, s7_pointer val)
 {
-  /* loc is irrelevant here, e is the hash-table, val has to be of the form (cons key value)
-   * if key is already in e, its value is changed, otherwise a new slot is added to e, cadr(elist_3) is caller
+  /* loc is irrelevant here, table is the hash-table, val has to be of the form (cons key value)
+   * if key is already in table, its value is changed, otherwise a new slot is added to table, cadr(elist_3) is caller, set in s7_copy_1
    */
   if (!is_pair(val))
     {
-      set_car(sc->elist_3, wrap_string(sc, "~S: ~S is not (cons key value)", 30)); /* TODO: what about cadr? */
+      set_car(sc->elist_3, wrap_string(sc, "~S: ~S is not (cons key value)", 30));
       set_caddr(sc->elist_3, val);
       error_nr(sc, sc->wrong_type_arg_symbol, sc->elist_3);
     }
@@ -70728,7 +70732,7 @@ static s7_pointer fx_to_fb(s7_scheme *sc, s7_function fx) /* eventually parallel
 static void fb_annotate(s7_scheme *sc, s7_pointer form, s7_pointer fx_expr, opcode_t op)
 {
   s7_pointer bfunc;
-  if ((is_fx_treeable(cdr(form))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(form)); /* and not already treed? just the one expr? */
+  if ((is_fx_treeable(cdr(form))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, cdr(form)); /* and not already treed? just the one expr? */
   bfunc = fx_to_fb(sc, fx_proc(fx_expr));
   if (bfunc)
     {
@@ -78760,7 +78764,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	    {
 	      pair_set_syntax_op(form, OP_CASE_A_G_G);
 	      set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
-	      if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree_in(sc, code);
+	      if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree_in(sc, code);
 	    }
 	  else pair_set_syntax_op(form, OP_CASE_P_G_G);
 	}
@@ -78771,7 +78775,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	    {
 	      pair_set_syntax_op(form, (key_type == T_SYMBOL) ? OP_CASE_A_S_G : OP_CASE_A_E_G);
 	      set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
-	      if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree_in(sc, code);
+	      if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree_in(sc, code);
 	    }
 	  else pair_set_syntax_op(form, OP_CASE_P_E_G);
 	}}
@@ -78782,7 +78786,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	  {
 	    pair_set_syntax_op(form, ((!WITH_GMP) && (key_type == T_INTEGER)) ? OP_CASE_A_I_S : OP_CASE_A_G_S);
 	    set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
-	    if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree_in(sc, code);
+	    if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree_in(sc, code);
 	  }
 	else pair_set_syntax_op(form, ((!WITH_GMP) && (key_type == T_INTEGER)) ? OP_CASE_P_I_S : OP_CASE_P_G_S);
       }
@@ -78791,7 +78795,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	{
 	  pair_set_syntax_op(form, OP_CASE_A_E_S);
 	  set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
-	  if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree_in(sc, code);
+	  if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree_in(sc, code);
 	}
       else pair_set_syntax_op(form, OP_CASE_P_E_S);
 
@@ -78808,7 +78812,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	    {
 	      s7_pointer clause = cdar(clauses);
 	      fx_annotate_args(sc, clause, sc->curlet);
-	      if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, clause);
+	      if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, clause);
 	      if (is_null(cdr(clauses))) set_opt3_any(code, clause);
 	    }}}
   {
@@ -79354,7 +79358,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
   /* fx_tree inits */
   if ((is_pair(code)) &&
       (is_fx_treeable(code)) &&      /* was is_funclet(sc->curlet) 27-Sep-21, but that seems too restrictive */
-      (tis_slot(let_slots(sc->curlet))))
+      (curlet_has_slots(sc)))
     {
       s7_pointer s1 = let_slots(sc->curlet), s2 = next_slot(s1), s3 = NULL;
       bool more_vars = false;
@@ -79758,7 +79762,6 @@ static void op_let_na_old(s7_scheme *sc)
   let_set_outlet(let, sc->curlet);
   for (s7_pointer p = cadr(sc->code); is_pair(p); p = cdr(p), slot = next_slot(slot))
     {
-      /* GC protected because it's a semipermanent let? or perhaps use sc->args? */
       slot_set_value(slot, fx_call(sc, cdar(p)));
       symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
     }
@@ -80420,7 +80423,7 @@ static void check_let_temporarily(s7_scheme *sc)
 		    pair_set_syntax_op(form, OP_LET_TEMP_S7_OPENLETS);
 		    set_opt1_pair(form, cdr(var));
 		  }}}
-      if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet))))
+      if ((is_fx_treeable(code)) && (curlet_has_slots(sc)))
 	{
 	  fx_curlet_tree(sc, code);
 	  fx_curlet_tree_in(sc, code);
@@ -80803,7 +80806,7 @@ static bool check_and(s7_scheme *sc, s7_pointer expr)
 	      if ((!has_fx(cddr(code))) && (len == 3))
 		pair_set_syntax_op(expr, OP_AND_SAFE_P3);
 	}}
-  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
   set_current_code(sc, sc->code);
   return(false);
 }
@@ -80885,7 +80888,7 @@ static bool check_or(s7_scheme *sc, s7_pointer expr)
     pair_set_syntax_op(expr, (any_nils) ? OP_OR_AP : OP_OR_2A);
   else pair_set_syntax_op(expr, (any_nils) ? OP_OR_P : OP_OR_N);
 
-  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
   set_current_code(sc, sc->code);
   return(false);
 }
@@ -80984,7 +80987,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		  if (!reversed) set_opt3_pair(form, cdadr(form));
 		}
 	      else set_fx(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
-	      if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+	      if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 	      fb_if_annotate(sc, code, form);
 	      return;
 	    }
@@ -81013,7 +81016,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_P_A);
 			      fx_annotate_arg(sc, cddr(code), sc->curlet);
 			    }
-			  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+			  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 			}
 		      else
 			if (is_fxable(sc, cadr(code)))
@@ -81022,7 +81025,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			    set_opt1_pair(form, cdr(code));
 			    fx_annotate_arg(sc, cdr(code), sc->curlet);
 			    pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_P);
-			    if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+			    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 			  }}}
 	      else
 		{
@@ -81070,7 +81073,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 	      set_opt2_any(code, (one_branch) ? cadr(code) : cdr(code));
 	      set_opt3_any(code, (not_case) ? cadar(code) : car(code));
 	    }
-	  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet))))
+	  if ((is_fx_treeable(code)) && (curlet_has_slots(sc)))
 	    fx_curlet_tree(sc, code);
 	}
       else
@@ -81113,7 +81116,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 	  {
 	    if (is_fxable(sc, caddr(code)))
 	      {
-		if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+		if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 		set_opt2_pair(form, cddr(code)); /* opt1_any set above to cadr(code) */
 		if (is_fxable(sc, cadr(code)))
 		  {
@@ -81126,14 +81129,14 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		    pair_set_syntax_op(form, OP_IF_S_P_A);
 		    fx_annotate_arg(sc, cddr(code), sc->curlet);
 		  }
-		if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+		if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 	      }
 	    else
 	      if (is_fxable(sc, cadr(code)))
 		{
 		  pair_set_syntax_op(form, OP_IF_S_A_P);
 		  fx_annotate_arg(sc, cdr(code), sc->curlet);
-		  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+		  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 		  set_opt1_pair(form, cdr(code));
 		  set_opt2_any(form, caddr(code));
 		}}}
@@ -82270,7 +82273,7 @@ static void check_cond(s7_scheme *sc)
 	    s7_function func = fx_choose(sc, clause, sc->curlet, let_symbol_is_safe);
 	    if (func) set_fx_direct(clause, func); else result_fx = false;
 	  }}
-  if ((is_fx_treeable(code)) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, code);
+  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 
   if (has_feed_to)
     {
@@ -84900,7 +84903,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	    {
 	      s7_pointer v1 = NULL, v2 = NULL, v3 = NULL;
 	      bool more_vs = false;
-	      if (tis_slot(let_slots(sc->curlet))) /* outer vars */
+	      if (curlet_has_slots(sc)) /* outer vars */
 		{
 		  s7_pointer slot = let_slots(sc->curlet);
 		  v1 = slot_symbol(slot);
@@ -85139,7 +85142,7 @@ static s7_pointer check_do(s7_scheme *sc)
       {
 	s7_pointer var1 = NULL, var2 = NULL, var3 = NULL;
 	bool more_vars = false;
-	if (tis_slot(let_slots(sc->curlet))) /* outer vars */
+	if (curlet_has_slots(sc)) /* outer vars */
 	  {
 	    s7_pointer slot = let_slots(sc->curlet);
 	    var1 = slot_symbol(slot);
@@ -94524,7 +94527,7 @@ static bool op_unknown_aa(s7_scheme *sc)
 		  set_safe_optimize_op(code, hop + OP_SAFE_CLOSURE_AA_A);
 		  set_closure_one_form_fx_arg(func);
 		}
-	  if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
+	  if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, cdr(code));
 	  set_opt1_lambda_add(code, func);
 	  return(true);
 	}
@@ -94615,7 +94618,7 @@ static bool op_unknown_na(s7_scheme *sc)
 	{
 	  const int32_t hop = (is_immutable_and_stable(sc, car(code))) ? 1 : 0;
 	  fx_annotate_args(sc, cdr(code), sc->curlet);
-	  if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
+	  if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, cdr(code));
 	  if (is_safe_closure(func))
 	    {
 	      if (num_args != 3)
@@ -94657,7 +94660,7 @@ static bool op_unknown_na(s7_scheme *sc)
 	    {
 	      set_opt3_arglen(cdr(code), num_args);
 	      fx_annotate_args(sc, cdr(code), sc->curlet);
-	      if ((is_fx_treeable(cdr(code))) && (tis_slot(let_slots(sc->curlet)))) fx_curlet_tree(sc, cdr(code));
+	      if ((is_fx_treeable(cdr(code))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, cdr(code));
 	    }
 	  if (is_safe_closure(func))
 	    switch (num_args)
@@ -101119,7 +101122,7 @@ s7_scheme *s7_init(void)
    *   so that #_... can be used because the global_value is not semipermanent, but could it be made so? (via remove_from_heap?)
    */
 #endif
-/* at this point there are about 640 symbols in the symbol table, only 3 or 4 of which are sharing a bin -- nearly perfect */
+/* at this point there are about 640 symbols in the symbol table, only 3 or 4 of which are sharing a bin */
 
 #if S7_DEBUGGING
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
@@ -101582,10 +101585,9 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * for immutable... error, would be nice to give location of setting
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  * can start/end args be keyword/val? start_and_end 28297
- *   affects substring|vector, string|vector->list, fill!, copy, write-string [object->list?]
+ *   affects substring, subvector, string->list, vector->list, fill!, copy, write-string [object->list?]: complicated code.
  */
