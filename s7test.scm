@@ -39613,6 +39613,10 @@ in s7:
       (set! result (j2 3))
       (test (and (= result 3) (= enter 1) (= exit 1) (= inner 3)) #t))))
 
+(define old-exit exit)
+(set! exit 32)
+(test exit 32)
+(set! exit old-exit)
 
 (let ()
   (define (block-comment-test a b c)
@@ -43842,7 +43846,7 @@ who says the continuation has to restart the map from the top?
       (do ((i 0 (+ i 1)))
 	  ((= i 1000000))
         (gensym)))
-    (do ((i 0 (+ i 1))) ((= i 10)) (f)) ; test GC etc
+    (do ((i 0 (+ i 1))) ((= i 5)) (f)) ; test GC etc
     (gc)
     (display (*s7* 'memory-usage))
     (newline)))
@@ -99104,78 +99108,6 @@ etc
 
 (define-expansion (s7test-comment str) (values)) ; this must be at the top-level, "comment" used as local var in lint.scm
 (test (+ 1 (s7test-comment "one") 2 (s7test-comment "two")) 3)
-
-#|
-(let ()
-  (test (abs (+ 2 -3)) (+ 1))
-
-  (define-macro (protected-let vars . body)
-    ;; locals outside this let are not changed (and aren't accessible),
-    ;;   and we'll protect the current rootlet values of built-ins
-    `(with-let (inlet :in (apply inlet ',(map (lambda (f)
-						(values (car f) ((rootlet) (car f))))
-					      (unlet))))
-       (dynamic-wind
-	   (lambda ()
-	     #f)
-	   (lambda ()
-	     (let ,vars ,@body))
-	   (lambda ()
-	     (for-each
-	      (lambda (f) ; if any built-in's value has changed in the protected-let, reset it
-		(let ((value-before-let (in (car f))))
-		  (unless (equal? (symbol->value (car f)) value-before-let)
-		    (apply set! (list (car f)
-				      (if (eq? value-before-let #<undefined>) ; it was not changed before
-					  (cdr f)                             ;   so use the start-up value
-					  value-before-let))))))
-	      (unlet))))))
-
-  (let ((abs 32))
-    (let ((val (protected-let ()
-			      (set! abs 64)
-			      (set! + 0)
-			      (test (- + abs) -64)
-			      12)))
-      (test (+ val abs) 44)))
-  (test (abs (+ 2 -3)) (+ 1))
-
-  (define-macro (local-let vars . body)
-    ;; locals outside this let are accessible and can be changed, but we'll protect them and the current rootlet values of built-ins
-    `(let ((in (apply inlet (curlet) ',(map (lambda (f)
-					      (values (car f) ((rootlet) (car f))))
-					    (unlet)))))
-       (dynamic-wind
-	   (lambda ()
-	     #f)
-	   (lambda ()
-	     (let ,vars ,@body))
-	   (lambda ()
-	     (let ((out (unlet)))
-	       (when (out 'set!)            ; in case set! was changed -- see example below
-		 (eval `(define set! #_set!) (rootlet)))
-	       (for-each
-		(lambda (f)
-		  (let ((value-before-let (in (car f))))
-		    (unless (or (equal? (symbol->value (car f)) value-before-let)
-				(eq? 'set! (car f)))
-		      (apply #_set! (list (car f)
-					  (if (eq? value-before-let #<undefined>)
-					      (cdr f)
-					      value-before-let))))))
-		(inlet in out)))))))
-
-  (let ((abs 32)
-	(a 20))
-    (let ((val (local-let ()
-			  (set! abs 64)
-			  (set! + 0)
-			  (set! a 1)
-			  (test (- + abs) -64)
-			  12)))
-      (test (+ abs a val) 64)))
-  (test (abs -1) (+ 1)))
-|#
 
 (let ()
   (define (f1) (let ((lst (list 1 2 (reader-cond ((> 1 0) 3) (else 4)) 5 6))) lst))

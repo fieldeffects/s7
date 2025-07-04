@@ -79755,12 +79755,11 @@ static Inline void inline_op_let_na_new(s7_scheme *sc) /* called once in eval, c
 static void op_let_na_old(s7_scheme *sc)
 {
   const s7_pointer let = opt3_let(cdr(sc->code));
-  s7_pointer slot = let_slots(let);
   const s7_int id = ++sc->let_number;
-  sc->args = let;
+  sc->args = let; /* GC protection */
   let_set_id(let, id);
   let_set_outlet(let, sc->curlet);
-  for (s7_pointer p = cadr(sc->code); is_pair(p); p = cdr(p), slot = next_slot(slot))
+  for (s7_pointer p = cadr(sc->code), slot = let_slots(let); is_pair(p); p = cdr(p), slot = next_slot(slot))
     {
       slot_set_value(slot, fx_call(sc, cdar(p)));
       symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
@@ -80082,10 +80081,9 @@ static /* inline */ bool op_let_star1(s7_scheme *sc)
 static void op_let_star_na(s7_scheme *sc)
 {
   /* fx safe does not mean we can dispense with the inner lets (curlet is safe for example) */
-  s7_pointer sp = NULL;
   s7_uint let_counter = S7_INT64_MAX;
   sc->code = cdr(sc->code);
-  for (s7_pointer vars = car(sc->code); is_pair(vars); vars = cdr(vars))
+  for (s7_pointer sp = NULL, vars = car(sc->code); is_pair(vars); vars = cdr(vars))
     {
       const s7_pointer binding = car(vars);
       const s7_pointer val = fx_call(sc, cdr(binding)); /* eval in outer let */
@@ -80109,10 +80107,9 @@ static void op_let_star_na(s7_scheme *sc)
 
 static void op_let_star_na_a(s7_scheme *sc)
 {
-  s7_pointer sp = NULL;
   s7_uint let_counter = S7_INT64_MAX;
   sc->code = cdr(sc->code);
-  for (s7_pointer vars = car(sc->code); is_pair(vars); vars = cdr(vars))
+  for (s7_pointer sp = NULL, vars = car(sc->code); is_pair(vars); vars = cdr(vars))
     {
       const s7_pointer binding = car(vars);
       const s7_pointer val = fx_call(sc, cdr(binding));
@@ -84698,9 +84695,8 @@ static s7_pointer fxify_step_exprs(s7_scheme *sc, s7_pointer code)
 
 static bool do_vector_has_definer(s7_pointer vec)
 {
-  s7_int len = vector_length(vec);
   s7_pointer *els = vector_elements(vec);
-  for (s7_int i = 0; i < len; i++)
+  for (s7_int i = 0, len = vector_length(vec); i < len; i++)
     if ((is_pair(els[i])) &&
 	(is_symbol(car(els[i]))) &&
 	(is_definer(car(els[i])))) /* this is a desperate kludge */
@@ -87054,8 +87050,7 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 		{
 		  const s7_int end = s7_integer_clamped_if_gmp(sc, end_val);
 		  const s7_pointer body = cddr(code);
-		  s7_pointer stepper = slot_value(sc->args);
-		  for (; integer(stepper) < end; integer(stepper)++)
+		  for (s7_pointer stepper = slot_value(sc->args); integer(stepper) < end; integer(stepper)++)
 		    fx_call(sc, body);
 		  sc->value = sc->T;
 		  sc->code = cdadr(code);
@@ -89128,12 +89123,11 @@ static /* inline */ void op_closure_fa(s7_scheme *sc) /* "inline" matters perhap
 
 static void op_safe_closure_ns(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
   const s7_pointer let = closure_let(func);
   const s7_int id = ++sc->let_number;
   let_set_id(let, id);
-  for (s7_pointer slot = let_slots(let); tis_slot(slot); slot = next_slot(slot), args = cdr(args))
+  for (s7_pointer args = cdr(sc->code), slot = let_slots(let); tis_slot(slot); slot = next_slot(slot), args = cdr(args))
     {
       slot_set_value(slot, lookup(sc, car(args)));
       symbol_set_local_slot(slot_symbol(slot), id, slot);
@@ -89158,7 +89152,6 @@ static void op_safe_closure_na(s7_scheme *sc)
 {
   s7_pointer let;
   s7_int id;
-
   sc->args = safe_list_if_possible(sc, opt3_arglen(cdr(sc->code)));
   for (s7_pointer args = cdr(sc->code), p = sc->args; is_pair(args); args = cdr(args), p = cdr(p))
     set_car(p, fx_call(sc, args));
@@ -89503,11 +89496,11 @@ static s7_pointer fx_tc_case_l3a(s7_scheme *sc, s7_pointer arg)
 /* op_tc_when_la|l2a|l3a */
 static s7_pointer op_tc_when_la(s7_scheme *sc, s7_pointer code)
 {
-  bool when_case = (!true_is_done(code));
-  s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
-  s7_function tf = fx_proc(cdr(code));
-  s7_pointer la_call = opt3_pair(code);
-  s7_pointer la = cdar(la_call);
+  const bool when_case = (!true_is_done(code));
+  const s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
+  const s7_function tf = fx_proc(cdr(code));
+  const s7_pointer la_call = opt3_pair(code);
+  const s7_pointer la = cdar(la_call);
   tick_tc(sc, OP_TC_WHEN_LA);
   while ((tf(sc, if_test) != sc->F) == when_case)
     {
@@ -89519,13 +89512,13 @@ static s7_pointer op_tc_when_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_when_l2a(s7_scheme *sc, s7_pointer code)
 {
-  bool when_case = (!true_is_done(code));
-  s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
-  s7_function tf = fx_proc(cdr(code));
-  s7_pointer la_call = opt3_pair(code);
-  s7_pointer la = cdar(la_call);
-  s7_pointer l2a = cdr(la);
-  s7_pointer l2a_slot = next_slot(la_slot);
+  const bool when_case = (!true_is_done(code));
+  const s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
+  const s7_function tf = fx_proc(cdr(code));
+  const s7_pointer la_call = opt3_pair(code);
+  const s7_pointer la = cdar(la_call);
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
   tick_tc(sc, OP_TC_WHEN_L2A);
   while ((tf(sc, if_test) != sc->F) == when_case)
     {
@@ -89540,15 +89533,15 @@ static s7_pointer op_tc_when_l2a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_when_l3a(s7_scheme *sc, s7_pointer code)
 {
-  bool when_case = (!true_is_done(code));
-  s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
-  s7_function tf = fx_proc(cdr(code));
-  s7_pointer la_call = opt3_pair(code);
-  s7_pointer la = cdar(la_call);
-  s7_pointer l2a = cdr(la);
-  s7_pointer l3a = cdr(l2a);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
+  const bool when_case = (!true_is_done(code));
+  const s7_pointer if_test = cadr(code), body = cddr(code), la_slot = let_slots(sc->curlet);
+  const s7_function tf = fx_proc(cdr(code));
+  const s7_pointer la_call = opt3_pair(code);
+  const s7_pointer la = cdar(la_call);
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l3a = cdr(l2a);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
   tick_tc(sc, OP_TC_WHEN_L3A);
   while ((tf(sc, if_test) != sc->F) == when_case)
     {
@@ -89578,11 +89571,11 @@ static bool op_tc_z(s7_scheme *sc, s7_pointer expr)
 /* tc_if_a_z_la|la2|la3 */
 static bool op_tc_if_a_z_la(s7_scheme *sc, s7_pointer code)
 {
-  bool true_quits = true_is_done(code);
-  s7_pointer la_slot = let_slots(sc->curlet);
-  s7_pointer if_test = rec_test_clause(code);
-  s7_pointer if_done = rec_done_clause(code);
-  s7_pointer la = rec_call_clause(code);
+  const bool true_quits = true_is_done(code);
+  const s7_pointer la_slot = let_slots(sc->curlet);
+  const s7_pointer if_test = rec_test_clause(code);
+  const s7_pointer if_done = rec_done_clause(code);
+  const s7_pointer la = rec_call_clause(code);
   tick_tc(sc, OP_TC_IF_A_Z_LA);
   if (is_t_integer(slot_value(la_slot)))
     {
@@ -89778,16 +89771,16 @@ static s7_pointer fx_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_if_a_z_l3a(s7_scheme *sc, s7_pointer code)
 {
-  bool true_quits = true_is_done(code);
-  s7_pointer la_slot = let_slots(sc->curlet);
+  const bool true_quits = true_is_done(code);
+  const s7_pointer la_slot = let_slots(sc->curlet);
   s7_pointer if_test = rec_test_clause(code);
-  s7_pointer if_done = rec_done_clause(code);
-  s7_pointer la = rec_call_clause(code);
-  s7_pointer l2a = cdr(la);
-  s7_pointer l3a = cdr(l2a);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
-  s7_function tf = fx_proc(if_test);
+  const s7_pointer if_done = rec_done_clause(code);
+  const s7_pointer la = rec_call_clause(code);
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l3a = cdr(l2a);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_function tf = fx_proc(if_test);
   tick_tc(sc, OP_TC_IF_A_Z_L3A);
   if_test = car(if_test);
   while ((tf(sc, if_test) != sc->F) != true_quits)
@@ -89812,9 +89805,9 @@ static s7_pointer fx_tc_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 
 static s7_pointer op_tc_and_a_or_a_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_or = cdadr(fx_and);
-  s7_pointer fx_la = cdadr(fx_or);
+  const s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or = cdadr(fx_and);
+  const s7_pointer fx_la = cdadr(fx_or);
   tick_tc(sc, OP_TC_AND_A_OR_A_LA);  /* cell_optimize here is slower! */
   while (true)
     {
@@ -89829,9 +89822,9 @@ static s7_pointer op_tc_and_a_or_a_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_and_a_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_and = cdadr(fx_or);
-  s7_pointer fx_la = cdadr(fx_and);
+  const s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_and = cdadr(fx_or);
+  const s7_pointer fx_la = cdadr(fx_and);
   tick_tc(sc, OP_TC_OR_A_AND_A_LA);
   while (true)
     {
@@ -89845,10 +89838,10 @@ static s7_pointer op_tc_or_a_and_a_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_and_a_or_a_a_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_or1 = cdadr(fx_and);
-  s7_pointer fx_or2 = cdr(fx_or1);
-  s7_pointer fx_la = cdadr(fx_or2);
+  const s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or1 = cdadr(fx_and);
+  const s7_pointer fx_or2 = cdr(fx_or1);
+  const s7_pointer fx_la = cdadr(fx_or2);
   tick_tc(sc, OP_TC_AND_A_OR_A_A_LA);
   while (true)
     {
@@ -89865,10 +89858,10 @@ static s7_pointer op_tc_and_a_or_a_a_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_and_a_a_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_and1 = cdadr(fx_or);
-  s7_pointer fx_and2 = cdr(fx_and1);
-  s7_pointer fx_la = cdadr(fx_and2);
+  const s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_and1 = cdadr(fx_or);
+  const s7_pointer fx_and2 = cdr(fx_and1);
+  const s7_pointer fx_la = cdadr(fx_and2);
   tick_tc(sc, OP_TC_OR_A_AND_A_A_LA);
   while (true)
     {
@@ -89884,11 +89877,11 @@ static s7_pointer op_tc_or_a_and_a_a_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_a_and_a_a_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or1 = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_or2 = cdr(fx_or1);
-  s7_pointer fx_and1 = cdadr(fx_or2);
-  s7_pointer fx_and2 = cdr(fx_and1);
-  s7_pointer fx_la = cdadr(fx_and2);
+  const s7_pointer fx_or1 = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or2 = cdr(fx_or1);
+  const s7_pointer fx_and1 = cdadr(fx_or2);
+  const s7_pointer fx_and2 = cdr(fx_and1);
+  const s7_pointer fx_la = cdadr(fx_and2);
   tick_tc(sc, OP_TC_OR_A_A_AND_A_A_LA);
   while (true)
     {
@@ -89905,11 +89898,11 @@ static s7_pointer op_tc_or_a_a_and_a_a_la(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_and_a_or_a_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_or = cdadr(fx_and);
-  s7_pointer fx_la = cdadr(fx_or);
-  s7_pointer fx_l2a = cdr(fx_la);
-  s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or = cdadr(fx_and);
+  const s7_pointer fx_la = cdadr(fx_or);
+  const s7_pointer fx_l2a = cdr(fx_la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
   tick_tc(sc, OP_TC_AND_A_OR_A_L2A);
 
   if ((fx_proc(fx_and) == fx_not_is_null_u) && (fx_proc(fx_or) == fx_is_null_t) &&
@@ -89940,11 +89933,11 @@ static s7_pointer op_tc_and_a_or_a_l2a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_and_a_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_and = cdadr(fx_or);
-  s7_pointer fx_la = cdadr(fx_and);
-  s7_pointer fx_l2a = cdr(fx_la);
-  s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_and = cdadr(fx_or);
+  const s7_pointer fx_la = cdadr(fx_and);
+  const s7_pointer fx_l2a = cdr(fx_la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
   tick_tc(sc, OP_TC_OR_A_AND_A_L2A);
   while (true)
     {
@@ -89960,13 +89953,13 @@ static s7_pointer op_tc_or_a_and_a_l2a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_and_a_or_a_l3a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_or = cdadr(fx_and);
-  s7_pointer fx_la = cdadr(fx_or);
-  s7_pointer fx_l2a = cdr(fx_la);
-  s7_pointer fx_l3a = cdr(fx_l2a);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_pointer fx_and = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or = cdadr(fx_and);
+  const s7_pointer fx_la = cdadr(fx_or);
+  const s7_pointer fx_l2a = cdr(fx_la);
+  const s7_pointer fx_l3a = cdr(fx_l2a);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
   tick_tc(sc, OP_TC_AND_A_OR_A_L3A);
   while (true)
     {
@@ -89985,13 +89978,13 @@ static s7_pointer op_tc_and_a_or_a_l3a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_and_a_l3a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
-  s7_pointer fx_and = cdadr(fx_or);
-  s7_pointer fx_la = cdadr(fx_and);
-  s7_pointer fx_l2a = cdr(fx_la);
-  s7_pointer fx_l3a = cdr(fx_l2a);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_and = cdadr(fx_or);
+  const s7_pointer fx_la = cdadr(fx_and);
+  const s7_pointer fx_l2a = cdr(fx_la);
+  const s7_pointer fx_l3a = cdr(fx_l2a);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
   tick_tc(sc, OP_TC_OR_A_AND_A_L3A);
   while (true)
     {
@@ -90009,14 +90002,14 @@ static s7_pointer op_tc_or_a_and_a_l3a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer op_tc_or_a_and_a_a_l3a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
+  const s7_pointer fx_or = cdr(code), la_slot = let_slots(sc->curlet);
   s7_pointer fx_and1 = opt3_pair(fx_or); /* (or_case) ? cdadr(fx_or) : cdaddr(fx_or); */
   s7_pointer fx_and2 = cdr(fx_and1);
-  s7_pointer fx_la = cdadr(fx_and2);
-  s7_pointer fx_l2a = cdr(fx_la);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer fx_l3a = cdr(fx_l2a);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_pointer fx_la = cdadr(fx_and2);
+  const s7_pointer fx_l2a = cdr(fx_la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer fx_l3a = cdr(fx_l2a);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
   tick_tc(sc, OP_TC_OR_A_AND_A_A_L3A);
   if ((fx_proc(fx_and1) == fx_not_a) && (fx_proc(fx_and2) == fx_not_a))
     {
@@ -90141,7 +90134,7 @@ static s7_pointer fx_tc_and_a_if_a_la_z(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_if_a_z_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 {
-  const bool cond = car(code) == sc->cond_symbol;
+  const bool cond = (car(code) == sc->cond_symbol);
   s7_pointer if2_test, if2_true, la, l2a, l2a_slot, endp, slot1;
   const s7_pointer la_slot = let_slots(sc->curlet);
   const s7_pointer if1_test = (cond) ? cadr(code) : cdr(code);
@@ -90199,9 +90192,9 @@ static bool op_tc_if_a_z_if_a_l2a_z(s7_scheme *sc, s7_pointer code)
 {
   bool cond = car(code) == sc->cond_symbol;
   s7_pointer if2_test, if2_true, if2_false, la, l2a, l2a_slot, endp;
-  s7_pointer la_slot = let_slots(sc->curlet);
-  s7_pointer if1_test = (cond) ? cadr(code) : cdr(code);
-  s7_pointer if1_true = cdr(if1_test);
+  const s7_pointer la_slot = let_slots(sc->curlet);
+  const s7_pointer if1_test = (cond) ? cadr(code) : cdr(code);
+  const s7_pointer if1_true = cdr(if1_test);
   if2_test = (cond) ? caddr(code) : cdadr(if1_true);
   if2_true = cdr(if2_test);
   if2_false = (cond) ? cdr(cadddr(code)) : cdr(if2_true);
@@ -90229,21 +90222,22 @@ static s7_pointer fx_tc_if_a_z_if_a_l2a_z(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_if_a_z_if_a_l3a_l3a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer if1_test = cdr(code);
-  s7_pointer endp, la_slot = let_slots(sc->curlet);
-  s7_pointer if1_true = cdr(if1_test);
-  s7_pointer if1_false = cadr(if1_true);
-  s7_pointer if2_test = cdr(if1_false);
-  s7_pointer if2_true = cdr(if2_test);
-  s7_pointer if2_false = cdr(if2_true);
-  s7_pointer la1 = cdar(if2_true);
-  s7_pointer la2 = cdar(if2_false);
-  s7_pointer l2a1 = cdr(la1);
-  s7_pointer l2a2 = cdr(la2);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a1 = cdr(l2a1);
-  s7_pointer l3a2 = cdr(l2a2);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_pointer if1_test = cdr(code);
+  s7_pointer endp;
+  const s7_pointer la_slot = let_slots(sc->curlet);
+  const s7_pointer if1_true = cdr(if1_test);
+  const s7_pointer if1_false = cadr(if1_true);
+  const s7_pointer if2_test = cdr(if1_false);
+  const s7_pointer if2_true = cdr(if2_test);
+  const s7_pointer if2_false = cdr(if2_true);
+  const s7_pointer la1 = cdar(if2_true);
+  const s7_pointer la2 = cdar(if2_false);
+  const s7_pointer l2a1 = cdr(la1);
+  const s7_pointer l2a2 = cdr(la2);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a1 = cdr(l2a1);
+  const s7_pointer l3a2 = cdr(l2a2);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_L3A_L3A);
   while (true)
     {
@@ -90276,19 +90270,20 @@ static s7_pointer fx_tc_if_a_z_if_a_l3a_l3a(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool zfirst) /* zfirst: z_l3a rather than l3a_z */
 {
-  s7_pointer if1_test = cdr(code);
-  s7_pointer endp, la_slot = let_slots(sc->curlet);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer l3a_slot = next_slot(l2a_slot);
-  s7_pointer if1_true = cdr(if1_test);
-  s7_pointer if1_false = cadr(if1_true);
-  s7_pointer if2_test = cdr(if1_false);
-  s7_pointer if2_true = cdr(if2_test);
-  s7_pointer if2_false = cdr(if2_true);
-  s7_pointer zendp = (zfirst) ? if2_true : if2_false;
-  s7_pointer la2 = (zfirst) ? cdar(if2_false) : cdar(if2_true);
-  s7_pointer l2a2 = cdr(la2);
-  s7_pointer l3a2 = cdr(l2a2);
+  const s7_pointer if1_test = cdr(code);
+  s7_pointer endp;
+  const s7_pointer la_slot = let_slots(sc->curlet);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer l3a_slot = next_slot(l2a_slot);
+  const s7_pointer if1_true = cdr(if1_test);
+  const s7_pointer if1_false = cadr(if1_true);
+  const s7_pointer if2_test = cdr(if1_false);
+  const s7_pointer if2_true = cdr(if2_test);
+  const s7_pointer if2_false = cdr(if2_true);
+  const s7_pointer zendp = (zfirst) ? if2_true : if2_false;
+  const s7_pointer la2 = (zfirst) ? cdar(if2_false) : cdar(if2_true);
+  const s7_pointer l2a2 = cdr(la2);
+  const s7_pointer l3a2 = cdr(l2a2);
   tick_tc(sc, (zfirst) ? OP_TC_IF_A_Z_IF_A_Z_L3A : OP_TC_IF_A_Z_IF_A_L3A_Z);
 
   while (true)
@@ -90322,18 +90317,18 @@ static s7_pointer fx_tc_if_a_z_if_a_l3a_z(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_let_if_a_z_la(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer body = caddr(code);
-  s7_pointer outer_let = sc->curlet;
-  s7_pointer la_slot = let_slots(outer_let);
-  s7_pointer if_test = cdr(body);
-  s7_pointer if_true = cddr(body);
-  bool wrappable = has_fx(if_true);
-  s7_pointer if_false = cadddr(body);
-  s7_pointer la = cdr(if_false);
+  const s7_pointer body = caddr(code);
+  const s7_pointer outer_let = sc->curlet;
+  const s7_pointer la_slot = let_slots(outer_let);
+  const s7_pointer if_test = cdr(body);
+  const s7_pointer if_true = cddr(body);
+  const bool wrappable = has_fx(if_true);
+  const s7_pointer if_false = cadddr(body);
+  const s7_pointer la = cdr(if_false);
   s7_pointer let_var = caadr(code);
-  s7_pointer inner_let = (wrappable) ? wrap_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var))) :
+  const s7_pointer inner_let = (wrappable) ? wrap_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var))) :
                                        make_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var)));
-  s7_pointer let_slot = let_slots(inner_let);
+  const s7_pointer let_slot = let_slots(inner_let);
   tick_tc(sc, OP_TC_LET_IF_A_Z_LA);
   set_curlet(sc, inner_let);
   if (!wrappable) gc_protect_via_stack(sc, inner_let);
@@ -90360,20 +90355,20 @@ static s7_pointer fx_tc_let_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer body = caddr(code);
-  s7_pointer outer_let = sc->curlet;
-  s7_pointer la_slot = let_slots(outer_let);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer if_test = cdr(body);
-  s7_pointer if_true = cddr(body);
-  bool wrappable = has_fx(if_true);
-  s7_pointer if_false = cadddr(body);
-  s7_pointer la = cdr(if_false);
-  s7_pointer l2a = cddr(if_false);
+  const s7_pointer body = caddr(code);
+  const s7_pointer outer_let = sc->curlet;
+  const s7_pointer la_slot = let_slots(outer_let);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer if_test = cdr(body);
+  const s7_pointer if_true = cddr(body);
+  const bool wrappable = has_fx(if_true);
+  const s7_pointer if_false = cadddr(body);
+  const s7_pointer la = cdr(if_false);
+  const s7_pointer l2a = cddr(if_false);
   s7_pointer let_var = caadr(code);
   s7_pointer inner_let = (wrappable) ? wrap_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var))) :
                                        make_let_with_slot(sc, sc->curlet, car(let_var), fx_call(sc, cdr(let_var)));
-  s7_pointer let_slot = let_slots(inner_let);
+  const s7_pointer let_slot = let_slots(inner_let);
   tick_tc(sc, OP_TC_LET_IF_A_Z_L2A);
   set_curlet(sc, inner_let);
   if (!wrappable) gc_protect_via_stack(sc, inner_let);
@@ -90519,17 +90514,18 @@ static s7_pointer op_tc_let_when_l2a(s7_scheme *sc, s7_pointer code)
 
 static bool op_tc_if_a_z_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer if1_test = cdr(code), endp, outer_let = sc->curlet, slot, la_slot = let_slots(sc->curlet);
-  s7_pointer if1_true = cdr(if1_test);  /*   cddr(code) */
-  s7_pointer let_expr = cadr(if1_true); /* cadddr(code) */
-  s7_pointer let_vars = cadr(let_expr);
-  s7_pointer if2 = caddr(let_expr);
-  s7_pointer if2_test = cdr(if2);
-  s7_pointer if2_true = cdr(if2_test);  /*       cddr(if2) */
-  s7_pointer la = cdadr(if2_true);      /* cdr(cadddr(if2)) */
-  s7_pointer l2a = cdr(la);
-  s7_pointer l2a_slot = next_slot(la_slot);
-  s7_pointer inner_let = inline_make_let(sc, sc->curlet);
+  s7_pointer endp, slot;
+  const s7_pointer if1_test = cdr(code), outer_let = sc->curlet, la_slot = let_slots(sc->curlet);
+  const s7_pointer if1_true = cdr(if1_test);  /*   cddr(code) */
+  const s7_pointer let_expr = cadr(if1_true); /* cadddr(code) */
+  const s7_pointer let_vars = cadr(let_expr);
+  const s7_pointer if2 = caddr(let_expr);
+  const s7_pointer if2_test = cdr(if2);
+  const s7_pointer if2_true = cdr(if2_test);  /*       cddr(if2) */
+  const s7_pointer la = cdadr(if2_true);      /* cdr(cadddr(if2)) */
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer inner_let = inline_make_let(sc, sc->curlet);
   tick_tc(sc, OP_TC_IF_A_Z_LET_IF_A_Z_L2A);
 
   gc_protect_via_stack(sc, inner_let);
@@ -101516,7 +101512,7 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    110
  * tref        1081    687    459    412    407
  * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    984
+ * index              1016    967    988    985
  * tmock              1145   1042   1031   1031
  * tvect       3408   2464   1669   1457   1481
  * thook       7651   ----   2030   1731   1742
@@ -101524,12 +101520,12 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830
  * s7test             1831   1829   1849   1892
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   2014
+ * dup                3788   2239   2012   1995
  * tread              2421   2408   2241   2249
- * tcopy              5546   2375   2352   2352
+ * tcopy              5546   2375   2352   2358
  * tload                     2404   2506   2467
  * trclo       8248   2782   2634   2499   2490
- * fbench      2933   2583   2430   2536   2530
+ * fbench      2933   2583   2430   2536   2529
  * tmat               3042   2578   2522   2625
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
@@ -101540,13 +101536,13 @@ int main(int argc, char **argv)
  * tmac               4373   4193   4024   3946
  * tcomplex           3869   3844   4215   4204
  * tcase              4793   4430   4376   4382
- * tmap               8774   4541   4380   4383
+ * tmap               8774   4541   4380   4358
  * tlet        11.0   6974   5980   4470   4465
  * tfft               7729   4476   4538   4585
- * tshoot             5447   5055   4833   4804
+ * tshoot             5447   5055   4833   4827
  * tstar              7121   5565   5237   5243
  * tnum               6013   5396   5402   5380
- * concordance 10.0   6095   5165   5345   5395
+ * concordance 10.0   6095   5165   5345   5402
  * tlist       9219   7546   6240   5770   5791
  * tari        14.3   12.5   6662   6292   5996
  * trec        19.6   6980   6656   6015   6074
@@ -101554,9 +101550,9 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6280
  * tleft       12.2   9753   7331   6393   6407
  * tmisc                     7614   7130   7126
- * tclo               8025   8809   7627   7653
  * tgc                10.4   7579   7619   7634
- * tlamb                     8003   7920   7917
+ * tclo               8025   8809   7627   7653
+ * tlamb                     8003   7920   7915
  * tform                     9992   9626   9029
  * thash              11.7   9479   9283   9203
  * cb          12.9   11.0   9564   9657   9663
