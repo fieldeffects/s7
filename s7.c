@@ -4840,10 +4840,9 @@ void s7_show_history(s7_scheme *sc)
     fprintf(stderr, "history diabled\n");
   else
     {
-      int32_t size = sc->history_size;
       s7_pointer p = cdr(sc->cur_code);
       fprintf(stderr, "history:\n");
-      for (int32_t i = 0; i < size; i++, p = cdr(p)) /* stepper "i" is not redundant */
+      for (int32_t i = 0, size = sc->history_size; i < size; i++, p = cdr(p)) /* stepper "i" is not redundant */
 	safe_print(fprintf(stderr, "%d: %s\n", i, display_truncated(car(p))));
       fprintf(stderr, "\n");
     }
@@ -7800,10 +7799,9 @@ static void mark_semipermanent_objects(s7_scheme *sc)
 
 static void unmark_semipermanent_objects(s7_scheme *sc)
 {
-  gc_obj_t *g;
-  for (g = sc->semipermanent_objects; g; g = (gc_obj_t *)(g->nxt))
+  for (gc_obj_t *g = sc->semipermanent_objects; g; g = (gc_obj_t *)(g->nxt))
     clear_mark(g->p);
-  for (g = sc->semipermanent_lets; g; g = (gc_obj_t *)(g->nxt)) /* there are lets and slots in this list */
+  for (gc_obj_t *g = sc->semipermanent_lets; g; g = (gc_obj_t *)(g->nxt)) /* there are lets and slots in this list */
     clear_mark(g->p);
 }
 
@@ -10400,9 +10398,8 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer e, s7_pointer bindings, s7_
 
   if (!is_null(bindings))
     {
-      s7_pointer slot = NULL;
       sc->temp3 = new_e;
-      for (s7_pointer entries = bindings; is_pair(entries); entries = cdr(entries))
+      for (s7_pointer slot = NULL, entries = bindings; is_pair(entries); entries = cdr(entries))
 	{
 	  s7_pointer entry = car(entries), sym, val;
 
@@ -11105,8 +11102,7 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
   if (tis_slot(let_slots(let)))
     {
       const s7_int id = let_id(new_e);
-      s7_pointer last_slot = NULL;
-      for (s7_pointer slot = let_slots(let); tis_slot(slot); slot = next_slot(slot))
+      for (s7_pointer last_slot = NULL, slot = let_slots(let); tis_slot(slot); slot = next_slot(slot))
 	{
 	  s7_pointer p;
 	  new_cell(sc, p, T_SLOT);
@@ -15596,7 +15592,7 @@ static void init_ctables(void)
 /* -------------------------------- *#readers* -------------------------------- */
 static s7_pointer check_sharp_readers(s7_scheme *sc, const char *name)
 {
-  s7_pointer value = sc->F, args = sc->F;
+  s7_pointer value = sc->F;
   const bool need_loader_port = is_loader_port(current_input_port(sc));
 
   /* *#reader* is assumed to be an alist of (char . proc)
@@ -15611,7 +15607,7 @@ static s7_pointer check_sharp_readers(s7_scheme *sc, const char *name)
     clear_loader_port(current_input_port(sc));
 
   /* normally read* can't read from current_input_port(sc) if it is in use by the loader, but here we are deliberately making that possible */
-  for (s7_pointer reader = slot_value(sc->sharp_readers); is_pair(reader); reader = cdr(reader))
+  for (s7_pointer args = sc->F, reader = slot_value(sc->sharp_readers); is_pair(reader); reader = cdr(reader))
     if (name[0] == s7_character(caar(reader)))
       {
 	if (args == sc->F)
@@ -15852,23 +15848,23 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
 	  {
 	    /* sscanf here misses errors like #\x1.4, but make_atom misses #\x6/3,
 	     *   #\x#b0, #\x#e0.0, #\x-0, #\x#e0e100 etc, so we have to do it at an even lower level.
-	     * another problem: #\xbdca2cbec overflows so lval is -593310740 -> segfault unless caught
+	     * another problem: #\xbdca2cbec overflows so new_int is -593310740 -> segfault unless caught
 	     */
 	    bool happy = true;
 	    const char *tmp = (const char *)(name + 2);
-	    int32_t lval = 0;
+	    int32_t new_int = 0;
 
-	    while ((*tmp) && (happy) && (lval >= 0) && (lval < 256))
+	    while ((*tmp) && (happy) && (new_int >= 0) && (new_int < 256))
 	      {
 		int32_t dig = digits[(int32_t)(*tmp++)];
 		if (dig < 16)
-		  lval = dig + (lval * 16);
+		  new_int = dig + (new_int * 16);
 		else happy = false;
 	      }
 	    if ((happy) &&
-		(lval < 256) &&
-		(lval >= 0))
-	      return(chars[lval]);
+		(new_int < 256) &&
+		(new_int >= 0))
+	      return(chars[new_int]);
 	  }
 	  break;
 	}}
@@ -15878,7 +15874,7 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
 static s7_int string_to_integer(const char *str, int32_t radix, bool *overflow)
 {
   bool negative = false;
-  s7_int lval = 0;
+  s7_int new_int = 0;
   int32_t dig;
   const char *tmp = (const char *)str;
 #if WITH_GMP
@@ -15903,8 +15899,8 @@ static s7_int string_to_integer(const char *str, int32_t radix, bool *overflow)
 	  dig = digits[(uint8_t)(*tmp++)];
 	  if (dig > 9) break;
 #if HAVE_OVERFLOW_CHECKS
-	  if ((multiply_overflow(lval, (s7_int)10, &lval)) ||
-	      (add_overflow(lval, (s7_int)dig, &lval)))
+	  if ((multiply_overflow(new_int, (s7_int)10, &new_int)) ||
+	      (add_overflow(new_int, (s7_int)dig, &new_int)))
 	    {
 	      if ((radix == 10) &&
 		  (strncmp(str, "-9223372036854775808", 20) == 0) &&
@@ -15914,10 +15910,10 @@ static s7_int string_to_integer(const char *str, int32_t radix, bool *overflow)
 	      return((negative) ? S7_INT64_MIN : S7_INT64_MAX);
 	    }
 #else
-	  lval = dig + (lval * 10);
+	  new_int = dig + (new_int * 10);
 	  dig = digits[(uint8_t)(*tmp++)];
 	  if (dig > 9) break;
-	  lval = dig + (lval * 10);
+	  new_int = dig + (new_int * 10);
 #endif
 	}}
   else
@@ -15928,46 +15924,46 @@ static s7_int string_to_integer(const char *str, int32_t radix, bool *overflow)
 #if HAVE_OVERFLOW_CHECKS && (!WITH_GMP)
 	{
 	  s7_int oval = 0;
-	  if (multiply_overflow(lval, (s7_int)radix, &oval))
+	  if (multiply_overflow(new_int, (s7_int)radix, &oval))
 	    {
 	      /* maybe a bad idea!  #xffffffffffffffff -> -1??? this is needed for 64-bit number hacks (see s7test.scm bit-reverse) */
 	      if ((radix == 16) &&
 		  (digits[(uint8_t)(*tmp)] >= radix))
 		{
-		  lval -= 576460752303423488LL; /* turn off sign bit */
-		  lval *= radix;
-		  lval += dig;
-		  lval -= 9223372036854775807LL;
-		  return(lval - 1);
+		  new_int -= 576460752303423488LL; /* turn off sign bit */
+		  new_int *= radix;
+		  new_int += dig;
+		  new_int -= 9223372036854775807LL;
+		  return(new_int - 1);
 		}
-	      lval = oval; /* old case */
-	      if ((lval == S7_INT64_MIN)  && (digits[(uint8_t)(*tmp++)] > 9))
-		return(lval);
+	      new_int = oval; /* old case */
+	      if ((new_int == S7_INT64_MIN)  && (digits[(uint8_t)(*tmp++)] > 9))
+		return(new_int);
 	      *overflow = true;
 	      break;
 	    }
-	  else lval = oval;
-	  if (add_overflow(lval, (s7_int)dig, &lval))
+	  else new_int = oval;
+	  if (add_overflow(new_int, (s7_int)dig, &new_int))
 	    {
-	      if (lval == S7_INT64_MIN) return(lval);
+	      if (new_int == S7_INT64_MIN) return(new_int);
 	      *overflow = true;
 	      break;
 	    }}
 #else
-	lval = dig + (lval * radix);
+	new_int = dig + (new_int * radix);
 	dig = digits[(uint8_t)(*tmp++)];
 	if (dig >= radix) break;
-	lval = dig + (lval * radix);
+	new_int = dig + (new_int * radix);
 #endif
       }
 
 #if WITH_GMP
  if (!*overflow)
-   (*overflow) = ((lval > S7_INT32_MAX) ||
+   (*overflow) = ((new_int > S7_INT32_MAX) ||
 		  ((tmp - tmp1) > s7_int_digits_by_radix[radix]));
   /* this tells the string->number readers to create a bignum.  We need to be very conservative here to catch contexts such as (/ 1/524288 19073486328125) */
 #endif
-  return((negative) ? -lval : lval);
+  return((negative) ? -new_int : new_int);
 }
 
 static const char *radstr[17] = {NULL, NULL, "01", "012", "0123", "01234", "012345", "0123456", "01234567", "012345678", "0123456789",
@@ -32854,7 +32850,6 @@ static s7_pointer hash_entry_to_cons(s7_scheme *sc, hash_entry_t *entry, s7_poin
 static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
 {
   s7_pointer table;
-  s7_int len;
   hash_entry_t **elements;
   hash_entry_t *lst = hash_iterator_entry(iterator);
 
@@ -32864,10 +32859,8 @@ static s7_pointer hash_table_iterate(s7_scheme *sc, s7_pointer iterator)
       return(hash_entry_to_cons(sc, lst, iterator_carrier(iterator)));
     }
   table = iterator_sequence(iterator); /* using iterator_length and hash_table_entries here was slightly slower */
-  len = (s7_int)hash_table_size(table);
   elements = hash_table_elements(table);
-
-  for (s7_int loc = iterator_position(iterator) + 1; loc < len;  loc++)
+  for (s7_int len = (s7_int)hash_table_size(table), loc = iterator_position(iterator) + 1; loc < len;  loc++)
     {
       hash_entry_t *x = elements[loc];
       if (x)
@@ -33720,11 +33713,10 @@ static shared_info_t *load_shared_info(s7_scheme *sc, s7_pointer top, bool stop_
       else
 	if (is_hash_table(top))
 	  {
-	    const s7_int len = (s7_int)hash_table_size(top);
 	    hash_entry_t **entries = hash_table_elements(top);
 	    bool keys_safe = hash_keys_not_cyclic(sc, top);
 	    if (hash_table_entries(top) == 0) return(NULL);
-	    for (s7_int i = 0; i < len; i++)
+	    for (s7_int len = (s7_int)hash_table_size(top), i = 0; i < len; i++)
 	      for (hash_entry_t *p = entries[i]; p; p = hash_entry_next(p))
 		if (((!keys_safe) && (has_structure(hash_entry_key(p)))) || (has_structure(hash_entry_value(p))))
 		  {no_problem = false; break;}
@@ -33822,8 +33814,7 @@ static void (*display_functions[256])(s7_scheme *sc, s7_pointer obj, s7_pointer 
 static bool string_needs_slashification(const uint8_t *str, s7_int len)
 {
   /* we have to go by len (str len) not *s==0 because s7 strings can have embedded nulls */
-  const uint8_t *pend = (const uint8_t *)(str + len);
-  for (const uint8_t *p = str; p < pend; p++)
+  for (const uint8_t *p = str, *pend = (const uint8_t *)(str + len); p < pend; p++)
     if (slashify_table[*p])
       return(true);
   return(false);
@@ -35339,7 +35330,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
       for (s7_int i = 0; i < len; i++)
 	{
 	  const s7_pointer key_val = hash_table_iterate(sc, iterator);
-	  if (key_val == eof_object) break;             /* key_val can be #<eof> if hash is a weak-hash-table, and a GC happens during this loop */
+	  if (key_val == sc->iterator_at_end_value) break; /* key_val can be #<eof> if hash is a weak-hash-table, and a GC happens during this loop */
 	  {
 	    const s7_pointer key = car(key_val);
 	    const s7_pointer val = cdr(key_val);
@@ -35385,7 +35376,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
       for (s7_int i = 0; i < len; i++)
 	{
 	  const s7_pointer key_val = hash_table_iterate(sc, iterator);
-	  if (key_val == eof_object) break;             /* key_val can be #<eof> if hash is a weak-hash-table, and a GC happens during this loop */
+	  if (key_val == sc->iterator_at_end_value) break; /* key_val can be #<eof> if hash is a weak-hash-table, and a GC happens during this loop */
 	  port_write_character(port)(sc, ' ', port);
 	  if ((use_write != p_readable) && (use_write != p_code) && (is_normal_symbol(car(key_val))))
 	    port_write_character(port)(sc, '\'', port);
@@ -37283,24 +37274,24 @@ static void format_append_chars(s7_scheme *sc, format_data_t *fdat, char pad, s7
 static s7_int format_read_integer(s7_int *cur_i, s7_int str_len, const char *str)
 {
   /* we know that str[*cur_i] is a digit */
-  s7_int i, lval = 0;
+  s7_int i, new_int = 0;
   for (i = *cur_i; i < str_len - 1; i++)
     {
       int32_t dig = digits[(uint8_t)str[i]];
       if (dig < 10)
 	{
 #if HAVE_OVERFLOW_CHECKS
-	  if ((multiply_overflow(lval, 10, &lval)) ||
-	      (add_overflow(lval, dig, &lval)))
+	  if ((multiply_overflow(new_int, 10, &new_int)) ||
+	      (add_overflow(new_int, dig, &new_int)))
 	    break;
 #else
-	  lval = dig + (lval * 10);
+	  new_int = dig + (new_int * 10);
 #endif
 	}
       else break;
     }
   *cur_i = i;
-  return(lval);
+  return(new_int);
 }
 
 static void format_number(s7_scheme *sc, format_data_t *fdat, int32_t radix, s7_int width, s7_int precision, char float_choice, char pad, s7_pointer port)
@@ -37392,8 +37383,7 @@ static void format_ordinal_number(s7_scheme *sc, format_data_t *fdat, s7_pointer
 
 static s7_int format_nesting(const char *str, s7_int start, s7_int end)   /* start=i, end=str_len-1, assume ~{...~} */
 {
-  s7_int nesting = 1;
-  for (s7_int k = start + 2; k < end; k++)
+  for (s7_int k = start + 2, nesting = 1; k < end; k++)
     if (str[k] == '~')
       {
 	if (str[k + 1] == '}')
@@ -101581,6 +101571,7 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * e -> env? or let?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
