@@ -43851,6 +43851,13 @@ who says the continuation has to restart the map from the top?
     (display (*s7* 'memory-usage))
     (newline)))
 
+;;; gensym as unbound var checks
+(let ()
+ (define (f) (eval-string (object->string (gensym))))
+ (test (f) 'error)
+ (define (f1) (eval (list (gensym))))
+ (test (f1) 'error))
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; provided?
