@@ -10045,13 +10045,13 @@ static s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args)
   #define H_is_funclet "(funclet? obj) returns #t if obj is a funclet (a function's environment)."
   #define Q_is_funclet sc->pl_bt
 
-  s7_pointer lt = car(args);
-  if (lt == sc->rootlet) return(sc->F);
-  if ((is_let(lt)) && ((is_funclet(lt)) || (is_maclet(lt))))
+  s7_pointer let = car(args);
+  if (let == sc->rootlet) return(sc->F);
+  if ((is_let(let)) && ((is_funclet(let)) || (is_maclet(let))))
     return(sc->T);
-  if (!has_active_methods(sc, lt))
+  if (!has_active_methods(sc, let))
     return(sc->F);
-  return(apply_boolean_method(sc, lt, sc->is_funclet_symbol));
+  return(apply_boolean_method(sc, let, sc->is_funclet_symbol));
 }
 
 
@@ -10805,34 +10805,34 @@ static s7_pointer slot_in_let(s7_scheme *sc, s7_pointer e, const s7_pointer sym)
   return(sc->undefined);
 }
 
-static s7_pointer let_ref_p_pp(s7_scheme *sc, s7_pointer lt, s7_pointer sym)
+static s7_pointer let_ref_p_pp(s7_scheme *sc, s7_pointer let, s7_pointer sym)
 {
-  if (let_id(lt) == symbol_id(sym))
+  if (let_id(let) == symbol_id(sym))
     return(local_value(sym)); /* see add in tlet! */
-  if (lt == sc->rootlet) /* op_implicit_let_ref_c can pass rootlet */
+  if (let == sc->rootlet) /* op_implicit_let_ref_c can pass rootlet */
     return((is_slot(global_slot(sym))) ? global_value(sym) : sc->undefined);
-  for (s7_pointer e = lt; e; e = let_outlet(e))
+  for (s7_pointer e = let; e; e = let_outlet(e))
     for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
       if (slot_symbol(slot) == sym)
 	return(slot_value(slot));
-  if (has_let_ref_fallback(lt))
-    return(call_let_ref_fallback(sc, lt, sym));
+  if (has_let_ref_fallback(let))
+    return(call_let_ref_fallback(sc, let, sym));
   return((is_slot(global_slot(sym))) ? global_value(sym) : sc->undefined);
 }
 
 static inline s7_pointer g_cdr_let_ref(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer lt = car(args), sym = cadr(args);
-  if (!is_let(lt))
-    wrong_type_error_nr(sc, sc->let_ref_symbol, 1, lt, a_let_string);
-  if (let_id(lt) == symbol_id(sym))
+  const s7_pointer let = car(args), sym = cadr(args);
+  if (!is_let(let))
+    wrong_type_error_nr(sc, sc->let_ref_symbol, 1, let, a_let_string);
+  if (let_id(let) == symbol_id(sym))
     return(local_value(sym));
-  if (lt == sc->rootlet)
+  if (let == sc->rootlet)
     return((is_slot(global_slot(sym))) ? global_value(sym) : sc->undefined);
-  for (s7_pointer slot = let_slots(lt); is_not_slot_end(slot); slot = next_slot(slot))
+  for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
     if (slot_symbol(slot) == sym)
       return(slot_value(slot));
-  return(let_ref_p_pp(sc, let_outlet(lt), sym));
+  return(let_ref_p_pp(sc, let_outlet(let), sym));
 }
 
 static s7_pointer starlet(s7_scheme *sc, s7_int choice);
@@ -10992,31 +10992,31 @@ static s7_pointer let_set_p_ppp_2(s7_scheme *sc, s7_pointer e, s7_pointer sym, s
 
 static s7_pointer g_cdr_let_set(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer lt = car(args);
+  s7_pointer let = car(args);
   const s7_pointer sym = cadr(args), val = caddr(args);
-  if (!is_let(lt))
+  if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, lt);
+      s7_pointer new_let = find_let(sc, let);
       if (!is_let(new_let))
-	find_let_error_nr(sc, sc->let_set_symbol, lt, new_let, 1, args);
-      lt = new_let;
+	find_let_error_nr(sc, sc->let_set_symbol, let, new_let, 1, args);
+      let = new_let;
     }
-  if (lt != sc->rootlet)
+  if (let != sc->rootlet)
     {
-      for (s7_pointer e = lt; e; e = let_outlet(e))
+      for (s7_pointer e = let; e; e = let_outlet(e))
 	for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
 	  if (slot_symbol(slot) == sym)
 	    {
 	      slot_set_value(slot, (slot_has_setter(slot)) ? call_setter(sc, slot, val) : val);
 	      return(slot_value(slot));
 	    }
-      if ((lt != sc->rootlet) && (has_let_set_fallback(lt)))
-	return(call_let_set_fallback(sc, lt, sym, val));
+      if ((let != sc->rootlet) && (has_let_set_fallback(let)))
+	return(call_let_set_fallback(sc, let, sym, val));
     }
   {
     s7_pointer slot = global_slot(sym);
     if (!is_slot(slot))
-      error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "let-set!: ~A is not defined in ~A", 33), sym, lt));
+      error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "let-set!: ~A is not defined in ~A", 33), sym, let));
     slot_set_value(slot, (slot_has_setter(slot)) ? call_setter(sc, slot, val) : val);
     return(slot_value(slot));
   }
@@ -32663,21 +32663,21 @@ static s7_pointer op_lambda(s7_scheme *sc, s7_pointer code);
 
 static void op_with_io_1_method(s7_scheme *sc)
 {
-  const s7_pointer lt = sc->value;
-  if (has_active_methods(sc, lt))
+  const s7_pointer let = sc->value;
+  if (has_active_methods(sc, let))
     {
       s7_pointer method = car(sc->code);
       if (is_c_function(method))            /* #_call-with-input-string et al */
 	method = c_function_symbol(method);
-      push_stack(sc, OP_GC_PROTECT, lt, sc->code);
+      push_stack(sc, OP_GC_PROTECT, let, sc->code);
       sc->code = caddr(sc->code);
       sc->value = op_lambda(sc, sc->code);  /* don't unstack */
-      sc->value = find_and_apply_method(sc, lt, method, list_2(sc, lt, sc->value));
+      sc->value = find_and_apply_method(sc, let, method, list_2(sc, let, sc->value));
     }
   else
     if (is_symbol(car(sc->code)))           /* might be e.g. #_call-with-input-string so use c_function_name */
-      wrong_type_error_nr(sc, car(sc->code), 1, lt, sc->type_names[T_STRING]);
-    else wrong_type_error_nr(sc, wrap_string(sc, c_function_name(car(sc->code)), c_function_name_length(car(sc->code))), 1, lt, sc->type_names[T_STRING]);
+      wrong_type_error_nr(sc, car(sc->code), 1, let, sc->type_names[T_STRING]);
+    else wrong_type_error_nr(sc, wrap_string(sc, c_function_name(car(sc->code)), c_function_name_length(car(sc->code))), 1, let, sc->type_names[T_STRING]);
 }
 
 static bool op_with_io_op(s7_scheme *sc)
@@ -45784,7 +45784,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
 	hash_loc = loc1 % hash_mask;
 	i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
 	if (i1) return(i1);
-      }}}
+      }}
   return(sc->unentry);
 #else
   const s7_double keyval = (is_real(key)) ? s7_real(key) : real_part(key);
@@ -71200,9 +71200,6 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
   /* if function is safe c func, do the for-each locally */
   if (is_safe_c_function(clo))
     {
-      s7_function func;
-      s7_pointer iters;
-
       const s7_p_p_t fp = s7_p_p_function(clo); /* s7_b_p_t would work if we could cast it, and others (return value is discarded) */
       if ((fp) && (len == 1))
 	{
@@ -71259,42 +71256,44 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
 	      for (s7_int i = 0; i < slen; i++) fp(sc, chars[(uint8_t)(s[i])]);
 	      return(sc->unspecified);
 	    }}
-      func = c_function_call(clo);    /* presumably this is either display/write, or method call? */
-      sc->z = make_iterators(sc, sc->for_each_symbol, args);
-      sc->z = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
-      push_stack_no_let(sc, OP_GC_PROTECT, sc->args, sc->z); /* temporary GC protection */
-      if (len == 1)
-	{
-	  const s7_pointer iter = caar(sc->z), fargs = cdr(sc->z);
-	  sc->z = sc->unused;
-	  while (true)
-	    {
-	      set_car(fargs, s7_iterate(sc, iter));
-	      if (iterator_is_at_end(iter))
-		{
-		  /* not pop_stack here since that can clobber sc->code et al, and if this for-each call is
-		   *   being treated as safe, fn_proc(for-each) assumes everywhere that sc->code is left alone.
-		   */
-		  unstack_gc_protect(sc);
-		  sc->z = sc->unused;
-		  return(sc->unspecified);
-		}
-	      func(sc, fargs);
-	    }}
-      iters = sc->z;
-      sc->z = sc->unused;
-      while (true)
-	{
-	  for (s7_pointer iterp = car(iters), fargs = cdr(iters); is_pair(iterp); iterp = cdr(iterp), fargs = cdr(fargs))
-	    {
-	      set_car(fargs, s7_iterate(sc, car(iterp)));
-	      if (iterator_is_at_end(car(iterp)))
-		{
-		  unstack_gc_protect(sc);
-		  return(sc->unspecified);
-		}}
-	  func(sc, cdr(iters));
-	}}
+      {
+	s7_function func = c_function_call(clo);    /* presumably this is either display/write, or method call? */
+	s7_pointer iters;
+	sc->z = make_iterators(sc, sc->for_each_symbol, args);
+	sc->z = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
+	push_stack_no_let(sc, OP_GC_PROTECT, sc->args, sc->z); /* temporary GC protection */
+	if (len == 1)
+	  {
+	    const s7_pointer iter = caar(sc->z), fargs = cdr(sc->z);
+	    sc->z = sc->unused;
+	    while (true)
+	      {
+		set_car(fargs, s7_iterate(sc, iter));
+		if (iterator_is_at_end(iter))
+		  {
+		    /* not pop_stack here since that can clobber sc->code et al, and if this for-each call is
+		     *   being treated as safe, fn_proc(for-each) assumes everywhere that sc->code is left alone.
+		     */
+		    unstack_gc_protect(sc);
+		    sc->z = sc->unused;
+		    return(sc->unspecified);
+		  }
+		func(sc, fargs);
+	      }}
+	iters = sc->z;
+	sc->z = sc->unused;
+	while (true)
+	  {
+	    for (s7_pointer iterp = car(iters), fargs = cdr(iters); is_pair(iterp); iterp = cdr(iterp), fargs = cdr(fargs))
+	      {
+		set_car(fargs, s7_iterate(sc, car(iterp)));
+		if (iterator_is_at_end(car(iterp)))
+		  {
+		    unstack_gc_protect(sc);
+		    return(sc->unspecified);
+		  }}
+	    func(sc, cdr(iters));
+	  }}}
 
   /* if closure call is straightforward, use OP_FOR_EACH_1 */
   if ((len == 1) &&
@@ -71640,12 +71639,11 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
   /* (apply f (map <safe f> ...)) e.g. f=append -> use safe_list for map output list here? also for (<safe-func> (map...))
    *   but less savings if mapped func would have used the same safe_list?
    */
-  s7_pointer p;
   const s7_pointer clo = car(args);
-  s7_int len;
+  s7_int len = 0;
   bool got_nil = false;
 
-  for (len = 0, p = cdr(args); is_pair(p); p = cdr(p), len++)
+  for (s7_pointer p = cdr(args); is_pair(p); p = cdr(p), len++)
     if (!is_mappable(car(p)))
       {
 	if (is_null(car(p)))
@@ -71664,7 +71662,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
       if (got_nil) return(sc->nil);
       if (is_safe_procedure(clo))
 	{
-	  s7_pointer val, val1, old_args, iter_list;
+	  s7_pointer val;
 	  const s7_function func = c_function_call(clo);
 	  if (is_pair(cadr(args)))
 	    {
@@ -71750,35 +71748,37 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 		  return(proper_list_reverse_in_place(sc, car(val)));
 		}}
 
-	  sc->z = make_iterators(sc, sc->map_symbol, args);
-	  val1 = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
-	  iter_list = sc->z;
-	  old_args = sc->args;
-	  push_stack_no_let(sc, OP_GC_PROTECT, val1, val = cons(sc, sc->nil, sc->code)); /* temporary GC protection: need to protect val1, iter_list, val */
-	  sc->z = sc->unused;
-	  while (true)
-	    {
-	      s7_pointer fval;
-	      for (s7_pointer iters = iter_list, y = cdr(val1); is_pair(iters); iters = cdr(iters), y = cdr(y))
-		{
-		  set_car(y, s7_iterate(sc, car(iters)));
-		  if (iterator_is_at_end(car(iters)))
-		    {
-		      unstack_gc_protect(sc);
-		      sc->args = T_Pos(old_args); /* can be #<unused> or #<counter> */
-		      return(proper_list_reverse_in_place(sc, car(val)));
-		    }}
-	      fval = func(sc, cdr(val1)); /* multiple-values? values is unsafe, but s7_values used externally and claims to be safe? */ /* func = c_function_call(f) */
-	      if (fval != sc->no_value)
-		set_car(val, cons(sc, fval, car(val)));
-	    }}
+	  {
+	    s7_pointer val1, old_args, iter_list;
+	    sc->z = make_iterators(sc, sc->map_symbol, args);
+	    val1 = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
+	    iter_list = sc->z;
+	    old_args = sc->args;
+	    push_stack_no_let(sc, OP_GC_PROTECT, val1, val = cons(sc, sc->nil, sc->code)); /* temporary GC protection: need to protect val1, iter_list, val */
+	    sc->z = sc->unused;
+	    while (true)
+	      {
+		s7_pointer fval;
+		for (s7_pointer iters = iter_list, y = cdr(val1); is_pair(iters); iters = cdr(iters), y = cdr(y))
+		  {
+		    set_car(y, s7_iterate(sc, car(iters)));
+		    if (iterator_is_at_end(car(iters)))
+		      {
+			unstack_gc_protect(sc);
+			sc->args = T_Pos(old_args); /* can be #<unused> or #<counter> */
+			return(proper_list_reverse_in_place(sc, car(val)));
+		      }}
+		fval = func(sc, cdr(val1)); /* multiple-values? values is unsafe, but s7_values used externally and claims to be safe? */ /* func = c_function_call(f) */
+		if (fval != sc->no_value)
+		  set_car(val, cons(sc, fval, car(val)));
+	      }}}
 
       else /* not safe procedure */
 	if ((clo == global_value(sc->values_symbol)) &&
 	    (len == 1) &&
 	    (!has_methods(cadr(args)))) /* iterator should be ok here -- object_to_list can handle it */
 	  {
-	    p = object_to_list(sc, cadr(args));
+	    s7_pointer p = object_to_list(sc, cadr(args));
 	    if (p != cadr(args))
 	      return(p);
 	  }
@@ -71836,7 +71836,7 @@ static bool op_map(s7_scheme *sc)
   sc->z = sc->nil;                     /* can't use preset args list here (as in for-each): (map list '(a b c)) */
   for (s7_pointer iters = counter_list(counter); is_pair(iters); iters = cdr(iters))
     {
-      s7_pointer val = s7_iterate(sc, car(iters));
+      const s7_pointer val = s7_iterate(sc, car(iters));
       if (iterator_is_at_end(car(iters)))
 	{
 	  sc->value = proper_list_reverse_in_place(sc, counter_result(counter));
@@ -72773,6 +72773,7 @@ static s7_pointer g_qq_append(s7_scheme *sc, s7_pointer args)
 {
   #define H_qq_append "<list*>: CL list* (I think) for quasiquote's internal use"
   #define Q_qq_append s7_make_signature(sc, 3, sc->is_list_symbol, sc->is_list_symbol, sc->T)
+
   const s7_pointer a = car(args), b = cadr(args);
   s7_pointer p, tp, np;
   if (is_null(a)) return(b);
@@ -72794,19 +72795,19 @@ static s7_pointer g_qq_append(s7_scheme *sc, s7_pointer args)
 static s7_pointer make_function_with_class(s7_scheme *sc, s7_pointer cls, const char *name, s7_function f,
 					   int32_t required_args, int32_t optional_args, bool rest_arg)
 {
-  s7_pointer uf = s7_make_safe_function(sc, name, f, required_args, optional_args, rest_arg, NULL);
-  s7_function_set_class(sc, uf, cls);
-  c_function_set_signature(uf, c_function_signature(cls));
-  return(uf);
+  s7_pointer func = s7_make_safe_function(sc, name, f, required_args, optional_args, rest_arg, NULL);
+  s7_function_set_class(sc, func, cls);
+  c_function_set_signature(func, c_function_signature(cls));
+  return(func);
 }
 
 static s7_pointer make_unsafe_function_with_class(s7_scheme *sc, s7_pointer cls, const char *name, s7_function f,
 						  int32_t required_args, int32_t optional_args, bool rest_arg)
 {
-  s7_pointer uf = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, NULL); /* was s7_make_safe_function! 14-Dec-20 */
-  s7_function_set_class(sc, uf, cls);
-  c_function_set_signature(uf, c_function_signature(cls));
-  return(uf);
+  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, NULL);
+  s7_function_set_class(sc, func, cls);
+  c_function_set_signature(func, c_function_signature(cls));
+  return(func);
 }
 
 static s7_pointer set_function_chooser(s7_pointer sym, s7_pointer (*chooser)(s7_scheme *sc, s7_pointer f, int32_t args, s7_pointer expr))
@@ -73214,11 +73215,7 @@ static int levenshtein(const char *s1, int len1, const char *s2, int len2)
 {
   /* PERHAPS: don't allocate/free these arrays -- but this isn't called much */
   int i, j, val;
-  int **distance;
-  /* if (abs(len1 - len2) > 1) return(100); */
-  /* if (!s1) return(100); */ /* can't happen in this context */
-  /* if (!s2) return(100); */
-  distance = (int **)calloc(len2 + 1, sizeof(int *));
+  int **distance = (int **)calloc(len2 + 1, sizeof(int *));
   for (i = 0; i <= len2; i++) distance[i] = (int *)calloc(len1 + 1, sizeof(int));
   for (j = 0; j <= len1; j++) distance[0][j] = j;
   for (i = 0; i <= len2; i++) distance[i][0] = i;
@@ -73265,7 +73262,6 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
       error_nr(sc, sc->unbound_variable_symbol,
 	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
     }
-
   /* fprintf(stderr, "%s: %s in %s %" ld64 "\n", __func__, display(sym), (err_code) ? display(err_code) : "no code", (err_code && (has_location(err_code))) ? pair_line_number(err_code) : -1); */
 #if WITH_LEVEN
   {
@@ -73280,7 +73276,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	  for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
 	    {
 	      int32_t diff;
-	      s7_pointer cur_sym = slot_symbol(slot);
+	      const s7_pointer cur_sym = slot_symbol(slot);
 	      if (s7_int_abs(sym_len - symbol_name_length(cur_sym)) < 2)
 		{
 		  diff = levenshtein(sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
@@ -73352,9 +73348,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-output-port", "call-with-output-string", NULL};
 	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 157, 186, 208, 246, 268, 299, 324, 347, 364,
 						        383, 403, 413, 421, 429, 436, 441, 444, 446}; /* 446==NULL, 7858 - 3576 bytes */
-	    int32_t i, start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
+	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 	    /* for (i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]); */
-	    for (i = start; i < end; i++)
+	    for (int32_t i = start; i < end; i++)
 	      {
 		int32_t diff = levenshtein(sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
 		if (sym_name[0] != main_names[i][0]) diff++;
@@ -73831,7 +73827,7 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
       (closure_star_arity_to_int(sc, func) >= n_args) &&
       (!arglist_has_rest(sc, closure_pars(func))))
     {
-      bool safe_case = is_safe_closure(func);
+      const bool safe_case = is_safe_closure(func);
       set_unsafely_optimized(expr);
       if (n_args == 1)
 	set_optimize_op(expr, ((safe_case) ? OP_SAFE_CLOSURE_STAR_A : OP_CLOSURE_STAR_A));
@@ -73847,9 +73843,6 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
 
 static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer let)
 {
-  s7_pointer e;
-  s7_int id;
-
   if ((symbol_is_in_big_symbol_set(sc, symbol)) &&
       (direct_memq(symbol, let)))   /* it's probably a local variable reference */
     return(sc->nil);
@@ -73857,10 +73850,8 @@ static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer sym
    *   (let loop () (with-let (for-each (lambda (a) a) (list))) (loop))
    * misses 'loop (it's not in big_symbol_set when recursive call is encountered) -- tricky to fix
    */
-
   if (is_defined_global(symbol))
     return(global_slot(symbol));
-
   /* see 59108 (OP_DEFINE_* in optimize_syntax) -- keyword version of name is used if a definition is
    *   contingent on some run-time decision, so we're looking here for local defines that might not happen.
    *   s7test.scm has a test case using acos.
@@ -73868,15 +73859,17 @@ static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer sym
   if ((has_keyword(symbol)) &&
       (symbol_is_in_big_symbol_set(sc, symbol_to_keyword(sc, symbol))))
     return(sc->nil);
-
-  for (e = sc->curlet, id = symbol_id(symbol); let_id(e) > id; e = let_outlet(e));
-  for (; e; e = let_outlet(e))
-    {
-      if (let_id(e) == id) return(local_slot(symbol));
-      for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
-	if (slot_symbol(slot) == symbol)
-	  return(slot);
-    }
+  {
+    s7_pointer e = sc->curlet;
+    s7_int id = symbol_id(symbol);
+    for (; let_id(e) > id; e = let_outlet(e));
+    for (; e; e = let_outlet(e))
+      {
+	if (let_id(e) == id) return(local_slot(symbol));
+	for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+	  if (slot_symbol(slot) == symbol)
+	    return(slot);
+      }}
   return(global_slot(symbol)); /* it's no longer global perhaps (local definition now inaccessible) */
 }
 
@@ -74008,7 +74001,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
       /* quotes == 0 */
       if (!func_is_safe)
 	{
-	  s7_pointer lambda_expr = arg1;
+	  const s7_pointer lambda_expr = arg1;
 	  if ((is_ok_lambda(sc, lambda_expr)) &&
 	      (!direct_memq(car(lambda_expr), e)))            /* (let ((lambda #f)) (call-with-exit (lambda ...))) */
 	    {
@@ -74021,9 +74014,10 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 		{
 		  if (c_function_call(func) == g_call_cc)
 		    {
+		      const s7_pointer arg_func = cadr(expr);
 		      set_unsafe_optimize_op(expr, OP_CALL_CC);
 		      /* (call/cc (lambda (return) (do ((i 0 (+ i 1))) ((= i 10)) (if (= i 3) (return 32))))) */
-#if 1
+
 		      /* we can't naively optimize call/cc to call-with-exit if the continuation is only
 		       *   used as a function in the call/cc body because it might (for example) be wrapped
 		       *   in a lambda form that is being exported.  See b-func in s7test for an example.
@@ -74031,22 +74025,18 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 		       * But just quitting on lambda seems over enthusiastic -- lambda is used for with-output-*, call/exit, dynwind etc
 		       *   see t861 for examples.
 		       */
-		      {
-			const s7_pointer arg_func = cadr(expr);
-			if ((car(arg_func) == sc->lambda_symbol) &&
-			    (is_pair(cdr(arg_func))) && (is_pair(cadr(arg_func))) && (is_normal_symbol(caadr(arg_func))))
-			  {
-			    const s7_pointer cc = caadr(arg_func);
-			    if ((!tree_has_escaper(sc, cddr(arg_func), cc)) &&
-				((caddr(arg_func) != cc) || (is_pair(cdddr(arg_func))))) /* (call/cc (lambda (return) return)) */
-			      {
-				set_unsafe_optimize_op(expr, (is_null(cdddr(lambda_expr))) ? OP_CALL_WITH_EXIT_O : OP_CALL_WITH_EXIT);
-				/* fprintf(stderr, "call/exit: %s\n", display(expr)); */
-			      }
-			    /* else fprintf(stderr, "has cc: %s\n", display(cddr(arg_func))); */
-			  }}
-#endif
-		    }
+		      if ((car(arg_func) == sc->lambda_symbol) &&
+			  (is_pair(cdr(arg_func))) && (is_pair(cadr(arg_func))) && (is_normal_symbol(caadr(arg_func))))
+			{
+			  const s7_pointer cc = caadr(arg_func);
+			  if ((!tree_has_escaper(sc, cddr(arg_func), cc)) &&
+			      ((caddr(arg_func) != cc) || (is_pair(cdddr(arg_func))))) /* (call/cc (lambda (return) return)) */
+			    {
+			      set_unsafe_optimize_op(expr, (is_null(cdddr(lambda_expr))) ? OP_CALL_WITH_EXIT_O : OP_CALL_WITH_EXIT);
+			      /* fprintf(stderr, "call/exit: %s\n", display(expr)); */
+			    }
+			  /* else fprintf(stderr, "has cc: %s\n", display(cddr(arg_func))); */
+			}}
 		  else
 		    if (c_function_call(func) == g_call_with_exit)
 		      set_unsafe_optimize_op(expr, (is_null(cdddr(lambda_expr))) ? OP_CALL_WITH_EXIT_O : OP_CALL_WITH_EXIT);
@@ -74220,9 +74210,6 @@ static opt_t optimize_closure_a_sym(s7_scheme *sc, s7_pointer expr, s7_pointer f
 
 static opt_t optimize_closure_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, int32_t symbols, s7_pointer e)
 {
-  bool one_form, safe_case;
-  s7_pointer body;
-  const s7_pointer arg1 = cadr(expr);
   const int32_t arit = closure_arity_to_int(sc, func);
   if (arit != 1)
     {
@@ -74232,55 +74219,57 @@ static opt_t optimize_closure_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer
 	return(optimize_closure_a_sym(sc, expr, func, hop, 1, e));
       return(opt_bad);
     }
-  safe_case = is_safe_closure(func);
-  body = closure_body(func);
-  one_form = is_null(cdr(body));
-  if (is_immutable(func)) hop = 1;
-
-  if (symbols == 1)
-    {
-      set_opt2_sym(expr, arg1);
-      set_opt1_lambda_add(expr, func);
-      if (one_form)
-	{
-	  if (safe_case)
-	    {
-	      if (is_fxable(sc, car(body)))
-		return(fxify_closure_s(sc, func, expr, e, hop));
-	      set_optimize_op(expr, hop + OP_SAFE_CLOSURE_S_O); /* tleft 7638 if _O here, 7692 if not (and claims 80 in the begin setup) */
-	    }
-	  else set_optimize_op(expr, hop + OP_CLOSURE_S_O);
-	}
-      else set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_CLOSURE_S : OP_CLOSURE_S));
-      set_unsafely_optimized(expr);
-      return(opt_bad);
-    }
-  if (fx_count(sc, expr) == 1)
-    {
-      set_unsafely_optimized(expr);
-      set_opt1_lambda_add(expr, func);
-      fx_annotate_arg(sc, cdr(expr), e);
-      set_opt3_arglen(cdr(expr), 1);
-      if (fxify_closure_a(sc, func, one_form, safe_case, hop, expr, e)) return(opt_ok);
-      set_unsafely_optimized(expr);
-      return(opt_bad);
-    }
-  set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_CLOSURE_P : OP_CLOSURE_P));
-  set_opt1_lambda_add(expr, func);
-  set_opt3_arglen(cdr(expr), 1);
-  set_unsafely_optimized(expr);
-  if ((safe_case) && (one_form) && (is_fxable(sc, car(closure_body(func)))))
-    {
-      set_optimize_op(expr, hop + OP_SAFE_CLOSURE_P_A); /* other possibilities: 3p fp (ap|pa only get a few hits), but none of these matter much */
-      fx_annotate_arg(sc, closure_body(func), e);
-    }
+  {
+    const s7_pointer arg1 = cadr(expr);
+    const bool safe_case = is_safe_closure(func);
+    const s7_pointer body = closure_body(func);
+    const bool one_form = is_null(cdr(body));
+    
+    if (is_immutable(func)) hop = 1;
+    if (symbols == 1)
+      {
+	set_opt2_sym(expr, arg1);
+	set_opt1_lambda_add(expr, func);
+	if (one_form)
+	  {
+	    if (safe_case)
+	      {
+		if (is_fxable(sc, car(body)))
+		  return(fxify_closure_s(sc, func, expr, e, hop));
+		set_optimize_op(expr, hop + OP_SAFE_CLOSURE_S_O); /* tleft 7638 if _O here, 7692 if not (and claims 80 in the begin setup) */
+	      }
+	    else set_optimize_op(expr, hop + OP_CLOSURE_S_O);
+	  }
+	else set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_CLOSURE_S : OP_CLOSURE_S));
+	set_unsafely_optimized(expr);
+	return(opt_bad);
+      }
+    if (fx_count(sc, expr) == 1)
+      {
+	set_unsafely_optimized(expr);
+	set_opt1_lambda_add(expr, func);
+	fx_annotate_arg(sc, cdr(expr), e);
+	set_opt3_arglen(cdr(expr), 1);
+	if (fxify_closure_a(sc, func, one_form, safe_case, hop, expr, e)) return(opt_ok);
+	set_unsafely_optimized(expr);
+	return(opt_bad);
+      }
+    set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_CLOSURE_P : OP_CLOSURE_P));
+    set_opt1_lambda_add(expr, func);
+    set_opt3_arglen(cdr(expr), 1);
+    set_unsafely_optimized(expr);
+    if ((safe_case) && (one_form) && (is_fxable(sc, car(closure_body(func)))))
+      {
+	set_optimize_op(expr, hop + OP_SAFE_CLOSURE_P_A); /* other possibilities: 3p fp (ap|pa only get a few hits), but none of these matter much */
+	fx_annotate_arg(sc, closure_body(func), e);
+      }}
   return(opt_bad);  /* don't check is_optimized here for opt_ok */
 }
 
 static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer func,
 				   int32_t hop, int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer e)
 {
-  s7_pointer arg1;
+  s7_pointer arg1 = cadr(expr);
   if (SHOW_EVAL_OPS) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, e: %s\n",
 			     __func__, __LINE__, display_truncated(expr), display(func), hop, pairs, symbols, quotes, bad_pairs, display_truncated(e));
   /* very often, expr is already optimized, quoted stuff is counted under "bad_pairs"! as well as quotes */
@@ -74293,7 +74282,6 @@ static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer fu
 	  (is_constant_symbol(sc, car(expr))))
 	hop = 1;
     }
-  arg1 = cadr(expr);
   /* need in_with_let -> search only rootlet not lookup */
   if ((symbols == 1) &&
       ((!symbol_is_safe(sc, arg1, e)) || (sc->in_with_let))) /* (set! (with-let ...) ...) can involve an unbound variable otherwise bound */
@@ -74467,8 +74455,8 @@ static void fixup_closure_star_aa(s7_scheme *sc, s7_pointer clo, s7_pointer code
   const bool safe_case = is_safe_closure(clo);
   const s7_pointer arg1 = cadr(code);
   s7_pointer par1 = car(closure_pars(clo));
-
   if (is_pair(par1)) par1 = car(par1);
+
   set_opt3_arglen(cdr(code), 2);
   set_unsafely_optimized(code);
 
@@ -74546,7 +74534,6 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 	      choose_c_function(sc, expr, func, 2);
 	      return(opt_ok);
 	    }
-
 	  set_unsafely_optimized(expr);
 	  if (symbols == 2)
 	    {
@@ -74620,7 +74607,6 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 		      /* set_opt3_pair(expr, caddr(expr)); */ /* set_opt3_arglen(arg1p, 2); */
 		      set_safe_optimize_op(expr, HOP_SAFE_C_FF);
 		    }
-
 		  opt_sp_1(sc, c_function_call(func), expr); /* calls set_opt1_any, sets opt1(arg1p) to OP_SAFE_CONS_SP_1 and friends */
 		  if (is_fxable(sc, arg1))
 		    {
@@ -74660,7 +74646,6 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 		  orig_op = (is_normal_symbol(arg1)) ? combine_sp : combine_cp;
 		  op = combine_ops(sc, expr, orig_op, arg1, arg2);
 		}
-
 	      if ((hop == 1) &&
 		  (((is_pair(arg2)) && (!op_has_hop(arg2)) && (is_symbol(car(arg2))) && (is_maybe_shadowed(car(arg2)))) ||
 		   ((is_pair(arg1)) && (!op_has_hop(arg1)) && (is_symbol(car(arg1))) && (is_maybe_shadowed(car(arg1))))))
@@ -74932,7 +74917,6 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 	      choose_c_function(sc, expr, func, 2);
 	      return(opt_bad);
 	    }
-
 	  if ((is_semisafe(func)) &&
 	      (is_symbol(car(expr))) &&
 	      (car(expr) != sc->values_symbol) &&
@@ -75658,7 +75642,6 @@ static opt_t optimize_func_many_args(s7_scheme *sc, s7_pointer expr, s7_pointer 
 	}
       return(set_any_c_np(sc, func, expr, e, args, hop + OP_ANY_C_NP)); /* was num_args=3! 2-Sep-20 */
     }
-
   {
     const bool func_is_closure = is_closure(func);
     if (func_is_closure)
@@ -76139,7 +76122,9 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
       if (op == OP_IF)
 	{
 	  const s7_pointer test = cdr(expr);
-	  s7_pointer b1, b2, p;
+	  const s7_pointer b1 = cdr(test);
+	  const s7_pointer b2 = cdr(b1);
+	  s7_pointer p;
 	  for (p = cdr(expr); is_pair(p); p = cdr(p))
 	    if (!is_fxable(sc, car(p)))
 	      {
@@ -76153,10 +76138,7 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	  for (s7_pointer p1 = cdr(expr); is_pair(p1); p1 = cdr(p1))
 	    set_fx_direct(p1, fx_choose(sc, p1, e, pair_symbol_is_safe));
 
-	  b1 = cdr(test);
-	  b2 = cdr(b1);
-	  if ((fx_proc(b1) == fx_q) &&
-	      (is_pair(b2)))
+	  if ((fx_proc(b1) == fx_q) && (is_pair(b2)))
 	    {
 	      set_opt3_con(test, cadar(b1));
 	      if (fx_proc(b2) == fx_q)
@@ -76214,17 +76196,18 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	  if ((op == OP_OR) || (op == OP_AND))
 	    {
 	      int32_t args = 0, pairs = 0;
-	      s7_pointer p, sym = NULL;
 	      bool c_s_is_ok = true;
-
-	      for (p = cdr(expr); is_pair(p); p = cdr(p))
-		if (!is_fxable(sc, car(p)))
-		  {
-		    cleanup_big_symbol_set(sc, init_e, e);
-		    return(opt_bad);
-		  }
-	      if (!is_null(p)) return(opt_oops);
-	      for (s7_pointer p1 = cdr(expr); is_pair(p1); p1 = cdr(p1), args++) /* this only applies to or/and */
+	      {
+		s7_pointer p;
+		for (p = cdr(expr); is_pair(p); p = cdr(p))
+		  if (!is_fxable(sc, car(p)))
+		    {
+		      cleanup_big_symbol_set(sc, init_e, e);
+		      return(opt_bad);
+		    }
+		if (!is_null(p)) return(opt_oops);
+	      }
+	      for (s7_pointer p1 = cdr(expr), sym = NULL; is_pair(p1); p1 = cdr(p1), args++) /* this only applies to or/and */
 		if (is_pair(car(p1)))
 		  {
 		    pairs++;
@@ -76504,7 +76487,6 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 		    if ((is_quote(head)) &&
 			(direct_memq(sc->quote_symbol, e)))
 		      return(opt_oops);
-
 		    if (is_fxable(sc, arg1))
 		      {
 			set_opt3_arglen(args, 1);
@@ -76654,8 +76636,9 @@ static void check_lambda_args(s7_scheme *sc, s7_pointer args, int32_t *arity, s7
 
 static s7_pointer check_lambda_star_args(s7_scheme *sc, s7_pointer args, s7_pointer body, s7_pointer form) /* checks closure*, macro*, and bacro* */
 {
-  s7_pointer top, pars;
-  bool has_defaults;
+  const s7_pointer top = args;
+  s7_pointer pars = args;
+  bool has_defaults = false;
 
   if (!is_list(args))
     {
@@ -76667,10 +76650,7 @@ static s7_pointer check_lambda_star_args(s7_scheme *sc, s7_pointer args, s7_poin
       return(args);
     }
 
-  has_defaults = false;
-  top = args;
   begin_small_symbol_set(sc);
-  pars = args;
   for (s7_pointer v = args; is_pair(pars); v = pars, pars = cdr(pars))
     {
       const s7_pointer cur_par = car(pars);
@@ -76972,7 +76952,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  if (is_pair(cadr(form)))
 	    {
 	      s7_pointer vars = cadr(form);
-	      s7_pointer sp = vars;
+	      s7_pointer slow_vars = vars;
 	      for (bool follow = false; is_pair(vars); vars = cdr(vars))
 		{
 		  const s7_pointer do_var = car(vars);
@@ -76990,9 +76970,9 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		    result = min_body(result, form_is_safe(sc, func, caddr(do_var), false));
 		  if (result == unsafe_body)
 		    return(unsafe_body);
-		  if (sp != vars)
+		  if (slow_vars != vars)
 		    {
-		      if (follow) {sp = cdr(sp); if (vars == sp) return(unsafe_body);}
+		      if (follow) {slow_vars = cdr(slow_vars); if (vars == slow_vars) return(unsafe_body);}
 		      follow = (!follow);
 		    }}}
 	  if (is_pair(caddr(form)))
@@ -77015,7 +76995,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
       if (expr == func) /* try to catch tail call, expr is car(form) */
 	{
 	  bool follow = false;
-	  s7_pointer sp = form, p;
+	  s7_pointer slow_form = form, p;
 	  sc->got_rec = true; /* (walk (car tree)) lint and almost all others in s7test */
 	  set_rec_tc_args(sc, proper_list_length(cdr(form)));
 	  if (!at_end) {result = recur_body; sc->not_tc = true;}
@@ -77035,7 +77015,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		if (car(p) == func) /* func itself as arg */
 		  return(unsafe_body);
 
-	      if (follow) {sp = cdr(sp); if (p == sp) return(unsafe_body);}
+	      if (follow) {slow_form = cdr(slow_form); if (p == slow_form) return(unsafe_body);}
 	      follow = (!follow);
 	    }
 	  if ((at_end) && (!sc->not_tc) && (is_null(p))) /* tail call, so safe */
@@ -77082,8 +77062,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	      (is_simple_sequence(head_f)))  /* was is_sequence? */
 	    {
 	      bool follow = false;
-	      s7_pointer sp = form, p = cdr(form);
-
+	      s7_pointer slow_form = form, p = cdr(form);
 	      for (; is_pair(p); p = cdr(p))
 		{
 		  if (is_unquoted_pair(car(p)))
@@ -77120,7 +77099,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		    if (car(p) == func)          /* the current function passed as an argument to something */
 		      return(unsafe_body);
 
-		  if (follow) {sp = cdr(sp); if (p == sp) return(unsafe_body);}
+		  if (follow) {slow_form = cdr(slow_form); if (p == slow_form) return(unsafe_body);}
 		  follow = (!follow);
 		}
 	      return((is_null(p)) ? result : unsafe_body);
@@ -77149,7 +77128,7 @@ static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool
   bool follow = false;
   s7_pointer forms = body;
   body_t result = very_safe_body;
-  for (s7_pointer sp = body; is_pair(forms); forms = cdr(forms))
+  for (s7_pointer slow_body = body; is_pair(forms); forms = cdr(forms))
     {
       if (is_pair(car(forms)))
 	{
@@ -77158,7 +77137,7 @@ static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool
 	}
       if (forms != body) /* checking for cycles -- this can happen (t101-1.scm) */
 	{
-	  if (follow) {sp = cdr(sp); if (forms == sp) return(unsafe_body);}
+	  if (follow) {slow_body = cdr(slow_body); if (forms == slow_body) return(unsafe_body);}
 	  follow = (!follow);
 	}}
   return((is_null(forms)) ? result : unsafe_body);
@@ -79751,7 +79730,7 @@ static Inline void inline_op_let_na_new(s7_scheme *sc) /* called once in eval, c
   sc->args = let;
   for (s7_pointer p = cadr(sc->code), last_slot = NULL; is_pair(p); p = cdr(p))
     {
-      s7_pointer arg = cdar(p);
+      const s7_pointer arg = cdar(p);
       sc->value = fx_call(sc, arg);
       if (!last_slot)
 	{
@@ -80055,7 +80034,7 @@ static /* inline */ bool op_let_star1(s7_scheme *sc)
       sc->code = cdr(sc->code);
       if (is_pair(sc->code))
 	{
-	  s7_pointer val = cdar(sc->code);
+	  const s7_pointer val = cdar(sc->code);
 	  if (has_fx(val))
 	    sc->value = fx_call(sc, val);
 	  else
@@ -80251,7 +80230,7 @@ static void op_letrec2(s7_scheme *sc)
 
 static bool op_letrec_unchecked(s7_scheme *sc)
 {
-  s7_pointer code = cdr(sc->code);
+  const s7_pointer code = cdr(sc->code);
   /*   get all local vars and set to #<undefined>
    *   get parallel list of values
    *   eval each member of values list with let still full of #<undefined>'s
@@ -81066,7 +81045,6 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		  set_opt1_pair(code, cdddr(test));
 		  return;
 		}
-
 	      pair_set_syntax_op(form, choose_if_optc(IF_A, one_branch, reversed, not_case));
 	      if (not_case)
 		{
@@ -81167,7 +81145,6 @@ static s7_pointer check_if(s7_scheme *sc, s7_pointer form)
 	syntax_error_nr(sc, "~S: if needs another clause", 27, form);
       syntax_error_nr(sc, "~S: stray dot?", 14, form);    /* (if 1 . 2) */
     }
-
   if (is_pair(cdr(cdr_code)))
     {
       if (is_not_null(cddr(cdr_code)))               /* (if 1 2 3 4) */
@@ -81607,7 +81584,6 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
       let_set_slots(new_let, slot_end);
       return(new_let);
     }
-
   if (is_safe_closure(new_func))
     {
       s7_pointer last_slot = NULL;
@@ -81730,9 +81706,9 @@ static void op_define_constant1(s7_scheme *sc)
 
 static inline void define_funchecked(s7_scheme *sc)
 {
-  s7_pointer new_func;
   const s7_pointer code = cdr(sc->code);
   const s7_pointer func_name = caar(code);
+  s7_pointer new_func;
 
   new_cell(sc, new_func, T_CLOSURE | ((!s7_is_proper_list(sc, cdar(code))) ? T_COPY_ARGS : 0));
   closure_set_pars(new_func, cdar(code));
@@ -82495,14 +82471,14 @@ static bool op_cond_na_np(s7_scheme *sc)  /* all tests are fxable, results may b
   for (s7_pointer p = cdr(sc->code); is_pair(p); p = cdr(p))
     if (is_true(sc, fx_call(sc, car(p))))
       {
-	for (p = T_Lst(cdar(p)); is_pair(p); p = cdr(p))
-	  if (has_fx(T_Pair(p)))
-	    sc->value = fx_call(sc, p);
+	for (s7_pointer p1 = T_Lst(cdar(p)); is_pair(p1); p1 = cdr(p1))
+	  if (has_fx(T_Pair(p1)))
+	    sc->value = fx_call(sc, p1);
 	  else
 	    {
-	      if (is_pair(cdr(p)))
-		push_stack_no_args(sc, OP_COND_NA_NP_1, cdr(p));
-	      sc->code = car(p);
+	      if (is_pair(cdr(p1)))
+		push_stack_no_args(sc, OP_COND_NA_NP_1, cdr(p1));
+	      sc->code = car(p1);
 	      return(false);
 	    }
 	return(true);
@@ -82528,46 +82504,46 @@ static bool op_cond_na_np_1(s7_scheme *sc)  /* continuing to handle a multi-stat
 
 static Inline bool inline_op_cond_na_np_o(s7_scheme *sc)  /* all tests are fxable, results may be a mixture, no =>, no missing results, all result one expr */
 { /* called once in eval, b case cb lg rclo str */
-  for (s7_pointer p = cdr(sc->code); is_pair(p); p = cdr(p))
-    if (is_true(sc, fx_call(sc, car(p))))
+  for (s7_pointer args = cdr(sc->code); is_pair(args); args = cdr(args))
+    if (is_true(sc, fx_call(sc, car(args))))
       {
-	p = cdar(p);
-	if (has_fx(T_Pair(p)))
+	s7_pointer p1 = cdar(args);
+	if (has_fx(T_Pair(p1)))
 	  {
-	    sc->value = fx_call(sc, p);
+	    sc->value = fx_call(sc, p1);
 	    return(true);
 	  }
-	sc->code = car(p);
+	sc->code = car(p1);
 	return(false);
       }
   sc->value = sc->unspecified;
   return(true);
 }
 
-static inline bool fx_cond_value(s7_scheme *sc, s7_pointer p)
+static inline bool fx_cond_value(s7_scheme *sc, s7_pointer args)
 {
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      sc->value = fx_call(sc, p);
+      sc->value = fx_call(sc, args);
       return(true);
     }
-  sc->code = car(p);
+  sc->code = car(args);
   return(false);
 }
 
 static bool op_cond_na_2e(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
-  return(fx_cond_value(sc, (is_true(sc, fx_call(sc, car(p)))) ? cdar(p) : cdadr(p)));
+  s7_pointer args = cdr(sc->code);
+  return(fx_cond_value(sc, (is_true(sc, fx_call(sc, car(args)))) ? cdar(args) : cdadr(args)));
 }
 
 static bool op_cond_na_3e(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
-  if (is_true(sc, fx_call(sc, car(p))))
-    return(fx_cond_value(sc, cdar(p)));
-  p = cdr(p);
-  return(fx_cond_value(sc, (is_true(sc, fx_call(sc, car(p)))) ? cdar(p) : cdadr(p)));
+  s7_pointer args = cdr(sc->code);
+  if (is_true(sc, fx_call(sc, car(args))))
+    return(fx_cond_value(sc, cdar(args)));
+  args = cdr(args);
+  return(fx_cond_value(sc, (is_true(sc, fx_call(sc, car(args)))) ? cdar(args) : cdadr(args)));
 }
 
 static bool op_cond_feed(s7_scheme *sc)
@@ -84262,7 +84238,6 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
     return(is_t_integer(expr));
   if (is_symbol(expr))
     {
-      s7_pointer val;
       if (expr == settee) return(true);
       for (s7_pointer step = step_vars; is_pair(step); step = cdr(step))
 	if (caar(step) == expr)
@@ -84273,9 +84248,10 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
 	      return(all_ints_here(sc, caar(step), caddar(step), step_vars));
 	    return(true);
 	  }
-      val = lookup_unexamined(sc, expr);
-      return((val) && (is_t_integer(val)));
-    }
+      {
+	s7_pointer val = lookup_unexamined(sc, expr);
+	return((val) && (is_t_integer(val)));
+      }}
   if (!is_pair(expr)) return(false);
   if (!is_symbol(car(expr)))
     do_return_false(expr);
@@ -85315,21 +85291,21 @@ static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, 
     }
   if (steppers == 1)
     {
-      s7_function f = fx_proc(slot_expression(stepper)); /* e.g. fx_add_s1 */
-      s7_pointer a = car(slot_expression(stepper));
-      if ((f == fx_c_nc) || (f == fx_c_0c))
+      s7_function func = fx_proc(slot_expression(stepper)); /* e.g. fx_add_s1 */
+      s7_pointer args = car(slot_expression(stepper));
+      if ((func == fx_c_nc) || (func == fx_c_0c))
 	{
-	  f = fn_proc(a);
-	  a = cdr(a);
+	  func = fn_proc(args);
+	  args = cdr(args);
 	}
-      if (((f == fx_cdr_s) || (f == fx_cdr_t)) &&
-	  (cadr(a) == slot_symbol(stepper)))
+      if (((func == fx_cdr_s) || (func == fx_cdr_t)) &&
+	  (cadr(args) == slot_symbol(stepper)))
 	{
 	  do {slot_set_value(stepper, cdr(slot_value(stepper)));} while (endf(sc, endp) == sc->F);
 	  sc->value = sc->T;
 	}
       else /* (- n 1) tpeak dup */
-	if (((f == fx_add_t1) || (f == fx_add_u1)) && (is_t_integer(slot_value(stepper))))
+	if (((func == fx_add_t1) || (func == fx_add_u1)) && (is_t_integer(slot_value(stepper))))
 	  {
 	    const s7_pointer num = make_mutable_integer(sc, integer(slot_value(stepper)));
 	    slot_set_value(stepper, num);
@@ -85351,7 +85327,7 @@ static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, 
 	    do {integer(num)++;} while ((sc->value = endf(sc, endp)) == sc->F);
 	    clear_mutable_integer(num);
 	  }
-	else do {slot_set_value(stepper, f(sc, a));} while ((sc->value = endf(sc, endp)) == sc->F);
+	else do {slot_set_value(stepper, func(sc, args));} while ((sc->value = endf(sc, endp)) == sc->F);
 
       sc->code = cdr(end);
       return(goto_do_end_clauses);
@@ -85821,10 +85797,10 @@ static void op_dox_no_body(s7_scheme *sc)
       slot_set_value(slot, istep);
       if (testf == fx_or_2a)
 	{
-	  s7_pointer t1 = cadr(test);
-	  s7_pointer t2 = caddr(test);
-	  s7_function f1 = fx_proc(cdr(test));
-	  s7_function f2 = fx_proc(cddr(test));
+	  const s7_pointer t1 = cadr(test);
+	  const s7_pointer t2 = caddr(test);
+	  const s7_function f1 = fx_proc(cdr(test));
+	  const s7_function f2 = fx_proc(cddr(test));
 	  while ((f1(sc, t1) == sc->F) && (f2(sc, t2) == sc->F))
 	    integer(istep) += incr;
 	}
@@ -85840,15 +85816,15 @@ static void op_dox_no_body(s7_scheme *sc)
       const s7_pointer step = caddr(var);
       if (testf == fx_or_and_2a)
 	{
-	  s7_pointer f1_arg = cadr(test), p = opt3_pair(test); /* cdadr(p) */
-	  s7_function f1 = fx_proc(cdr(test));
-	  s7_pointer f2_arg = car(p);
-	  s7_pointer f3_arg = cadr(p);
-	  s7_function f2 = fx_proc(p);
-	  s7_function f3 = fx_proc(cdr(p));
+	  const s7_pointer f1_arg = cadr(test), p = opt3_pair(test); /* cdadr(p) */
+	  const s7_function f1 = fx_proc(cdr(test));
+	  const s7_pointer f2_arg = car(p);
+	  const s7_pointer f3_arg = cadr(p);
+	  const s7_function f2 = fx_proc(p);
+	  const s7_function f3 = fx_proc(cdr(p));
 	  if (((stepf == fx_add_t1) || (stepf == fx_add_u1)) && (is_t_integer(slot_value(slot))))
 	    {
-	      s7_pointer ip = make_mutable_integer(sc, integer(slot_value(slot)));
+	      const s7_pointer ip = make_mutable_integer(sc, integer(slot_value(slot)));
 	      slot_set_value(slot, ip);
 	      while ((f1(sc, f1_arg) == sc->F) &&
 		     ((f2(sc, f2_arg) == sc->F) || (f3(sc, f3_arg) == sc->F)))
@@ -85892,10 +85868,10 @@ static void op_dox_pending_no_body(s7_scheme *sc)
       (!is_not_slot_end(next_slot(next_slot(slots)))) &&
       (is_pair(cdr(test))))
     {
-      s7_pointer slot1 = slots;
-      s7_pointer expr1 = slot_expression(slot1);
-      s7_pointer slot2 = next_slot(slot1);
-      s7_pointer expr2 = slot_expression(slot2);
+      const s7_pointer slot1 = slots;
+      const s7_pointer expr1 = slot_expression(slot1);
+      const s7_pointer slot2 = next_slot(slot1);
+      const s7_pointer expr2 = slot_expression(slot2);
       while (fx_call(sc, test) == sc->F)
 	{
 	  slot_simply_set_pending_value(slot1, fx_call(sc, expr1)); /* use pending_value for GC protection */
@@ -85944,9 +85920,9 @@ static bool op_do_no_vars(s7_scheme *sc)
   const s7_pointer form = sc->code;
   int32_t i;
   opt_info *body[32];
+
   sc->code = cdr(sc->code);
   sc->pc = 0;
-
   for (i = 0, p = cddr(sc->code); (is_pair(p)) && (i < 32); i++, p = cdr(p))
     {
       body[i] = sc->opts[sc->pc];
@@ -86780,7 +86756,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 	  if (loop_end_ok)
 	    { /* (do ((i 0 (+ i 1))) ((= i 1) strs) (copy (vector-ref strs i) (make-string 1)) (copy (vector-ref strs i) (make-string 0))) */
 	      const s7_int end = loop_end(sc->args);
-	      s7_pointer stepper = make_mutable_integer(sc, integer(slot_value(sc->args)));
+	      const s7_pointer stepper = make_mutable_integer(sc, integer(slot_value(sc->args)));
 	      slot_set_value(sc->args, stepper);
 	      if ((body_len & 0x3) == 0)
 		for (; integer(stepper) < end; integer(stepper)++)
@@ -86793,7 +86769,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 	    }
 	  else
 	    { /* (do ((k j (+ k 1))) ((= k len2) obj) (set! (obj n) (seq2 k)) (set! n (+ n 1))) */
-	      s7_pointer step_slot = let_dox_slot1(sc->curlet);
+	      const s7_pointer step_slot = let_dox_slot1(sc->curlet);
 	      const s7_pointer end_slot = let_dox_slot2(sc->curlet);
 	      const s7_int stop = integer(slot_value(end_slot));
 	      for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
@@ -87631,8 +87607,8 @@ static bool op_f_np_1(s7_scheme *sc)
   s7_pointer slot = gc_protected1(sc);
   if (is_multiple_value(sc->value))
     {
-      s7_pointer p, oslot = slot;
-      for (p = sc->value; (is_pair(p)) && (is_not_slot_end(slot)); p = cdr(p), oslot = slot, slot = next_slot(slot))
+      s7_pointer p, last_slot = slot;
+      for (p = sc->value; (is_pair(p)) && (is_not_slot_end(slot)); p = cdr(p), last_slot = slot, slot = next_slot(slot))
 	if (is_rest_slot(slot))
 	  {
 	    if (slot_value(slot) == sc->undefined)
@@ -87646,7 +87622,7 @@ static bool op_f_np_1(s7_scheme *sc)
 	error_nr(sc, sc->wrong_number_of_args_symbol,
 		 set_elist_3(sc, wrap_string(sc, "not enough arguments: ((lambda ~S ...)~{~^ ~S~})", 48),
 			     cadar(sc->code), cdr(sc->code)));
-      slot = oslot; /* snd-test 22 grani */
+      slot = last_slot; /* snd-test 22 grani */
     }
   else /* not mv */
     if (!is_rest_slot(slot))
@@ -88249,15 +88225,15 @@ static void op_closure_star_ka(s7_scheme *sc, s7_pointer code)
 
 static void op_closure_star_a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer p;
+  s7_pointer par1;
   const s7_pointer func = opt1_lambda(code);
   sc->value = fx_call(sc, cdr(code));
   if ((is_symbol_and_keyword(sc->value)) &&
       (!sc->accept_all_keyword_arguments))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_4(sc, keyword_value_missing_string, closure_name(sc, opt1_lambda(code)), sc->value, code));
-  p = car(closure_pars(func));
-  set_curlet(sc, make_let_with_slot(sc, closure_let(func), (is_pair(p)) ? car(p) : p, sc->value));
+  par1 = car(closure_pars(func));
+  set_curlet(sc, make_let_with_slot(sc, closure_let(func), (is_pair(par1)) ? car(par1) : par1, sc->value));
   if (closure_star_arity_to_int(sc, func) > 1)
     {
       s7_pointer last_slot = let_slots(sc->curlet);
@@ -88750,40 +88726,40 @@ static void op_safe_closure_pp_1(s7_scheme *sc)
 
 static void op_any_closure_3p(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
-  if (has_fx(p))
+  s7_pointer args = cdr(sc->code); /* sc->code: e.g. s7test (recompose 32 (lambda (a) (cons 1 a)) ()) */
+  if (has_fx(args))
     {
-      sc->args = fx_call(sc, p);
-      p = cdr(p);
-      if (has_fx(p))
+      sc->args = fx_call(sc, args);
+      args = cdr(args);
+      if (has_fx(args))
 	{
 	  stack_end_code(sc) = sc->code; /* push_stack_direct(sc, OP_ANY_CLOSURE_3P_3) here but trying to be too clever? */
 	  stack_end_args(sc) = sc->args; /* stack[args] == arg1 to closure) */
 	  stack_end_op(sc) = (s7_pointer)(opcode_t)(OP_ANY_CLOSURE_3P_3);
 	  sc->stack_end += 4;
-	  set_stack_protected3(sc, fx_call(sc, p), OP_ANY_CLOSURE_3P_3); /* set stack_let */
+	  set_stack_protected3(sc, fx_call(sc, args), OP_ANY_CLOSURE_3P_3); /* set stack_let */
 	  /* (i.e. stack[curlet] == arg2 of closure), fx_call might push_stack gc_protect etc, so push_stack via +4 before it */
-	  sc->code = cadr(p);
+	  sc->code = cadr(args);
 	}
       else
 	{
 	  push_stack_direct(sc, OP_ANY_CLOSURE_3P_2); /* arg1 == stack[args] */
-	  sc->code = car(p);
+	  sc->code = car(args);
 	}}
   else
     {
       push_stack_no_args_direct(sc, OP_ANY_CLOSURE_3P_1);
-      sc->code = car(p);
+      sc->code = car(args);
     }
 }
 
-static bool closure_3p_end(s7_scheme *sc, s7_pointer p)
+static bool closure_3p_end(s7_scheme *sc, s7_pointer args)
 {
-  if (has_fx(p))
+  if (has_fx(args))
     {
       const s7_pointer func = opt1_lambda(sc->code);
       gc_protect_2_via_stack(sc, sc->args, sc->value); /* sc->args == arg1, sc->value == arg2 */
-      set_gc_protected3(sc, fx_call(sc, p));
+      set_gc_protected3(sc, fx_call(sc, args));
       if (is_safe_closure(func))
 	set_curlet(sc, update_let_with_three_slots(sc, closure_let(func), gc_protected1(sc), gc_protected2(sc), gc_protected3(sc)));
       else make_let_with_three_slots(sc, func, gc_protected1(sc), gc_protected2(sc), gc_protected3(sc));
@@ -88793,21 +88769,21 @@ static bool closure_3p_end(s7_scheme *sc, s7_pointer p)
     }
   push_stack_direct(sc, OP_ANY_CLOSURE_3P_3);
   set_stack_protected3(sc, sc->value, OP_ANY_CLOSURE_3P_3); /* set stack_let, arg2 == curlet stack loc */
-  sc->code = car(p);
+  sc->code = car(args);
   return(false);
 }
 
 static bool op_any_closure_3p_1(s7_scheme *sc)
 {
-  const s7_pointer p = cddr(sc->code);
+  const s7_pointer args = cddr(sc->code);
   sc->args = sc->value; /* (arg1 of closure) sc->value can be clobbered by fx_call? */
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      sc->value = fx_call(sc, p);
-      return(closure_3p_end(sc, cdr(p)));
+      sc->value = fx_call(sc, args);
+      return(closure_3p_end(sc, cdr(args)));
     }
   push_stack_direct(sc, OP_ANY_CLOSURE_3P_2);
-  sc->code = car(p);
+  sc->code = car(args);
   return(false);
 }
 
@@ -88825,46 +88801,46 @@ static void op_any_closure_3p_3(s7_scheme *sc)
 
 static void op_any_closure_4p(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
+  s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      gc_protect_via_stack(sc, fx_call(sc, p));
-      p = cdr(p);
-      if (has_fx(p))
+      gc_protect_via_stack(sc, fx_call(sc, args));
+      args = cdr(args);
+      if (has_fx(args))
 	{
-	  set_gc_protected2(sc, fx_call(sc, p));
-	  p = cdr(p);
-	  if (has_fx(p))
+	  set_gc_protected2(sc, fx_call(sc, args));
+	  args = cdr(args);
+	  if (has_fx(args))
 	    {
-	      set_gc_protected3(sc, fx_call(sc, p));
+	      set_gc_protected3(sc, fx_call(sc, args));
 	      push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_4);
-	      sc->code = cadr(p);
+	      sc->code = cadr(args);
 	    }
 	  else
 	    {
 	      push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_3);
-	      sc->code = car(p);
+	      sc->code = car(args);
 	    }}
       else
 	{
 	  stack_end_args(sc) = sc->unused; /* copy_stack dangling pair */
 	  push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_2);
-	  sc->code = car(p);
+	  sc->code = car(args);
 	}}
   else
     {
       push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_1);
-      sc->code = car(p);
+      sc->code = car(args);
     }
 }
 
-static bool closure_4p_end(s7_scheme *sc, s7_pointer p)
+static bool closure_4p_end(s7_scheme *sc, s7_pointer args)
 {
-  if (has_fx(p))
+  if (has_fx(args))
     {
       const s7_pointer func = opt1_lambda(sc->code);
-      sc->args = fx_call(sc, p);
+      sc->args = fx_call(sc, args);
       if (is_safe_closure(func))
 	set_curlet(sc, update_let_with_four_slots(sc, closure_let(func), gc_protected1(sc), gc_protected2(sc), gc_protected3(sc), sc->args));
       else make_let_with_four_slots(sc, func, gc_protected1(sc), gc_protected2(sc), gc_protected3(sc), sc->args);
@@ -88873,45 +88849,45 @@ static bool closure_4p_end(s7_scheme *sc, s7_pointer p)
       return(true);
     }
   push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_4);
-  sc->code = car(p);
+  sc->code = car(args);
   return(false);
 }
 
 static bool op_any_closure_4p_1(s7_scheme *sc)
 {
-  s7_pointer p = cddr(sc->code);
+  s7_pointer args = cddr(sc->code);
   gc_protect_via_stack(sc, sc->value);
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      set_gc_protected2(sc, fx_call(sc, p));
-      p = cdr(p);
-      if (has_fx(p))
+      set_gc_protected2(sc, fx_call(sc, args));
+      args = cdr(args);
+      if (has_fx(args))
 	{
-	  set_gc_protected3(sc, fx_call(sc, p));
-	  return(closure_4p_end(sc, cdr(p)));
+	  set_gc_protected3(sc, fx_call(sc, args));
+	  return(closure_4p_end(sc, cdr(args)));
 	}
       push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_3);
-      sc->code = car(p);
+      sc->code = car(args);
     }
   else
     {
       push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_2);
-      sc->code = car(p);
+      sc->code = car(args);
     }
   return(false);
 }
 
 static bool op_any_closure_4p_2(s7_scheme *sc)
 {
-  const s7_pointer p = cdddr(sc->code);
+  const s7_pointer args = cdddr(sc->code);
   set_gc_protected2(sc, sc->value);
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      set_gc_protected3(sc, fx_call(sc, p));
-      return(closure_4p_end(sc, cdr(p)));
+      set_gc_protected3(sc, fx_call(sc, args));
+      return(closure_4p_end(sc, cdr(args)));
     }
   push_stack_no_args_direct(sc, OP_ANY_CLOSURE_4P_3);
-  sc->code = car(p);
+  sc->code = car(args);
   return(false);
 }
 
@@ -89007,10 +88983,10 @@ static inline void op_closure_sc_o(s7_scheme *sc)
 static void op_closure_3s(s7_scheme *sc)
 {
   s7_pointer args = cdr(sc->code);
-  const s7_pointer v1 = lookup(sc, car(args));
+  const s7_pointer arg1_val = lookup(sc, car(args));
   const s7_pointer func = opt1_lambda(sc->code);
   args = cdr(args);
-  make_let_with_three_slots(sc, func, v1, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
+  make_let_with_three_slots(sc, func, arg1_val, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
   sc->code = T_Pair(closure_body(func));
   if_pair_set_up_begin(sc);
 }
@@ -89018,20 +88994,20 @@ static void op_closure_3s(s7_scheme *sc)
 static inline void op_closure_3s_o(s7_scheme *sc)
 {
   s7_pointer args = cdr(sc->code);
-  const s7_pointer v1 = lookup(sc, car(args));
+  const s7_pointer arg1_val = lookup(sc, car(args));
   const s7_pointer func = opt1_lambda(sc->code);
   args = cdr(args);
-  make_let_with_three_slots(sc, func, v1, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
+  make_let_with_three_slots(sc, func, arg1_val, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
   sc->code = car(closure_body(func));
 }
 
 static void op_closure_4s(s7_scheme *sc)
 {
   s7_pointer args = cdr(sc->code);
-  const s7_pointer v1 = lookup(sc, car(args)), v2 = lookup(sc, cadr(args));
+  const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
   const s7_pointer func = opt1_lambda(sc->code);
   args = cddr(args);
-  make_let_with_four_slots(sc, func, v1, v2, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
+  make_let_with_four_slots(sc, func, arg1_val, arg2_val, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
   sc->code = T_Pair(closure_body(func));
   if_pair_set_up_begin(sc);
 }
@@ -89039,68 +89015,66 @@ static void op_closure_4s(s7_scheme *sc)
 static inline void op_closure_4s_o(s7_scheme *sc)
 {
   s7_pointer args = cdr(sc->code);
-  const s7_pointer v1 = lookup(sc, car(args)), v2 = lookup(sc, cadr(args));
+  const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
   const s7_pointer func = opt1_lambda(sc->code);
   args = cddr(args);
-  make_let_with_four_slots(sc, func, v1, v2, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
+  make_let_with_four_slots(sc, func, arg1_val, arg2_val, lookup(sc, car(args)), lookup(sc, cadr(args))); /* sets sc->curlet */
   sc->code = car(closure_body(func));
 }
 
 static void op_closure_5s(s7_scheme *sc) /* .1 in lg but this is marginal -- adds two ops etc */
 {
   s7_pointer args = cdr(sc->code);
-  const s7_pointer v1 = lookup(sc, car(args)), v2 = lookup(sc, cadr(args));
+  const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
   const s7_pointer func = opt1_lambda(sc->code);
   args = cddr(args);
-  make_let_with_five_slots(sc, func, v1, v2, lookup(sc, car(args)), lookup(sc, cadr(args)), lookup(sc, caddr(args))); /* sets sc->curlet */
+  make_let_with_five_slots(sc, func, arg1_val, arg2_val, lookup(sc, car(args)), lookup(sc, cadr(args)), lookup(sc, caddr(args))); /* sets sc->curlet */
   sc->code = T_Pair(closure_body(func));
   if_pair_set_up_begin(sc);
 }
 
 static void op_safe_closure_aa(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
+  s7_pointer args = cdr(sc->code), body;
   const s7_pointer func = opt1_lambda(sc->code);
-  sc->code = fx_call(sc, cdr(p)); /* fx_call can affect sc->value, but not sc->code, I think */
-  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), sc->code));
-  p = T_Pair(closure_body(func));
+  sc->code = fx_call(sc, cdr(args)); /* fx_call can affect sc->value, but not sc->code, I think */
+  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, args), sc->code));
+  body = T_Pair(closure_body(func));
   /* check_stack_size(sc); */ /* pretty-print if cycles=#f? */
-  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(p)));
-  sc->code = car(p);
+  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
+  sc->code = car(body);
 }
 
 static inline void op_safe_closure_aa_o(s7_scheme *sc)
 {
-  const s7_pointer p = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
-  sc->code = fx_call(sc, cdr(p));
-  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), sc->code));
+  sc->code = fx_call(sc, cdr(args));
+  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, args), sc->code));
   sc->code = car(closure_body(func));
   /* (let values ((x 1) (y 2)) (values 1 2)): sc->code incoming is 0x7fffbf681c98 (values 1 2), car(closure_body) out is the same -> infinite loop! */
 }
 
 static void op_closure_aa(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
+  s7_pointer args = cdr(sc->code), body;
   const s7_pointer func = opt1_lambda(sc->code);
-  sc->code = fx_call(sc, cdr(p));
-  sc->value = fx_call(sc, p);
-  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(closure_pars(func)), sc->value,
-						cadr(closure_pars(func)), sc->code));
-  p = T_Pair(closure_body(func));
+  sc->code = fx_call(sc, cdr(args));
+  sc->value = fx_call(sc, args);
+  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(closure_pars(func)), sc->value, cadr(closure_pars(func)), sc->code));
+  body = T_Pair(closure_body(func));
   check_stack_size(sc);
-  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(p)));
-  sc->code = car(p);
+  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
+  sc->code = car(body);
 }
 
 static Inline void inline_op_closure_aa_o(s7_scheme *sc) /* called once in eval, b cb left lg list */
 {
-  const s7_pointer p = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
-  sc->code = fx_call(sc, cdr(p));
-  sc->value = fx_call(sc, p);
-  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(closure_pars(func)), sc->value,
-						cadr(closure_pars(func)), sc->code));
+  sc->code = fx_call(sc, cdr(args));
+  sc->value = fx_call(sc, args);
+  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(closure_pars(func)), sc->value, cadr(closure_pars(func)), sc->code));
   sc->code = car(closure_body(func));
 }
 
@@ -89138,11 +89112,11 @@ static void op_safe_closure_ns(s7_scheme *sc)
 
 static inline void op_safe_closure_3a(s7_scheme *sc)
 {
-  const s7_pointer p = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
-  sc->code = fx_call(sc, cdr(p));   /* fx_call can affect sc->value, but not sc->code, I think */
-  sc->args = fx_call(sc, cddr(p));  /* is sc->args safe here? */
-  set_curlet(sc, update_let_with_three_slots(sc, closure_let(func), fx_call(sc, p), sc->code, sc->args));
+  sc->code = fx_call(sc, cdr(args));   /* fx_call can affect sc->value, but not sc->code, I think */
+  sc->args = fx_call(sc, cddr(args));  /* is sc->args safe here? */
+  set_curlet(sc, update_let_with_three_slots(sc, closure_let(func), fx_call(sc, args), sc->code, sc->args));
   sc->code = closure_body(func);
   if_pair_set_up_begin_unchecked(sc);
 }
@@ -92463,17 +92437,17 @@ static bool collect_np_args(s7_scheme *sc, opcode_t op, s7_pointer args) {return
 static /* inline */ bool op_any_c_np(s7_scheme *sc) /* code: (func . args) where at least one arg is not fxable */
 {
   sc->args = sc->nil;
-  for (s7_pointer p = cdr(sc->code); is_pair(p); p = cdr(p))
-    if (has_fx(p))
-      sc->args = cons(sc, sc->value = fx_call(sc, p), sc->args); /* reversed before apply in OP_ANY_C_NP_1 */
+  for (s7_pointer args = cdr(sc->code); is_pair(args); args = cdr(args))
+    if (has_fx(args))
+      sc->args = cons(sc, sc->value = fx_call(sc, args), sc->args); /* reversed before apply in OP_ANY_C_NP_1 */
     else
       {
 	if (sc->op_stack_now >= sc->op_stack_end)
 	  resize_op_stack(sc);
 	push_op_stack(sc, sc->code);
 	check_stack_size(sc);
-	push_stack(sc, ((intptr_t)((is_pair(cdr(p))) ? OP_ANY_C_NP_1 : OP_ANY_C_NP_2)), sc->args, cdr(p));
-	sc->code = T_Pair(car(p));
+	push_stack(sc, ((intptr_t)((is_pair(cdr(args))) ? OP_ANY_C_NP_1 : OP_ANY_C_NP_2)), sc->args, cdr(args));
+	sc->code = T_Pair(car(args));
 	return(true); /* goto EVAL */
       }
   sc->args = proper_list_reverse_in_place(sc, sc->args);
@@ -92512,21 +92486,21 @@ static bool op_any_c_np_mv(s7_scheme *sc)
 
 static void op_any_closure_np(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
+  s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
   if (sc->op_stack_now >= sc->op_stack_end)
     resize_op_stack(sc);
   push_op_stack(sc, sc->code);
-  if (has_fx(p))
+  if (has_fx(args))
     {
-      sc->args = fx_call(sc, p);
+      sc->args = fx_call(sc, args);
       sc->args = list_1(sc, sc->args);
-      for (p = cdr(p); (is_pair(p)) && (has_fx(p)); p = cdr(p))
-	sc->args = cons_unchecked(sc, fx_call(sc, p), sc->args);
+      for (args = cdr(args); (is_pair(args)) && (has_fx(args)); args = cdr(args))
+	sc->args = cons_unchecked(sc, fx_call(sc, args), sc->args);
     }
   else sc->args = sc->nil;
-  push_stack(sc, ((intptr_t)((is_pair(cdr(p))) ? OP_ANY_CLOSURE_NP_1 : OP_ANY_CLOSURE_NP_2)), sc->args, cdr(p));
-  sc->code = T_Pair(car(p));
+  push_stack(sc, ((intptr_t)((is_pair(cdr(args))) ? OP_ANY_CLOSURE_NP_1 : OP_ANY_CLOSURE_NP_2)), sc->args, cdr(args));
+  sc->code = T_Pair(car(args));
 }
 
 static void op_any_closure_np_end(s7_scheme *sc)
@@ -92690,20 +92664,20 @@ static Inline void inline_op_apply_ss(s7_scheme *sc)  /* called once in eval, sg
 
 static void op_apply_sa(s7_scheme *sc)
 {
-  const s7_pointer p = cdr(sc->code);
-  sc->args = fx_call(sc, cdr(p));
+  const s7_pointer args = cdr(sc->code);
+  sc->args = fx_call(sc, cdr(args));
   if (!s7_is_proper_list(sc, sc->args))
     error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "apply: improper list of arguments: ~S", 37), sc->args));
-  sc->code = lookup_global(sc, car(p));
+  sc->code = lookup_global(sc, car(args));
   if (needs_copied_args(sc->code))
     sc->args = copy_proper_list(sc, sc->args);
 }
 
 static void op_apply_sl(s7_scheme *sc)
 {
-  s7_pointer p = cdr(sc->code);
-  sc->args = fx_call(sc, cdr(p));
-  sc->code = lookup_global(sc, car(p));
+  s7_pointer args = cdr(sc->code);
+  sc->args = fx_call(sc, cdr(args));
+  sc->code = lookup_global(sc, car(args));
 }
 
 static bool op_pair_pair(s7_scheme *sc)
