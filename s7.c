@@ -88458,7 +88458,7 @@ static void check_for_cyclic_code(s7_scheme *sc, s7_pointer code)
   resize_stack(sc); /* we've already checked that resize_stack is needed */
 }
 
-static void op_thunk(s7_scheme *sc)
+static void op_thunk(s7_scheme *sc)                  /* sc->code: (generate-leaves) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, inline_make_let(sc, closure_let(func)));
@@ -88466,14 +88466,14 @@ static void op_thunk(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static void op_thunk_o(s7_scheme *sc)
+static void op_thunk_o(s7_scheme *sc)                /* sc->code: (h) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, inline_make_let(sc, closure_let(func)));
   sc->code = car(closure_body(func));
 }
 
-static void op_safe_thunk(s7_scheme *sc) /* no let needed */
+static void op_safe_thunk(s7_scheme *sc)             /* no let needed, sc->code: (fc) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, closure_let(func));
@@ -88481,21 +88481,21 @@ static void op_safe_thunk(s7_scheme *sc) /* no let needed */
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static s7_pointer op_safe_thunk_a(s7_scheme *sc, s7_pointer code)
+static s7_pointer op_safe_thunk_a(s7_scheme *sc, s7_pointer code) /* sc->code: (get-ds) */
 {
   const s7_pointer func = opt1_lambda(code);
   set_curlet(sc, closure_let(func));
   return(fx_call(sc, closure_body(func)));
 }
 
-static void op_thunk_any(s7_scheme *sc)
+static void op_thunk_any(s7_scheme *sc)              /* sc->code: (make-hook) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, make_let_with_slot(sc, closure_let(func), closure_pars(func), sc->nil));
   sc->code = closure_body(func);
 }
 
-static void op_safe_thunk_any(s7_scheme *sc)
+static void op_safe_thunk_any(s7_scheme *sc)         /* sc->code: (m3) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, closure_let(func));
@@ -88504,7 +88504,7 @@ static void op_safe_thunk_any(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_closure_s(s7_scheme *sc)
+static void op_closure_s(s7_scheme *sc)              /* sc->code: (func hook) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   check_stack_size(sc);
@@ -88513,14 +88513,14 @@ static void op_closure_s(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static inline void op_closure_s_o(s7_scheme *sc)
+static inline void op_closure_s_o(s7_scheme *sc)      /* sc->code: (recompose-1 n) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, inline_make_let_with_slot(sc, closure_let(func), car(closure_pars(func)), lookup(sc, opt2_sym(sc->code))));
   sc->code = car(closure_body(func));
 }
 
-static void op_safe_closure_s(s7_scheme *sc)
+static void op_safe_closure_s(s7_scheme *sc)          /* sc->code: (close1 x) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(sc->code))));
@@ -88528,41 +88528,41 @@ static void op_safe_closure_s(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_safe_closure_s_o(s7_scheme *sc)
+static void op_safe_closure_s_o(s7_scheme *sc)        /* sc->code: (op2 lst) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(sc->code))));
   sc->code = car(closure_body(func));
 }
 
-static void op_safe_closure_p(s7_scheme *sc)
+static void op_safe_closure_p(s7_scheme *sc)          /* sc->code: (close1 ((lambda () (cs11 x)))) */
 {
   check_stack_size(sc);
   push_stack_no_args(sc, OP_SAFE_CLOSURE_P_1, opt1_lambda(sc->code));
   sc->code = cadr(sc->code);
 }
 
-static void op_safe_closure_p_1(s7_scheme *sc)
+static void op_safe_closure_p_1(s7_scheme *sc)        /* sc->code: close1 */
 {
   set_curlet(sc, update_let_with_slot(sc, closure_let(sc->code), sc->value));
   sc->code = T_Pair(closure_body(sc->code));
 }
 
-static void op_safe_closure_p_a(s7_scheme *sc)
+static void op_safe_closure_p_a(s7_scheme *sc)        /* sc->code: (char->digit (str j)) */
 {
   check_stack_size(sc);
   push_stack_no_args_direct(sc, OP_SAFE_CLOSURE_P_A_1);
   sc->code = cadr(sc->code);
 }
 
-static void op_safe_closure_p_a_1(s7_scheme *sc)
+static void op_safe_closure_p_a_1(s7_scheme *sc)      /* sc->code: (identity (if (= state 0) (call/cc... */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), sc->value));
   sc->value = fx_call(sc, closure_body(func));
 }
 
-static Inline void inline_op_closure_a(s7_scheme *sc) /* called twice in eval */
+static Inline void inline_op_closure_a(s7_scheme *sc) /* used twice in eval, sc->code: (recompose-1 (- n 1)) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   sc->value = fx_call(sc, cdr(sc->code));
@@ -88570,7 +88570,7 @@ static Inline void inline_op_closure_a(s7_scheme *sc) /* called twice in eval */
   sc->code = T_Pair(closure_body(func));
 }
 
-static void op_safe_closure_3s(s7_scheme *sc)
+static void op_safe_closure_3s(s7_scheme *sc)         /* sc->code: (number-ok? otst result oexp) */
 {
   const s7_pointer args = cddr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -88579,7 +88579,7 @@ static void op_safe_closure_3s(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_safe_closure_ssa(s7_scheme *sc) /* possibly inline b */
+static void op_safe_closure_ssa(s7_scheme *sc)        /* possibly inline b, sc->code: (transparent-memq sym var (outlet e)) */
 { /* ssa_a is hit once, but is only about 3/4% faster -- there's the fx overhead, etc */
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -88588,7 +88588,7 @@ static void op_safe_closure_ssa(s7_scheme *sc) /* possibly inline b */
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_safe_closure_saa(s7_scheme *sc)
+static void op_safe_closure_saa(s7_scheme *sc)        /* (not called in s7test) cb.scm: sc->code: (loop a (+ b 1) parts) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   const s7_pointer args = cddr(sc->code);
@@ -88599,7 +88599,7 @@ static void op_safe_closure_saa(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_safe_closure_agg(s7_scheme *sc) /* possibly inline tleft */
+static void op_safe_closure_agg(s7_scheme *sc)       /* possibly inline tleft, sc->code: (fx2 3 #t #t) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -88608,20 +88608,20 @@ static void op_safe_closure_agg(s7_scheme *sc) /* possibly inline tleft */
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_closure_p(s7_scheme *sc)
+static void op_closure_p(s7_scheme *sc)             /* sc->code: (uncaller (hook 'code)) */
 {
   check_stack_size(sc);
   push_stack_no_args(sc, OP_CLOSURE_P_1, opt1_lambda(sc->code));
   sc->code = cadr(sc->code);
 }
 
-static void op_closure_p_1(s7_scheme *sc)
+static void op_closure_p_1(s7_scheme *sc)           /* sc->code: symbol->object */
 {
   set_curlet(sc, inline_make_let_with_slot(sc, closure_let(sc->code), car(closure_pars(sc->code)), sc->value));
   sc->code = T_Pair(closure_body(sc->code));
 }
 
-static void op_safe_closure_a(s7_scheme *sc)
+static void op_safe_closure_a(s7_scheme *sc)        /* sc->code: (loop (+ index 1)) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(sc->code))));
@@ -88630,14 +88630,14 @@ static void op_safe_closure_a(s7_scheme *sc)
   sc->code = car(sc->code);
 }
 
-static void op_safe_closure_a_o(s7_scheme *sc)
+static void op_safe_closure_a_o(s7_scheme *sc)      /* sc->code: (butlast (cdr (car (cdr (cdr old))))) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(sc->code))));
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_ap(s7_scheme *sc)
+static void op_closure_ap(s7_scheme *sc)            /* sc->code: (ack1 (- m 1) (ack1 m (- n 1))) */
 {
   const s7_pointer code = sc->code;
   sc->args = fx_call(sc, cdr(code));
@@ -88648,14 +88648,14 @@ static void op_closure_ap(s7_scheme *sc)
   sc->code = caddr(code);
 }
 
-static void op_closure_ap_1(s7_scheme *sc)
+static void op_closure_ap_1(s7_scheme *sc)          /* sc->code: 1 */
 {
   /* sc->value is presumably the "P" argument value, "A" is sc->args->sc->code above (sc->args here is opt1_lambda(original sc->code)) */
   set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(sc->args), car(closure_pars(sc->args)), sc->code, cadr(closure_pars(sc->args)), sc->value));
   sc->code = T_Pair(closure_body(sc->args));
 }
 
-static void op_closure_pa(s7_scheme *sc)
+static void op_closure_pa(s7_scheme *sc)            /* sc->code: (f-1 (lambda (b) (+ b 1)) 2) */
 {
   const s7_pointer code = sc->code;
   sc->args = fx_call(sc, cddr(code));
@@ -88664,26 +88664,26 @@ static void op_closure_pa(s7_scheme *sc)
   sc->code = cadr(code);
 }
 
-static void op_closure_pa_1(s7_scheme *sc)
+static void op_closure_pa_1(s7_scheme *sc)         /* sc->code: #<lambda (x a)> */
 {
   set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(sc->code), car(closure_pars(sc->code)), sc->value, cadr(closure_pars(sc->code)), sc->args));
   sc->code = T_Pair(closure_body(sc->code));
 }
 
-static void op_closure_pp(s7_scheme *sc)
+static void op_closure_pp(s7_scheme *sc)           /* sc->code: (loop (xf) (yf)) */
 {
   check_stack_size(sc);
   push_stack(sc, OP_CLOSURE_PP_1, opt1_lambda(sc->code), sc->code);
   sc->code = cadr(sc->code);
 }
 
-static void op_closure_pp_1(s7_scheme *sc)
+static void op_closure_pp_1(s7_scheme *sc)         /* sc->code: as above */
 {
   push_stack(sc, OP_CLOSURE_AP_1, sc->args, sc->value);
   sc->code = caddr(sc->code);
 }
 
-static void op_safe_closure_ap(s7_scheme *sc)
+static void op_safe_closure_ap(s7_scheme *sc)     /* sc->code: (somefunc (call/cc (lambda (c1)... */
 {
   check_stack_size(sc);
   sc->args = fx_call(sc, cdr(sc->code));
@@ -88691,13 +88691,13 @@ static void op_safe_closure_ap(s7_scheme *sc)
   sc->code = caddr(sc->code);
 }
 
-static void op_safe_closure_ap_1(s7_scheme *sc)
+static void op_safe_closure_ap_1(s7_scheme *sc)   /* sc->code: somefunc */
 {
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(sc->code), sc->args, sc->value));
   sc->code = T_Pair(closure_body(sc->code));
 }
 
-static void op_safe_closure_pa(s7_scheme *sc)
+static void op_safe_closure_pa(s7_scheme *sc)    /* sc->code: (string-wi=? (object->string (append...) :readable)) */
 {
   check_stack_size(sc);
   sc->args = fx_call(sc, cddr(sc->code));
@@ -88705,26 +88705,26 @@ static void op_safe_closure_pa(s7_scheme *sc)
   sc->code = cadr(sc->code);
 }
 
-static void op_safe_closure_pa_1(s7_scheme *sc)
+static void op_safe_closure_pa_1(s7_scheme *sc)  /* sc->code: string-wi=? */
 {
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(sc->code), sc->value, sc->args));
   sc->code = T_Pair(closure_body(sc->code));
 }
 
-static void op_safe_closure_pp(s7_scheme *sc)
+static void op_safe_closure_pp(s7_scheme *sc)    /* sc->code: (somefunc (call/cc (lambda (c1)... */
 {
   check_stack_size(sc);
   push_stack(sc, OP_SAFE_CLOSURE_PP_1, opt1_lambda(sc->code), sc->code);
   sc->code = cadr(sc->code);
 }
 
-static void op_safe_closure_pp_1(s7_scheme *sc)
+static void op_safe_closure_pp_1(s7_scheme *sc)  /* sc->code as above */
 {
   push_stack(sc, OP_SAFE_CLOSURE_AP_1, sc->value, sc->args);
   sc->code = caddr(sc->code);
 }
 
-static void op_any_closure_3p(s7_scheme *sc)
+static void op_any_closure_3p(s7_scheme *sc)     /* sc->code: (g-1 (lambda (b c) (+ b c)) 2 3) */
 {
   s7_pointer args = cdr(sc->code); /* sc->code: e.g. s7test (recompose 32 (lambda (a) (cons 1 a)) ()) */
   if (has_fx(args))
@@ -88753,7 +88753,7 @@ static void op_any_closure_3p(s7_scheme *sc)
     }
 }
 
-static bool closure_3p_end(s7_scheme *sc, s7_pointer args)
+static bool closure_3p_end(s7_scheme *sc, s7_pointer args) /* sc->code: (dpb (byte 4 5) (byte 6 7) (byte 8 9)) */
 {
   if (has_fx(args))
     {
@@ -88773,7 +88773,7 @@ static bool closure_3p_end(s7_scheme *sc, s7_pointer args)
   return(false);
 }
 
-static bool op_any_closure_3p_1(s7_scheme *sc)
+static bool op_any_closure_3p_1(s7_scheme *sc) /* sc->code: as above */
 {
   const s7_pointer args = cddr(sc->code);
   sc->args = sc->value; /* (arg1 of closure) sc->value can be clobbered by fx_call? */
@@ -88789,7 +88789,7 @@ static bool op_any_closure_3p_1(s7_scheme *sc)
 
 static bool op_any_closure_3p_2(s7_scheme *sc) {return(closure_3p_end(sc, cdddr(sc->code)));}
 
-static void op_any_closure_3p_3(s7_scheme *sc)
+static void op_any_closure_3p_3(s7_scheme *sc) /* sc->code: as above */
 {
   /* display(obj) will not work here because sc->curlet is being used as arg2 of the closure3 */
   const s7_pointer func = opt1_lambda(sc->code);  /* incoming args (from pop_stack): sc->args, sc->curlet, and sc->value from last evaluation */
@@ -88799,7 +88799,7 @@ static void op_any_closure_3p_3(s7_scheme *sc)
   sc->code = T_Pair(closure_body(func));
 }
 
-static void op_any_closure_4p(s7_scheme *sc)
+static void op_any_closure_4p(s7_scheme *sc)  /* sc->code: (lpb -1 1 (byte 4 5) 3) */
 {
   s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
@@ -88835,7 +88835,7 @@ static void op_any_closure_4p(s7_scheme *sc)
     }
 }
 
-static bool closure_4p_end(s7_scheme *sc, s7_pointer args)
+static bool closure_4p_end(s7_scheme *sc, s7_pointer args) /* sc->code: as above */
 {
   if (has_fx(args))
     {
@@ -88853,7 +88853,7 @@ static bool closure_4p_end(s7_scheme *sc, s7_pointer args)
   return(false);
 }
 
-static bool op_any_closure_4p_1(s7_scheme *sc)
+static bool op_any_closure_4p_1(s7_scheme *sc) /* sc->code: as above */
 {
   s7_pointer args = cddr(sc->code);
   gc_protect_via_stack(sc, sc->value);
@@ -88877,7 +88877,7 @@ static bool op_any_closure_4p_1(s7_scheme *sc)
   return(false);
 }
 
-static bool op_any_closure_4p_2(s7_scheme *sc)
+static bool op_any_closure_4p_2(s7_scheme *sc)         /* sc->code: as above */
 {
   const s7_pointer args = cdddr(sc->code);
   set_gc_protected2(sc, sc->value);
@@ -88891,13 +88891,13 @@ static bool op_any_closure_4p_2(s7_scheme *sc)
   return(false);
 }
 
-static bool op_any_closure_4p_3(s7_scheme *sc)
+static bool op_any_closure_4p_3(s7_scheme *sc)        /* sc->code: as above */
 {
   set_gc_protected3(sc, sc->value);
   return(closure_4p_end(sc, cddddr(sc->code)));
 }
 
-static inline void op_any_closure_4p_4(s7_scheme *sc)
+static inline void op_any_closure_4p_4(s7_scheme *sc) /* sc->code: as above */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   if (is_safe_closure(func))
@@ -88907,7 +88907,7 @@ static inline void op_any_closure_4p_4(s7_scheme *sc)
   unstack_gc_protect(sc);
 }
 
-static void op_safe_closure_ss(s7_scheme *sc)
+static void op_safe_closure_ss(s7_scheme *sc)        /* sc->code: (g x y) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(sc->code)), lookup(sc, opt2_sym(sc->code))));
@@ -88916,14 +88916,14 @@ static void op_safe_closure_ss(s7_scheme *sc)
   sc->code = car(sc->code);
 }
 
-static void op_safe_closure_ss_o(s7_scheme *sc)
+static void op_safe_closure_ss_o(s7_scheme *sc)      /* sc->code: (_f_aq p e) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(sc->code)), lookup(sc, opt2_sym(sc->code))));
   sc->code = car(closure_body(func));
 }
 
-static inline void op_closure_ss(s7_scheme *sc)
+static inline void op_closure_ss(s7_scheme *sc)      /* sc->code: (A k B) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   check_stack_size(sc);
@@ -88935,7 +88935,7 @@ static inline void op_closure_ss(s7_scheme *sc)
   sc->code = car(sc->code);
 }
 
-static inline void op_closure_ss_o(s7_scheme *sc)
+static inline void op_closure_ss_o(s7_scheme *sc)       /* sc->code: (c1 s i) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func),
@@ -88944,7 +88944,7 @@ static inline void op_closure_ss_o(s7_scheme *sc)
   sc->code = car(closure_body(func));
 }
 
-static void op_safe_closure_sc(s7_scheme *sc)
+static void op_safe_closure_sc(s7_scheme *sc)           /* sc->code: (close3 x 2) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(sc->code)), opt2_con(sc->code)));
@@ -88953,14 +88953,14 @@ static void op_safe_closure_sc(s7_scheme *sc)
   sc->code = car(sc->code);
 }
 
-static void op_safe_closure_sc_o(s7_scheme *sc)
+static void op_safe_closure_sc_o(s7_scheme *sc)         /* sc->code: (tree-member c d) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(sc->code)), opt2_con(sc->code)));
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_sc(s7_scheme *sc)
+static void op_closure_sc(s7_scheme *sc)                /* sc->code: (read-in-radix str 32) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   check_stack_size(sc);
@@ -88971,7 +88971,7 @@ static void op_closure_sc(s7_scheme *sc)
   sc->code = car(sc->code);
 }
 
-static inline void op_closure_sc_o(s7_scheme *sc)
+static inline void op_closure_sc_o(s7_scheme *sc)       /* sc->code: (f-1 abs 2) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   check_stack_size(sc);
@@ -88980,7 +88980,7 @@ static inline void op_closure_sc_o(s7_scheme *sc)
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_3s(s7_scheme *sc)
+static void op_closure_3s(s7_scheme *sc)                /* sc->code: (walk-rest caller form env) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args));
@@ -88991,7 +88991,7 @@ static void op_closure_3s(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static inline void op_closure_3s_o(s7_scheme *sc)
+static inline void op_closure_3s_o(s7_scheme *sc)       /* sc->code: (pretty-print-1 obj port column) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args));
@@ -89001,7 +89001,7 @@ static inline void op_closure_3s_o(s7_scheme *sc)
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_4s(s7_scheme *sc)
+static void op_closure_4s(s7_scheme *sc)               /* sc->code: (Cholesky:add-element P L i j) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
@@ -89012,7 +89012,7 @@ static void op_closure_4s(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static inline void op_closure_4s_o(s7_scheme *sc)
+static inline void op_closure_4s_o(s7_scheme *sc)           /* sc->code: (make-collector into oper tail head) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
@@ -89022,7 +89022,7 @@ static inline void op_closure_4s_o(s7_scheme *sc)
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_5s(s7_scheme *sc) /* .1 in lg but this is marginal -- adds two ops etc */
+static void op_closure_5s(s7_scheme *sc) /* .1 in lg but this is marginal -- adds two ops etc, sc->code: (key-parse-clause d mode args argn user) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args)), arg2_val = lookup(sc, cadr(args));
@@ -89033,7 +89033,7 @@ static void op_closure_5s(s7_scheme *sc) /* .1 in lg but this is marginal -- add
   if_pair_set_up_begin(sc);
 }
 
-static void op_safe_closure_aa(s7_scheme *sc)
+static void op_safe_closure_aa(s7_scheme *sc)             /* sc->code: (close3 1 2) */
 {
   s7_pointer args = cdr(sc->code), body;
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89045,7 +89045,7 @@ static void op_safe_closure_aa(s7_scheme *sc)
   sc->code = car(body);
 }
 
-static inline void op_safe_closure_aa_o(s7_scheme *sc)
+static inline void op_safe_closure_aa_o(s7_scheme *sc)    /* sc->code: (tree-member 1 '(2 3 (4 1) 5)) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89055,7 +89055,7 @@ static inline void op_safe_closure_aa_o(s7_scheme *sc)
   /* (let values ((x 1) (y 2)) (values 1 2)): sc->code incoming is 0x7fffbf681c98 (values 1 2), car(closure_body) out is the same -> infinite loop! */
 }
 
-static void op_closure_aa(s7_scheme *sc)
+static void op_closure_aa(s7_scheme *sc)                 /* sc->code: (substring? "hiho" "test hih") */
 {
   s7_pointer args = cdr(sc->code), body;
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89068,7 +89068,7 @@ static void op_closure_aa(s7_scheme *sc)
   sc->code = car(body);
 }
 
-static Inline void inline_op_closure_aa_o(s7_scheme *sc) /* called once in eval, b cb left lg list */
+static Inline void inline_op_closure_aa_o(s7_scheme *sc) /* called once in eval, b cb left lg list, sc->code: (ack1 m (- n 1)) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89078,7 +89078,7 @@ static Inline void inline_op_closure_aa_o(s7_scheme *sc) /* called once in eval,
   sc->code = car(closure_body(func));
 }
 
-static /* inline */ void op_closure_fa(s7_scheme *sc) /* "inline" matters perhaps in texit.scm */
+static /* inline */ void op_closure_fa(s7_scheme *sc) /* "inline" matters perhaps in texit.scm, sc->code: (f8 (lambda (x) (+ x 1)) 1) */
 {
   s7_pointer new_clo;
   const s7_pointer code = sc->code;
@@ -89094,7 +89094,7 @@ static /* inline */ void op_closure_fa(s7_scheme *sc) /* "inline" matters perhap
   sc->code = car(closure_body(func));
 }
 
-static void op_safe_closure_ns(s7_scheme *sc)
+static void op_safe_closure_ns(s7_scheme *sc)          /* sc->code: (slot var expr env expr-env) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   const s7_pointer let = closure_let(func);
@@ -89110,7 +89110,7 @@ static void op_safe_closure_ns(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static inline void op_safe_closure_3a(s7_scheme *sc)
+static inline void op_safe_closure_3a(s7_scheme *sc)   /* sc->code: (f8 0 0 (list 1)) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89121,7 +89121,7 @@ static inline void op_safe_closure_3a(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static void op_safe_closure_na(s7_scheme *sc)
+static void op_safe_closure_na(s7_scheme *sc)          /* sc->code: (hi 1 2 3 4) */
 {
   s7_pointer let;
   s7_int id;
@@ -89143,7 +89143,7 @@ static void op_safe_closure_na(s7_scheme *sc)
   if_pair_set_up_begin_unchecked(sc);
 }
 
-static /* inline */ void op_closure_ns(s7_scheme *sc) /* called once in eval, lg? */
+static /* inline */ void op_closure_ns(s7_scheme *sc) /* called once in eval, lg?, sc->code: (A k B x1 x2 x3 x4 x5) */
 {
   /* in this case, we have just lambda (not lambda*), and no dotted arglist,
    *   and no accessed symbols in the arglist, and we know the arglist matches the parameter list.
@@ -89165,7 +89165,7 @@ static /* inline */ void op_closure_ns(s7_scheme *sc) /* called once in eval, lg
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_ass(s7_scheme *sc) /* possibly inline b */
+static void op_closure_ass(s7_scheme *sc) /* possibly inline b, sc->code: (recompose 32 reverse x) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89174,7 +89174,7 @@ static void op_closure_ass(s7_scheme *sc) /* possibly inline b */
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_aas(s7_scheme *sc) /* possibly inline b */
+static void op_closure_aas(s7_scheme *sc) /* possibly inline b, sc->code: (recur-cond-a-a-a-a-opl3a-l3aq-23 (- x 1) (+ y 1) z) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89185,7 +89185,7 @@ static void op_closure_aas(s7_scheme *sc) /* possibly inline b */
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_saa(s7_scheme *sc)
+static void op_closure_saa(s7_scheme *sc)              /* sc->code: (f h1 b1 :a) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89196,7 +89196,7 @@ static void op_closure_saa(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_asa(s7_scheme *sc)
+static void op_closure_asa(s7_scheme *sc)              /* sc->code: (recompose 12 char-downcase #\A) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89207,7 +89207,7 @@ static void op_closure_asa(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_sas(s7_scheme *sc)
+static void op_closure_sas(s7_scheme *sc)               /* sc->code: (parse-clauses forms () ops) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89216,7 +89216,7 @@ static void op_closure_sas(s7_scheme *sc)
   if_pair_set_up_begin(sc);
 }
 
-static inline void op_closure_3a(s7_scheme *sc) /* if inlined, tlist -60 */
+static inline void op_closure_3a(s7_scheme *sc) /* if inlined, tlist -60, sc->code: (func (- a 1) (- b 1) (- c 1)) */
 {
   const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89227,7 +89227,7 @@ static inline void op_closure_3a(s7_scheme *sc) /* if inlined, tlist -60 */
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_4a(s7_scheme *sc) /* sass */
+static void op_closure_4a(s7_scheme *sc)               /* sass, sc->code: (reinvert 12 vector->list... */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
@@ -89240,7 +89240,7 @@ static void op_closure_4a(s7_scheme *sc) /* sass */
   if_pair_set_up_begin(sc);
 }
 
-static void op_closure_na(s7_scheme *sc)
+static void op_closure_na(s7_scheme *sc)             /* sc->code: (f1 0 "a" L1 V1 S1 H1 E1) */
 {
   const s7_pointer exprs = cdr(sc->code);         /* "n" = opt3_arglen(exprs), mostly 5 in lt, 6 in tlet */
   const s7_pointer func = opt1_lambda(sc->code);
@@ -92509,7 +92509,6 @@ static void op_any_closure_np_end(s7_scheme *sc)
   sc->args = proper_list_reverse_in_place(sc, sc->args); /* needed in either case -- closure_pars(func) is not reversed */
   sc->code = pop_op_stack(sc);
   func = opt1_lambda(sc->code);
-
   if (is_safe_closure(func))
     {
       s7_pointer slot;
@@ -92530,6 +92529,7 @@ static void op_any_closure_np_end(s7_scheme *sc)
       s7_pointer pars = closure_pars(func), last_slot;
       const s7_pointer e = inline_make_let(sc, closure_let(func));
       const s7_int id = let_id(e);
+
       begin_temp(sc->y, e);
       last_slot = make_slot(sc, car(pars), car(sc->args));
       slot_set_next(last_slot, slot_end);
@@ -92539,6 +92539,7 @@ static void op_any_closure_np_end(s7_scheme *sc)
 	last_slot = add_slot_at_end(sc, id, last_slot, car(pars), car(args)); /* sets last_slot, don't free sc->args -- used below */
       set_curlet(sc, e);
       end_temp(sc->y);
+
       if ((S7_DEBUGGING) && ((is_pair(pars)) || (is_pair(args))))
 	fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(pars), display(args));
       if (is_pair(pars))
@@ -92805,7 +92806,7 @@ static s7_pointer unbound_last_arg(s7_scheme *sc, s7_pointer head)
 
 static inline void eval_last_arg(s7_scheme *sc, s7_pointer head) /* one call, eval 91557 */
 {
-  /* here we've reached the last arg (sc->code == nil), it is not a pair */
+  /* here we've reached the last arg, it is not a pair */
   if (!is_null(cdr(sc->code)))
     improper_arglist_error_nr(sc);
   if (is_symbol(head))
@@ -92914,7 +92915,7 @@ static bool eval_car_pair(s7_scheme *sc)
 		  if ((is_normal_symbol(car(args))) && (!is_constant(sc, car(args))) &&
 		      (is_pair(cdr(code))) && (is_fxable(sc, cadr(code))))
 		    {
-		      set_opt3_sym(cdr(code), car(args)); /* new curlet symbol #1 (first arg of lambda) */
+		      set_opt3_sym(cdr(code), car(args));   /* new curlet symbol #1 (first arg of lambda) */
 		      if ((is_null(cdr(args))) && (is_null(cddr(code))))
 			{
 			  fx_annotate_args(sc, cdr(code), sc->curlet); /* ((lambda (x) ...) expr) */
@@ -93018,7 +93019,6 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer port)
    *   since we ignore everything until the |#, internal semicolon comments are ignored,
    *   meaning that ;|# is as effective as |#
    */
-  const char *str, *orig_str, *p, *pend;
   if (is_file_port(port))
     {
       char last_char = ' ';
@@ -93036,35 +93036,37 @@ static token_t read_block_comment(s7_scheme *sc, s7_pointer port)
 	}
       return(token(sc));
     }
-  orig_str = (const char *)(port_data(port) + port_position(port));
-  pend = (const char *)(port_data(port) + port_data_size(port));
-  str = orig_str;
-  while (true)
-    {
-      p = strchr(str, (int)'|');
-      if ((!p) || (p >= pend))
-	{
-	  port_position(port) = port_data_size(port);
-	  error_nr(sc, sc->read_error_symbol, set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #|", 40)));
-	}
-      if (p[1] == '#')
-	break;
-      str = (const char *)(p + 1);
-    }
-  port_position(port) += (p - orig_str + 2);
-  /* now count newlines inside the comment */
-  str = (const char *)orig_str;
-  pend = p;
-  while (true)
-    {
-      p = strchr(str, (int)'\n');
-      if ((p) && (p < pend))
-	{
-	  port_line_number(port)++;
-	  str = (const char *)(p + 1);
-	}
-      else break;
-    }
+  {
+    const char *orig_str = (const char *)(port_data(port) + port_position(port));
+    const char *pend = (const char *)(port_data(port) + port_data_size(port));
+    const char *str = orig_str;
+    const char *p;
+    while (true)
+      {
+	p = strchr(str, (int)'|');
+	if ((!p) || (p >= pend))
+	  {
+	    port_position(port) = port_data_size(port);
+	    error_nr(sc, sc->read_error_symbol, set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #|", 40)));
+	  }
+	if (p[1] == '#')
+	  break;
+	str = (const char *)(p + 1);
+      }
+    port_position(port) += (p - orig_str + 2);
+    /* now count newlines inside the comment */
+    str = (const char *)orig_str;
+    pend = p;
+    while (true)
+      {
+	p = strchr(str, (int)'\n');
+	if ((p) && (p < pend))
+	  {
+	    port_line_number(port)++;
+	    str = (const char *)(p + 1);
+	  }
+	else break;
+      }}
   return(token(sc));
 }
 
@@ -93078,8 +93080,6 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer port)
        (exit)
    * but very often the closing !# is omitted which is too bad
    */
-  int32_t c;
-  char last_char = ' ';
   /* make it possible to override #! handling */
   for (s7_pointer reader = slot_value(sc->sharp_readers); is_pair(reader); reader = cdr(reader))
     if (s7_character(caar(reader)) == '!')
@@ -93088,16 +93088,20 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer port)
 	return(token_sharp_const); /* next stage notices any errors */
       }
   /* not #! as block comment (for Guile I guess) */
-  while ((c = inchar(port)) != EOF)
-    {
-      if ((c == '#') &&
-	  (last_char == '!'))
-	break;
-      last_char = c;
-    }
-  if (c == EOF)
-    error_nr(sc, sc->read_error_symbol,
-	     set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #!", 40)));
+  {
+    int32_t c;
+    char last_char = ' ';
+    while ((c = inchar(port)) != EOF)
+      {
+	if ((c == '#') &&
+	    (last_char == '!'))
+	  break;
+	last_char = c;
+      }
+    if (c == EOF)
+      error_nr(sc, sc->read_error_symbol,
+	       set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #!", 40)));
+  }
   return(token(sc));
 }
 
@@ -93187,12 +93191,12 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer port)
 	sc->strbuf[loc++] = d;
 	if ((d == 'd') || (d == 'i') || (d == 'r') || (d == 'u') || (d == 'c'))
 	  {
-	    const int32_t e = inchar(port);
-	    if (e == EOF)
+	    const int32_t chr = inchar(port);
+	    if (chr == EOF)
 	      error_nr(sc, sc->read_error_symbol,
 		       set_elist_1(sc, wrap_string(sc, "unexpected end of input while reading #n()", 42)));
-	    sc->strbuf[loc++] = (unsigned char)e;
-	    if (e == '(')
+	    sc->strbuf[loc++] = (unsigned char)chr;
+	    if (chr == '(')
 	      {
 		sc->read_dims = make_integer(sc, dims);                /* for read_expression! */
 		if (d == 'd') return(token_vector);
@@ -93365,8 +93369,7 @@ static s7_pointer unknown_string_constant(s7_scheme *sc, int32_t c)
 static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
 {
   /* sc->F => error, no check needed here for bad input port and so on */
-  s7_int i = 0;
-
+  s7_int i = 0; /* sc->strbuf index */
   if (is_string_port(port))
     {
       /* try the most common case first */
@@ -94891,8 +94894,8 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 {
-  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  eval[%d]:, %s %s %s\n",
-					__LINE__, op_names[first_op], display_truncated(sc->code), display_truncated(sc->args)));
+  if (SHOW_EVAL_OPS) 
+    safe_print(fprintf(stderr, "  eval[%d]: %s %s %s\n", __LINE__, op_names[first_op], display_truncated(sc->code), display_truncated(sc->args)));
   sc->cur_op = first_op;
   goto TOP_NO_POP;
 
