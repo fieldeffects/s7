@@ -946,7 +946,7 @@ typedef struct s7_cell {
     } sym_cons;
 
     struct {                       /* scheme functions */
-      s7_pointer args, body, env, setter; /* args can be a symbol, as well as a list, setter can be #f as well as a procedure/closure */
+      s7_pointer args, body, let, setter; /* args can be a symbol, as well as a list, setter can be #f as well as a procedure/closure */
       int32_t arity;
     } func;
 
@@ -990,7 +990,7 @@ typedef struct s7_cell {
 	} dox;
 	s7_int key;                /* sc->baffle_ctr type */
       } edat;
-    } envr;
+    } let;
 
     struct {                       /* special stuff like #<unspecified> */
       s7_pointer car, cdr;         /* unique_car|cdr, for sc->nil these are sc->unspecified for faster assoc etc */
@@ -1012,7 +1012,7 @@ typedef struct s7_cell {
     } eof;
 
     struct {                        /* counter (internal) */
-      s7_pointer result, list, env, slots; /* env = counter_let (curlet after map/for-each let created) */
+      s7_pointer result, list, let, slots; /* let = counter_let (curlet after map/for-each let created) */
       s7_uint cap;                 /* sc->capture_let_counter for let reuse */
     } ctr;
 
@@ -3373,41 +3373,41 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define symbol_syntax_op(p)            syntax_opcode(global_value(p))
 #define is_syntax_or_qq(p)	       ((is_syntax(p)) || ((p) == sc->quasiquote_function)) /* qq is from s7_define_macro -> T_C_MACRO */
 
-#define let_id(p)                      (T_Let(p))->object.envr.id
+#define let_id(p)                      (T_Let(p))->object.let.id
 #define is_let(p)                      (type(p) == T_LET)
 #define is_let_unchecked(p)            (unchecked_type(p) == T_LET)
-#define let_slots(p)                   T_Sln((T_Let(p))->object.envr.slots)
-#define let_outlet(p)                  T_Out((T_Let(p))->object.envr.nxt)
-#define let_set_outlet(p, ol)          (T_Let(p))->object.envr.nxt = T_Out(ol)
+#define let_slots(p)                   T_Sln((T_Let(p))->object.let.slots)
+#define let_outlet(p)                  T_Out((T_Let(p))->object.let.nxt)
+#define let_set_outlet(p, ol)          (T_Let(p))->object.let.nxt = T_Out(ol)
 #if S7_DEBUGGING
-  #define let_set_id(p, Id)            do {(T_Let(p))->object.envr.id = Id; if ((p == sc->rootlet) && (Id != -1)) {fprintf(stderr, "%s[%d]: rootlet id: %" ld64 "\n", __func__, __LINE__, (s7_int)Id); if (sc->stop_at_error) abort();}} while (0)
+  #define let_set_id(p, Id)            do {(T_Let(p))->object.let.id = Id; if ((p == sc->rootlet) && (Id != -1)) {fprintf(stderr, "%s[%d]: rootlet id: %" ld64 "\n", __func__, __LINE__, (s7_int)Id); if (sc->stop_at_error) abort();}} while (0)
   #define let_set_slots(p, Slot)       check_let_set_slots(sc, p, Slot, __func__, __LINE__)
   #define C_Let(p, role)               check_let_ref(p, role, __func__, __LINE__)
   #define S_Let(p, role)               check_let_set(p, role, __func__, __LINE__)
 #else
-  #define let_set_id(p, Id)            (T_Let(p))->object.envr.id = Id
-  #define let_set_slots(p, Slot)       (T_Let(p))->object.envr.slots = T_Sln(Slot)
+  #define let_set_id(p, Id)            (T_Let(p))->object.let.id = Id
+  #define let_set_slots(p, Slot)       (T_Let(p))->object.let.slots = T_Sln(Slot)
   #define C_Let(p, role)               p
   #define S_Let(p, role)               p
 #endif
-#define funclet_function(p)            T_Sym((C_Let(p, L_FUNC))->object.envr.edat.efnc.function)
-#define funclet_set_function(p, F)     (S_Let(p, L_FUNC))->object.envr.edat.efnc.function = T_Sym(F)
+#define funclet_function(p)            T_Sym((C_Let(p, L_FUNC))->object.let.edat.efnc.function)
+#define funclet_set_function(p, F)     (S_Let(p, L_FUNC))->object.let.edat.efnc.function = T_Sym(F)
 #define set_curlet(Sc, P)              Sc->curlet = T_Let(P)
 
-#define let_baffle_key(p)              (T_Let(p))->object.envr.edat.key
-#define let_set_baffle_key(p, K)       (T_Let(p))->object.envr.edat.key = K
+#define let_baffle_key(p)              (T_Let(p))->object.let.edat.key
+#define let_set_baffle_key(p, K)       (T_Let(p))->object.let.edat.key = K
 
-#define let_line(p)                    (C_Let(p, L_FUNC))->object.envr.edat.efnc.line
-#define let_set_line(p, L)             (S_Let(p, L_FUNC))->object.envr.edat.efnc.line = L
-#define let_file(p)                    (C_Let(p, L_FUNC))->object.envr.edat.efnc.file
-#define let_set_file(p, F)             (S_Let(p, L_FUNC))->object.envr.edat.efnc.file = F
+#define let_line(p)                    (C_Let(p, L_FUNC))->object.let.edat.efnc.line
+#define let_set_line(p, L)             (S_Let(p, L_FUNC))->object.let.edat.efnc.line = L
+#define let_file(p)                    (C_Let(p, L_FUNC))->object.let.edat.efnc.file
+#define let_set_file(p, F)             (S_Let(p, L_FUNC))->object.let.edat.efnc.file = F
 
-#define let_dox_slot1(p)               T_Slt((C_Let(p, L_DOX))->object.envr.edat.dox.dox1)
-#define let_set_dox_slot1(p, S)        do {(S_Let(p, L_DOX))->object.envr.edat.dox.dox1 = T_Slt(S); set_has_dox_slot1(p);} while (0)
-#define let_dox_slot2(p)               T_Sld((C_Let(p, L_DOX))->object.envr.edat.dox.dox2)
-#define let_set_dox_slot2(p, S)        do {(S_Let(p, L_DOX))->object.envr.edat.dox.dox2 = T_Slt(S); set_has_dox_slot2(p);} while (0)
-#define let_dox_slot2_unchecked(p)     T_Sld(C_Let(p, L_DOX)->object.envr.edat.dox.dox2)
-#define let_set_dox_slot2_unchecked(p, S) do {S_Let(p, L_DOX)->object.envr.edat.dox.dox2 = T_Sld(S); set_has_dox_slot2(p);} while (0)
+#define let_dox_slot1(p)               T_Slt((C_Let(p, L_DOX))->object.let.edat.dox.dox1)
+#define let_set_dox_slot1(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox1 = T_Slt(S); set_has_dox_slot1(p);} while (0)
+#define let_dox_slot2(p)               T_Sld((C_Let(p, L_DOX))->object.let.edat.dox.dox2)
+#define let_set_dox_slot2(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox2 = T_Slt(S); set_has_dox_slot2(p);} while (0)
+#define let_dox_slot2_unchecked(p)     T_Sld(C_Let(p, L_DOX)->object.let.edat.dox.dox2)
+#define let_set_dox_slot2_unchecked(p, S) do {S_Let(p, L_DOX)->object.let.edat.dox.dox2 = T_Sld(S); set_has_dox_slot2(p);} while (0)
 #define let_dox1_value(p)              slot_value(let_dox_slot1(p))
 #define let_dox2_value(p)              slot_value(let_dox_slot2(p))
 
@@ -3679,8 +3679,8 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define closure_set_pars(p, Val)       (T_Clo(p))->object.func.args = T_Arg(Val)
 #define closure_body(p)                (T_Pair((T_Clo(p))->object.func.body))
 #define closure_set_body(p, Val)       (T_Clo(p))->object.func.body = T_Pair(Val)
-#define closure_let(p)                 T_Let((T_Clo(p))->object.func.env)
-#define closure_set_let(p, L)          (T_Clo(p))->object.func.env = T_Let(L)
+#define closure_let(p)                 T_Let((T_Clo(p))->object.func.let)
+#define closure_set_let(p, L)          (T_Clo(p))->object.func.let = T_Let(L)
 #define closure_arity(p)               (T_Clo(p))->object.func.arity
 #define closure_set_arity(p, A)        (T_Clo(p))->object.func.arity = A
 
@@ -3757,8 +3757,8 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define counter_set_list(p, Val)       (T_Ctr(p))->object.ctr.list = T_Ext(Val)
 #define counter_capture(p)             (T_Ctr(p))->object.ctr.cap
 #define counter_set_capture(p, Val)    (T_Ctr(p))->object.ctr.cap = Val
-#define counter_let(p)                 T_Let((T_Ctr(p))->object.ctr.env)
-#define counter_set_let(p, L)          (T_Ctr(p))->object.ctr.env = T_Let(L)
+#define counter_let(p)                 T_Let((T_Ctr(p))->object.ctr.let)
+#define counter_set_let(p, L)          (T_Ctr(p))->object.ctr.let = T_Let(L)
 #define counter_slots(p)               T_Sln(T_Ctr(p)->object.ctr.slots)
 #define counter_set_slots(p, Val)      (T_Ctr(p))->object.ctr.slots = T_Sln(Val)
 
@@ -4778,9 +4778,9 @@ static s7_int heap_location(s7_scheme *sc, s7_pointer p)
 
 #if TRAP_SEGFAULT
 #include <signal.h>
-static Jmp_Buf senv; /* global here is not a problem -- it is used only to protect s7_is_valid */
+static Jmp_Buf siglet; /* global here is not a problem -- it is used only to protect s7_is_valid */
 static volatile sig_atomic_t can_jump = 0;
-static void segv(int32_t unused) {if (can_jump) LongJmp(senv, 1);}
+static void segv(int32_t unused) {if (can_jump) LongJmp(siglet, 1);}
 #endif
 
 bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
@@ -4793,7 +4793,7 @@ bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
     if ((arg >= heap0) && (arg < heap1)) return(true);
   }
 #if TRAP_SEGFAULT
-  if (SetJmp(senv, 1) == 0)
+  if (SetJmp(siglet, 1) == 0)
     {
       void (*old_segv)(int32_t sig);
       can_jump = 1;
@@ -5301,7 +5301,7 @@ static void check_let_set_slots(s7_scheme *sc, s7_pointer p, s7_pointer slot, co
       fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line);
       if (sc->stop_at_error) abort();
     }
-  T_Let(p)->object.envr.slots = T_Sln(slot);
+  T_Let(p)->object.let.slots = T_Sln(slot);
 }
 
 static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line)
@@ -6755,17 +6755,17 @@ static s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args)
       if (is_keyword(obj)) return(sc->T);
       if (is_pair(cdr(args)))
 	{
-	  s7_pointer env = cadr(args);
-	  if (!is_let(env))
+	  s7_pointer let = cadr(args);
+	  if (!is_let(let))
 	    {
-	      s7_pointer new_let = find_let(sc, env);
+	      s7_pointer new_let = find_let(sc, let);
 	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, sc->is_immutable_symbol, env, new_let, 2, args);
-	      env = new_let;
+		find_let_error_nr(sc, sc->is_immutable_symbol, let, new_let, 2, args);
+	      let = new_let;
 	    }
-	  if (env == sc->rootlet)
+	  if (let == sc->rootlet)
 	    slot = global_slot(obj);
-	  else slot = lookup_slot_from((is_keyword(obj)) ? keyword_symbol(obj) : obj, env);
+	  else slot = lookup_slot_from((is_keyword(obj)) ? keyword_symbol(obj) : obj, let);
 	}
       else slot = s7_slot(sc, obj);
       if (is_slot(slot)) /* might be #<undefined> */
@@ -6809,15 +6809,15 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
       s7_pointer slot;
       if (is_pair(cdr(args)))
 	{
-	  s7_pointer env = cadr(args);
-	  if ((!is_let(env)) || (env == sc->rootlet))
+	  s7_pointer let = cadr(args);
+	  if ((!is_let(let)) || (let == sc->rootlet))
 	    {
-	      s7_pointer new_let = find_let(sc, env);
+	      s7_pointer new_let = find_let(sc, let);
 	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, sc->immutable_symbol, env, new_let, 2, args);
-	      env = new_let;
+		find_let_error_nr(sc, sc->immutable_symbol, let, new_let, 2, args);
+	      let = new_let;
 	    }
-	  slot = symbol_to_local_slot(sc, (is_keyword(obj)) ? keyword_symbol(obj) : obj, env); /* different from immutable? */
+	  slot = symbol_to_local_slot(sc, (is_keyword(obj)) ? keyword_symbol(obj) : obj, let); /* different from immutable? */
 	}
       else
 	{
@@ -9835,45 +9835,45 @@ static inline s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, 
 
 static s7_pointer let_fill(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer e = car(args);
+  const s7_pointer let = car(args);
   s7_pointer val;
-  if (e == sc->rootlet)
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, e, wrap_string(sc, "can't fill! rootlet", 19));
-  if (e == sc->starlet)
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, e, wrap_string(sc, "can't fill! *s7*", 16));
-  /* (owlet) copies sc->owlet, so e can't be sc->owlet */
-  if (is_funclet(e))
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, e, wrap_string(sc, "can't fill! a funclet", 21));
+  if (let == sc->rootlet)
+    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! rootlet", 19));
+  if (let == sc->starlet)
+    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! *s7*", 16));
+  /* (owlet) copies sc->owlet, so let can't be sc->owlet */
+  if (is_funclet(let))
+    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! a funclet", 21));
   val = cadr(args);
-  for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+  for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
     checked_slot_set_value(sc, slot, val);
   return(val);
 }
 
 static s7_int starlet_length(void);
 
-static s7_int let_length(s7_scheme *sc, s7_pointer e)
+static s7_int let_length(s7_scheme *sc, s7_pointer let)
 {
   /* used by length, applicable_length, copy, and some length optimizations */
-  if (e == sc->rootlet)
+  if (let == sc->rootlet)
     {
       s7_int i = 0;
       for (s7_pointer slot = sc->rootlet_slots; is_not_slot_end(slot); i++, slot = next_slot(slot));
       return(i);
     }
-  if (e == sc->starlet)
+  if (let == sc->starlet)
     return(starlet_length());
-  if (has_active_methods(sc, e))
+  if (has_active_methods(sc, let))
     {
-      s7_pointer length_func = find_method(sc, e, sc->length_symbol);
+      s7_pointer length_func = find_method(sc, let, sc->length_symbol);
       if (length_func != sc->undefined)
 	{
-	  s7_pointer num = s7_apply_function(sc, length_func, set_plist_1(sc, e));
+	  s7_pointer num = s7_apply_function(sc, length_func, set_plist_1(sc, let));
 	  return((s7_is_integer(num)) ? s7_integer(num) : -1); /* ?? */
 	}}
   {
     s7_int i = 0;
-    for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); i++, slot = next_slot(slot));
+    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); i++, slot = next_slot(slot));
     return(i);
   }
 }
@@ -9995,9 +9995,9 @@ s7_pointer s7_make_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_poi
 	       ((!sc->string_signature) || /* from init_signatures -- maybe need a boolean for this */
 	       (is_c_function(value))))    /* || (is_syntax(value)) -- we need 'else as a special case? */
 	    /* the string_signature business means only the initial rootlet c_functions take part in unlet.  It would be neat if any
-	     *   cload library's c_functions could be there as well, but then (unlet) needs to know which envs are in the chain.
+	     *   cload library's c_functions could be there as well, but then (unlet) needs to know which lets are in the chain.
 	     *   The current shadow_rootlet could be saved in each initial_value, these could be marked in some way, then the chain
-	     *   searched in (unlet) to get the currently active envs -- maybe too complex?  We could also provide a way to overrule
+	     *   searched in (unlet) to get the currently active lets -- maybe too complex?  We could also provide a way to overrule
 	     *   the string_signature check, but then symbol collisions would probably be resolved as the last loaded (which might not
 	     *   be in the active chain).
 	     * Also, the c_function check is overly paranoid -- all we need is that the value is semipermanent (T_UNHEAP?).
@@ -10088,9 +10088,9 @@ static s7_pointer g_is_openlet(s7_scheme *sc, s7_pointer args)
   #define H_is_openlet "(openlet? obj) returns #t if 'obj' has methods."
   #define Q_is_openlet sc->pl_bt
 
-  s7_pointer e = car(args);  /* if e is not a let, should this raise an error? -- no, easier to use this way in cond */
-  if_method_exists_return_value(sc, e, sc->is_openlet_symbol, args);
-  return(make_boolean(sc, has_methods(e)));
+  s7_pointer let = car(args);  /* if let is not a let, should this raise an error? -- no, easier to use this way in cond */
+  if_method_exists_return_value(sc, let, sc->is_openlet_symbol, args);
+  return(make_boolean(sc, has_methods(let)));
 }
 
 
@@ -10107,24 +10107,24 @@ static s7_pointer g_openlet(s7_scheme *sc, s7_pointer args)
   #define H_openlet "(openlet e) tells the built-in functions that the let e might have an over-riding method. e is returned."
   #define Q_openlet s7_make_signature(sc, 2, has_let_signature(sc), has_let_signature(sc))
 
-  const s7_pointer e = car(args);
+  const s7_pointer let = car(args);
   s7_pointer new_let, func;
-  if (!is_let(e))
+  if (!is_let(let))
     {
-      new_let = find_let(sc, e);
+      new_let = find_let(sc, let);
       if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	find_let_error_nr(sc, sc->openlet_symbol, e, new_let, 1, args);
+	find_let_error_nr(sc, sc->openlet_symbol, let, new_let, 1, args);
     }
-  else new_let = e;
+  else new_let = let;
   if ((new_let == sc->rootlet) || (new_let == sc->starlet))
-    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't openlet ~S", 17), e));
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't openlet ~S", 17), let));
   if (is_unlet(new_let)) /* protect against infinite loop: (let () (define + -) (with-let (unlet) (+ (openlet (unlet)) 2))) */
     error_nr(sc, sc->out_of_range_symbol, set_elist_1(sc, wrap_string(sc, "can't openlet unlet", 19)));
-  if ((has_active_methods(sc, e)) &&
+  if ((has_active_methods(sc, let)) &&
       ((func = find_method(sc, new_let, sc->openlet_symbol)) != sc->undefined))
     return(s7_apply_function(sc, func, args));
-  set_has_methods(e);
-  return(e); /* openlet and coverlet return their argument */
+  set_has_methods(let);
+  return(let); /* openlet and coverlet return their argument */
 }
 
 /* -------------------------------- coverlet -------------------------------- */
@@ -10133,24 +10133,24 @@ static s7_pointer g_coverlet(s7_scheme *sc, s7_pointer args)
   #define H_coverlet "(coverlet e) undoes an earlier openlet.  e is returned."
   #define Q_coverlet s7_make_signature(sc, 2, has_let_signature(sc), has_let_signature(sc))
 
-  const s7_pointer e = car(args);
+  const s7_pointer let = car(args);
   s7_pointer new_let, func;
-  if (!is_let(e))
+  if (!is_let(let))
     {
-      new_let = find_let(sc, e);
+      new_let = find_let(sc, let);
       if ((!is_let(new_let))  || (new_let == sc->rootlet))
-	find_let_error_nr(sc, sc->coverlet_symbol, e, new_let, 1, args);
+	find_let_error_nr(sc, sc->coverlet_symbol, let, new_let, 1, args);
     }
-  else new_let = e;
+  else new_let = let;
   if ((new_let == sc->rootlet) || (new_let == sc->starlet))
-    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't coverlet ~S", 17), e));
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't coverlet ~S", 17), let));
   if (is_unlet(new_let))
     error_nr(sc, sc->out_of_range_symbol, set_elist_1(sc, wrap_string(sc, "can't coverlet unlet", 20)));
-  if ((has_active_methods(sc, e)) &&
+  if ((has_active_methods(sc, let)) &&
       ((func = find_method(sc, new_let, sc->coverlet_symbol)) != sc->undefined))
     return(s7_apply_function(sc, func, args));
-  clear_has_methods(e);
-  return(e); /* mimic openlet in everything */
+  clear_has_methods(let);
+  return(let); /* mimic openlet in everything */
 }
 
 
@@ -10164,9 +10164,9 @@ static void check_let_fallback(s7_scheme *sc, const s7_pointer symbol, s7_pointe
       set_has_let_set_fallback(let);
 }
 
-static void append_let(s7_scheme *sc, s7_pointer new_e, s7_pointer old_e)
+static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_e)
 {
-  if (new_e == sc->rootlet)
+  if (new_let == sc->rootlet)
     for (s7_pointer slot = let_slots(old_e); is_not_slot_end(slot); slot = next_slot(slot))
       {
 	s7_pointer sym = slot_symbol(slot), val = slot_value(slot);
@@ -10185,13 +10185,13 @@ static void append_let(s7_scheme *sc, s7_pointer new_e, s7_pointer old_e)
 	  {
 	    s7_pointer field = s7_iterate(sc, iter);
 	    if (iterator_is_at_end(iter)) break;
-	    add_slot_checked_with_id(sc, new_e, car(field), cdr(field));
+	    add_slot_checked_with_id(sc, new_let, car(field), cdr(field));
 	  }
 	s7_gc_unprotect_at(sc, gc_loc);
       }
     else
       for (s7_pointer slot = let_slots(old_e); is_not_slot_end(slot); slot = next_slot(slot))
-	add_slot_checked_with_id(sc, new_e, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
+	add_slot_checked_with_id(sc, new_let, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
 }
 
 s7_pointer s7_varlet(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
@@ -10231,16 +10231,16 @@ static s7_pointer g_varlet(s7_scheme *sc, s7_pointer args)   /* varlet = with-le
 to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a to the current environment with the value 1."
   #define Q_varlet s7_make_circular_signature(sc, 2, 4, sc->is_let_symbol, has_let_signature(sc), \
                      s7_make_signature(sc, 3, sc->is_pair_symbol, sc->is_symbol_symbol, sc->is_let_symbol), sc->T)
-  s7_pointer env = car(args);
-  if (!is_let(env))
+  s7_pointer let = car(args);
+  if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, env);
+      s7_pointer new_let = find_let(sc, let);
       if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	find_let_error_nr(sc, sc->varlet_symbol, env, new_let, 1, args);
-      env = new_let;
+	find_let_error_nr(sc, sc->varlet_symbol, let, new_let, 1, args);
+      let = new_let;
     }
-  if ((is_immutable_let(env)) || (env == sc->starlet))
-    immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "can't (varlet ~{~S~^ ~}), ~S is immutable", 41), args, env));
+  if ((is_immutable_let(let)) || (let == sc->starlet))
+    immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "can't (varlet ~{~S~^ ~}), ~S is immutable", 41), args, let));
 
   for (s7_pointer arglist = cdr(args); is_pair(arglist); arglist = cdr(arglist))
     {
@@ -10259,11 +10259,11 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
       else
 	if (is_let(arg))
 	  {
-	    if ((arg != sc->rootlet) && (env != sc->starlet))   /* (varlet (inlet 'a 1) (rootlet)) is trouble */
+	    if ((arg != sc->rootlet) && (let != sc->starlet))   /* (varlet (inlet 'a 1) (rootlet)) is trouble */
 	      {
-		append_let(sc, env, arg);
-		if (has_let_set_fallback(arg)) set_has_let_set_fallback(env);
-		if (has_let_ref_fallback(arg)) set_has_let_ref_fallback(env);
+		append_let(sc, let, arg);
+		if (has_let_set_fallback(arg)) set_has_let_set_fallback(let);
+		if (has_let_ref_fallback(arg)) set_has_let_ref_fallback(let);
 	      }
 	    continue;
 	  }
@@ -10279,7 +10279,7 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
 	    }
 	  else wrong_type_error_nr(sc, sc->varlet_symbol, position_of(arglist, args), arg, wrap_string(sc, "a symbol, let, or cons", 22));
 
-      if (env == sc->rootlet)
+      if (let == sc->rootlet)
 	{
 	  s7_pointer gslot = global_slot(sym);
 	  if (is_slot(gslot))
@@ -10292,14 +10292,14 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
 	}
       else
 	{
-	  check_let_fallback(sc, sym, env);
-	  add_slot_checked_with_id(sc, env, sym, val);
+	  check_let_fallback(sc, sym, let);
+	  add_slot_checked_with_id(sc, let, sym, val);
 	  /* this used to check for sym already defined, and set its value, but that greatly slows down
 	   *   the most common use (adding a slot), and makes it hard to shadow explicitly.  Don't use
 	   *   varlet as a substitute for set!/let-set!.
 	   */
 	}}
-  return(env);
+  return(let);
 }
 
 
@@ -10309,20 +10309,20 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
   #define H_cutlet "(cutlet e symbol ...) removes symbols from the let e."
   #define Q_cutlet s7_make_circular_signature(sc, 2, 3, sc->is_let_symbol, has_let_signature(sc), sc->is_symbol_symbol)
 
-  s7_pointer e = car(args);
+  s7_pointer let = car(args);
   s7_int the_un_id;
-  if (e != sc->rootlet)
+  if (let != sc->rootlet)
     {
-      if_method_exists_return_value(sc, e, sc->cutlet_symbol, args);
-      if (!is_let(e))
+      if_method_exists_return_value(sc, let, sc->cutlet_symbol, args);
+      if (!is_let(let))
 	{
-	  s7_pointer new_let = find_let(sc, e);
+	  s7_pointer new_let = find_let(sc, let);
 	  if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	    find_let_error_nr(sc, sc->cutlet_symbol, e, new_let, 1, args);
-	  e = new_let;
+	    find_let_error_nr(sc, sc->cutlet_symbol, let, new_let, 1, args);
+	  let = new_let;
 	}}
-  if ((is_immutable_let(e)) || (e == sc->starlet))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->cutlet_symbol, e));
+  if ((is_immutable_let(let)) || (let == sc->starlet))
+    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->cutlet_symbol, let));
 
   /* besides removing the slot we have to make sure the symbol_id does not match, else
    *   let-ref and others will use the old slot!  So use the next (unused) id.
@@ -10338,7 +10338,7 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
       if (is_keyword(sym))
 	sym = keyword_symbol(sym);
 
-      if (e == sc->rootlet)
+      if (let == sc->rootlet)
 	{
 	  if (!is_slot(global_slot(sym)))
 	    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "cutlet can't remove ~S", 22), sym));
@@ -10351,23 +10351,23 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
       else
 	{
 	  s7_pointer slot;
-	  if ((has_let_fallback(e)) &&
+	  if ((has_let_fallback(let)) &&
 	      ((sym == sc->let_ref_fallback_symbol) || (sym == sc->let_set_fallback_symbol)))
 	    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "cutlet can't remove ~S", 22), sym));
-	  slot = let_slots(e);
+	  slot = let_slots(let);
 	  if (is_not_slot_end(slot))
 	    {
 	      if (slot_symbol(slot) == sym)
 		{
 		  if (is_immutable_slot(slot))
 		    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->cutlet_symbol, sym));
-		  let_set_slots(e, next_slot(let_slots(e)));
+		  let_set_slots(let, next_slot(let_slots(let)));
 		  symbol_set_id(sym, the_un_id);
 		}
 	      else
 		{
 		  s7_pointer last_slot = slot;
-		  for (slot = next_slot(let_slots(e)); is_not_slot_end(slot); last_slot = slot, slot = next_slot(slot))
+		  for (slot = next_slot(let_slots(let)); is_not_slot_end(slot); last_slot = slot, slot = next_slot(slot))
 		    if (slot_symbol(slot) == sym)
 		      {
 			if (is_immutable_slot(slot))
@@ -10376,19 +10376,19 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
 			slot_set_next(last_slot, next_slot(slot));
 			break;
 		      }}}}}
-  return(e);
+  return(let);
 }
 
 
 /* -------------------------------- sublet -------------------------------- */
-static s7_pointer sublet_1(s7_scheme *sc, s7_pointer e, s7_pointer bindings, s7_pointer caller)
+static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s7_pointer caller)
 {
-  const s7_pointer new_e = make_let(sc, e);
-  set_all_methods(new_e, e);
+  const s7_pointer new_let = make_let(sc, let);
+  set_all_methods(new_let, let);
 
   if (!is_null(bindings))
     {
-      sc->temp3 = new_e;
+      sc->temp3 = new_let;
       for (s7_pointer slot = NULL, entries = bindings; is_pair(entries); entries = cdr(entries))
 	{
 	  s7_pointer entry = car(entries), sym, val;
@@ -10414,10 +10414,10 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer e, s7_pointer bindings, s7_
 	      break;
 
 	    case T_LET:
-	      if ((entry == sc->rootlet) || (new_e == sc->starlet)) continue;
-	      append_let(sc, new_e, entry);
-	      if (is_not_slot_end(let_slots(new_e))) /* make sure the end slot (slot) is correct */
-		for (slot = let_slots(new_e); is_not_slot_end(next_slot(slot)); slot = next_slot(slot)); /* slot can't be local -- see below */
+	      if ((entry == sc->rootlet) || (new_let == sc->starlet)) continue;
+	      append_let(sc, new_let, entry);
+	      if (is_not_slot_end(let_slots(new_let))) /* make sure the end slot (slot) is correct */
+		for (slot = let_slots(new_let); is_not_slot_end(next_slot(slot)); slot = next_slot(slot)); /* slot can't be local -- see below */
 	      continue;
 
 	    default:
@@ -10434,49 +10434,49 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer e, s7_pointer bindings, s7_
 	  /*   (define (f1) (with-let (sublet (curlet)) (inlet 'quasiquote 1))) (f1) */
 
 #endif
-	  /* here we know new_e is a let and is not rootlet */
+	  /* here we know new_let is a let and is not rootlet */
 	  if (!slot)
-	    slot = add_slot_checked_with_id(sc, new_e, sym, val);
+	    slot = add_slot_checked_with_id(sc, new_let, sym, val);
 	  else
 	    {
 	      /* if (sc->free_heap_top <= sc->free_heap_trigger) try_to_call_gc(sc);*/ /* or maybe add add_slot_at_end_checked? */
-	      slot = add_slot_checked_at_end(sc, let_id(new_e), slot, sym, val);
+	      slot = add_slot_checked_at_end(sc, let_id(new_let), slot, sym, val);
 	      set_local(sym); /* ? */
 	    }
-	  check_let_fallback(sc, sym, new_e);
+	  check_let_fallback(sc, sym, new_let);
 	}
-      if ((S7_DEBUGGING) && (sc->temp3 != new_e)) fprintf(stderr, "%s[%d]: temp3: %s\n", __func__, __LINE__, display(sc->temp3));
+      if ((S7_DEBUGGING) && (sc->temp3 != new_let)) fprintf(stderr, "%s[%d]: temp3: %s\n", __func__, __LINE__, display(sc->temp3));
       sc->temp3 = sc->unused;
     }
-  return(new_e);
+  return(new_let);
 }
 
-s7_pointer s7_sublet(s7_scheme *sc, s7_pointer e, s7_pointer bindings) {return(sublet_1(sc, e, bindings, sc->sublet_symbol));}
+s7_pointer s7_sublet(s7_scheme *sc, s7_pointer let, s7_pointer bindings) {return(sublet_1(sc, let, bindings, sc->sublet_symbol));}
 
 static s7_pointer g_sublet(s7_scheme *sc, s7_pointer args)
 {
   #define H_sublet "(sublet lt ...) makes a new let (an environment) within the environment 'lt', initializing it with the bindings"
   #define Q_sublet Q_varlet
 
-  s7_pointer e = car(args);
-  if (!is_let(e))
+  s7_pointer let = car(args);
+  if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, e);
+      s7_pointer new_let = find_let(sc, let);
       if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	find_let_error_nr(sc, sc->sublet_symbol, e, new_let, 1, args);
-      e = new_let;
+	find_let_error_nr(sc, sc->sublet_symbol, let, new_let, 1, args);
+      let = new_let;
     }
-  return(sublet_1(sc, e, cdr(args), sc->sublet_symbol));
+  return(sublet_1(sc, let, cdr(args), sc->sublet_symbol));
 }
 
 static s7_pointer g_sublet_curlet(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer sym = cadr(args), new_e;
+  s7_pointer sym = cadr(args), new_let;
   if_let_method_exists_return_value(sc, sc->curlet, sc->sublet_symbol, args); /* curlet is a let so... */
-  new_e = inline_make_let_with_slot(sc, sc->curlet, sym, caddr(args));
-  set_all_methods(new_e, sc->curlet);
-  check_let_fallback(sc, sym, new_e);
-  return(new_e);
+  new_let = inline_make_let_with_slot(sc, sc->curlet, sym, caddr(args));
+  set_all_methods(new_let, sc->curlet);
+  check_let_fallback(sc, sym, new_let);
+  return(new_let);
 }
 
 static s7_pointer sublet_chooser(s7_scheme *sc, s7_pointer func, int32_t num_args, s7_pointer expr)
@@ -10506,10 +10506,10 @@ to a new let, and returns the new let. (inlet :a 1 :b 2) or (inlet 'a 1 'b 2)"
 static s7_pointer g_simple_inlet(s7_scheme *sc, s7_pointer args)
 {
   /* here all args are paired with normal symbol/value, no fallbacks, no immutable symbols, no syntax, etc */
-  const s7_pointer new_e = make_let(sc, sc->rootlet);
-  const s7_int id = let_id(new_e);
+  const s7_pointer new_let = make_let(sc, sc->rootlet);
+  const s7_int id = let_id(new_let);
 
-  begin_temp(sc->temp6, new_e);
+  begin_temp(sc->temp6, new_let);
   for (s7_pointer x = args, last_slot = NULL; is_pair(x); x = cddr(x))
     {
       s7_pointer symbol = car(x);
@@ -10522,13 +10522,13 @@ static s7_pointer g_simple_inlet(s7_scheme *sc, s7_pointer args)
 	}
       if (!last_slot)
 	{
-	  add_slot_unchecked(sc, new_e, symbol, cadr(x), id);
-	  last_slot = let_slots(new_e);
+	  add_slot_unchecked(sc, new_let, symbol, cadr(x), id);
+	  last_slot = let_slots(new_let);
 	}
       else last_slot = add_slot_checked_at_end(sc, id, last_slot, symbol, cadr(x));
     }
   end_temp(sc->temp6);
-  return(new_e);
+  return(new_let);
 }
 
 static s7_pointer inlet_p_pp(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
@@ -10558,11 +10558,11 @@ static s7_pointer inlet_p_pp(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in *->let */
 {
   va_list ap;
-  const s7_pointer new_e = make_let(sc, sc->rootlet);
-  const s7_int id = let_id(new_e);
+  const s7_pointer new_let = make_let(sc, sc->rootlet);
+  const s7_int id = let_id(new_let);
   s7_pointer last_slot = NULL;
 
-  begin_temp(sc->x, new_e);
+  begin_temp(sc->x, new_let);
   va_start(ap, num_args);
   for (s7_int i = 0; i < num_args; i += 2)
     {
@@ -10570,14 +10570,14 @@ static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in
       s7_pointer value = T_Ext(va_arg(ap, s7_pointer));
       if (!last_slot)
 	{
-	  add_slot_unchecked(sc, new_e, symbol, value, id);
-	  last_slot = let_slots(new_e);
+	  add_slot_unchecked(sc, new_let, symbol, value, id);
+	  last_slot = let_slots(new_let);
 	}
       else last_slot = add_slot_at_end(sc, id, last_slot, symbol, value);
     }
   va_end(ap);
   end_temp(sc->x);
-  return(new_e);
+  return(new_let);
 }
 
 static bool is_proper_quote(s7_scheme *sc, s7_pointer p)
@@ -10797,9 +10797,9 @@ static s7_pointer g_let_ref(s7_scheme *sc, s7_pointer args)
   return(let_ref(sc, car(args), cadr(args)));
 }
 
-static s7_pointer slot_in_let(s7_scheme *sc, s7_pointer e, const s7_pointer sym)
+static s7_pointer slot_in_let(s7_scheme *sc, s7_pointer let, const s7_pointer sym)
 {
-  for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+  for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
     if (slot_symbol(slot) == sym)
       return(slot);
   return(sc->undefined);
@@ -10983,11 +10983,11 @@ static s7_pointer g_let_set(s7_scheme *sc, s7_pointer args)
   return(let_set_2(sc, car(args), cadr(args), caddr(args)));
 }
 
-static s7_pointer let_set_p_ppp_2(s7_scheme *sc, s7_pointer e, s7_pointer sym, s7_pointer val)
+static s7_pointer let_set_p_ppp_2(s7_scheme *sc, s7_pointer let, s7_pointer sym, s7_pointer val)
 {
   if (!is_symbol(sym))
     wrong_type_error_nr(sc, sc->let_set_symbol, 2, sym, a_symbol_string);
-  return(let_set_1(sc, e, sym, val));
+  return(let_set_1(sc, let, sym, val));
 }
 
 static s7_pointer g_cdr_let_set(s7_scheme *sc, s7_pointer args)
@@ -11080,18 +11080,18 @@ static s7_pointer reverse_slots(s7_pointer let_slots)
 
 static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
 {
-  s7_pointer new_e;
+  s7_pointer new_let;
   if (T_Let(let) == sc->rootlet)   /* (copy (rootlet)) or (copy (funclet abs)) etc */
     return(sc->rootlet);
   /* we can't make copy handle lets-as-objects specially because the make-object function in define-class uses copy to make a new object!
    *   So if it is present, we get it here, and then there's almost surely trouble.
    */
-  new_e = make_let(sc, let_outlet(let));
-  set_all_methods(new_e, let);
-  begin_temp(sc->x, new_e);
+  new_let = make_let(sc, let_outlet(let));
+  set_all_methods(new_let, let);
+  begin_temp(sc->x, new_let);
   if (is_not_slot_end(let_slots(let)))
     {
-      const s7_int id = let_id(new_e);
+      const s7_int id = let_id(new_let);
       for (s7_pointer last_slot = NULL, slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
 	{
 	  s7_pointer p;
@@ -11106,7 +11106,7 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
 	    }
 	  if (last_slot)
 	    slot_set_next(last_slot, p);
-	  else let_set_slots(new_e, p);
+	  else let_set_slots(new_let, p);
 	  slot_set_next(p, slot_end);          /* in case GC runs during this loop */
 	  last_slot = p;
 	}}
@@ -11115,7 +11115,7 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
    *    (let ((e1 (inlet 'a 1 'a 2))) (let ((e2 (copy e1))) (list (equal? e1 e2) (equal? (e1 'a) (e2 'a)))))
    */
   end_temp(sc->x);
-  return(new_e);
+  return(new_let);
 }
 
 
@@ -11415,19 +11415,19 @@ static s7_pointer symbol_to_value_chooser(s7_scheme *sc, s7_pointer func, int32_
 
 
 /* -------------------------------- symbol->dynamic-value -------------------------------- */
-static s7_pointer find_dynamic_value(s7_scheme *sc, s7_pointer e, s7_pointer sym, s7_int *id)
+static s7_pointer find_dynamic_value(s7_scheme *sc, s7_pointer let, s7_pointer sym, s7_int *id)
 {
-  for (; let_id(e) > symbol_id(sym); e = let_outlet(e));
-  if (let_id(e) == symbol_id(sym))
+  for (; let_id(let) > symbol_id(sym); let = let_outlet(let));
+  if (let_id(let) == symbol_id(sym))
     {
-      (*id) = let_id(e);
+      (*id) = let_id(let);
       return(local_value(sym));
     }
-  for (; (e) && (let_id(e) > (*id)); e = let_outlet(e))
-    for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+  for (; (let) && (let_id(let) > (*id)); let = let_outlet(let))
+    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
       if (slot_symbol(slot) == sym)
 	{
-	  (*id) = let_id(e);
+	  (*id) = let_id(let);
 	  return(slot_value(slot));
 	}
   return(sc->unused);
@@ -11472,7 +11472,7 @@ static bool direct_memq(const s7_pointer symbol, s7_pointer symbols)
 {
   for (s7_pointer syms = symbols; is_pair(syms); syms = cdr(syms))
     if (car(syms) == symbol)
-	return(true);
+      return(true);
   return(false);
 }
 
@@ -11494,51 +11494,51 @@ static bool direct_assq(const s7_pointer symbol, s7_pointer symbols) /* used onl
   return(false);
 }
 
-static bool do_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
+static bool do_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
 {
   return((is_slot(global_slot(sym))) ||
-	 (direct_assq(sym, e)) ||
+	 (direct_assq(sym, var_list)) ||
 	 (is_bound_symbol(sc, sym)));
 }
 
-static bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
+static bool let_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
 {
   if (is_slot(global_slot(sym)))
     return(true);
-  if (e == sc->rootlet)
+  if (var_list == sc->rootlet)
     return(false);
-  return((!is_with_let_let(e)) && (is_bound_symbol(sc, sym)));
+  return((!is_with_let_let(var_list)) && (is_bound_symbol(sc, sym)));
 }
 
-static bool let_symbol_is_safe_or_listed(s7_scheme *sc, s7_pointer sym, s7_pointer e)
+static bool let_symbol_is_safe_or_listed(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
 {
   return((symbol_is_in_big_symbol_set(sc, sym)) ||
-	 (let_symbol_is_safe(sc, sym, e)));
+	 (let_symbol_is_safe(sc, sym, var_list)));
 }
 
-static bool let_star_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
+static bool let_star_symbol_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer var_list)
 {
   return((symbol_is_in_big_symbol_set(sc, sym)) ||
 	 (is_slot(global_slot(sym))) ||
-	 ((is_let(e)) && (!is_with_let_let(e)) && (is_bound_symbol(sc, sym))));
+	 ((is_let(var_list)) && (!is_with_let_let(var_list)) && (is_bound_symbol(sc, sym))));
 }
 
-static bool pair_symbol_is_safe(s7_scheme *unused_sc, s7_pointer sym, s7_pointer e)
+static bool pair_symbol_is_safe(s7_scheme *unused_sc, s7_pointer sym, s7_pointer symbols)
 {
   return((is_slot(global_slot(sym))) ||
-	 (direct_memq(sym, e)));  /* optimize_syntax pushes :if (and others like () I think) on this list */
+	 (direct_memq(sym, symbols)));  /* optimize_syntax pushes :if (and others like () I think) on this list */
 }
 
-static s7_pointer collect_variables(s7_scheme *sc, s7_pointer lst, s7_pointer e)
+static s7_pointer collect_variables(s7_scheme *sc, s7_pointer lst, s7_pointer var_list)
 {
   /* collect local variable names from let/do (pre-error-check), 20 overhead in tgen -> 14 if cons_unchecked below */
-  begin_temp(sc->y, e);
+  begin_temp(sc->y, var_list);
   for (s7_pointer p = lst; is_pair(p); p = cdr(p))
     sc->y = cons(sc, add_symbol_to_big_symbol_set(sc, caar(p)), sc->y);
   return_with_end_temp(sc->y);
 }
 
-static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer e)
+static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer var_list)
 {
   /* collect local variable names from lambda arglists (pre-error-check) */
   s7_pointer pars;
@@ -11546,9 +11546,9 @@ static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer e
   if (is_normal_symbol(lst))
     {
       symbol_set_id(lst, the_un_id);
-      return(cons(sc, add_symbol_to_big_symbol_set(sc, lst), e));
+      return(cons(sc, add_symbol_to_big_symbol_set(sc, lst), var_list));
     }
-  begin_temp(sc->y, e);
+  begin_temp(sc->y, var_list);
   for (pars = lst; is_pair(pars); pars = cdr(pars))
     {
       s7_pointer par = car(pars);
@@ -11947,40 +11947,40 @@ Only the let is searched if ignore-globals is #t."
 
   if (is_pair(cdr(args)))
     {
-      s7_pointer e = cadr(args);
+      s7_pointer let = cadr(args);
       const s7_pointer ignore_globals = (is_pair(cddr(args))) ? caddr(args) : sc->F;
-      if (!is_let(e))
+      if (!is_let(let))
 	{
-	  const s7_pointer new_let = find_let(sc, e);  /* returns () if none */
+	  const s7_pointer new_let = find_let(sc, let);  /* returns () if none */
 	  if (!is_let(new_let))
-	    find_let_error_nr(sc, sc->is_defined_symbol, e, new_let, 2, args);
+	    find_let_error_nr(sc, sc->is_defined_symbol, let, new_let, 2, args);
 	  if ((new_let == sc->rootlet) && (is_pair(cddr(args))) && (ignore_globals != sc->F))
 	    {
 	      if (ignore_globals != sc->T) /* signature claims this should be a boolean */
 		return(method_or_bust(sc, ignore_globals, sc->is_defined_symbol, args, a_boolean_string, 3));
 	      return(sc->F);
 	    }
-	  e = new_let;
+	  let = new_let;
 	}
-      /* if (is_unlet(e)) return(make_boolean(sc, initial_value_is_defined(sym))); */
+      /* if (is_unlet(let)) return(make_boolean(sc, initial_value_is_defined(sym))); */
       /* this ^ is wrong: (with-let (unlet) (define xx 1) (list (defined? 'xx) (defined? 'xx (curlet)))) should be (#t #t) */
 
-      if (is_keyword(sym))                       /* if no "e", is global -> #t */
+      if (is_keyword(sym))                       /* if no "let", is global -> #t */
 	{                                        /* we're treating :x as 'x outside rootlet, but consider all keywords defined (as themselves) in rootlet? */
-	  if (e == sc->rootlet) return(sc->T);   /* (defined? x (rootlet)) where x value is a keyword */
+	  if (let == sc->rootlet) return(sc->T); /* (defined? x (rootlet)) where x value is a keyword */
 	  sym = keyword_symbol(sym);             /* (defined? :print-length *s7*) */
 	}
-      if (e == sc->starlet)
+      if (let == sc->starlet)
 	return(make_boolean(sc, starlet_symbol_id(sym) != sl_no_field));
       if (!is_boolean(ignore_globals))
 	return(method_or_bust(sc, ignore_globals, sc->is_defined_symbol, args, a_boolean_string, 3));
-      if (e == sc->rootlet) /* we checked (let? e) above */
+      if (let == sc->rootlet) /* we checked (let? let) above */
 	{
 	  if (ignore_globals == sc->F)
 	    return(make_boolean(sc, is_slot(global_slot(sym)))); /* new_symbol and gensym initialize global_slot to #<undefined> */
 	  return(sc->F);
 	}
-      if (is_slot(symbol_to_local_slot(sc, sym, T_Let(e)))) return(sc->T);
+      if (is_slot(symbol_to_local_slot(sc, sym, T_Let(let)))) return(sc->T);
       return((ignore_globals == sc->T) ? sc->F : make_boolean(sc, is_slot(global_slot(sym))));
     }
   return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_bound_symbol(sc, sym)));
@@ -12069,10 +12069,10 @@ s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name
   return(sym);
 }
 
-s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer envir, const char *name, s7_pointer value)
+s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, const char *name, s7_pointer value)
 {
   const s7_pointer sym = make_symbol_with_strlen(sc, name);
-  s7_define(sc, T_Let(envir), sym, value);
+  s7_define(sc, T_Let(let), sym, value);
   set_immutable(sym);
   set_possibly_constant(sym);
   set_immutable(global_slot(sym)); /* might also be #<undefined> */
@@ -31865,23 +31865,22 @@ static s7_pointer load_file_1(s7_scheme *sc, const char *filename)
   return(NULL);
 }
 
-s7_pointer s7_load_with_environment(s7_scheme *sc, const char *filename, s7_pointer e)
+s7_pointer s7_load_with_environment(s7_scheme *sc, const char *filename, s7_pointer let)
 {
-  /* returns either the value of the load or NULL if filename not found or if the optional env is *s7* */
+  /* returns either the value of the load or NULL if filename not found or if the optional let is *s7* */
   s7_pointer port;
   declare_jump_info();
   TRACK(sc);
-  if (e == sc->starlet) return(NULL);
-  /* unlet?? */
-  if (!is_let(e))
+  if (let == sc->starlet) return(NULL);
+  if (!is_let(let))
     {
-      s7_pointer obj_e = find_let(sc, e);
-      if (!is_let(obj_e))
+      s7_pointer obj_let = find_let(sc, let);
+      if (!is_let(obj_let))
 	s7_warn(sc, 128, "third argument to s7_load_with_environment is not a let or an object that has a let");
-      else e = obj_e;
+      else let = obj_let;
     }
 #if WITH_C_LOADER
-  port = load_shared_object(sc, filename, e);
+  port = load_shared_object(sc, filename, let);
   if (port) return(port);
 #endif
 
@@ -31889,7 +31888,7 @@ s7_pointer s7_load_with_environment(s7_scheme *sc, const char *filename, s7_poin
   port = load_file_1(sc, filename);
   if (!port) return(NULL);
 
-  set_curlet(sc, e);
+  set_curlet(sc, let);
   push_stack(sc, OP_LOAD_RETURN_IF_EOF, port, sc->code);
 
   store_jump_info(sc);
@@ -31964,18 +31963,18 @@ defaults to the rootlet.  To load into the current environment instead, pass (cu
 
   if (is_pair(cdr(args)))
     {
-      s7_pointer e = cadr(args);
-      if (!is_let(e))
+      s7_pointer let = cadr(args);
+      if (!is_let(let))
 	{
-	  s7_pointer new_let = find_let(sc, e);
+	  s7_pointer new_let = find_let(sc, let);
 	  if (!is_let(new_let))
-	    find_let_error_nr(sc, sc->load_symbol, e, new_let, 2, args);
-	  e = new_let;
+	    find_let_error_nr(sc, sc->load_symbol, let, new_let, 2, args);
+	  let = new_let;
 	}
-      if (e == sc->starlet)
+      if (let == sc->starlet)
 	error_nr(sc, sc->wrong_type_arg_symbol,
 		 set_elist_2(sc, wrap_string(sc, "can't load ~S into *s7*", 23), name));
-      set_curlet(sc, e);
+      set_curlet(sc, let);
     }
   else set_curlet(sc, sc->rootlet);
 
@@ -32316,8 +32315,8 @@ static bool is_provided_b_7p(s7_scheme *sc, s7_pointer sym)
 /* ---------------- provide ---------------- */
 static s7_pointer c_provide(s7_scheme *sc, s7_pointer sym)
 {
-  /* this has to be relative to the curlet: (load file env)
-   *   the things loaded are only present in env, and go away with it, so should not be in the global *features* list
+  /* this has to be relative to the curlet: (load file let)
+   *   the things loaded are only present in let, and go away with it, so should not be in the global *features* list
    */
   s7_pointer features;
   if (!is_symbol(sym))
@@ -32419,15 +32418,15 @@ static s7_pointer g_eval_string(s7_scheme *sc, s7_pointer args)
     return(sc->F);  /* (eval-string "") -> #f */
   if (is_pair(cdr(args)))
     {
-      s7_pointer e = cadr(args);
-      if (!is_let(e))
+      s7_pointer let = cadr(args);
+      if (!is_let(let))
 	{
-	  s7_pointer new_let = find_let(sc, e);
+	  s7_pointer new_let = find_let(sc, let);
 	  if (!is_let(new_let))
-	    find_let_error_nr(sc, sc->eval_string_symbol, e, new_let, 2, args);
-	  e = new_let;
+	    find_let_error_nr(sc, sc->eval_string_symbol, let, new_let, 2, args);
+	  let = new_let;
 	}
-      set_curlet(sc, e);
+      set_curlet(sc, let);
     }
   begin_temp(sc->temp6, sc->args); /* see t101-17.scm */
   push_stack(sc, OP_EVAL_STRING, args, sc->code);
@@ -33021,15 +33020,15 @@ static s7_pointer pair_iterate_1(s7_scheme *sc, s7_pointer iter)
   return(result);
 }
 
-static s7_pointer find_make_iterator_method(s7_scheme *sc, s7_pointer e, s7_pointer iter)
+static s7_pointer find_make_iterator_method(s7_scheme *sc, s7_pointer let, s7_pointer iter)
 {
   s7_pointer func;
-  if ((has_active_methods(sc, e)) &&
-      ((func = find_method_with_let(sc, e, sc->make_iterator_symbol)) != sc->undefined))
+  if ((has_active_methods(sc, let)) &&
+      ((func = find_method_with_let(sc, let, sc->make_iterator_symbol)) != sc->undefined))
     {
       s7_pointer it;
       gc_protect_via_stack(sc, iter);
-      it = s7_apply_function(sc, func, set_plist_1(sc, e));
+      it = s7_apply_function(sc, func, set_plist_1(sc, let));
       unstack_gc_protect(sc);
       if (!is_iterator(it))
 	error_nr(sc, sc->wrong_type_arg_symbol,
@@ -33053,38 +33052,38 @@ static bool is_iterable_closure(s7_scheme *sc, s7_pointer x)
 static s7_pointer starlet_make_iterator(s7_scheme *sc, s7_pointer iter);
 static s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj);
 
-s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer e)
+s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer seq)
 {
   s7_pointer iter;
   new_cell(sc, iter, T_ITERATOR | T_SAFE_PROCEDURE | T_ITER_OK);
-  iterator_sequence(iter) = e;
-  if (is_pair(e)) /* by far the most common case */
+  iterator_sequence(iter) = seq;
+  if (is_pair(seq)) /* by far the most common case */
     {
-      iterator_current(iter) = e;
+      iterator_current(iter) = seq;
       iterator_next(iter) = pair_iterate;
-      pair_iterator_set_slow(iter, e);
+      pair_iterator_set_slow(iter, seq);
       return(iter);
     }
   iterator_carrier(iter) = NULL;
-  if (!is_let(e))
+  if (!is_let(seq))
     iterator_position(iter) = 0;
 
-  switch (type(e))
+  switch (type(seq))
     {
     case T_LET:
-      if (e == sc->rootlet)
+      if (seq == sc->rootlet)
 	{
 	  let_iterator_set_slot(iter, sc->rootlet_slots);
 	  iterator_next(iter) = let_iterate_uncarried;
 	  return(iter);
 	}
-      if (e == sc->starlet)
+      if (seq == sc->starlet)
 	return(starlet_make_iterator(sc, iter));
       {
-	s7_pointer func = find_make_iterator_method(sc, e, iter);
+	s7_pointer func = find_make_iterator_method(sc, seq, iter);
 	if (func) return(func);
       }
-      let_iterator_set_slot(iter, let_slots(e));
+      let_iterator_set_slot(iter, let_slots(seq));
       iterator_next(iter) = let_iterate_uncarried;
       break;
 
@@ -33092,41 +33091,41 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer e)
       hash_iterator_entry(iter) = NULL;
       iterator_position(iter) = -1;
       iterator_next(iter) = hash_table_iterate;
-      if (is_weak_hash_table(e))
+      if (is_weak_hash_table(seq))
 	{
 	  set_weak_hash_iterator(iter);
-	  weak_hash_iters(e)++;
+	  weak_hash_iters(seq)++;
 	  add_weak_hash_iterator(sc, iter);
 	}
       break;
 
     case T_STRING:
-      iterator_length(iter) = string_length(e);
+      iterator_length(iter) = string_length(seq);
       iterator_next(iter) = string_iterate;
       break;
 
     case T_BYTE_VECTOR:
-      iterator_length(iter) = byte_vector_length(e);
+      iterator_length(iter) = byte_vector_length(seq);
       iterator_next(iter) = byte_vector_iterate;
       break;
 
     case T_VECTOR:
-      iterator_length(iter) = vector_length(e);
+      iterator_length(iter) = vector_length(seq);
       iterator_next(iter) = vector_iterate;
       break;
 
     case T_INT_VECTOR:
-      iterator_length(iter) = vector_length(e);
+      iterator_length(iter) = vector_length(seq);
       iterator_next(iter) = int_vector_iterate_uncarried;
       break;
 
     case T_FLOAT_VECTOR:
-      iterator_length(iter) = vector_length(e);
+      iterator_length(iter) = vector_length(seq);
       iterator_next(iter) = float_vector_iterate_uncarried;
       break;
 
     case T_COMPLEX_VECTOR:
-      iterator_length(iter) = vector_length(e);
+      iterator_length(iter) = vector_length(seq);
       iterator_next(iter) = complex_vector_iterate_uncarried;
       break;
 
@@ -33139,31 +33138,31 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer e)
     case T_MACRO:   case T_MACRO_STAR:
     case T_BACRO:   case T_BACRO_STAR:
     case T_CLOSURE: case T_CLOSURE_STAR:
-      if (is_iterable_closure(sc, e))
+      if (is_iterable_closure(sc, seq))
 	{
 	  iterator_carrier(iter) = list_1_unchecked(sc, int_zero);
 	  set_has_carrier(iter);
 	  iterator_next(iter) = closure_iterate;
-	  iterator_length(iter) = (has_active_methods(sc, e)) ? closure_length(sc, e) : S7_INT64_MAX;
+	  iterator_length(iter) = (has_active_methods(sc, seq)) ? closure_length(sc, seq) : S7_INT64_MAX;
 	}
       else
-	sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, e,
+	sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, seq,
 				     wrap_string(sc, "a function or macro with a '+iterator+ local that is not #f", 59));
       break;
 
     case T_C_OBJECT:
-      iterator_length(iter) = c_object_length_to_int(sc, e);
+      iterator_length(iter) = c_object_length_to_int(sc, seq);
       {
-	s7_pointer func = find_make_iterator_method(sc, e, iter);
+	s7_pointer func = find_make_iterator_method(sc, seq, iter);
 	if (func) return(func);
       }
-      iterator_carrier(iter) = list_2_unchecked(sc, e, int_zero); /* if not unchecked, gc protect iter */
+      iterator_carrier(iter) = list_2_unchecked(sc, seq, int_zero); /* if not unchecked, gc protect iter */
       set_has_carrier(iter);
       iterator_next(iter) = c_object_iterate;
       break;
 
     default:
-      sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, e, a_sequence_string);
+      sole_arg_wrong_type_error_nr(sc, sc->make_iterator_symbol, seq, a_sequence_string);
     }
   return(iter);
 }
@@ -35539,7 +35538,7 @@ static void internal_slot_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port
 
 static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *ci)
 {
-  /* if outer env points to (say) method list, the object needs to specialize object->string itself */
+  /* if outer let points to (say) method list, the object needs to specialize object->string itself */
   if ((!sc->short_print) && (has_active_methods(sc, obj))) /* short_print 14-Dec-24 from stacktrace (see below) */
     {
       const s7_pointer print_func = find_method(sc, obj, sc->object_to_string_symbol);
@@ -35739,35 +35738,35 @@ static bool arg_memq(const s7_pointer symbol, s7_pointer args)
   return(false);
 }
 
-static void collect_symbol(s7_scheme *sc, s7_pointer sym, s7_pointer e, s7_pointer args, s7_int gc_loc)
+static void collect_symbol(s7_scheme *sc, s7_pointer sym, s7_pointer let, s7_pointer args, s7_int gc_loc)
 {
   if ((!arg_memq(T_Sym(sym), args)) &&
       (!slot_memq(sym, gc_protected_at(sc, gc_loc))))
     {
-      s7_pointer slot = match_symbol(sym, e);
+      s7_pointer slot = match_symbol(sym, let);
       if (slot)
 	gc_protected_at(sc, gc_loc) = cons(sc, slot, gc_protected_at(sc, gc_loc));
     }
 }
 
-static void collect_locals(s7_scheme *sc, s7_pointer body, s7_pointer e, s7_pointer args, s7_int gc_loc) /* currently called only in write_closure_readably */
+static void collect_locals(s7_scheme *sc, s7_pointer body, s7_pointer let, s7_pointer args, s7_int gc_loc) /* currently called only in write_closure_readably */
 {
   if (is_unquoted_pair(body))
     {
-      collect_locals(sc, car(body), e, args, gc_loc);
-      collect_locals(sc, cdr(body), e, args, gc_loc);
+      collect_locals(sc, car(body), let, args, gc_loc);
+      collect_locals(sc, cdr(body), let, args, gc_loc);
     }
   else
     if (is_symbol(body))
-      collect_symbol(sc, body, e, args, gc_loc);
+      collect_symbol(sc, body, let, args, gc_loc);
 }
 
-static void collect_specials(s7_scheme *sc, s7_pointer e, s7_pointer args, s7_int gc_loc)
+static void collect_specials(s7_scheme *sc, s7_pointer let, s7_pointer args, s7_int gc_loc)
 {
-  collect_symbol(sc, sc->local_signature_symbol, e, args, gc_loc);
-  collect_symbol(sc, sc->local_setter_symbol, e, args, gc_loc);
-  collect_symbol(sc, sc->local_documentation_symbol, e, args, gc_loc);
-  collect_symbol(sc, sc->local_iterator_symbol, e, args, gc_loc);
+  collect_symbol(sc, sc->local_signature_symbol, let, args, gc_loc);
+  collect_symbol(sc, sc->local_setter_symbol, let, args, gc_loc);
+  collect_symbol(sc, sc->local_documentation_symbol, let, args, gc_loc);
+  collect_symbol(sc, sc->local_iterator_symbol, let, args, gc_loc);
 }
 
 static s7_pointer find_closure(s7_scheme *sc, s7_pointer closure, s7_pointer current_let)
@@ -47731,29 +47730,29 @@ static s7_pointer let_to_function(s7_scheme *sc, s7_pointer e)
 
 static s7_pointer g_function(s7_scheme *sc, s7_pointer args) /* does the env parameter make any sense? */
 {
-  #define H_function "(*function* env field) returns the current function.  (*function*) is like __func__ in C. \
-If 'env is specified, *function* looks for the current function in the environment 'e.  If 'field (a symbol) is given \
+  #define H_function "(*function* let field) returns the current function.  (*function*) is like __func__ in C. \
+If 'let is specified, *function* looks for the current function in the environment 'e.  If 'field (a symbol) is given \
 a function-specific value is returned.  The fields are 'name (the name of the current function), 'signature, 'arity,\
  'documentation, 'value (the function itself), 'line and 'file (the function's definition location), 'funclet, 'source, \
 and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x y)"
 
   #define Q_function s7_make_signature(sc, 3, sc->T, has_let_signature(sc), sc->is_symbol_symbol)
 
-  s7_pointer e, sym = NULL;
+  s7_pointer let, sym = NULL;
   if (is_null(args))                /* (*function*) is akin to __func__ in C */
     {
-      for (e = sc->curlet; e; e = let_outlet(e))
-	if ((is_funclet(e)) || (is_maclet(e)))
+      for (let = sc->curlet; let; let = let_outlet(let))
+	if ((is_funclet(let)) || (is_maclet(let)))
 	  break;
-      return(let_to_function(sc, e));
+      return(let_to_function(sc, let));
     }
-  e = car(args);
-  if (!is_let(e))
+  let = car(args);
+  if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, e); /* ?? not sure this makes sense */
+      s7_pointer new_let = find_let(sc, let); /* ?? not sure this makes sense */
       if (!is_let(new_let))
-	find_let_error_nr(sc, sc->_function__symbol, e, new_let, 1, args);
-      e = new_let;
+	find_let_error_nr(sc, sc->_function__symbol, let, new_let, 1, args);
+      let = new_let;
     }
   if (is_pair(cdr(args)))
     {
@@ -47761,31 +47760,31 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
       if (!is_symbol(sym))
 	wrong_type_error_nr(sc, sc->_function__symbol, 2, sym, sc->type_names[T_SYMBOL]);
     }
-  if (e == sc->rootlet)
+  if (let == sc->rootlet)
     return(sc->F);
-  if (!((is_funclet(e)) || (is_maclet(e))))
-    e = let_outlet(e);
+  if (!((is_funclet(let)) || (is_maclet(let))))
+    let = let_outlet(let);
   if (is_null(cdr(args)))
-    return(let_to_function(sc, e));
-  if ((e == sc->rootlet) || (!is_let(e)))
+    return(let_to_function(sc, let));
+  if ((let == sc->rootlet) || (!is_let(let)))
     return(sc->F);
-  if (!((is_funclet(e)) || (is_maclet(e))))
+  if (!((is_funclet(let)) || (is_maclet(let))))
     return(sc->F);
 
   if (is_keyword(sym))
     sym = keyword_symbol(sym);
   {
-    s7_pointer fname = funclet_function(e);
-    s7_pointer fval = s7_symbol_local_value(sc, fname, e);
+    s7_pointer fname = funclet_function(let);
+    s7_pointer fval = s7_symbol_local_value(sc, fname, let);
 
     if (sym == sc->name_symbol) return(fname);
     if (sym == sc->signature_symbol) return(s7_signature(sc, fval));
     if (sym == sc->arity_symbol) return(s7_arity(sc, fval));
     if (sym == sc->documentation_symbol) return(s7_make_string(sc, s7_documentation(sc, fval)));
     if (sym == sc->value_symbol) return(fval);
-    if ((sym == sc->line_symbol) && (has_let_file(e))) return(make_integer(sc, let_line(e)));
-    if ((sym == sc->file_symbol) && (has_let_file(e))) return(sc->file_names[let_file(e)]);
-    if (sym == make_symbol(sc, "funclet", 7)) return(e);
+    if ((sym == sc->line_symbol) && (has_let_file(let))) return(make_integer(sc, let_line(let)));
+    if ((sym == sc->file_symbol) && (has_let_file(let))) return(sc->file_names[let_file(let)]);
+    if (sym == make_symbol(sc, "funclet", 7)) return(let);
     if (sym == make_symbol(sc, "source", 6)) return(g_procedure_source(sc, set_plist_1(sc, fval)));
     if ((sym == make_symbol(sc, "arglist", 7)) && ((is_any_closure(fval)) || (is_any_macro(fval)))) return(closure_pars(fval));
   }
@@ -48674,22 +48673,22 @@ static s7_pointer g_c_object_let(s7_scheme *sc, s7_pointer args)
   return(c_object_let(cobj));
 }
 
-s7_pointer s7_c_object_set_let(s7_scheme *sc, s7_pointer cobj, s7_pointer e)
+s7_pointer s7_c_object_set_let(s7_scheme *sc, s7_pointer cobj, s7_pointer let)
 {
-  if ((!is_immutable(cobj)) && (is_let(e)))
-    c_object_set_let(cobj, e);
-  return(e);
+  if ((!is_immutable(cobj)) && (is_let(let)))
+    c_object_set_let(cobj, let);
+  return(let);
 }
 
 static s7_pointer g_c_object_set_let(s7_scheme *sc, s7_pointer args)
 {
-  const s7_pointer cobj = car(args), e = cadr(args);
+  const s7_pointer cobj = car(args), let = cadr(args);
   if (is_immutable(cobj))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set ~S's let: it is immutable", 35), cobj));
-  if (!is_let(e))
-    wrong_type_error_nr(sc, make_symbol(sc, "#<c-object-set-let>", 19), 2, e, sc->type_names[T_LET]);
-  c_object_set_let(cobj, e);
-  return(e);
+  if (!is_let(let))
+    wrong_type_error_nr(sc, make_symbol(sc, "#<c-object-set-let>", 19), 2, let, sc->type_names[T_LET]);
+  c_object_set_let(cobj, let);
+  return(let);
 }
 
 
@@ -48807,7 +48806,7 @@ static s7_pointer fx_implicit_c_object_ref_a(s7_scheme *sc, s7_pointer arg)
 
 /* -------- dilambda -------- */
 
-s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer envir,
+s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer let,
 					const char *name,
 					s7_pointer (*getter)(s7_scheme *sc, s7_pointer args), s7_int get_req_args, s7_int get_opt_args,
 					s7_pointer (*setter)(s7_scheme *sc, s7_pointer args), s7_int set_req_args, s7_int set_opt_args,
@@ -48823,7 +48822,7 @@ s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer envir,
   internal_set_name[0] = '\0';
   catstrs_direct(internal_set_name, "#<set-", name, ">", (const char *)NULL); /* was using #\[, 4-June-25 */
   get_func = s7_make_safe_function(sc, name, getter, get_req_args, get_opt_args, false, documentation);
-  s7_define(sc, T_Let(envir), make_symbol(sc, name, name_len), get_func);
+  s7_define(sc, T_Let(let), make_symbol(sc, name, name_len), get_func);
   set_func = s7_make_safe_function(sc, internal_set_name, setter, set_req_args, set_opt_args, false, documentation);
   c_function_set_setter(get_func, set_func);
   return(get_func);
@@ -49241,14 +49240,14 @@ static s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer e)
   }
 }
 
-static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer e)
+static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
 {
-  if (!is_let(e))
+  if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, e);
+      s7_pointer new_let = find_let(sc, let);
       if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	find_let_error_nr(sc, sc->setter_symbol, e, new_let, 2, set_mlist_2(sc, obj, e));
-      e = new_let;
+	find_let_error_nr(sc, sc->setter_symbol, let, new_let, 2, set_mlist_2(sc, obj, let));
+      let = new_let;
     }
   switch (type(obj))
     {
@@ -49264,12 +49263,12 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer e)
       return(c_macro_setter(obj));
 
     case T_C_OBJECT:
-      if_c_object_method_exists_return_value(sc, obj, sc->setter_symbol, set_plist_2(sc, obj, e));
+      if_c_object_method_exists_return_value(sc, obj, sc->setter_symbol, set_plist_2(sc, obj, let));
       return((c_object_set(sc, obj) == fallback_set) ? sc->F : sc->c_object_set_function); /* for example ((setter obj) obj 0 1.0) if s7test block */
       /* this could wrap the setter as an s7_function giving p's class-name etc */
 
     case T_LET:
-      if_let_method_exists_return_value(sc, obj, sc->setter_symbol, set_plist_2(sc, obj, e));
+      if_let_method_exists_return_value(sc, obj, sc->setter_symbol, set_plist_2(sc, obj, let));
       return(global_value(sc->let_set_symbol));
 
     case T_ITERATOR:                           /* (set! (iter) val) doesn't fit the other setters */
@@ -49284,7 +49283,7 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer e)
     case T_FLOAT_VECTOR: return(global_value(sc->float_vector_set_symbol));
     case T_COMPLEX_VECTOR: return(global_value(sc->complex_vector_set_symbol));
     case T_SLOT:         return((slot_has_setter(obj)) ? slot_setter(obj) : sc->F);
-    case T_SYMBOL:       return(symbol_setter(sc, obj, e)); /* (setter symbol let) */
+    case T_SYMBOL:       return(symbol_setter(sc, obj, let)); /* (setter symbol let) */
     }
   /* wrong_type_error_nr(sc, sc->setter_symbol, 1, obj, wrap_string(sc, "something that might have a setter", 34)); */ /* this seems unfriendly */
   return(sc->F);
@@ -49344,20 +49343,20 @@ static s7_pointer symbol_set_setter(s7_scheme *sc, s7_pointer sym, s7_pointer ar
 
   if (is_pair(cddr(args)))
     {
-      s7_pointer e = cadr(args); /* (let ((x 1)) (set! (setter 'x (curlet)) (lambda (s v e) ...))): args is (x (inlet 'x 1) #<lambda (s v ...)>) */
+      s7_pointer let = cadr(args); /* (let ((x 1)) (set! (setter 'x (curlet)) (lambda (s v e) ...))): args is (x (inlet 'x 1) #<lambda (s v ...)>) */
       func = caddr(args);
-      if (e == sc->rootlet)
+      if (let == sc->rootlet)
 	slot = global_slot(sym);
       else
 	{
-	  if (!is_let(e))
+	  if (!is_let(let))
 	    {
-	      s7_pointer new_let = find_let(sc, e);
+	      s7_pointer new_let = find_let(sc, let);
 	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, wrap_string(sc, "set! setter", 11), e, new_let, 2, args);
-	      e = new_let;
+		find_let_error_nr(sc, wrap_string(sc, "set! setter", 11), let, new_let, 2, args);
+	      let = new_let;
 	    }
-	  slot = lookup_slot_with_let(sc, sym, e);
+	  slot = lookup_slot_with_let(sc, sym, let);
 	}}
   else
     {
@@ -51030,10 +51029,10 @@ static s7_pointer c_object_getter(s7_scheme *sc, s7_pointer cobj, s7_int loc)
   return((*(c_object_ref(sc, cobj)))(sc, set_plist_2(sc, cobj, wrap_mutable_integer(sc, loc)))); /* was make_integer 14-Nov-23 */
 }
 
-static s7_pointer let_setter(s7_scheme *sc, s7_pointer e, s7_int loc, s7_pointer val)
+static s7_pointer let_setter(s7_scheme *sc, s7_pointer let, s7_int loc, s7_pointer val)
 {
   /* loc is irrelevant here, val has to be of the form (cons symbol value)
-   * if symbol is already in e, its value is changed, otherwise a new slot is added to e
+   * if symbol is already in let, its value is changed, otherwise a new slot is added to let
    */
   if (is_pair(val))
     {
@@ -51042,10 +51041,10 @@ static s7_pointer let_setter(s7_scheme *sc, s7_pointer e, s7_int loc, s7_pointer
 	{
 	  s7_pointer slot;
 	  if (is_keyword(sym)) sym = keyword_symbol(sym); /* else make_slot will mark the keyword as local confusing odd_bits etc */
-	  slot = slot_in_let(sc, e, sym);
+	  slot = slot_in_let(sc, let, sym);
 	  if (is_slot(slot))
 	    checked_slot_set_value(sc, slot, cdr(val));
-	  else add_slot_checked_with_id(sc, e, sym, cdr(val));
+	  else add_slot_checked_with_id(sc, let, sym, cdr(val));
 	  return(cdr(val));
 	}}
   set_car(sc->elist_3, wrap_string(sc, "~S: ~S is not (cons symbol value)", 33));
@@ -52618,8 +52617,8 @@ static s7_pointer hash_table_append(s7_scheme *sc, s7_pointer args)
 static s7_pointer let_append(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer new_let;
-  const s7_pointer e = car(args);
-  if_let_method_exists_return_value(sc, e, sc->append_symbol, args);
+  const s7_pointer let = car(args);
+  if_let_method_exists_return_value(sc, let, sc->append_symbol, args);
   gc_protect_via_stack(sc, args);
   new_let = make_let(sc, sc->rootlet);
   set_gc_protected2(sc, new_let);
@@ -53407,7 +53406,7 @@ static bool stacktrace_error_hook_function(s7_scheme *sc, s7_pointer sym)
   return(false);
 }
 
-static char *stacktrace_walker(s7_scheme *sc, s7_pointer code, s7_pointer e, char *notes,
+static char *stacktrace_walker(s7_scheme *sc, s7_pointer code, s7_pointer let, char *notes,
 			       s7_int code_cols, s7_int total_cols, s7_int notes_start_col,
 			       bool as_comment, int32_t depth)
 {
@@ -53416,7 +53415,7 @@ static char *stacktrace_walker(s7_scheme *sc, s7_pointer code, s7_pointer e, cha
       if ((!symbol_is_in_small_symbol_set(sc, code)) &&
 	  (!is_slot(global_slot(code))))
 	{
-	  const s7_pointer val = s7_symbol_local_value(sc, code, e);
+	  const s7_pointer val = s7_symbol_local_value(sc, code, let);
 	  add_symbol_to_small_symbol_set(sc, code);
 	  if ((val) &&
 	      (val != sc->undefined) &&
@@ -53499,8 +53498,8 @@ static char *stacktrace_walker(s7_scheme *sc, s7_pointer code, s7_pointer e, cha
       (s7_list_length(sc, code) > 0) &&
       (depth < 32))
     {
-      notes = stacktrace_walker(sc, car(code), e, notes, code_cols, total_cols, notes_start_col, as_comment, depth + 1);
-      return(stacktrace_walker(sc, cdr(code), e, notes, code_cols, total_cols, notes_start_col, as_comment, depth + 2));
+      notes = stacktrace_walker(sc, car(code), let, notes, code_cols, total_cols, notes_start_col, as_comment, depth + 1);
+      return(stacktrace_walker(sc, cdr(code), let, notes, code_cols, total_cols, notes_start_col, as_comment, depth + 2));
     }
   return(notes);
 }
@@ -53605,9 +53604,9 @@ static s7_pointer stacktrace_1(s7_scheme *sc, s7_int frames_max, s7_int code_col
 		  (!strstr(codestr, "(stacktrace)")) &&
 		  (!strstr(codestr, "(stacktrace ")))
 		{
-		  const s7_pointer e = stack_let(sc->stack, true_loc); /* might not be let (gc stack protection etc) */
-		  const s7_pointer f = stacktrace_find_caller(sc, e);
-		  if (!stacktrace_error_hook_function(sc, f))
+		  const s7_pointer let = stack_let(sc->stack, true_loc); /* might not be let (gc stack protection etc) */
+		  const s7_pointer func = stacktrace_find_caller(sc, let);
+		  if (!stacktrace_error_hook_function(sc, func))
 		    {
 		      char *notes = NULL, *newstr, *catstr;
 		      block_t *newp, *catp;
@@ -53619,12 +53618,12 @@ static s7_pointer stacktrace_1(s7_scheme *sc, s7_int frames_max, s7_int code_col
 			  end_small_symbol_set(sc);
 			  return(block_to_string(sc, strp, safe_strlen((char *)block_data(strp))));
 			}
-		      if ((is_let(e)) && (e != sc->rootlet))
-			notes = stacktrace_walker(sc, code, e, NULL, code_cols, total_cols, notes_start_col, as_comment, 0);
-		      newp = stacktrace_add_func(sc, f, code, codestr, notes, code_cols, as_comment);
+		      if ((is_let(let)) && (let != sc->rootlet))
+			notes = stacktrace_walker(sc, code, let, NULL, code_cols, total_cols, notes_start_col, as_comment, 0);
+		      newp = stacktrace_add_func(sc, func, code, codestr, notes, code_cols, as_comment);
 		      newstr = (char *)block_data(newp);
 		      if ((S7_DEBUGGING) && (notes == newstr)) fprintf(stderr, "%s[%d]: notes=newstr\n", __func__, __LINE__);
-		      if ((notes) && (notes != newstr) && (is_let(e)) && (e != sc->rootlet))
+		      if ((notes) && (notes != newstr) && (is_let(let)) && (let != sc->rootlet))
 			free(notes);
 
 		      newlen = strlen(newstr) + 1 + ((str) ? strlen(str) : 0);
@@ -54170,21 +54169,21 @@ static void op_c_catch_all_a(s7_scheme *sc)
 static s7_pointer init_owlet(s7_scheme *sc)
 {
   s7_pointer p; /* watch out for order below */
-  const s7_pointer e = make_let(sc, sc->rootlet);
-  begin_temp(sc->x, e);
-  sc->error_type = add_slot_checked_with_id(sc, e, make_symbol(sc, "error-type", 10), sc->F);    /* the error type or tag ('division-by-zero) */
-  sc->error_data = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-data", 10), sc->F);  /* the message or information passed by the error function */
-  sc->error_code = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-code", 10), sc->F);  /* the code that s7 thinks triggered the error */
-  sc->error_line = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-line", 10), p = make_permanent_integer(0));  /* the line number of that code */
+  const s7_pointer let = make_let(sc, sc->rootlet);
+  begin_temp(sc->x, let);
+  sc->error_type = add_slot_checked_with_id(sc, let, make_symbol(sc, "error-type", 10), sc->F);    /* the error type or tag ('division-by-zero) */
+  sc->error_data = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-data", 10), sc->F);  /* the message or information passed by the error function */
+  sc->error_code = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-code", 10), sc->F);  /* the code that s7 thinks triggered the error */
+  sc->error_line = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-line", 10), p = make_permanent_integer(0));  /* the line number of that code */
   add_saved_pointer(sc, p);
-  sc->error_file = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-file", 10), sc->F);  /* the file name of that code */
-  sc->error_position = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-position", 14), p = make_permanent_integer(0)); /* file-byte position of that code */
+  sc->error_file = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-file", 10), sc->F);  /* the file name of that code */
+  sc->error_position = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-position", 14), p = make_permanent_integer(0)); /* file-byte position of that code */
   add_saved_pointer(sc, p);
 #if WITH_HISTORY
-  sc->error_history = add_slot_unchecked_with_id(sc, e, make_symbol(sc, "error-history", 13), sc->F); /* buffer of previous evaluations */
+  sc->error_history = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-history", 13), sc->F); /* buffer of previous evaluations */
 #endif
   end_temp(sc->x);
-  return(e);
+  return(let);
 }
 
 #if WITH_HISTORY
@@ -55770,7 +55769,7 @@ s7_pointer s7_apply_function_star(s7_scheme *sc, s7_pointer fnc, s7_pointer args
 }
 
 /* -------------------------------- eval -------------------------------- */
-s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e)
+s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let)
 {
   declare_jump_info();
   TRACK(sc);
@@ -55778,8 +55777,8 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e)
     {
       if (!s7_is_valid(sc, code))
 	s7_warn(sc, 256, "the second argument to %s (the code to be evaluated): %p, is not an s7 object\n", __func__, code);
-      if (!s7_is_valid(sc, e))
-	s7_warn(sc, 256, "the third argument to %s (the environment): %p, is not an s7 object\n", __func__, e);
+      if (!s7_is_valid(sc, let))
+	s7_warn(sc, 256, "the third argument to %s (the environment): %p, is not an s7 object\n", __func__, let);
     }
   store_jump_info(sc);
   set_jump_info(sc, eval_set_jump);
@@ -55792,7 +55791,7 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e)
     {
       push_stack_direct(sc, OP_EVAL_DONE);
       sc->code = code;
-      set_curlet(sc, (is_let(e)) ? e : sc->rootlet);
+      set_curlet(sc, (is_let(let)) ? let : sc->rootlet);
       eval(sc, OP_EVAL);
     }
   restore_jump_info(sc);
@@ -55802,7 +55801,7 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e)
   return(sc->value);
 }
 
-s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer e, const char *caller, const char *file, s7_int line)
+s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer let, const char *caller, const char *file, s7_int line)
 {
   s7_pointer result;
   if (caller)
@@ -55811,7 +55810,7 @@ s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer e, c
       sc->s7_call_file = file;
       sc->s7_call_line = line;
     }
-  result = s7_eval(sc, code, (e == sc->nil) ? sc->rootlet : e);
+  result = s7_eval(sc, code, (let == sc->nil) ? sc->rootlet : let);
   if (caller)
     {
       sc->s7_call_name = NULL;
@@ -55836,15 +55835,15 @@ pass (rootlet):\n\
 
   if (is_pair(cdr(args)))
     {
-      s7_pointer e = cadr(args);
-      if (!is_let(e))
+      s7_pointer let = cadr(args);
+      if (!is_let(let))
 	{
-	  s7_pointer new_let = find_let(sc, e);
+	  s7_pointer new_let = find_let(sc, let);
 	  if (!is_let(new_let))
-	    find_let_error_nr(sc, sc->eval_symbol, e, new_let, 2, args);
-	  e = new_let;
+	    find_let_error_nr(sc, sc->eval_symbol, let, new_let, 2, args);
+	  let = new_let;
 	}
-      set_curlet(sc, e);
+      set_curlet(sc, let);
     }
   sc->code = car(args);
   if ((sc->safety > no_safety) &&
@@ -56101,12 +56100,12 @@ static s7_pointer g_abort(s7_scheme *sc, s7_pointer args) {abort(); return(NULL)
  */
 
 #if S7_DEBUGGING
-static void check_t_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
+static void check_t_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (let_slots(e) != s7_t_slot(sc, var))
+  if (let_slots(let) != s7_t_slot(sc, var))
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(sc->curlet),
-	      (is_not_slot_end(let_slots(e))) ? display(let_slots(e)) : "no slots", unbold_text);
+	      (is_not_slot_end(let_slots(let))) ? display(let_slots(let)) : "no slots", unbold_text);
       if (sc->stop_at_error) abort();
       /* this usually signals a problem with enviroments (or arglists if optimize_lambda) */
     }
@@ -56124,12 +56123,12 @@ static s7_pointer T_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
   return(slot_value(let_slots(let_outlet(sc->curlet))));
 }
 
-static void check_u_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
+static void check_u_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (next_slot(let_slots(e)) != s7_t_slot(sc, var))
+  if (next_slot(let_slots(let)) != s7_t_slot(sc, var))
     {
-      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
-	      (is_not_slot_end(next_slot(let_slots(e)))) ? display(next_slot(let_slots(e))) : "no next slot", unbold_text);
+      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(let),
+	      (is_not_slot_end(next_slot(let_slots(let)))) ? display(next_slot(let_slots(let))) : "no next slot", unbold_text);
       if (sc->stop_at_error) abort();
     }
 }
@@ -56146,12 +56145,12 @@ static s7_pointer U_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
   return(slot_value(next_slot(let_slots(let_outlet(sc->curlet)))));
 }
 
-static void check_v_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
+static void check_v_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
-  if (next_slot(next_slot(let_slots(e))) != s7_t_slot(sc, var))
+  if (next_slot(next_slot(let_slots(let))) != s7_t_slot(sc, var))
     {
-      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
-	      (is_not_slot_end(next_slot(next_slot(let_slots(e))))) ? display(next_slot(next_slot(let_slots(e)))) : "no next slot", unbold_text);
+      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(let),
+	      (is_not_slot_end(next_slot(next_slot(let_slots(let))))) ? display(next_slot(next_slot(let_slots(let)))) : "no next slot", unbold_text);
       if (sc->stop_at_error) abort();
     }
 }
@@ -56168,12 +56167,12 @@ static s7_pointer V_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
   return(slot_value(next_slot(next_slot(let_slots(let_outlet(sc->curlet))))));
 }
 
-static void check_o_1(s7_scheme *sc, s7_pointer e, const char *func, s7_pointer expr, s7_pointer var)
+static void check_o_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
   s7_pointer slot = s7_t_slot(sc, var);
-  if (lookup_slot_with_let(sc, var, e) != slot)
+  if (lookup_slot_with_let(sc, var, let) != slot)
     {
-      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(e),
+      fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", bold_text, func, display(expr), display(var), display(let),
 	      (is_not_slot_end(slot)) ? display(slot) : "undefined", unbold_text);
       if (sc->stop_at_error) abort();
     }
@@ -58865,13 +58864,13 @@ static s7_pointer fx_c_all_ca(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer fx_inlet_ca(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer new_e, last_slot = NULL;
+  s7_pointer new_let, last_slot = NULL;
   s7_int id;
 
-  new_cell(sc, new_e, T_LET | T_SAFE_PROCEDURE);
-  let_set_slots(new_e, slot_end); /* needed by add_slot_unchecked */
-  let_set_outlet(new_e, sc->rootlet);
-  gc_protect_via_stack(sc, new_e);
+  new_cell(sc, new_let, T_LET | T_SAFE_PROCEDURE);
+  let_set_slots(new_let, slot_end); /* needed by add_slot_unchecked */
+  let_set_outlet(new_let, sc->rootlet);
+  gc_protect_via_stack(sc, new_let);
 
   /* as in let, we need to call the var inits before making the new let, but a simpler equivalent is to make the new let
    *    but don't set its id yet, and don't set local_slot until end either because fx_call might refer to same-name symbol in outer let.
@@ -58888,15 +58887,15 @@ static s7_pointer fx_inlet_ca(s7_scheme *sc, s7_pointer code)
 	}
       value = fx_call(sc, cdr(lst));            /* it's necessary to do this first, before add_slot_unchecked */
       if (!last_slot)
-	  last_slot = add_slot_unchecked_no_local_slot(sc, new_e, symbol, value);
+	  last_slot = add_slot_unchecked_no_local_slot(sc, new_let, symbol, value);
       else last_slot = add_slot_at_end_no_local(sc, last_slot, symbol, value);
     }
   id = ++sc->let_number;
-  let_set_id(new_e, id);
-  for (s7_pointer slot = let_slots(new_e); is_not_slot_end(slot); slot = next_slot(slot))
+  let_set_id(new_let, id);
+  for (s7_pointer slot = let_slots(new_let); is_not_slot_end(slot); slot = next_slot(slot))
     symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);  /* was symbol_set_id(slot_symbol(slot), id) */
   unstack_gc_protect(sc);
-  return(new_e);
+  return(new_let);
 }
 
 static s7_pointer fx_c_na(s7_scheme *sc, s7_pointer arg)
@@ -59355,12 +59354,15 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
 
-typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer e);
+typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
-/* #define fx_choose(Sc, Holder, E, Checker) fx_choose_1(Sc, Holder, E, Checker, __func__, __LINE__) */
-static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_pointer cur_env, safe_sym_t *checker) /* , const char *func, int32_t line) */
+/* #define fx_choose(Sc, Holder, Var_List, Checker) fx_choose_1(Sc, Holder, Var_List, Checker, __func__, __LINE__) */
+static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_pointer var_list, safe_sym_t *checker) /* , const char *func, int32_t line) */
 {
   const s7_pointer arg = car(holder);
+#if S7_DEBUGGING
+  if ((!is_let(var_list)) && (!is_list(var_list))) fprintf(stderr, "%s[%d]: var_list: %s\n", __func__, __LINE__, display(var_list));
+#endif
   if (!is_pair(arg))
     {
       if (is_symbol(arg))
@@ -59368,10 +59370,10 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  if (is_keyword(arg)) return(fx_c);
 	  if ((arg == sc->else_symbol) && (is_global(sc->else_symbol)))
 	    {
-	      if (is_let(cur_env)) {if (s7_symbol_local_value(sc, arg, cur_env) == sc->else_symbol) return(fx_c);}
-	      else if ((is_pair(cur_env)) && (!direct_memq(arg, cur_env))) return(fx_c);
+	      if (is_let(var_list)) {if (s7_symbol_local_value(sc, arg, var_list) == sc->else_symbol) return(fx_c);}
+	      else if ((is_pair(var_list)) && (!direct_memq(arg, var_list))) return(fx_c); /* is_pair -> not () */
 	    }
-	  return((is_defined_global(arg)) ? fx_g : ((checker(sc, arg, cur_env)) ? fx_s : fx_unsafe_s));
+	  return((is_defined_global(arg)) ? fx_g : ((checker(sc, arg, var_list)) ? fx_s : fx_unsafe_s));
 	}
       return(fx_c);
     }
@@ -73433,15 +73435,15 @@ static s7_pointer check_autoload_and_error_hook(s7_scheme *sc, s7_pointer sym)
 	       *   change file, reload, unbound var seen, check autoload, it says "load file"... (where file does not get added to *libraries*)
 	       *   so the "loaded" arg tries to catch such cases
 	       */
-	      s7_pointer e = loaded_library(sc, file);
-	      if ((!e) || (!is_let(e)))
+	      s7_pointer let = loaded_library(sc, file);
+	      if ((!let) || (!is_let(let)))
 		{
 		  if (hook_has_functions(sc->autoload_hook))
 		    s7_apply_function(sc, sc->autoload_hook, set_plist_2(sc, sym, s7_make_string(sc, file)));
-		  e = s7_load(sc, file);         /* s7_load can return NULL */
+		  let = s7_load(sc, file);         /* s7_load can return NULL */
 		}
 	      result = s7_symbol_value(sc, sym); /* calls lookup, does not trigger unbound_variable search */
-	      if ((result == sc->undefined) && (e) && (is_let(e)))
+	      if ((result == sc->undefined) && (let) && (is_let(let)))
 		{
 		  /* the current_let refs here are trying to handle local autoloads, but that is problematic -- we'd need to
 		   *   save the autoload curlet when autoload is called, and hope the current reference can still access that let?
@@ -73449,7 +73451,7 @@ static s7_pointer check_autoload_and_error_hook(s7_scheme *sc, s7_pointer sym)
 		   *   has an autoload?  I think I'll just assume rootlet, even though that is not very elegant.  Actually in the
 		   *   libgsl case, we're trying to export a name from *libgsl* -- should that be done with define rather than autoload?
 		   */
-		  result = let_ref_p_pp(sc, e, sym);  /* add '(sym . result) to current_let (was sc->nil, s7_load can set sc->curlet to sc->nil) */
+		  result = let_ref_p_pp(sc, let, sym);  /* add '(sym . result) to current_let (was sc->nil, s7_load can set sc->curlet to sc->nil) */
 		  if (result != sc->undefined)
 		    s7_define(sc, sc->rootlet, sym, result);
 		}}}
@@ -73465,24 +73467,24 @@ static s7_pointer check_autoload_and_error_hook(s7_scheme *sc, s7_pointer sym)
 	       *   autoload sym -> x.scm, loads x.scm, missing paren...
 	       */
 	      const s7_pointer val = s7_hash_table_ref(sc, sc->autoload_table, sym);
-	      s7_pointer e = NULL;
+	      s7_pointer let = NULL;
 	      if (is_string(val))       /* val should be a filename. *load-path* is searched if necessary */
 		{
 		  if (hook_has_functions(sc->autoload_hook))
 		    s7_apply_function(sc, sc->autoload_hook, set_plist_2(sc, sym, val));
-		  e = s7_load(sc, string_value(val));
+		  let = s7_load(sc, string_value(val));
 		}
 	      else
 		if (is_closure(val))   /* val should be a function of one argument, the current (calling) environment */
 		  {
 		    if (hook_has_functions(sc->autoload_hook))
 		      s7_apply_function(sc, sc->autoload_hook, set_plist_2(sc, sym, val));
-		    e = s7_call(sc, val, set_ulist_1(sc, sc->curlet, sc->nil));
+		    let = s7_call(sc, val, set_ulist_1(sc, sc->curlet, sc->nil));
 		  }
-	      result = s7_symbol_value(sc, sym);                   /* calls lookup, does not trigger unbound_variable search */
-	      if ((result == sc->undefined) && (e) && (is_let(e))) /* added 31-Mar-23 to match sc->autoload_names case above */
+	      result = s7_symbol_value(sc, sym);                       /* calls lookup, does not trigger unbound_variable search */
+	      if ((result == sc->undefined) && (let) && (is_let(let))) /* added 31-Mar-23 to match sc->autoload_names case above */
 		{
-		  result = let_ref_p_pp(sc, e, sym);
+		  result = let_ref_p_pp(sc, let, sym);
 		  if (result != sc->undefined)
 		    s7_define(sc, sc->rootlet, sym, result); /* as above, was sc->nil -- s7_load above can set sc->curlet to sc->nil */
 		}}
@@ -73523,28 +73525,28 @@ static s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym)
 
 #define choose_c_function(Sc, Expr, Func, Args) set_class_and_fn_proc(Expr, c_function_chooser(Func)(Sc, Func, Args, Expr))
 
-static void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer e)
+static void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_list)
 {
 #if S7_DEBUGGING
   s7_function fx;
   if (has_fx(arg)) return;
-  fx = fx_choose(sc, arg, e, (is_list(e)) ? pair_symbol_is_safe : let_symbol_is_safe);
+  fx = fx_choose(sc, arg, let_or_list, (is_list(let_or_list)) ? pair_symbol_is_safe : let_symbol_is_safe);
   if (fx) set_fx_direct(arg, fx);
-  /* else fprintf(stderr, "%s[%d]: no fx for %s in %s\n", __func__, __LINE__, display(arg), display(e)); */
+  /* else fprintf(stderr, "%s[%d]: no fx for %s in %s\n", __func__, __LINE__, display(arg), display(let_or_list)); */
 #else
   if (has_fx(arg)) return;
-  set_fx(arg, fx_choose(sc, arg, e, (is_list(e)) ? pair_symbol_is_safe : let_symbol_is_safe));
+  set_fx(arg, fx_choose(sc, arg, let_or_list, (is_list(let_or_list)) ? pair_symbol_is_safe : let_symbol_is_safe));
 #endif
 }
 
-static void fx_annotate_args(s7_scheme *sc, s7_pointer args, s7_pointer e)
+static void fx_annotate_args(s7_scheme *sc, s7_pointer args, s7_pointer let_or_list)
 {
   for (s7_pointer p = args; is_pair(p); p = cdr(p))
 #if S7_DEBUGGING
-    fx_annotate_arg(sc, p, e); /* checks has_fx */
+    fx_annotate_arg(sc, p, let_or_list); /* checks has_fx */
 #else
     if (!has_fx(p))
-      set_fx(p, fx_choose(sc, p, e, (is_list(e)) ? pair_symbol_is_safe : let_symbol_is_safe));
+      set_fx(p, fx_choose(sc, p, let_or_list, (is_list(let_or_list)) ? pair_symbol_is_safe : let_symbol_is_safe));
 #endif
 }
 
@@ -73841,12 +73843,12 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
   return(opt_bad);
 }
 
-static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer let)
+static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols)
 {
   if ((symbol_is_in_big_symbol_set(sc, symbol)) &&
-      (direct_memq(symbol, let)))   /* it's probably a local variable reference */
+      (direct_memq(symbol, symbols)))   /* it's probably a local variable reference */
     return(sc->nil);
-  /* ((!symbol_is_in_big_symbol_set(sc, symbol)) && (direct_memq(symbol, let))) can happen if there's an intervening lambda:
+  /* ((!symbol_is_in_big_symbol_set(sc, symbol)) && (direct_memq(symbol, symbols))) can happen if there's an intervening lambda:
    *   (let loop () (with-let (for-each (lambda (a) a) (list))) (loop))
    * misses 'loop (it's not in big_symbol_set when recursive call is encountered) -- tricky to fix
    */
@@ -73860,13 +73862,13 @@ static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer sym
       (symbol_is_in_big_symbol_set(sc, symbol_to_keyword(sc, symbol))))
     return(sc->nil);
   {
-    s7_pointer e = sc->curlet;
+    s7_pointer let = sc->curlet;
     s7_int id = symbol_id(symbol);
-    for (; let_id(e) > id; e = let_outlet(e));
-    for (; e; e = let_outlet(e))
+    for (; let_id(let) > id; let = let_outlet(let));
+    for (; let; let = let_outlet(let))
       {
-	if (let_id(e) == id) return(local_slot(symbol));
-	for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+	if (let_id(let) == id) return(local_slot(symbol));
+	for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
 	  if (slot_symbol(slot) == symbol)
 	    return(slot);
       }}
@@ -74392,11 +74394,11 @@ static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer fu
   return((is_optimized(expr)) ? opt_ok : opt_bad);
 }
 
-static bool unsafe_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer e)
+static bool unsafe_is_safe(s7_scheme *sc, s7_pointer sym, s7_pointer symbols)
 {
   s7_pointer slot;
   if (!is_symbol(sym)) return(false);
-  slot = find_uncomplicated_symbol(sc, sym, e); /* how to catch local c-funcs here? */
+  slot = find_uncomplicated_symbol(sc, sym, symbols); /* how to catch local c-funcs here? */
   if (!is_slot(slot)) return(false);
   return(is_safe_c_function(slot_value(slot)));
 }
@@ -78477,7 +78479,7 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 	    if ((!unstarred_lambda) && (is_pair(cleared_pars)))
 	      {
 		cleared_pars = proper_list_reverse_in_place(sc, cleared_pars);
-		/* we need pars in decl order below, else (e.g.) fx_o out-of-date because pars does not represent lambda pars (as in its env) */
+		/* we need pars in decl order below, else (e.g.) fx_o out-of-date because pars does not represent lambda pars (as in its let) */
 		if (car(cleared_pars) == func) cleared_pars = cdr(cleared_pars);
 	      }
 	    else cleared_pars = pars;
@@ -79152,7 +79154,7 @@ static void check_let_one_var(s7_scheme *sc, s7_pointer form, s7_pointer start) 
 	check_let_a_body(sc, form);
       else
 	{
-	  fx_annotate_args(sc, cdr(code), set_plist_1(sc, variable)); /* no effect if not syntactic -- how to fix? plist is the "env" = local varname */
+	  fx_annotate_args(sc, cdr(code), set_plist_1(sc, variable)); /* no effect if not syntactic -- how to fix? plist is the "let" = local varname */
 	  if (is_fx_treeable(cdr(code))) fx_tree(sc, cdr(code), variable, NULL, NULL, false);
 	}}
   if ((optimize_op(form) == OP_LET_A_OLD) &&
@@ -82078,29 +82080,29 @@ static void op_finish_expansion(s7_scheme *sc)
 static s7_pointer fx_with_let_s(s7_scheme *sc, s7_pointer arg)
 {
   const s7_pointer code = cdr(arg);
-  s7_pointer e = lookup_checked(sc, car(code));
+  s7_pointer let = lookup_checked(sc, car(code));
   const s7_pointer sym = cadr(code);
   s7_pointer val;
-  if (!is_let(e))
+  if (!is_let(let))
     {
-      e = find_let(sc, e);
-      if (!is_let(e))
+      let = find_let(sc, let);
+      if (!is_let(let))
 	{
-	  s7_pointer new_let = find_let(sc, e);
+	  s7_pointer new_let = find_let(sc, let);
 	  if ((!is_let(new_let)) || (new_let == sc->rootlet))
-	    find_let_error_nr(sc, sc->with_let_symbol, e, new_let, 1, set_mlist_1(sc, e));
-	  e = new_let;
+	    find_let_error_nr(sc, sc->with_let_symbol, let, new_let, 1, set_mlist_1(sc, let));
+	  let = new_let;
 	}}
-  /* e here if mock-hash can be (for example) (inlet 'value (hash-table 'b 2) 'mock-type mock-hash-table?)
-   *   mock-hash has let-ref-fallback which calls (#_hash-table-ref (e 'value) sym) -> (e 'value) is a hash-table, so returns #f if not in table
+  /* let here if mock-hash can be (for example) (inlet 'value (hash-table 'b 2) 'mock-type mock-hash-table?)
+   *   mock-hash has let-ref-fallback which calls (#_hash-table-ref (env 'value) sym) -> (env 'value) is a hash-table, so returns #f (?) if not in table
    *   we go directly to this function in check_with_let to avoid this ambiguity
    */
-  val = let_ref(sc, e, sym); /* (with-let e s) -> (let-ref e s), "s" unevalled */
-  if (val == sc->undefined)  /*   but sym can have the value #<undefined>: (with-let (inlet 'x #<undefined>) x) */
+  val = let_ref(sc, let, sym); /* (with-let env s) -> (let-ref env s), "s" unevalled */
+  if (val == sc->undefined)    /*   but sym can have the value #<undefined>: (with-let (inlet 'x #<undefined>) x) */
     {
-      if (is_slot(global_slot(sym)))  /* (let () (define (func) (with-let *s7* letrec*)) (func) (func)), .5 tlet */
-	return(global_value(sym));                           /* used to check also that e=*s7* */
-      if (is_slot(lookup_slot_with_let(sc, sym, e)))         /* check for explicit #<undefined> value! */
+      if (is_slot(global_slot(sym)))                    /* (let () (define (func) (with-let *s7* letrec*)) (func) (func)), .5 tlet */
+	return(global_value(sym));                      /* used to check also that e=*s7* */
+      if (is_slot(lookup_slot_with_let(sc, sym, let)))  /* check for explicit #<undefined> value! */
 	return(sc->undefined);
       unbound_variable_error_nr(sc, sym);
     }
@@ -82150,9 +82152,9 @@ static bool op_with_let_unchecked(s7_scheme *sc)
 
 static void activate_starlet(s7_scheme *sc)
 {
-  const s7_pointer new_e = let_copy(sc, sc->starlet); /* get fallback methods */
+  const s7_pointer new_let = let_copy(sc, sc->starlet); /* get fallback methods */
   const s7_pointer iter = s7_make_iterator(sc, sc->starlet);
-  gc_protect_2_via_stack(sc, new_e, iter);
+  gc_protect_2_via_stack(sc, new_let, iter);
   iterator_carrier(iter) = cons_unchecked(sc, sc->F, sc->F);
   set_has_carrier(iter);
   while (true)
@@ -82160,10 +82162,10 @@ static void activate_starlet(s7_scheme *sc)
       const s7_pointer field = s7_iterate(sc, iter); /* next *s7* field as '(symbol . value) */
       if (iterator_is_at_end(iter)) break;
       if (lookup_unexamined(sc, car(field)))
-	add_slot_checked_with_id(sc, new_e, car(field), cdr(field));
+	add_slot_checked_with_id(sc, new_let, car(field), cdr(field));
     }
-  set_curlet(sc, new_e);
-  set_immutable_let(new_e);
+  set_curlet(sc, new_let);
+  set_immutable_let(new_let);
   unstack_gc_protect(sc);
 }
 
@@ -82171,10 +82173,10 @@ static void activate_with_let(s7_scheme *sc, s7_pointer e)
 {
   if (!is_let(e)) /* (with-let . "hi") */
     {
-      const s7_pointer new_e = find_let(sc, e); /* sc->nil/rootlet here means no let found */
-      if (!is_let(new_e))
+      const s7_pointer new_let = find_let(sc, e); /* sc->nil/rootlet here means no let found */
+      if (!is_let(new_let))
 	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "with-let takes a let (an environment) argument: ~A", 50), e));
-      e = new_e;
+      e = new_let;
     }
   if (e == sc->rootlet)
     set_curlet(sc, e);         /* (with-let (rootlet) ...) */
@@ -83341,11 +83343,11 @@ static bool op_set1(s7_scheme *sc)
 
 static bool op_set_with_let_1(s7_scheme *sc)
 {
-  s7_pointer e, settee;
+  s7_pointer arg1, settee;
   const s7_pointer val = sc->value;
-  /* from the T_SYNTAX branch of op_set_pair: (set! (with-let e settee) val) as in let-temporarily
+  /* from the T_SYNTAX branch of op_set_pair: (set! (with-let arg1 settee) val) as in let-temporarily
    *   here sc->value is the new value for the settee = val, args has the (as yet unevaluated) let and settee-expression.
-   *   'settee above can be a pair = generalized set in the 'e environment.
+   *   'settee above can be a pair = generalized set in the 'arg1 environment.
    */
   if (!is_pair(sc->args))                /* (set! (with-let) ...) */
     syntax_error_nr(sc, "with-let needs a let and a symbol: (set! (with-let) ~$)", 55, sc->value);
@@ -83353,28 +83355,28 @@ static bool op_set_with_let_1(s7_scheme *sc)
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_3(sc, wrap_string(sc, "with-let in (set! (with-let ~S) ~$) has no symbol to set?", 57), car(sc->args), sc->value));
 
-  e = car(sc->args);
+  arg1 = car(sc->args);
   settee = cadr(sc->args);
   if (is_multiple_value(val))            /* (set! (with-let lt) (values 1 2)) */
     error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_4(sc, wrap_string(sc, "can't (set! (with-let ~S ~S) (values ~{~S~^ ~})): too many values", 65), e, settee, val));
-  if (is_symbol(e))
+	     set_elist_4(sc, wrap_string(sc, "can't (set! (with-let ~S ~S) (values ~{~S~^ ~})): too many values", 65), arg1, settee, val));
+  if (is_symbol(arg1))
     {
       if (is_symbol(settee))
 	{
-	  e = lookup_checked(sc, e);     /* the let */
-	  if (!is_let(e))
-	    wrong_type_error_nr(sc, sc->let_set_symbol, 1, e, a_let_string);
-	  sc->value = let_set_1(sc, e, settee, val);
+	  s7_pointer let = lookup_checked(sc, arg1);
+	  if (!is_let(let))
+	    wrong_type_error_nr(sc, sc->let_set_symbol, 1, let, a_let_string);
+	  sc->value = let_set_1(sc, let, settee, val);
 	  pop_stack(sc);
 	  return(true);
 	}
-      sc->value = lookup_checked(sc, e);
+      sc->value = lookup_checked(sc, arg1);
       sc->code = set_plist_3(sc, sc->set_symbol, settee, ((is_symbol(val)) || (is_pair(val))) ? set_plist_2(sc, sc->quote_function, val) : val);
       /* (let* ((x (vector 1 2)) (lt (curlet))) (set! (with-let lt (x 0)) 32) x) here: (set! (x 0) 32) */
       return(false); /* goto SET_WITH_LET */
     }
-  sc->code = e;                                 /* 'e above, an expression we need to evaluate */
+  sc->code = arg1;                              /* 'arg1 above, an expression we need to evaluate */
   sc->args = set_plist_2(sc, settee, val);      /* can't reuse sc->args here via set-car! etc */
   push_stack_direct(sc, OP_SET_WITH_LET_2);
   sc->cur_op = optimize_op(sc->code);
@@ -83384,7 +83386,7 @@ static bool op_set_with_let_1(s7_scheme *sc)
 static bool op_set_with_let_2(s7_scheme *sc)
 {
   s7_pointer settee, val;
-  /* here sc->value = let = 'e, args = '(settee val) where 'settee might be a pair */
+  /* here sc->value = let, args = '(settee val) where 'settee might be a pair */
   if (!is_let(sc->value))
     wrong_type_error_nr(sc, sc->let_set_symbol, 1, sc->value, a_let_string);
   settee = car(sc->args);
@@ -87573,7 +87575,7 @@ static void op_f_aa(s7_scheme *sc)  /* sc->code: ((lambda (x y) (+ x y)) i j) ->
 static void op_f_np(s7_scheme *sc)   /* sc->code: ((lambda (x y) (+ x y)) (values i j)) -> (let ((x i) (y j)) (+ x y)) after splice */
 {
   s7_pointer pars = cadar(sc->code);
-  const s7_pointer e = make_let(sc, sc->curlet);
+  const s7_pointer let = make_let(sc, sc->curlet);
   if (is_pair(pars))
     {
       s7_pointer last_slot;
@@ -87586,7 +87588,7 @@ static void op_f_np(s7_scheme *sc)   /* sc->code: ((lambda (x y) (+ x y)) (value
 		 set_elist_4(sc, wrap_string(sc, "lambda parameter ~S is a constant: ((lambda ~S ...)~{~^ ~S~})", 61),
 			     car(pars), cadar(sc->code), cdr(sc->code)));
 
-      last_slot = add_slot_unchecked_no_local_slot(sc, e, car(pars), sc->undefined);
+      last_slot = add_slot_unchecked_no_local_slot(sc, let, car(pars), sc->undefined);
       for (pars = cdr(pars); is_pair(pars); pars = cdr(pars))
 	last_slot = add_slot_at_end_no_local(sc, last_slot, car(pars), sc->undefined);
       /* last par might be rest par (dotted) */
@@ -87597,8 +87599,8 @@ static void op_f_np(s7_scheme *sc)   /* sc->code: ((lambda (x y) (+ x y)) (value
 	}}
   /* check_stack_size(sc); */
   if ((sc->stack_end + 4) >= sc->stack_resize_trigger) resize_stack(sc);
-  push_stack(sc, OP_GC_PROTECT, let_slots(e), cddr(sc->code)); /* not for gc-protection, but as implicit loop vars */
-  push_stack(sc, OP_F_NP_1, e, sc->code);
+  push_stack(sc, OP_GC_PROTECT, let_slots(let), cddr(sc->code)); /* not for gc-protection, but as implicit loop vars */
+  push_stack(sc, OP_F_NP_1, let, sc->code);
   sc->code = cadr(sc->code);
 }
 
@@ -88980,7 +88982,7 @@ static inline void op_closure_sc_o(s7_scheme *sc)       /* sc->code: (f-1 abs 2)
   sc->code = car(closure_body(func));
 }
 
-static void op_closure_3s(s7_scheme *sc)                /* sc->code: (walk-rest caller form env) */
+static void op_closure_3s(s7_scheme *sc)                /* sc->code: (walk-rest caller form let) */
 {
   s7_pointer args = cdr(sc->code);
   const s7_pointer arg1_val = lookup(sc, car(args));
@@ -89151,15 +89153,15 @@ static /* inline */ void op_closure_ns(s7_scheme *sc) /* called once in eval, lg
   s7_pointer args = cdr(sc->code), last_slot;
   const s7_pointer func = opt1_lambda(sc->code);
   const s7_pointer pars = closure_pars(func);
-  const s7_pointer e = inline_make_let(sc, closure_let(func));
-  const s7_int id = let_id(e);
-  begin_temp(sc->y, e);
-  add_slot_unchecked(sc, e, car(pars), lookup(sc, car(args)), id);
-  last_slot = let_slots(e);
+  const s7_pointer let = inline_make_let(sc, closure_let(func));
+  const s7_int id = let_id(let);
+  begin_temp(sc->y, let);
+  add_slot_unchecked(sc, let, car(pars), lookup(sc, car(args)), id);
+  last_slot = let_slots(let);
   args = cdr(args);
   for (s7_pointer p1 = cdr(pars); is_pair(p1); p1 = cdr(p1), args = cdr(args))
     last_slot = add_slot_at_end(sc, id, last_slot, car(p1), lookup(sc, car(args))); /* main such call in lt (fx_s is 1/2, this is 1/5 of all calls) */
-  set_curlet(sc, e);
+  set_curlet(sc, let);
   end_temp(sc->y);
   sc->code = T_Pair(closure_body(func));
   if_pair_set_up_begin(sc);
@@ -89245,14 +89247,14 @@ static void op_closure_na(s7_scheme *sc)             /* sc->code: (f1 0 "a" L1 V
   const s7_pointer exprs = cdr(sc->code);         /* "n" = opt3_arglen(exprs), mostly 5 in lt, 6 in tlet */
   const s7_pointer func = opt1_lambda(sc->code);
   const s7_pointer pars = closure_pars(func);
-  const s7_pointer e = inline_make_let(sc, closure_let(func));
+  const s7_pointer let = inline_make_let(sc, closure_let(func));
   s7_pointer slot, last_slot;
-  sc->z = e;
+  sc->z = let;
   sc->value = fx_call(sc, exprs);
   new_cell_no_check(sc, last_slot, T_SLOT);
   slot_set_symbol_and_value(last_slot, car(pars), sc->value);
-  slot_set_next(last_slot, let_slots(e));   /* i.e. slot_end */
-  let_set_slots(e, last_slot);
+  slot_set_next(last_slot, let_slots(let));   /* i.e. slot_end */
+  let_set_slots(let, last_slot);
   for (s7_pointer par = cdr(pars), expr = cdr(exprs); is_pair(par); par = cdr(par), expr = cdr(expr))
     {
       sc->value = fx_call(sc, expr);        /* before new_cell since it might call the GC */
@@ -89263,12 +89265,12 @@ static void op_closure_na(s7_scheme *sc)             /* sc->code: (f1 0 "a" L1 V
       slot_set_next(last_slot, slot);
       last_slot = slot;
     }
-  set_curlet(sc, e);
+  set_curlet(sc, let);
   sc->z = sc->unused;
-  let_set_id(e, ++sc->let_number);
-  for (s7_pointer slot1 = let_slots(e); is_not_slot_end(slot1); slot1 = next_slot(slot1))
+  let_set_id(let, ++sc->let_number);
+  for (s7_pointer slot1 = let_slots(let); is_not_slot_end(slot1); slot1 = next_slot(slot1))
     {
-      symbol_set_local_slot(slot_symbol(slot1), let_id(e), slot1);
+      symbol_set_local_slot(slot_symbol(slot1), let_id(let), slot1);
       set_local(slot_symbol(slot1));
     }
   sc->code = T_Pair(closure_body(func));
@@ -90531,7 +90533,6 @@ static bool op_tc_if_a_z_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 
 static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 {
-  bool read_case;
   const s7_int args = opt3_arglen(cdr(code));
   s7_pointer result;
   const s7_pointer outer_let = sc->curlet;
@@ -90569,28 +90570,29 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	    break;
 	  }
   let_set_has_pending_value(outer_let);
-  read_case = ((letf == read_char_p_p) && (is_input_port(let_var)) && (is_string_port(let_var)) && (!port_is_closed(let_var)));
-  while (true)
-    for (s7_pointer p = cond_body; is_pair(p); p = cdr(p))
-      if (fx_call(sc, car(p)) != sc->F)
-	{
-	  result = cdar(p);
-	  if (!has_tc(result))
-	    goto TC_LET_COND_DONE;
-	  for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
-	    slot_simply_set_pending_value(slot, fx_call(sc, arg));
-	  for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
-	    slot_set_value(slot, slot_pending_value(slot));
-	  if (read_case)
-	    slot_set_value(let_slot, chars[string_read_char(sc, let_var)]);
-	  else
-	    {
-	      set_curlet(sc, outer_let);
-	      slot_set_value(let_slot, letf(sc, let_var));
-	      set_curlet(sc, inner_let);
-	    }
-	  break;
-	}
+  {
+    bool read_case = ((letf == read_char_p_p) && (is_input_port(let_var)) && (is_string_port(let_var)) && (!port_is_closed(let_var)));
+    while (true)
+      for (s7_pointer p = cond_body; is_pair(p); p = cdr(p))
+	if (fx_call(sc, car(p)) != sc->F)
+	  {
+	    result = cdar(p);
+	    if (!has_tc(result))
+	      goto TC_LET_COND_DONE;
+	    for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
+	      slot_simply_set_pending_value(slot, fx_call(sc, arg));
+	    for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
+	      slot_set_value(slot, slot_pending_value(slot));
+	    if (read_case)
+	      slot_set_value(let_slot, chars[string_read_char(sc, let_var)]);
+	    else
+	      {
+		set_curlet(sc, outer_let);
+		slot_set_value(let_slot, letf(sc, let_var));
+		set_curlet(sc, inner_let);
+	      }
+	    break;
+	  }}
   let_clear_has_pending_value(sc, outer_let);
 
  TC_LET_COND_DONE:
@@ -97724,10 +97726,10 @@ static s7_pointer sl_stack_entries_to_list(s7_scheme *sc, s7_pointer stack, s7_i
   begin_temp(sc->y, sc->nil);
   for (s7_int i = top - 1; i >= 3; i -= 4)
     {
-      const s7_pointer func = stack_code(stack, i), args = stack_args(stack, i), e = stack_let(stack, i);
+      const s7_pointer func = stack_code(stack, i), args = stack_args(stack, i), let = stack_let(stack, i);
       const opcode_t op = stack_op(stack, i);
       s7_pointer entry = sc->nil;
-      if (s7_is_valid(sc, e)) entry = cons(sc, e, entry);
+      if (s7_is_valid(sc, let)) entry = cons(sc, let, entry);
       if (s7_is_valid(sc, args)) entry = cons_unchecked(sc, args, entry);
       if (s7_is_valid(sc, func)) entry = cons_unchecked(sc, func, entry);
       if ((op >= 0) && (op < NUM_OPS)) entry = cons_unchecked(sc, make_symbol_with_strlen(sc, op_names[op]), entry);
@@ -101362,18 +101364,18 @@ void s7_repl(s7_scheme *sc)
 #if WITH_SYSTEM_EXTRAS
   bool repl_loaded = false;
 #endif
-  const s7_pointer e = s7_inlet(sc, set_clist_2(sc, make_symbol(sc, "init_func", 9), make_symbol(sc, "libc_s7_init", 12)));
-  const s7_int gc_loc = gc_protect_1(sc, e);
-  const s7_pointer old_e = s7_set_curlet(sc, e);   /* e is now (curlet) so loaded names from libc will be placed there, not in (rootlet) */
-  const s7_pointer val = s7_load_with_environment(sc, "libc_s7.so", e);
+  const s7_pointer let = s7_inlet(sc, set_clist_2(sc, make_symbol(sc, "init_func", 9), make_symbol(sc, "libc_s7_init", 12)));
+  const s7_int gc_loc = gc_protect_1(sc, let);
+  const s7_pointer old_let = s7_set_curlet(sc, let);   /* let is now (curlet) so loaded names from libc will be placed there, not in (rootlet) */
+  const s7_pointer val = s7_load_with_environment(sc, "libc_s7.so", let);
   if (val)
     {
       s7_pointer libs = global_slot(sc->libraries_symbol);
       s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
-      s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE), e);
-      slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), e), slot_value(libs)));
+      s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE), let);
+      slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), let), slot_value(libs)));
     }
-  s7_set_curlet(sc, old_e);       /* restore incoming (curlet) */
+  s7_set_curlet(sc, old_let);       /* restore incoming (curlet) */
   s7_gc_unprotect_at(sc, gc_loc);
 
 #if !WITH_SYSTEM_EXTRAS
@@ -101555,7 +101557,7 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * e -> env? or let?
+ * e -> let?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star

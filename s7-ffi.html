@@ -2439,10 +2439,10 @@ s7_autoload_set_names(sc, snd_names, 5924);
 <div class="shortheader" id="cevalapply">Eval and Apply</div>
 
 <pre class="indented">
-s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer e);
-s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer e, const char *caller, const char *file, s7_int line);
+s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let);
+s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer let, const char *caller, const char *file, s7_int line);
 s7_pointer s7_eval_c_string(s7_scheme *sc, const char *str);
-s7_pointer s7_eval_c_string_with_environment(s7_scheme *sc, const char *str, s7_pointer e);
+s7_pointer s7_eval_c_string_with_environment(s7_scheme *sc, const char *str, s7_pointer let);
 
 s7_pointer s7_apply_function(s7_scheme *sc, s7_pointer fnc, s7_pointer args);
 s7_pointer s7_apply_function_star(s7_scheme *sc, s7_pointer fnc, s7_pointer args);
@@ -3117,9 +3117,9 @@ every sound sample in an audio file.  We do not want to create a new object for 
 scheme function's argument list on every call!  So, we start by creating the mutable real:
 </p>
 <pre class="indented">
-yp = s7_make_slot(s7, e, arg, s7_make_mutable_real(s7, 1.5));
+yp = s7_make_slot(s7, let, arg, s7_make_mutable_real(s7, 1.5));
 </pre>
-<p>"e" is the let for the evaluation, "arg" is the real's name as a symbol in that let,
+<p>"let" is the let for the evaluation, "arg" is the real's name as a symbol in that let,
 and we make its initial value 1.5 (for no particular reason). Then on every sample, we
 call the function:
 </p>
@@ -3621,8 +3621,8 @@ int main(int argc, char **argv)
 {
   s7_scheme *s = s7_init();
   s7_define_function(s, "vals", vals, 0, 0, true, NULL);
-  s7_pointer e = s7_eval_c_string(s, "(+ (vals 1 2 3))");
-  s7_display(s, e, s7_current_output_port(s));
+  s7_pointer let = s7_eval_c_string(s, "(+ (vals 1 2 3))");
+  s7_display(s, let, s7_current_output_port(s));
   s7_newline(s, s7_current_output_port(s));
 }
 </pre>

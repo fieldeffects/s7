@@ -46446,6 +46446,23 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (aif (> 2 3) #f it) #f)
   )
 
+(let ((sum 0))
+  (let ((start-thing (lambda () (set! sum (+ sum 5))))
+	(finish-thing (lambda () (set! sum +nan.0))))
+    (let ((with-thing (macro forms
+			`(dynamic-wind
+			     ,start-thing           ; mac def time ref
+			     (lambda ()
+			       ,@forms              ; start-time here is curlet ref
+			       sum)
+			     (lambda ()
+			       (finish-thing)))))) ; free ref
+      (let ((start-thing (lambda () (set! sum (* sum 2))))
+	    (finish-thing (lambda () (set! sum (* sum 3)))))
+	(with-thing
+	 (start-thing)))))
+  (test sum 30))
+
 (let ()
   (define-macro (enum . args)
     `(for-each (let ((ctr -1))
