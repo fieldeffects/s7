@@ -58,7 +58,7 @@
  * naming conventions: s7_* usually are C accessible (s7.h), g_* are scheme accessible,
  *   H_* are documentation strings, Q_* are procedure signatures, scheme "?" corresponds to C "is_", scheme "->" to C "_to_",
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
- *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are floats (usually), o is opt_info*.
+ *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
  *
  * ---------------- compile time switches ----------------
  */
@@ -7054,41 +7054,41 @@ static int32_t mpq_cmp_z(const mpq_t op1, const mpz_t op2)
 
 static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n);
 
-static s7_int s7_integer_clamped_if_gmp(s7_scheme *sc, s7_pointer p)
+static s7_int s7_integer_clamped_if_gmp(s7_scheme *sc, s7_pointer num)
 {
-  if (is_t_integer(p))
-    return(integer(p));
-  if (is_t_big_integer(p))
-    return(big_integer_to_s7_int(sc, big_integer(p)));
+  if (is_t_integer(num))
+    return(integer(num));
+  if (is_t_big_integer(num))
+    return(big_integer_to_s7_int(sc, big_integer(num)));
   return(0);
 }
 
-static void free_big_integer(s7_scheme *sc, s7_pointer p)
+static void free_big_integer(s7_scheme *sc, s7_pointer num)
 {
-  big_integer_nxt(p) = sc->bigints;
-  sc->bigints = big_integer_bgi(p);
-  big_integer_bgi(p) = NULL;
+  big_integer_nxt(num) = sc->bigints;
+  sc->bigints = big_integer_bgi(num);
+  big_integer_bgi(num) = NULL;
 }
 
-static void free_big_ratio(s7_scheme *sc, s7_pointer p)
+static void free_big_ratio(s7_scheme *sc, s7_pointer num)
 {
-  big_ratio_nxt(p) = sc->bigrats;
-  sc->bigrats = big_ratio_bgr(p);
-  big_ratio_bgr(p) = NULL;
+  big_ratio_nxt(num) = sc->bigrats;
+  sc->bigrats = big_ratio_bgr(num);
+  big_ratio_bgr(num) = NULL;
 }
 
-static void free_big_real(s7_scheme *sc, s7_pointer p)
+static void free_big_real(s7_scheme *sc, s7_pointer num)
 {
-  big_real_nxt(p) = sc->bigflts;
-  sc->bigflts = big_real_bgf(p);
-  big_real_bgf(p) = NULL;
+  big_real_nxt(num) = sc->bigflts;
+  sc->bigflts = big_real_bgf(num);
+  big_real_bgf(num) = NULL;
 }
 
-static void free_big_complex(s7_scheme *sc, s7_pointer p)
+static void free_big_complex(s7_scheme *sc, s7_pointer num)
 {
-  big_complex_nxt(p) = sc->bigcmps;
-  sc->bigcmps = big_complex_bgc(p);
-  big_complex_bgc(p) = NULL;
+  big_complex_nxt(num) = sc->bigcmps;
+  sc->bigcmps = big_complex_bgc(num);
+  big_complex_bgc(num) = NULL;
 }
 #else
 #define s7_integer_clamped_if_gmp(Sc, P) integer(P)
@@ -9218,7 +9218,7 @@ static s7_pointer g_is_symbol(s7_scheme *sc, s7_pointer args)
   check_boolean_method(sc, is_symbol, sc->is_symbol_symbol, args);
 }
 
-const char *s7_symbol_name(s7_pointer p) {return(symbol_name(p));}
+const char *s7_symbol_name(s7_pointer sym) {return(symbol_name(sym));}
 
 s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_value(sc, make_symbol_with_strlen(sc, name)));}
 /* should this also handle non-symbols such as "+nan.0"? */
@@ -13519,87 +13519,87 @@ static bool is_integer_via_method(s7_scheme *sc, s7_pointer p)
 }
 
 #if !WITH_PURE_S7
-static s7_pointer s7_number_to_big_real(s7_scheme *sc, s7_pointer p)
+static s7_pointer s7_number_to_big_real(s7_scheme *sc, s7_pointer num)
 {
   s7_pointer new_bgf;
   new_cell(sc, new_bgf, T_BIG_REAL);
   big_real_bgf(new_bgf) = alloc_bigflt(sc);
   add_big_real(sc, new_bgf);
 
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
-      mpfr_set_si(big_real(new_bgf), integer(p), MPFR_RNDN);
+      mpfr_set_si(big_real(new_bgf), integer(num), MPFR_RNDN);
       break;
     case T_RATIO:
-      /* here we can't use fraction(number(p)) even though that uses long_double division because
+      /* here we can't use fraction(number(num)) even though that uses long_double division because
        *   there are lots of s7_int ratios that will still look the same. We have to do the bignum divide by hand.
        */
-      mpq_set_si(sc->mpq_1, numerator(p), denominator(p));
+      mpq_set_si(sc->mpq_1, numerator(num), denominator(num));
       mpfr_set_q(big_real(new_bgf), sc->mpq_1, MPFR_RNDN);
       break;
     default:
-      mpfr_set_d(big_real(new_bgf), s7_real(p), MPFR_RNDN);
+      mpfr_set_d(big_real(new_bgf), s7_real(num), MPFR_RNDN);
       break;
     }
   return(new_bgf);
 }
 #endif
 
-static s7_pointer s7_number_to_big_complex(s7_scheme *sc, s7_pointer p)
+static s7_pointer s7_number_to_big_complex(s7_scheme *sc, s7_pointer num)
 {
   s7_pointer new_bgc;
   new_cell(sc, new_bgc, T_BIG_COMPLEX);
   big_complex_bgc(new_bgc) = alloc_bigcmp(sc);
   add_big_complex(sc, new_bgc);
 
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
-      mpc_set_si(big_complex(new_bgc), integer(p), MPC_RNDNN);
+      mpc_set_si(big_complex(new_bgc), integer(num), MPC_RNDNN);
       break;
     case T_RATIO:
       /* can't use fraction here */
-      mpq_set_si(sc->mpq_1, numerator(p), denominator(p));
+      mpq_set_si(sc->mpq_1, numerator(num), denominator(num));
       mpfr_set_q(sc->mpfr_1, sc->mpq_1, MPFR_RNDN);
       mpc_set_fr(big_complex(new_bgc), sc->mpfr_1, MPC_RNDNN);
       break;
     case T_REAL:
-      mpc_set_d(big_complex(new_bgc), s7_real(p), MPC_RNDNN);
+      mpc_set_d(big_complex(new_bgc), s7_real(num), MPC_RNDNN);
       break;
     default:
-      mpc_set_d_d(big_complex(new_bgc), real_part(p), imag_part(p), MPC_RNDNN);
+      mpc_set_d_d(big_complex(new_bgc), real_part(num), imag_part(num), MPC_RNDNN);
       break;
     }
   return(new_bgc);
 }
 
-static s7_pointer any_real_to_mpfr(s7_scheme *sc, s7_pointer p, mpfr_t bigx)
+static s7_pointer any_real_to_mpfr(s7_scheme *sc, s7_pointer num, mpfr_t bigx)
 {
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
-      mpfr_set_si(bigx, integer(p), MPFR_RNDN);
+      mpfr_set_si(bigx, integer(num), MPFR_RNDN);
       break;
     case T_RATIO:
-      mpq_set_si(sc->mpq_1, numerator(p), denominator(p));
+      mpq_set_si(sc->mpq_1, numerator(num), denominator(num));
       mpfr_set_q(bigx, sc->mpq_1, MPFR_RNDN);
       break;
     case T_REAL:
-      mpfr_set_d(bigx, real(p), MPFR_RNDN);
-      if (is_NaN(real(p))) return(make_nan_with_payload(sc, __LINE__));
-      if (is_inf(real(p))) return(real_infinity);
+      mpfr_set_d(bigx, real(num), MPFR_RNDN);
+      if (is_NaN(real(num))) return(make_nan_with_payload(sc, __LINE__));
+      if (is_inf(real(num))) return(real_infinity);
       break;
     case T_BIG_INTEGER:
-      mpfr_set_z(bigx, big_integer(p), MPFR_RNDN);
+      mpfr_set_z(bigx, big_integer(num), MPFR_RNDN);
       break;
     case T_BIG_RATIO:
-      mpfr_set_q(bigx, big_ratio(p), MPFR_RNDN);
+      mpfr_set_q(bigx, big_ratio(num), MPFR_RNDN);
       break;
     case T_BIG_REAL:
-      mpfr_set(bigx, big_real(p), MPFR_RNDN);
-      if (mpfr_nan_p(big_real(p))) return(make_nan_with_payload(sc, __LINE__));
-      if (mpfr_inf_p(big_real(p))) return(real_infinity);
+      mpfr_set(bigx, big_real(num), MPFR_RNDN);
+      if (mpfr_nan_p(big_real(num))) return(make_nan_with_payload(sc, __LINE__));
+      if (mpfr_inf_p(big_real(num))) return(real_infinity);
       break;
     }
   return(NULL);
@@ -13607,42 +13607,42 @@ static s7_pointer any_real_to_mpfr(s7_scheme *sc, s7_pointer p, mpfr_t bigx)
 
 #define mpc_zero_p(z) ((mpfr_zero_p(mpc_realref(z))) && (mpfr_zero_p(mpc_imagref(z))))
 
-static s7_pointer any_number_to_mpc(s7_scheme *sc, s7_pointer p, mpc_t bigz)
+static s7_pointer any_number_to_mpc(s7_scheme *sc, s7_pointer num, mpc_t bigz)
 {
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
-      mpc_set_si(bigz, integer(p), MPC_RNDNN);
+      mpc_set_si(bigz, integer(num), MPC_RNDNN);
       break;
     case T_RATIO:
-      mpq_set_si(sc->mpq_1, numerator(p), denominator(p));
+      mpq_set_si(sc->mpq_1, numerator(num), denominator(num));
       mpc_set_q(bigz, sc->mpq_1, MPC_RNDNN);
       break;
     case T_REAL:
-      if (is_NaN(real(p))) return(make_nan_with_payload(sc, __LINE__));
-      if (is_inf(real(p))) return(real_infinity);
-      mpc_set_d(bigz, real(p), MPC_RNDNN);
+      if (is_NaN(real(num))) return(make_nan_with_payload(sc, __LINE__));
+      if (is_inf(real(num))) return(real_infinity);
+      mpc_set_d(bigz, real(num), MPC_RNDNN);
       break;
     case T_COMPLEX:
-      if (is_NaN(imag_part(p))) return(complex_NaN);
-      if (is_NaN(real_part(p))) return(make_nan_with_payload(sc, __LINE__));
-     mpc_set_d_d(bigz, real_part(p), imag_part(p), MPC_RNDNN);
+      if (is_NaN(imag_part(num))) return(complex_NaN);
+      if (is_NaN(real_part(num))) return(make_nan_with_payload(sc, __LINE__));
+     mpc_set_d_d(bigz, real_part(num), imag_part(num), MPC_RNDNN);
       break;
     case T_BIG_INTEGER:
-      mpc_set_z(bigz, big_integer(p), MPC_RNDNN);
+      mpc_set_z(bigz, big_integer(num), MPC_RNDNN);
       break;
     case T_BIG_RATIO:
-      mpc_set_q(bigz, big_ratio(p), MPC_RNDNN);
+      mpc_set_q(bigz, big_ratio(num), MPC_RNDNN);
       break;
     case T_BIG_REAL:
-      mpc_set_fr(bigz, big_real(p), MPC_RNDNN);
-      if (mpfr_nan_p(big_real(p))) return(make_nan_with_payload(sc, __LINE__));
-      if (mpfr_inf_p(big_real(p))) return(real_infinity);
+      mpc_set_fr(bigz, big_real(num), MPC_RNDNN);
+      if (mpfr_nan_p(big_real(num))) return(make_nan_with_payload(sc, __LINE__));
+      if (mpfr_inf_p(big_real(num))) return(real_infinity);
       break;
     case T_BIG_COMPLEX:
-      if (mpfr_nan_p(mpc_imagref(big_complex(p)))) return(complex_NaN);
-      if (mpfr_nan_p(mpc_realref(big_complex(p)))) return(make_nan_with_payload(sc, __LINE__));
-      mpc_set(bigz, big_complex(p), MPC_RNDNN);
+      if (mpfr_nan_p(mpc_imagref(big_complex(num)))) return(complex_NaN);
+      if (mpfr_nan_p(mpc_realref(big_complex(num)))) return(make_nan_with_payload(sc, __LINE__));
+      mpc_set(bigz, big_complex(num), MPC_RNDNN);
       break;
     }
   return(NULL);
@@ -13711,26 +13711,26 @@ static block_t *mpc_to_string(s7_scheme *sc, mpc_t val, int32_t radix, use_write
   return(tmp);
 }
 
-static block_t *big_number_to_string_with_radix(s7_scheme *sc, s7_pointer p, int32_t radix, s7_int width, s7_int *nlen, use_write_t use_write)
+static block_t *big_number_to_string_with_radix(s7_scheme *sc, s7_pointer num, int32_t radix, s7_int width, s7_int *nlen, use_write_t use_write)
 {
   block_t *str;
-  switch (type(p))
+  switch (type(num))
     {
     case T_BIG_INTEGER:
-      str = callocate(sc, mpz_sizeinbase(big_integer(p), radix) + 64);
-      mpz_get_str((char *)block_data(str), radix, big_integer(p));
+      str = callocate(sc, mpz_sizeinbase(big_integer(num), radix) + 64);
+      mpz_get_str((char *)block_data(str), radix, big_integer(num));
       break;
     case T_BIG_RATIO:
-      mpz_set(sc->mpz_1, mpq_numref(big_ratio(p)));
-      mpz_set(sc->mpz_2, mpq_denref(big_ratio(p)));
+      mpz_set(sc->mpz_1, mpq_numref(big_ratio(num)));
+      mpz_set(sc->mpz_2, mpq_denref(big_ratio(num)));
       str = callocate(sc, mpz_sizeinbase(sc->mpz_1, radix) + mpz_sizeinbase(sc->mpz_2, radix) + 64);
-      mpq_get_str((char *)block_data(str), radix, big_ratio(p));
+      mpq_get_str((char *)block_data(str), radix, big_ratio(num));
       break;
     case T_BIG_REAL:
-      str = mpfr_to_string(sc, big_real(p), radix);
+      str = mpfr_to_string(sc, big_real(num), radix);
       break;
     default:
-      str = mpc_to_string(sc, big_complex(p), radix, use_write);
+      str = mpc_to_string(sc, big_complex(num), radix, use_write);
       break;
     }
   if (width > 0)
@@ -17368,16 +17368,16 @@ static s7_pointer complex_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
       switch (type(x))
 	{
 	case T_INTEGER: case T_RATIO: case T_REAL:
-	  mpfr_set_d(mpc_realref(big_complex(p)), s7_real(x), MPFR_RNDN);
+	  mpfr_set_d(mpc_realref(big_complex(new_num)), s7_real(x), MPFR_RNDN);
 	  break;
 	case T_BIG_REAL:
-	  mpfr_set(mpc_realref(big_complex(p)), big_real(x), MPFR_RNDN);
+	  mpfr_set(mpc_realref(big_complex(new_num)), big_real(x), MPFR_RNDN);
 	  break;
 	case T_BIG_RATIO:
-	  mpfr_set_q(mpc_realref(big_complex(p)), big_ratio(x), MPFR_RNDN);
+	  mpfr_set_q(mpc_realref(big_complex(new_num)), big_ratio(x), MPFR_RNDN);
 	  break;
 	case T_BIG_INTEGER:
-	  mpfr_set_z(mpc_realref(big_complex(p)), big_integer(x), MPFR_RNDN);
+	  mpfr_set_z(mpc_realref(big_complex(new_num)), big_integer(x), MPFR_RNDN);
 	  break;
 	}
       add_big_complex(sc, new_num);
@@ -18760,28 +18760,28 @@ static s7_pointer g_atanh(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- sqrt -------------------------------- */
-static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 {
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
       {
 	s7_double sqx;
-	if (integer(p) >= 0)
+	if (integer(num) >= 0)
 	  {
 	    s7_int ix;
 #if WITH_GMP
-	    mpz_set_si(sc->mpz_1, integer(p));
+	    mpz_set_si(sc->mpz_1, integer(num));
 	    mpz_sqrtrem(sc->mpz_1, sc->mpz_2, sc->mpz_1);
 	    if (mpz_cmp_ui(sc->mpz_2, 0) == 0)
 	      return(make_integer(sc, mpz_get_si(sc->mpz_1)));
-	    mpfr_set_si(sc->mpfr_1, integer(p), MPFR_RNDN);
+	    mpfr_set_si(sc->mpfr_1, integer(num), MPFR_RNDN);
 	    mpfr_sqrt(sc->mpfr_1, sc->mpfr_1, MPFR_RNDN);
 	    return(mpfr_to_big_real(sc, sc->mpfr_1));
 #endif
-	    sqx = sqrt((s7_double)integer(p));
+	    sqx = sqrt((s7_double)integer(num));
 	    ix = (s7_int)sqx;
-	    return(((ix * ix) == integer(p)) ? make_integer(sc, ix) : make_real(sc, sqx));
+	    return(((ix * ix) == integer(num)) ? make_integer(sc, ix) : make_real(sc, sqx));
 	    /* Mark Weaver notes that (zero? (- (sqrt 9007199136250226) 94906265.0)) -> #t
 	     * but (* 94906265 94906265) -> 9007199136250225 -- oops
 	     * if we use bigfloats, we're ok:
@@ -18791,11 +18791,11 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer p)
 	  }
 #if HAVE_COMPLEX_NUMBERS
 #if WITH_GMP
-	mpc_set_si(sc->mpc_1, integer(p), MPC_RNDNN);
+	mpc_set_si(sc->mpc_1, integer(num), MPC_RNDNN);
 	mpc_sqrt(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
 	return(mpc_to_number(sc, sc->mpc_1));
 #endif
-	sqx = (s7_double)integer(p); /* we're trying to protect against (sqrt -9223372036854775808) where we can't negate the integer argument */
+	sqx = (s7_double)integer(num); /* we're trying to protect against (sqrt -9223372036854775808) where we can't negate the integer argument */
 	return(make_complex_not_0i(sc, 0.0, sqrt((s7_double)(-sqx))));
 #else
 	out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
@@ -18803,88 +18803,88 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer p)
       }
 
     case T_RATIO:
-      if (numerator(p) > 0) /* else it's complex, so it can't be a ratio */
+      if (numerator(num) > 0) /* else it's complex, so it can't be a ratio */
 	{
-	  s7_int nm = (s7_int)sqrt(numerator(p));
-	  if (nm * nm == numerator(p))
+	  s7_int nm = (s7_int)sqrt(numerator(num));
+	  if (nm * nm == numerator(num))
 	    {
-	      s7_int dn = (s7_int)sqrt(denominator(p));
-	      if (dn * dn == denominator(p))
+	      s7_int dn = (s7_int)sqrt(denominator(num));
+	      if (dn * dn == denominator(num))
 		return(make_ratio(sc, nm, dn));
 	    }
-	  return(make_real(sc, sqrt((s7_double)fraction(p))));
+	  return(make_real(sc, sqrt((s7_double)fraction(num))));
 	}
 #if HAVE_COMPLEX_NUMBERS
-      return(make_complex(sc, 0.0, sqrt((s7_double)(-fraction(p)))));
+      return(make_complex(sc, 0.0, sqrt((s7_double)(-fraction(num)))));
 #else
       out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
 #endif
 
     case T_REAL:
-      if (is_NaN(real(p))) return(p);     /* needed because otherwise (sqrt +nan.0) -> 0.0-nan.0i ?? */
-      if (real(p) >= 0.0)
-	return(make_real(sc, sqrt(real(p))));
-      return(make_complex_not_0i(sc, 0.0, sqrt(-real(p))));
+      if (is_NaN(real(num))) return(num);     /* needed because otherwise (sqrt +nan.0) -> 0.0-nan.0i ?? */
+      if (real(num) >= 0.0)
+	return(make_real(sc, sqrt(real(num))));
+      return(make_complex_not_0i(sc, 0.0, sqrt(-real(num))));
 
     case T_COMPLEX:    /* (* inf.0 (sqrt -1)) -> -nan+infi, but (sqrt -inf.0) -> 0+infi */
 #if HAVE_COMPLEX_NUMBERS
-      return(c_complex_to_s7(sc, csqrt(to_c_complex(p)))); /* sqrt(+inf.0+1.0i) -> +inf.0 */
+      return(c_complex_to_s7(sc, csqrt(to_c_complex(num)))); /* sqrt(+inf.0+1.0i) -> +inf.0 */
 #else
       out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
 #endif
 
 #if WITH_GMP
     case T_BIG_INTEGER:
-      if (mpz_cmp_ui(big_integer(p), 0) >= 0)
+      if (mpz_cmp_ui(big_integer(num), 0) >= 0)
 	{
-	  mpz_sqrtrem(sc->mpz_1, sc->mpz_2, big_integer(p));
+	  mpz_sqrtrem(sc->mpz_1, sc->mpz_2, big_integer(num));
 	  if (mpz_cmp_ui(sc->mpz_2, 0) == 0)
 	    return(mpz_to_integer(sc, sc->mpz_1));
-	  mpfr_set_z(sc->mpfr_1, big_integer(p), MPFR_RNDN);
+	  mpfr_set_z(sc->mpfr_1, big_integer(num), MPFR_RNDN);
 	  mpfr_sqrt(sc->mpfr_1, sc->mpfr_1, MPFR_RNDN);
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	}
-      mpc_set_z(sc->mpc_1, big_integer(p), MPC_RNDNN);
+      mpc_set_z(sc->mpc_1, big_integer(num), MPC_RNDNN);
       mpc_sqrt(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1));
 
     case T_BIG_RATIO: /* if big ratio, check both num and den for squares */
-      if (mpq_cmp_ui(big_ratio(p), 0, 1) < 0)
+      if (mpq_cmp_ui(big_ratio(num), 0, 1) < 0)
 	{
-	  mpc_set_q(sc->mpc_1, big_ratio(p), MPC_RNDNN);
+	  mpc_set_q(sc->mpc_1, big_ratio(num), MPC_RNDNN);
 	  mpc_sqrt(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
 	}
-      mpz_sqrtrem(sc->mpz_1, sc->mpz_2, mpq_numref(big_ratio(p)));
+      mpz_sqrtrem(sc->mpz_1, sc->mpz_2, mpq_numref(big_ratio(num)));
       if (mpz_cmp_ui(sc->mpz_2, 0) == 0)
 	{
-	  mpz_sqrtrem(sc->mpz_3, sc->mpz_2, mpq_denref(big_ratio(p)));
+	  mpz_sqrtrem(sc->mpz_3, sc->mpz_2, mpq_denref(big_ratio(num)));
 	  if (mpz_cmp_ui(sc->mpz_2, 0) == 0)
 	    {
 	      mpq_set_num(sc->mpq_1, sc->mpz_1);
 	      mpq_set_den(sc->mpq_1, sc->mpz_3);
 	      return(mpq_to_canonicalized_rational(sc, sc->mpq_1));
 	    }}
-      mpfr_set_q(sc->mpfr_1, big_ratio(p), MPFR_RNDN);
+      mpfr_set_q(sc->mpfr_1, big_ratio(num), MPFR_RNDN);
       mpfr_sqrt(sc->mpfr_1, sc->mpfr_1, MPFR_RNDN);
       return(mpfr_to_big_real(sc, sc->mpfr_1));
 
     case T_BIG_REAL:
-      if (mpfr_cmp_ui(big_real(p), 0) < 0)
+      if (mpfr_cmp_ui(big_real(num), 0) < 0)
 	{
-	  mpc_set_fr(sc->mpc_1, big_real(p), MPC_RNDNN);
+	  mpc_set_fr(sc->mpc_1, big_real(num), MPC_RNDNN);
 	  mpc_sqrt(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
 	}
-      mpfr_sqrt(sc->mpfr_1, big_real(p), MPFR_RNDN);
+      mpfr_sqrt(sc->mpfr_1, big_real(num), MPFR_RNDN);
       return(mpfr_to_big_real(sc, sc->mpfr_1));
 
     case T_BIG_COMPLEX:
-      mpc_sqrt(sc->mpc_1, big_complex(p), MPC_RNDNN);
+      mpc_sqrt(sc->mpc_1, big_complex(num), MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1));
 #endif
     default:
-      return(method_or_bust_p(sc, p, sc->sqrt_symbol, a_number_string));
+      return(method_or_bust_p(sc, num, sc->sqrt_symbol, a_number_string));
     }
 }
 
@@ -19673,16 +19673,16 @@ static s7_int floor_i_7d(s7_scheme *sc, s7_double x)
   return((s7_int)floor(x));
 }
 
-static s7_int floor_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int floor_i_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p)) return(integer(p));
-  if (is_t_real(p)) return(floor_i_7d(sc, real(p)));
-  if (is_t_ratio(p)) /* for consistency with floor_p_p, don't use floor(fraction(p)) */
+  if (is_t_integer(x)) return(integer(x));
+  if (is_t_real(x)) return(floor_i_7d(sc, real(x)));
+  if (is_t_ratio(x)) /* for consistency with floor_p_p, don't use floor(fraction(x)) */
     {
-      s7_int val = numerator(p) / denominator(p);
-      return((numerator(p) < 0) ? val - 1 : val);
+      s7_int val = numerator(x) / denominator(x);
+      return((numerator(x) < 0) ? val - 1 : val);
     }
-  return(s7_integer(method_or_bust_p(sc, p, sc->floor_symbol, sc->type_names[T_REAL])));
+  return(s7_integer(method_or_bust_p(sc, x, sc->floor_symbol, sc->type_names[T_REAL])));
 }
 
 static s7_pointer floor_p_d(s7_scheme *sc, s7_double x) {return(make_integer(sc, floor_i_7d(sc, x)));}
@@ -19764,12 +19764,12 @@ static s7_int ceiling_i_7d(s7_scheme *sc, s7_double x)
   return((s7_int)ceil(x));
 }
 
-static s7_int ceiling_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int ceiling_i_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(p)) return(integer(p));
-  if (is_t_real(p)) return(ceiling_i_7d(sc, real(p)));
-  if (is_t_ratio(p)) return((s7_int)(ceil((s7_double)fraction(p))));
-  return(s7_integer(method_or_bust_p(sc, p, sc->ceiling_symbol, sc->type_names[T_REAL])));
+  if (is_t_integer(x)) return(integer(x));
+  if (is_t_real(x)) return(ceiling_i_7d(sc, real(x)));
+  if (is_t_ratio(x)) return((s7_int)(ceil((s7_double)fraction(x))));
+  return(s7_integer(method_or_bust_p(sc, x, sc->ceiling_symbol, sc->type_names[T_REAL])));
 }
 
 static s7_pointer ceiling_p_d(s7_scheme *sc, s7_double x) {return(make_integer(sc, ceiling_i_7d(sc, x)));}
@@ -22088,16 +22088,16 @@ static s7_pointer complex_invert(s7_scheme *sc, s7_pointer x)
   return(make_complex(sc, r2 / den, -i2 / den));
 }
 
-static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer num)
 {
 #if WITH_GMP
   s7_pointer x;
 #endif
-  switch (type(p))
+  switch (type(num))
     {
     case T_INTEGER:
 #if WITH_GMP && (!POINTER_32)
-      if (integer(p) == S7_INT64_MIN) /* (/ 1 (*s7* 'most-negative-fixnum)) -> -1/9223372036854775808 */
+      if (integer(num) == S7_INT64_MIN) /* (/ 1 (*s7* 'most-negative-fixnum)) -> -1/9223372036854775808 */
 	{
 	  new_cell(sc, x, T_BIG_RATIO);
 	  big_ratio_bgr(x) = alloc_bigrat(sc);
@@ -22110,37 +22110,37 @@ static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer p)
 	  return(x);
 	}
 #endif
-      if (integer(p) == 0)
-	division_by_zero_error_1_nr(sc, sc->divide_symbol, p);
-      return(make_simple_ratio(sc, 1, integer(p)));  /* this checks for int */
+      if (integer(num) == 0)
+	division_by_zero_error_1_nr(sc, sc->divide_symbol, num);
+      return(make_simple_ratio(sc, 1, integer(num)));  /* this checks for int */
     case T_RATIO:
-      return(make_simple_ratio(sc, denominator(p), numerator(p)));
+      return(make_simple_ratio(sc, denominator(num), numerator(num)));
     case T_REAL:
-      if (real(p) == 0.0)
-	division_by_zero_error_1_nr(sc, sc->divide_symbol, p);
-      return(make_real(sc, 1.0 / real(p)));
+      if (real(num) == 0.0)
+	division_by_zero_error_1_nr(sc, sc->divide_symbol, num);
+      return(make_real(sc, 1.0 / real(num)));
     case T_COMPLEX:
-      return(complex_invert(sc, p));
+      return(complex_invert(sc, num));
 
 #if WITH_GMP
     case T_BIG_INTEGER:
-      if (mpz_cmp_ui(big_integer(p), 0) == 0)
-	division_by_zero_error_1_nr(sc, sc->divide_symbol, p);
-      if ((mpz_cmp_ui(big_integer(p), 1) == 0) || (mpz_cmp_si(big_integer(p), -1) == 0))
-	return(p);
+      if (mpz_cmp_ui(big_integer(num), 0) == 0)
+	division_by_zero_error_1_nr(sc, sc->divide_symbol, num);
+      if ((mpz_cmp_ui(big_integer(num), 1) == 0) || (mpz_cmp_si(big_integer(num), -1) == 0))
+	return(num);
       new_cell(sc, x, T_BIG_RATIO);
       big_ratio_bgr(x) = alloc_bigrat(sc);
       add_big_ratio(sc, x);
       mpq_set_si(big_ratio(x), 1, 1);
-      mpq_set_den(big_ratio(x), big_integer(p));
+      mpq_set_den(big_ratio(x), big_integer(num));
       mpq_canonicalize(big_ratio(x));
       return(x);
     case T_BIG_RATIO:
-      if (mpz_cmp_ui(mpq_numref(big_ratio(p)), 1) == 0)
-	return(mpz_to_integer(sc, mpq_denref(big_ratio(p))));
-      if (mpz_cmp_si(mpq_numref(big_ratio(p)), -1) == 0)
+      if (mpz_cmp_ui(mpq_numref(big_ratio(num)), 1) == 0)
+	return(mpz_to_integer(sc, mpq_denref(big_ratio(num))));
+      if (mpz_cmp_si(mpq_numref(big_ratio(num)), -1) == 0)
 	{
-	  mpz_neg(sc->mpz_1, mpq_denref(big_ratio(p)));
+	  mpz_neg(sc->mpz_1, mpq_denref(big_ratio(num)));
 	  return(mpz_to_integer(sc, sc->mpz_1));
 	}
       new_cell(sc, x, T_BIG_RATIO);
@@ -22150,20 +22150,20 @@ static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer p)
       mpq_canonicalize(big_ratio(x));
       return(x);
     case T_BIG_REAL:
-      if (mpfr_zero_p(big_real(p)))
-	division_by_zero_error_1_nr(sc, sc->divide_symbol, p);
-      x = mpfr_to_big_real(sc, big_real(p));
+      if (mpfr_zero_p(big_real(num)))
+	division_by_zero_error_1_nr(sc, sc->divide_symbol, num);
+      x = mpfr_to_big_real(sc, big_real(num));
       mpfr_ui_div(big_real(x), 1, big_real(x), MPFR_RNDN);
       return(x);
     case T_BIG_COMPLEX:
-      if ((!mpfr_number_p(mpc_realref(big_complex(p)))) || (!mpfr_number_p(mpc_imagref(big_complex(p)))))
+      if ((!mpfr_number_p(mpc_realref(big_complex(num)))) || (!mpfr_number_p(mpc_imagref(big_complex(num)))))
 	return(complex_NaN);
-      mpc_ui_div(sc->mpc_1, 1, big_complex(p), MPC_RNDNN);
+      mpc_ui_div(sc->mpc_1, 1, big_complex(num), MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1)); /* x might be 0+0i if real-part is inf? */
 #endif
     default:
-      if_method_exists_return_value(sc, p, sc->divide_symbol, set_plist_1(sc, p));
-      wrong_type_error_nr(sc, sc->divide_symbol, 1, p, a_number_string);
+      if_method_exists_return_value(sc, num, sc->divide_symbol, set_plist_1(sc, num));
+      wrong_type_error_nr(sc, sc->divide_symbol, 1, num, a_number_string);
     }
   return(NULL);
 }
@@ -25378,28 +25378,28 @@ static s7_double real_part_d_7p(s7_scheme *sc, s7_pointer x)
 #endif
 }
 
-static s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_complex(p)) return(make_real(sc, real_part(p)));
-  switch (type(p))
+  if (is_t_complex(x)) return(make_real(sc, real_part(x)));
+  switch (type(x))
     {
     case T_INTEGER: case T_RATIO: case T_REAL:
-      return(p);
+      return(x);
 #if WITH_GMP
     case T_BIG_INTEGER: case T_BIG_RATIO: case T_BIG_REAL:
-      return(p);
+      return(x);
     case T_BIG_COMPLEX:
       {
 	s7_pointer x;
 	new_cell(sc, x, T_BIG_REAL);
 	big_real_bgf(x) = alloc_bigflt(sc);
 	add_big_real(sc, x);
-	mpc_real(big_real(x), big_complex(p), MPFR_RNDN);
+	mpc_real(big_real(x), big_complex(x), MPFR_RNDN);
 	return(x);
       }
 #endif
     default:
-      return(method_or_bust_p(sc, p, sc->real_part_symbol, a_number_string));
+      return(method_or_bust_p(sc, x, sc->real_part_symbol, a_number_string));
     }
 }
 
@@ -25432,10 +25432,10 @@ static s7_double imag_part_d_7p(s7_scheme *sc, s7_pointer x)
 #endif
 }
 
-static s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_complex(p)) return(make_real(sc, imag_part(p)));
-  switch (type(p))
+  if (is_t_complex(x)) return(make_real(sc, imag_part(x)));
+  switch (type(x))
     {
     case T_INTEGER: case T_RATIO:
       return(int_zero);
@@ -25452,12 +25452,12 @@ static s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer p)
 	new_cell(sc, x, T_BIG_REAL);
 	big_real_bgf(x) = alloc_bigflt(sc);
 	add_big_real(sc, x);
-	mpc_imag(big_real(x), big_complex(p), MPFR_RNDN);
+	mpc_imag(big_real(x), big_complex(x), MPFR_RNDN);
 	return(x);
       }
 #endif
     default:
-      return(method_or_bust_p(sc, p, sc->imag_part_symbol, a_number_string));
+      return(method_or_bust_p(sc, x, sc->imag_part_symbol, a_number_string));
     }
 }
 
@@ -30410,32 +30410,32 @@ static s7_pointer string_read_name(s7_scheme *sc, s7_pointer port)
   return(result);
 }
 
-static void port_set_filename(s7_scheme *sc, s7_pointer p, const char *name, size_t len)
+static void port_set_filename(s7_scheme *sc, s7_pointer port, const char *name, size_t len)
 {
   block_t *b = inline_mallocate(sc, len + 1);
-  port_filename_block(p) = b;
-  port_filename(p) = (char *)block_data(b);
+  port_filename_block(port) = b;
+  port_filename(port) = (char *)block_data(b);
   memcpy((void *)block_data(b), (const void *)name, len);
-  port_filename(p)[len] = '\0';
+  port_filename(port)[len] = '\0';
 }
 
 static block_t *mallocate_port(s7_scheme *sc)
 {
   #define PORT_LIST 8 /* sizeof(port_t): 160 */
-  block_t *p = sc->block_lists[PORT_LIST];
-  if (p)
-    sc->block_lists[PORT_LIST] = (block_t *)block_next(p);
+  block_t *blk = sc->block_lists[PORT_LIST];
+  if (blk)
+    sc->block_lists[PORT_LIST] = (block_t *)block_next(blk);
   else
     { /* this is mallocate without the index calc */
-      p = mallocate_block(sc);
-      block_data(p) = (void *)permalloc(sc, (size_t)(1 << PORT_LIST));
-      block_set_index(p, PORT_LIST);
+      blk = mallocate_block(sc);
+      block_data(blk) = (void *)permalloc(sc, (size_t)(1 << PORT_LIST));
+      block_set_index(blk, PORT_LIST);
     }
-  block_set_size(p, sizeof(port_t));
+  block_set_size(blk, sizeof(port_t));
 #if S7_DEBUGGING
   sc->blocks_mallocated[PORT_LIST]++;
 #endif
-  return(p);
+  return(blk);
 }
 
 static port_functions_t input_file_functions =
@@ -37493,11 +37493,11 @@ static format_data_t *open_format_data(s7_scheme *sc)
 }
 
 #if WITH_GMP
-static bool is_one_or_big_one(s7_scheme *sc, s7_pointer p)
+static bool is_one_or_big_one(s7_scheme *sc, s7_pointer num)
 {
-  if (!is_big_number(p)) return(is_one(p));
-  if (is_t_big_integer(p)) return(mpz_cmp_ui(big_integer(p), 1) == 0);
-  if (is_t_big_real(p)) return(mpfr_cmp_d(big_real(p), 1.0) == 0);
+  if (!is_big_number(num)) return(is_one(num));
+  if (is_t_big_integer(num)) return(mpz_cmp_ui(big_integer(num), 1) == 0);
+  if (is_t_big_real(num)) return(mpfr_cmp_d(big_real(num), 1.0) == 0);
   return(false);
 }
 #else
@@ -49856,7 +49856,7 @@ static bool hash_table_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
    *   outside equal?/eqivalent? they can safely assume that they can start a new shared_info process.
    */
   for (s7_int i = 0; i < len; i++)
-    for (hash_entry_t *p = lists[i]; p; p = hash_entry_next(p))
+    for (hash_entry_t *p = lists[i]; p; p = hash_entry_next(p)) /* entry declared below */
       {
 	const s7_pointer key = hash_entry_key(p);
 	const s7_uint hash = hash_loc(sc, y, key);
@@ -56698,8 +56698,8 @@ static s7_pointer fx_is_zero_u(s7_scheme *sc, s7_pointer arg) {return(make_boole
 #define fx_real_part_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
   { \
-    s7_pointer p = Lookup(sc, cadr(arg), arg); \
-    return((is_t_complex(p)) ? make_real(sc, real_part(p)) : real_part_p_p(sc, p)); \
+    s7_pointer x = Lookup(sc, cadr(arg), arg); \
+    return((is_t_complex(x)) ? make_real(sc, real_part(x)) : real_part_p_p(sc, x)); \
   }
 
 fx_real_part_s_any(fx_real_part_s, s_lookup)
@@ -56708,8 +56708,8 @@ fx_real_part_s_any(fx_real_part_t, t_lookup)
 #define fx_imag_part_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
   { \
-    s7_pointer p = Lookup(sc, cadr(arg), arg); \
-    return((is_t_complex(p)) ? make_real(sc, imag_part(p)) : imag_part_p_p(sc, p)); \
+    s7_pointer x = Lookup(sc, cadr(arg), arg); \
+    return((is_t_complex(x)) ? make_real(sc, imag_part(x)) : imag_part_p_p(sc, x)); \
   }
 
 fx_imag_part_s_any(fx_imag_part_s, s_lookup)
@@ -73296,7 +73296,8 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	    (sym == car(err_code)) && (sym_len < 22))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
-	    static const char *main_names[447] = {
+	    #define MAIN_NAMES_SIZE 444
+	    static const char *main_names[MAIN_NAMES_SIZE] = {
 	      "<=", ">=", "gc", "if", "pi", "do", "or",
 	      "cos", "not", "ash", "exp", "sym", "nan", "tan", "map", "gcd", "car", "max", "abs", "lcm", "cdr", "let", "min", "sin", "eq?", "and", "log",
 	      "acos", "assv", "eval", "cons", "help", "let*", "list", "*s7*", "sqrt", "memq", "exit", "expt", "assq", "nan?", "when", "read", "odd?", "let?",
@@ -73307,14 +73308,14 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "define", "float?", "format", "vector", "bignum", "unless", "symbol", "values", "member", "lambda", "logxor", "system", "logand", "modulo",
 	        "length", "char<?", "char=?", "append", "setter", "char>?", "caadar", "caddar", "cdadar", "cdddar", "exact?", "bacro*", "macro*", "string",
 	        "equal?", "letrec", "getenv", "macro?", "caaaar", "cadaar", "gensym", "caaddr", "cdaaar", "cadddr", "cddaar", "varlet", "cdaddr", "cddddr",
-	        "result", "random", "logior", "caaadr", "cadadr", "cdaadr", "cddadr", "lognot", "sublet", "curlet", "cutlet", "outlet",
-	      "letrec*", "complex", "unquote", "reverse", "string?", "indices", "let-ref", "gensym?", "require", "define*", "call/cc",
+	        "random", "logior", "caaadr", "cadadr", "cdaadr", "cddadr", "lognot", "sublet", "curlet", "cutlet", "outlet",
+	      "letrec*", "complex", "unquote", "reverse", "string?", "let-ref", "gensym?", "require", "define*", "call/cc",
 	        "newline", "char<=?", "vector?", "char>=?", "funclet", "display", "rootlet", "logbit?", "lambda*", "bignum?", "provide", "symbol?",
 	        "iterate", "openlet", "ceiling", "syntax?", "type-of", "number?",
 	      "quotient", "dilambda", "complex?", "reverse!", "string<?", "set-cdr!", "set-car!", "keyword?", "defined?",
 	        "string>?", "integer?", "funclet?", "let-set!", "inexact?", "boolean?", "with-let", "openlet?", "truncate", "string=?",
 	        "list-ref", "coverlet", "for-each",
-	      "substring", "imag-part", "signature", "constant?", "hook-args", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
+	      "substring", "imag-part", "signature", "constant?", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
 	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code",
@@ -73352,10 +73353,26 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "with-output-to-string", "call-with-output-file", "symbol->dynamic-value",
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
-	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 157, 186, 208, 246, 268, 299, 324, 347, 364,
-						        383, 403, 413, 421, 429, 436, 441, 444, 446}; /* 446==NULL, 7858 - 3576 bytes */
+	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
+						        380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 444==NULL, 7858 - 3576 bytes */
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
-	    /* for (i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]); */
+#if 0
+	    { /* if above list changed, this might help: */
+	      const char *starts[22] = {"<=", "cos", "acos", "error", "define", "letrec*", "quotient", "substring",
+					"int-vector", "object->let", "float-vector", "string-append", 
+					"hook-functions", "c-pointer-weak2", "iterator-at-end?", "open-input-string",
+					"open-output-string", "string->byte-vector", "with-input-from-file",
+					"with-output-to-string", "set-current-error-port", "set-current-output-port"};
+	      fprintf(stderr, "starts[22] = {");
+	      for (int32_t i = 0; i < 22; i++)
+		for (int32_t j = 0; j < MAIN_NAMES_SIZE; j++)
+		  if (strcmp(main_names[j], starts[i]) == 0)
+		    {
+		      fprintf(stderr, "%d, ", j);
+		      break;
+		    }}
+	    for (int32_t i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
+#endif
 	    for (int32_t i = start; i < end; i++)
 	      {
 		int32_t diff = levenshtein(sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
@@ -75722,7 +75739,7 @@ static bool vars_syntax_ok(s7_pointer vars)
 {
   for (s7_pointer p = vars; is_pair(p); p = cdr(p))
     {
-      s7_pointer var = car(p);
+      const s7_pointer var = car(p);
       if ((!is_pair(var)) ||
 	  (!is_normal_symbol(car(var))) ||
 	  (!is_pair(cdr(var))) ||
@@ -93035,8 +93052,7 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer port)
        !#
        (format #t "a test~%")
        (exit)
-   * but very often the closing !# is omitted which is too bad
-   */
+  */
   /* make it possible to override #! handling */
   for (s7_pointer reader = slot_value(sc->sharp_readers); is_pair(reader); reader = cdr(reader))
     if (s7_character(caar(reader)) == '!')
@@ -93050,9 +93066,7 @@ static token_t read_excl_comment(s7_scheme *sc, s7_pointer port)
     char last_char = ' ';
     while ((c = inchar(port)) != EOF)
       {
-	if ((c == '#') &&
-	    (last_char == '!'))
-	  break;
+	if ((c == '#') && (last_char == '!')) break;
 	last_char = c;
       }
     if (c == EOF)
@@ -98507,8 +98521,8 @@ const char *s7_decode_bt(s7_scheme *sc)
 		 (((bt[i + 1] == '0') && (bt[i + 2] == 'x')) ||
 		  ((bt[i + 1] == ' ') && (bt[i + 2] == '0') && (bt[i + 3] == 'x')))))
 	      {
-		void *vp;
-		const int32_t vals = sscanf((const char *)(bt + i + 1), "%p", &vp);
+		s7_pointer vp;
+		const int32_t vals = sscanf((const char *)(bt + i + 1), "%p", (void **)(&vp));
 		if ((vp) && (vals == 1))
 		  {
 		    int32_t k;
@@ -98523,26 +98537,25 @@ const char *s7_decode_bt(s7_scheme *sc)
 			  }
 			else
 			  {
-			    const s7_pointer p = (s7_pointer)vp;
-			    const char *dname = decoded_name(sc, p);
+			    const char *dname = decoded_name(sc, vp);
 			    if (dname)
 			      {
 				if (bt[i + 1] == ' ') fputc(' ', stdout);
 				fprintf(stdout, "%s[%s]%s", bold_text, dname, unbold_text);
 			      }
-			    if ((dname) || (is_decodable(sc, p)))
+			    if ((dname) || (is_decodable(sc, vp)))
 			      {
 				if (bt[i + 1] == ' ') fputc(' ', stdout);
 				i = k - 1;
-				if (s7_is_valid(sc, p))
+				if (s7_is_valid(sc, vp))
 				  {
-				    const s7_pointer strp = object_to_string_truncated(sc, p);
+				    const s7_pointer strp = object_to_string_truncated(sc, vp);
 				    if (dname) fprintf(stdout, " ");
 				    fprintf(stdout, "%s%s%s", bold_text, string_value(strp), unbold_text);
-				    if ((is_pair(p)) &&
-					(has_location(p)))
+				    if ((is_pair(vp)) &&
+					(has_location(vp)))
 				      {
-					uint32_t line = pair_line_number(p), file = pair_file_number(p);
+					uint32_t line = pair_line_number(vp), file = pair_file_number(vp);
 					if (line > 0)
 					  fprintf(stdout, " %s(%s[%u])%s", bold_text, string_value(sc->file_names[file]), line, unbold_text);
 				      }}}}}}}}
@@ -99368,7 +99381,7 @@ static void init_features(s7_scheme *sc)
 #ifdef __clang__ /* this defines __GNUC__ */
   s7_provide(sc, "clang");
   #if __cplusplus
-    s7_provide(sc, "clang++"); /* compiles and loads, but doesn't work yet */
+    s7_provide(sc, "clang++"); /* doesn't work yet */
   #endif
 #else
   #ifdef __GNUC__
@@ -99379,7 +99392,7 @@ static void init_features(s7_scheme *sc)
   #endif
 #endif
 #ifdef __TINYC__
-  s7_provide(sc, "tcc"); /* appears to be 3-4 times slower than gcc (compilation is at least 10 times faster however) */
+  s7_provide(sc, "tcc"); /* appears to be 3-4 times slower than gcc (compilation is at least 10 times faster however) and no complex number support */
 #endif
 #ifdef __EMSCRIPTEN__
   s7_provide(sc, "emscripten");
@@ -101512,10 +101525,12 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * T_Lol for let_or_list and explicit if one
+ * t718
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  * can start/end args be keyword/val? start_and_end 28297
  *   affects substring, subvector, string->list, vector->list, fill!, copy, write-string [object->list?]: complicated code.
+ *
+ * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough -ldl -lm -Wl,-export-dynamic
  */
