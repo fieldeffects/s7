@@ -3235,14 +3235,14 @@ static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func
 #define symbol_id(p)                   (T_Sym(p))->object.sym.id
 #define symbol_set_id_unchecked(p, X)  (T_Sym(p))->object.sym.id = X
 #if S7_DEBUGGING
-static void symbol_set_id(s7_pointer p, s7_int id)
+static void symbol_set_id(s7_pointer sym, s7_int id)
 {
-  if (id < symbol_id(p))
+  if (id < symbol_id(sym))
     {
-      fprintf(stderr, "%s[%d]: id mismatch: sym: %s %" ld64 ", let: %" ld64 "\n", __func__, __LINE__, symbol_name(p), symbol_id(p), id);
+      fprintf(stderr, "%s[%d]: id mismatch: sym: %s %" ld64 ", let: %" ld64 "\n", __func__, __LINE__, symbol_name(sym), symbol_id(sym), id);
       abort();
     }
-  (T_Sym(p))->object.sym.id = id;
+  (T_Sym(sym))->object.sym.id = id;
 }
 #else
 #define symbol_set_id(p, X)            (T_Sym(p))->object.sym.id = X
@@ -5294,15 +5294,15 @@ static s7_pointer check_ref_one(s7_pointer p, uint8_t expected_type, const char 
   return(p);
 }
 
-static void check_let_set_slots(s7_scheme *sc, s7_pointer p, s7_pointer slot, const char *func, int32_t line)
+static void check_let_set_slots(s7_scheme *sc, s7_pointer let, s7_pointer slot, const char *func, int32_t line)
 {
-  if ((!in_heap(p)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let+slot mismatch\n", func, line);
-  if ((p == sc->rootlet) && (slot != slot_end))
+  if ((!in_heap(let)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let+slot mismatch\n", func, line);
+  if ((let == sc->rootlet) && (slot != slot_end))
     {
       fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line);
       if (sc->stop_at_error) abort();
     }
-  T_Let(p)->object.let.slots = T_Sln(slot);
+  T_Let(let)->object.let.slots = T_Sln(slot);
 }
 
 static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line)
@@ -9879,12 +9879,12 @@ static s7_int let_length(s7_scheme *sc, s7_pointer let)
   }
 }
 
-static void slot_set_setter(s7_pointer p, s7_pointer val)
+static void slot_set_setter(s7_pointer slot, s7_pointer val)
 {
   if ((type(val) == T_C_FUNCTION) &&
       (c_function_has_bool_setter(val)))
-    slot_set_setter_1(p, c_function_bool_setter(val));
-  else slot_set_setter_1(p, val);
+    slot_set_setter_1(slot, c_function_bool_setter(val));
+  else slot_set_setter_1(slot, val);
 }
 
 static void slot_set_value_with_hook_1(s7_scheme *sc, s7_pointer slot, s7_pointer value)
@@ -14351,10 +14351,10 @@ static s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im
   return(x);
 }
 
-static s7_complex s7_to_c_complex(s7_pointer p)
+static s7_complex s7_to_c_complex(s7_pointer z)
 {
 #if HAVE_COMPLEX_NUMBERS
-  return(CMPLX(s7_real_part(p), s7_imag_part(p)));
+  return(CMPLX(s7_real_part(z), s7_imag_part(z)));
 #else
   return(0.0);
 #endif
@@ -18922,7 +18922,7 @@ static const s7_int nth_roots[63] = {
 static bool int_pow_ok(s7_int x, s7_int y) {return((y < S7_INT_BITS) && (nth_roots[y] >= s7_int_abs(x)));}
 
 #if WITH_GMP
-static s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer p);
+static s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer x);
 static bool lt_b_pi(s7_scheme *sc, s7_pointer p1, s7_int p2);
 
 static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
@@ -32790,11 +32790,11 @@ bool s7_is_iterator(s7_pointer obj) {return(is_iterator(obj));}
 static bool is_iterator_b_7p(s7_scheme *sc, s7_pointer obj) {return(g_is_iterator(sc, set_plist_1(sc, obj)) != sc->F);}
 
 
-static s7_pointer iterator_copy(s7_scheme *sc, s7_pointer p)
+static s7_pointer iterator_copy(s7_scheme *sc, s7_pointer old_iter)
 {
   s7_pointer iter;
   new_cell(sc, iter, T_ITERATOR | T_SAFE_PROCEDURE);
-  memcpy((void *)iter, (void *)p, sizeof(s7_cell)); /* picks up ITER_OK I hope */
+  memcpy((void *)iter, (void *)old_iter, sizeof(s7_cell)); /* picks up ITER_OK I hope */
   return(iter);
 }
 
@@ -38629,22 +38629,27 @@ static inline s7_int tree_len_1(s7_scheme *sc, s7_pointer p)
   return((is_null(p)) ? sum : sum + 1);
 }
 
-static inline s7_int tree_len(s7_scheme *sc, s7_pointer p)
+static inline s7_int tree_len(s7_scheme *sc, s7_pointer tree)
 {
-  if (is_null(p))
+  if (is_null(tree))
     return(0);
-  if ((!is_pair(p)) || (is_quote(car(p))))
+  if ((!is_pair(tree)) || (is_quote(car(tree))))
     return(1);
-  return(tree_len_1(sc, p));
+  return(tree_len_1(sc, tree));
 }
 
-static s7_int tree_leaves_i_7p(s7_scheme *sc, s7_pointer p)
+static s7_int tree_leaves_i_7p(s7_scheme *sc, s7_pointer tree)
 {
-  if (!is_list(p)) /* perhaps method? */
-    sole_arg_wrong_type_error_nr(sc, sc->tree_leaves_symbol, p, a_list_string);
-  if ((sc->safety > no_safety) && (tree_is_cyclic(sc, p)))
-    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-leaves: tree is cyclic: ~S", 31), p));
-  return(tree_len(sc, p));
+  if (!is_pair(tree))
+    {
+      if (is_null(tree)) return(0);
+      if (!has_active_methods(sc, tree))
+	sole_arg_wrong_type_error_nr(sc, sc->tree_leaves_symbol, tree, a_list_string);
+      return(integer(find_and_apply_method(sc, tree, sc->tree_leaves_symbol, set_mlist_1(sc, tree))));
+    }
+  if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
+    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-leaves: tree is cyclic: ~S", 31), tree));
+  return(tree_len(sc, tree));
 }
 
 static s7_pointer tree_leaves_p_p(s7_scheme *sc, s7_pointer tree)
@@ -38715,7 +38720,7 @@ static bool tree_memq_b_7pp(s7_scheme *sc, s7_pointer sym, s7_pointer tree)
     {
       if (!has_active_methods(sc, tree))
 	wrong_type_error_nr(sc, sc->tree_memq_symbol, 2, tree, a_list_string);
-      return(find_and_apply_method(sc, tree, sc->tree_memq_symbol, set_mlist_2(sc, sym, tree)));
+      return(find_and_apply_method(sc, tree, sc->tree_memq_symbol, set_mlist_2(sc, sym, tree)) != sc->F);
     }
   return(s7_tree_memq(sc, sym, tree));
 }
@@ -38778,11 +38783,20 @@ static bool tree_set_memq_b_7pp(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
 {
   bool non_symbols = false;
   if (!is_list(syms))
-    wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 1, syms, a_list_string);
+    {
+      if (!has_active_methods(sc, syms))
+	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 1, syms, a_list_string);
+      return(find_and_apply_method(sc, syms, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
+    }
+  if (!is_pair(tree))
+    {
+      if (is_null(tree)) return(false);
+      /* (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-set-memq (list) (block))))) (func) */
+      if (!has_active_methods(sc, tree))
+	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
+      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
+    }
   if (is_null(syms)) return(false);
-  if (!is_list(tree))
-    wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
-  if (is_null(tree)) return(false);
   if (sc->safety > no_safety)
     {
       if (tree_is_cyclic(sc, syms))
@@ -38817,20 +38831,7 @@ static s7_pointer g_tree_set_memq(s7_scheme *sc, s7_pointer args)
 {
   #define H_tree_set_memq "(tree-set-memq symbols tree) returns #t if any of the list of symbols is in the tree"
   #define Q_tree_set_memq s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->is_list_symbol, sc->is_list_symbol)
-  const s7_pointer symbols = car(args), tree = cadr(args);
-  if (!is_list(symbols)) /* tree_set_memq_b_7pp returns bool, so we have to check car(args) for an openlet first */
-    {
-      if (!has_active_methods(sc, symbols))
-	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 1, symbols, a_list_string);
-      return(find_and_apply_method(sc, symbols, sc->tree_set_memq_symbol, args));
-    }
-  if (!is_list(tree))
-    {
-      if (!has_active_methods(sc, tree))
-	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
-      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, args));
-    }
-  return(make_boolean(sc, tree_set_memq_b_7pp(sc, symbols, tree)));
+  return(make_boolean(sc, tree_set_memq_b_7pp(sc, car(args), cadr(args))));
 }
 
 static s7_pointer tree_set_memq_syms_direct(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
@@ -38871,23 +38872,23 @@ static s7_pointer tree_set_memq_chooser(s7_scheme *sc, s7_pointer func, int32_t 
 
 
 /* ---------------- tree-count ---------------- */
-static s7_int tree_count(s7_scheme *sc, s7_pointer x, s7_pointer p, s7_int count)
+static s7_int tree_count(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count)
 {
-  if (p == x) return(count + 1);
-  if ((!is_pair(p)) || (is_quote(car(p)))) return(count);
-  return(tree_count(sc, x, cdr(p), tree_count(sc, x, car(p), count)));
+  if (tree == obj) return(count + 1);
+  if ((!is_pair(tree)) || (is_quote(car(tree)))) return(count);
+  return(tree_count(sc, obj, cdr(tree), tree_count(sc, obj, car(tree), count)));
 }
 
-static inline s7_int tree_count_at_least(s7_scheme *sc, s7_pointer x, s7_pointer p, s7_int count, s7_int top)
+static inline s7_int tree_count_at_least(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count, s7_int top)
 {
-  if (p == x) return(count + 1);
-  if ((!is_pair(p)) || (is_quote(car(p)))) return(count);
+  if (tree == obj) return(count + 1);
+  if ((!is_pair(tree)) || (is_quote(car(tree)))) return(count);
   do {
-    count = tree_count_at_least(sc, x, car(p), count, top);
+    count = tree_count_at_least(sc, obj, car(tree), count, top);
     if (count >= top) return(count);
-    p = cdr(p);
-    if (p == x) return(count + 1);
-  } while (is_pair(p));
+    tree = cdr(tree);
+    if (tree == obj) return(count + 1);
+  } while (is_pair(tree));
   return(count);
 }
 
@@ -38904,6 +38905,7 @@ static s7_pointer g_tree_count(s7_scheme *sc, s7_pointer args)
 	  (!s7_is_integer(caddr(args))))
 	wrong_type_error_nr(sc, sc->tree_count_symbol, 3, caddr(args), sc->type_names[T_INTEGER]);
       if (is_null(tree)) return(int_zero);
+      /* TODO: method */
       wrong_type_error_nr(sc, sc->tree_count_symbol, 2, tree, a_list_string);
     }
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
@@ -41931,11 +41933,11 @@ static s7_pointer g_vector_to_list(s7_scheme *sc, s7_pointer args)
   return_with_end_temp(sc->temp6);
 }
 
-static s7_pointer vector_to_list_p_p(s7_scheme *sc, s7_pointer p)
+static s7_pointer vector_to_list_p_p(s7_scheme *sc, s7_pointer vec)
 {
-  if (!is_any_vector(p))
-    return(method_or_bust_p(sc, p, sc->vector_to_list_symbol, sc->type_names[T_VECTOR]));
-  return(s7_vector_to_list(sc, p));
+  if (!is_any_vector(vec))
+    return(method_or_bust_p(sc, vec, sc->vector_to_list_symbol, sc->type_names[T_VECTOR]));
+  return(s7_vector_to_list(sc, vec));
 }
 #endif
 
@@ -47646,13 +47648,13 @@ static s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args)
 }
 
 #if !DISABLE_DEPRECATED
-s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer p) {return((has_closure_let(p)) ? closure_body(p) : sc->nil);}
-s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer p)  {return((has_closure_let(p)) ? closure_let(p)  : sc->rootlet);}
-s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer p) {return((has_closure_let(p)) ? closure_pars(p) : sc->nil);}
+s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
+s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
+s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
 #endif
-s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer p)  {return((has_closure_let(p)) ? closure_body(p) : sc->nil);}
-s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer p)   {return((has_closure_let(p)) ? closure_let(p)  : sc->rootlet);}
-s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer p) {return((has_closure_let(p)) ? closure_pars(p) : sc->nil);}
+s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
+s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer clo)   {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
+s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
 
 
 /* -------------------------------- procedure-arglist -------------------------------- */
@@ -55085,13 +55087,13 @@ static char *truncate_string(char *form, s7_int len, use_write_t use_write)
   return(form);
 }
 
-static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p)
+static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer obj)
 {
   const s7_int len = sc->print_length;
   const s7_int old_max_len = sc->objstr_max_len;
   sc->objstr_max_len = len + 2;
   {
-    s7_pointer result = s7_object_to_string(sc, p, false);
+    s7_pointer result = s7_object_to_string(sc, obj, false);
     sc->objstr_max_len = old_max_len;
     if (string_length(result) > len)
       truncate_string(string_value(result), len, p_display); /* only use of truncate_string */
@@ -55099,23 +55101,23 @@ static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p)
   }
 }
 
-static s7_pointer tree_descend(s7_scheme *sc, s7_pointer p, uint32_t line)
+static s7_pointer tree_descend(s7_scheme *sc, s7_pointer tree, uint32_t line)
 {
   s7_pointer tp;
-  if (!is_pair(p)) return(NULL);
-  if (has_location(p))
+  if (!is_pair(tree)) return(NULL);
+  if (has_location(tree))
     {
-      uint32_t cur_line = (uint32_t)pair_line_number(p);
+      uint32_t cur_line = (uint32_t)pair_line_number(tree);
       if (cur_line > 0)
 	{
 	  if (line == 0) /* first line number we encounter will be the current reader location (i.e. the end of the form) */
 	    line = cur_line;
 	  else
 	    if (cur_line < line)
-	      return(p);
+	      return(tree);
 	}}
-  tp = tree_descend(sc, car(p), line);
-  return((tp) ? tp : tree_descend(sc, cdr(p), line));
+  tp = tree_descend(sc, car(tree), line);
+  return((tp) ? tp : tree_descend(sc, cdr(tree), line));
 }
 
 static no_return void missing_close_paren_error_nr(s7_scheme *sc)
@@ -101525,7 +101527,7 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * t718
+ * tree* method cases that aren't errors: t718.
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star

@@ -11836,6 +11836,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (tree-leaves '(1 (2 3) (4 (5 . 6) . 7))) 7)
 (test (tree-leaves '((() (1) (())))) 3)
 (test (tree-leaves '(1 (2 (3 (4)) (5 . 6)) 7)) 7)
+(test (tree-leaves '((((((abs) 1) (((((abs)))))))))) 3)
 
 (let-temporarily (((*s7* 'safety) 1))
   (test (tree-leaves (let ((cp (list 1))) (set-cdr! cp cp) (list '+ 1 (list 'quote cp)))) 3)) ; infinite loop #_quote
@@ -11886,6 +11887,11 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (tree-set-memq '(a) 32) 'error)
 (test (tree-set-memq 32 ()) 'error)
 (test (tree-set-memq () '(a b c)) #f)
+(when with-block
+  (test (let () (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-set-memq (list) (block))))) (func)) 'error)
+  (test (let () (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-memq 'tree (block))))) (func)) 'error)
+  (test (let () (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-leaves (block))))) (func)) 'error)
+  (test (let () (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-count 'tree (block))))) (func)) 'error))
 
 (let-temporarily (((*s7* 'safety) 1))
   (test (tree-count 'a (let ((lst (list 1))) (set-cdr! lst lst))) 'error)
