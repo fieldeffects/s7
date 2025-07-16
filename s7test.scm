@@ -11901,6 +11901,11 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (tree-set-memq (let ((<1> (list #f))) (set-cdr! <1> <1>) (let ((<L> (list #f #f))) (set-cdr! (cdr <L>) <1>)  <L>)) ((lambda* ((a 1)) (+ a 1)) 1)) 'error)
   (test (let () (define (func) (tree-leaves (signature float-vector))) (define (hi) (func)) (hi)) 'error)
 
+  (test (let ((lm (openlet (inlet 'tree-leaves (lambda (tree) 32))))) (tree-leaves lm)) 32)
+  (test (let ((lm (openlet (inlet 'tree-count (lambda (symbol tree) 32))))) (tree-count 'asdf lm)) 32)
+  (test (let ((lm (openlet (inlet 'tree-memq (lambda (sym tree) #t))))) (tree-memq 'asdf lm)) #t)
+  (test (let ((lm (openlet (inlet 'tree-set-memq (lambda (syms tree) #f))))) (tree-set-memq '(asdf) lm)) #f) ; tree_set_memq_syms_direct
+
   ;; these two check that tree-cyclic? ignores quoted circular lists
   (test (member 1 (list 2 3) (lambda (a b) `(x ,(let ((lst (list 1))) (set-cdr! lst lst))) #f)) #f)
   (test (member 1 (list 3 2) (lambda (a b) (set-cdr! '(x) (let ((lst (list 1))) (set-cdr! lst lst))) (or))) #f))
@@ -11912,7 +11917,6 @@ i" (lambda (p) (eval (read p)))) pi)
     (test (tree-memq 'a lst) 'error)
     (test (tree-set-memq '(a b c) lst) 'error)
     (test (tree-count 'a lst) 'error)))
-
 
 
 ;;; --------------------------------------------------------------------------------
@@ -36208,6 +36212,42 @@ in s7:
 	  (else (+ (- m 1) (recur-cond-a-a-a-l2a-opa-l2aq-5 m)))))
   (test (recur-cond-a-a-a-l2a-opa-l2aq-5 2 3) 'error)
   )
+
+(when full-s7test
+  (let ((size 100000)) ; stack checks
+    (define (recur-if-a-a-opla-aq-5 x) (if (= x 0) 0 (+ (recur-if-a-a-opla-aq-5 (- x 1)) 1)))
+    (test (recur-if-a-a-opla-aq-5 size) size)
+
+    (define (recur-if-a-a-opa-l2aq-5 x y) (if (= x 0) y (+ 1 (recur-if-a-a-opa-l2aq-5 (- x 1) (+ y 1)))))
+    (test (recur-if-a-a-opa-l2aq-5 size 0) (* 2 size))
+
+    (define (recur-if-a-a-opa-l3aq-5 x y z) (if (= x 0) y (+ 1 (recur-if-a-a-opa-l3aq-5 (- x 1) (+ y z) (+ z 1)))))
+    (test (recur-if-a-a-opa-l3aq-5 size 0 0) 5000050000)
+
+  (define (filter pred l)
+    (let recur ((l l))
+      (if (null? l) l
+          (let ((head (car l))
+                (tail (cdr l)))
+            (if (pred head)
+                (let ((new-tail (recur tail)))
+                  (if (eq? tail new-tail) l
+                      (cons head new-tail)))
+                (recur tail))))))
+  (define func (lambda (x) #t))
+  (test (length (filter func (make-list size 1))) size) ; op_let_2a_new check_stack_size
+
+  (define (filter2 pred l)
+    (let recur ((l l))
+      (if (null? l) l
+          (let ((head (car l)))
+            (if (pred head)
+                (let ((new-tail (recur (cdr l))))
+                  (if (eq? (cdr l) new-tail) l
+                      (cons head new-tail)))
+                (recur (cdr l)))))))
+  (test (length (filter2 func (make-list size 1))) size) ; if_ppp check_stack_size
+  ))
 
 (let ((len 10))
 

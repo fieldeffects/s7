@@ -4784,13 +4784,20 @@ static volatile sig_atomic_t can_jump = 0;
 static void segv(int32_t unused) {if (can_jump) LongJmp(siglet, 1);}
 #endif
 
+static bool s7_is_in_heap(s7_scheme *sc, s7_pointer arg) /* for heap analysis where we only care about stuff in the heap */
+{
+  s7_pointer heap0 = *(sc->heap);
+  s7_pointer heap1 = (s7_pointer)(heap0 + sc->heap_size);
+  return((arg >= heap0) && (arg < heap1));
+}
+
 bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
 {
   bool result = false;
   if (!arg) return(false);
   {
     s7_pointer heap0 = *(sc->heap);
-    const s7_pointer heap1 = (s7_pointer)(heap0 + sc->heap_size);
+    s7_pointer heap1 = (s7_pointer)(heap0 + sc->heap_size);
     if ((arg >= heap0) && (arg < heap1)) return(true);
   }
 #if TRAP_SEGFAULT
@@ -5611,11 +5618,11 @@ static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, in
 }
 
 static void check_set_cdr(s7_pointer p, s7_pointer val, const char *func, int32_t line)
-{
+{ /* set-car! is a bother to check -- many calls on lists not in the heap etc */
   if ((is_immutable(p)) && (!in_heap(p)))
-    fprintf(stderr, "%s[%d]: set_cdr target is immutable and not in the heap, %p\n", func, line, p);
+    fprintf(stderr, "%s[%d]: set-cdr! target is immutable and not in the heap, %p %s\n", func, line, p, display(p));
   if ((!in_heap(p)) && (in_heap(val)))
-    fprintf(stderr, "%s[%d]: set_cdr target is not in the heap, but the new value is, %p %p\n", func, line, p, val);
+    fprintf(stderr, "%s[%d]: set-cdr! target is not in the heap, but the new value is, %p %s, %p %s\n", func, line, p, display(p), val, display(val));
   cdr(p) = val;
 }
 
@@ -38786,7 +38793,7 @@ static bool tree_set_memq_b_7pp(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
     {
       if (!has_active_methods(sc, syms))
 	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 1, syms, a_list_string);
-      return(find_and_apply_method(sc, syms, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
+      return(find_and_apply_method(sc, syms, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)) != sc->F);
     }
   if (!is_pair(tree))
     {
@@ -38794,7 +38801,7 @@ static bool tree_set_memq_b_7pp(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
       /* (define (func) (do ((i 0 (+ i 1)) (var #f)) ((= i 1) var) (set! var (tree-set-memq (list) (block))))) (func) */
       if (!has_active_methods(sc, tree))
 	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
-      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
+      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)) != sc->F);
     }
   if (is_null(syms)) return(false);
   if (sc->safety > no_safety)
@@ -38836,9 +38843,13 @@ static s7_pointer g_tree_set_memq(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer tree_set_memq_syms_direct(s7_scheme *sc, s7_pointer syms, s7_pointer tree)
 {
-  if (!is_list(tree))
-    wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
-  if (is_null(tree)) return(sc->F);
+  if (!is_pair(tree))
+    {
+      if (is_null(tree)) return(sc->F);
+      if (!has_active_methods(sc, tree))
+	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
+      return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
+    }
   if (is_quote(car(tree))) return(sc->F);
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
     error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-set-memq: tree is cyclic: ~S", 33), tree));
@@ -38905,8 +38916,9 @@ static s7_pointer g_tree_count(s7_scheme *sc, s7_pointer args)
 	  (!s7_is_integer(caddr(args))))
 	wrong_type_error_nr(sc, sc->tree_count_symbol, 3, caddr(args), sc->type_names[T_INTEGER]);
       if (is_null(tree)) return(int_zero);
-      /* TODO: method */
-      wrong_type_error_nr(sc, sc->tree_count_symbol, 2, tree, a_list_string);
+      if (!has_active_methods(sc, tree))
+	wrong_type_error_nr(sc, sc->tree_count_symbol, 2, tree, a_list_string);
+      return(find_and_apply_method(sc, tree, sc->tree_count_symbol, set_mlist_2(sc, obj, tree)));
     }
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
     error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-count: tree is cyclic: ~S", 30), tree));
@@ -79790,6 +79802,7 @@ static void op_let_2a_new(s7_scheme *sc) /* 2 vars, 1 expr in body */
   const s7_pointer code = cdr(sc->code);
   const s7_pointer a1 = opt1_pair(code); /* caar(code) */
   const s7_pointer a2 = opt2_pair(code); /* cadar(code) */
+  check_stack_size(sc); /* added 15-Jul-25 for srfi-1 filter of huge list */
   gc_protect_via_stack(sc, fx_call(sc, cdr(a1)));
   set_gc_protected2(sc, fx_call(sc, cdr(a2)));
   set_curlet(sc, inline_make_let_with_two_slots(sc, sc->curlet, car(a1), gc_protected1(sc), car(a2), gc_protected2(sc)));
@@ -96179,7 +96192,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    #define if_p_push(op) do {push_stack_no_args(sc, op, opt2_any(cdr(sc->code)));  sc->code = opt3_any(cdr(sc->code));} while (0)
 	case OP_IF_P_P:      if_p_push(OP_IF_PP); goto EVAL;
 	case OP_IF_P_N:      if_p_push(OP_IF_PN); goto EVAL;
-	case OP_IF_P_P_P:    if_p_push(OP_IF_PPP); goto EVAL;
+	case OP_IF_P_P_P:    check_stack_size(sc); if_p_push(OP_IF_PPP); goto EVAL;
 	case OP_IF_P_R:      if_p_push(OP_IF_PR); goto EVAL;
 	case OP_IF_P_N_N:    if_p_push(OP_IF_PRR); goto EVAL;
 
@@ -96872,8 +96885,8 @@ static void save_holder_data(s7_scheme *sc, s7_pointer p)
 
     case T_VECTOR:
       if (is_subvector(p)) mark_holdee(p, subvector_vector(p), NULL);
-      for (s7_int i = 0, len = vector_length(p); i < len; i++)
-	if (vector_element(p, i)) mark_holdee(p, vector_element(p, i), NULL);
+      for (s7_int i = 0, len = vector_length(p); i < len; i++)   /* this apparently can be a stack as a vector? */
+	if (s7_is_in_heap(sc, vector_element(p, i))) mark_holdee(p, vector_element(p, i), NULL);
       break;
 
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
@@ -101527,7 +101540,7 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * tree* method cases that aren't errors: t718.
+ * t874 methods, segfault memq? subvector of stack?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
