@@ -5620,7 +5620,10 @@ static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, in
 static void check_set_cdr(s7_pointer p, s7_pointer val, const char *func, int32_t line)
 { /* set-car! is a bother to check -- many calls on lists not in the heap etc */
   if ((is_immutable(p)) && (!in_heap(p)))
-    fprintf(stderr, "%s[%d]: set-cdr! target is immutable and not in the heap, %p %s\n", func, line, p, display(p));
+    {
+      fprintf(stderr, "%s[%d]: set-cdr! target is immutable and not in the heap, %p %s\n", func, line, p, display(p));
+      if (cur_sc->stop_at_error) abort();
+    }
   if ((!in_heap(p)) && (in_heap(val)))
     fprintf(stderr, "%s[%d]: set-cdr! target is not in the heap, but the new value is, %p %s, %p %s\n", func, line, p, display(p), val, display(val));
   cdr(p) = val;
@@ -6563,6 +6566,7 @@ static s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointe
 static s7_pointer find_and_apply_method(s7_scheme *sc, s7_pointer obj, s7_pointer sym, s7_pointer args) /* slower if inline */
 {
   s7_pointer func = find_method_with_let(sc, obj, sym); /* perhaps find_and_apply_c_object_method for g_c_object_let */
+  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (is_closure(func)) return(apply_method_closure(sc, func, args));
   if (func == sc->undefined) missing_method_error_nr(sc, sym, obj);
   if ((S7_DEBUGGING) && (func == global_value(sym))) {fprintf(stderr, "loop in %s?\n", __func__); if (sc->stop_at_error) abort();}
@@ -19360,7 +19364,7 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
   #define Q_lcm sc->pcl_f
 
   s7_int n = 1, d = 0;
-
+  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (!is_pair(args))
     return(int_one);
 
@@ -19467,7 +19471,8 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
 
 	default:
 	  return(method_or_bust(sc, x, sc->lcm_symbol,
-				set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->lcm_symbol, n, d), nums),
+				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) : 
+				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->lcm_symbol, n, d), nums),
 				a_rational_string, position_of(nums, args)));
 	}}
   return((d <= 1) ? make_integer(sc, n) : make_simple_ratio(sc, n, d));
@@ -19521,7 +19526,7 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 
   s7_int n = 0, d = 1;
   s7_pointer n_args;
-
+  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (!is_pair(args))       /* (gcd) */
     return(int_zero);
 
@@ -19592,7 +19597,8 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 
 	default:
 	  return(method_or_bust(sc, x, sc->gcd_symbol,
-				set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->gcd_symbol, n, d), nums),
+				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) : 
+				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->gcd_symbol, n, d), nums),
 				a_rational_string, position_of(nums, args)));
 	}}
   return((d <= 1) ? make_integer(sc, n) : make_simple_ratio(sc, n, d));
@@ -45604,6 +45610,7 @@ static s7_pointer g_hash_code(s7_scheme *sc, s7_pointer args)
       (!is_procedure(cadr(args))))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_2(sc, wrap_string(sc, "hash-code second argument (currently ignored) should be a function: ~S", 70), cadr(args)));
+  /* I think this function should not accept methods */
   code = default_hash_map[type(obj)](sc, sc->dummy_equal_hash_table, obj);
 #ifdef __clang__
   if (code < 0) code = 0;
@@ -55404,11 +55411,13 @@ static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
   if (is_safe_procedure(func))
     {
       s7_pointer arg, next_arg;
+      if (is_immutable(args))              /* (apply '(1) '(1)) where sc->t2_1 gets used in op_x_aa? */
+	args = copy_proper_list(sc, args);
       for (arg = args, next_arg = cdr(args); is_pair(cdr(next_arg)); arg = next_arg, next_arg = cdr(next_arg));
       /* the last arg is supposed to be a list, it will be spliced onto the end of the previous arg list (if any) below */
       if (!s7_is_proper_list(sc, car(next_arg))) /* (apply + #f) etc, the cycle protection here is checked in s7test */
 	apply_list_error_nr(sc, args);
-      set_cdr(arg, car(next_arg));               /* args affected, so don't depend on cdr(args) from above */
+      set_cdr(arg, car(next_arg));        /* args affected, so don't depend on cdr(args) from above */
 
       if (is_c_function(func))            /* handle in-place to get better error messages */
 	{
@@ -55441,7 +55450,7 @@ static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
    * g_apply sees the first one and thinks the lambda arg is unsafe, apply_ss sees the second and thinks it is safe (hence the list is not copied),
    * so calling sort on the first is fine, but on the second gets an immutable object error.
    */
-  sc->args = (needs_copied_args(sc->code)) ? copy_proper_list(sc, sc->args) : sc->args;
+  if (needs_copied_args(sc->code)) sc->args = copy_proper_list(sc, sc->args);
   push_stack_direct(sc, OP_APPLY);
   return(sc->nil);
 }
@@ -55464,6 +55473,7 @@ s7_pointer s7_apply_function(s7_scheme *sc, s7_pointer fnc, s7_pointer args)
 
 static s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args)
 {
+  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   push_stack_direct(sc, OP_EVAL_DONE);
   sc->code = func;
   sc->args = (needs_copied_args(sc->code)) ? copy_proper_list(sc, args) : args;
@@ -101540,7 +101550,9 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * t874 methods, segfault memq? subvector of stack?
+ * t874 methods, segfault memq? [can't repeat this!], subvector of stack?
+ *   write-char make-polar make-list, also bignum gcd lcm (and elsewhere?)
+ * add to internal debugger docs in s7-ffi.html
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star

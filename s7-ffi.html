@@ -2228,8 +2228,8 @@ about anything it doesn't expect.
 The internal debugger normally calls abort whenever it detects some error, so it's most convenient
 to run s7 in gdb if this flag is on.
 S7_DEBUGGING also provides various debugging functions that
-can be called from gdb.  By far the most useful is display.  It takes two arguments, the s7_scheme
-pointer to the currently running interpreter, and the object you want to display.  For much more
+can be called from gdb.  By far the most useful is display.  It takes one argument,
+the object you want to display.  For much more
 detail, there is object_to_let_p_p.  If you're trying to look at a scheme object and have only
 its name in scheme code, use s7_name_to_value.  heap_scan, heap_analyze, and heap holders provide
 a view of the heap.  The scheme function (*s7* 'memory-usage) might also be useful in

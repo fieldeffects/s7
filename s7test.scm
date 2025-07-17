@@ -73732,6 +73732,23 @@ hi6: (string-app...
   (test (gcd 7530699980955811472069/11935877073996486182239 96845919575610633161/68480406462161287469) 1/817373713509671731923053344199644801063091)
   (test (gcd 753110839881/1193652440098 367296043199/259717522849) 1/310012454884916918799202))
 
+(let () 
+  (define (make-gcd-lm val)
+    (openlet (inlet 'gcd (lambda (a . b)
+                           (if (not (number? a))
+			       (apply #_gcd (a 'value) b)
+			       (apply #_gcd a ((car b) 'value) (cdr b))))
+		    'value val)))
+
+  (test (gcd (make-gcd-lm 12)) 12)
+  (test (gcd (make-gcd-lm 12) 18) 6)
+  (test (gcd (make-gcd-lm 12) 18 24) 6)
+  (test (gcd 8 (make-gcd-lm 12)) 4)
+  (test (gcd 8 (make-gcd-lm 12) 14) 2)
+  (test (gcd (make-gcd-lm 12) (make-gcd-lm 18)) 6)
+  (test (gcd 1/3 (make-gcd-lm 3/4)) 1/12)
+  (test (gcd (make-gcd-lm 1/3) 3/4) 1/12)
+  (test (gcd 4 8 (make-gcd-lm 12)) 4))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -74415,6 +74432,24 @@ hi6: (string-app...
   (test (f) 0)
   (define (g) (lcm 312 0 (openlet (inlet 'rational? (lambda (a) (#_rational? 1.0))))))
   (test (g) 'error))
+
+(let ()
+  (define (make-lcm-lm val)
+    (openlet (inlet 'lcm (lambda (a . b)
+			   (if (not (number? a))
+			       (apply #_lcm (a 'value) b)
+			       (apply #_lcm a ((car b) 'value) (cdr b))))
+		    'value val)))
+
+  (test (lcm (make-lcm-lm 12)) 12)
+  (test (lcm (make-lcm-lm 12) 18) 36)
+  (test (lcm (make-lcm-lm 12) 18 24) 72)
+  (test (lcm 8 (make-lcm-lm 12)) 24)
+  (test (lcm 8 (make-lcm-lm 12) 14) 168)
+  (test (lcm (make-lcm-lm 12) (make-lcm-lm 18)) 36)
+  (test (lcm 1/3 (make-lcm-lm 3/4)) 3)
+  (test (lcm (make-lcm-lm 1/3) 3/4) 3)
+  (test (lcm 4 8 (make-lcm-lm 12)) 24))
 
 
 ;;; --------------------------------------------------------------------------------
