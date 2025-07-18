@@ -4784,12 +4784,14 @@ static volatile sig_atomic_t can_jump = 0;
 static void segv(int32_t unused) {if (can_jump) LongJmp(siglet, 1);}
 #endif
 
+#if S7_DEBUGGING
 static bool s7_is_in_heap(s7_scheme *sc, s7_pointer arg) /* for heap analysis where we only care about stuff in the heap */
 {
   s7_pointer heap0 = *(sc->heap);
   s7_pointer heap1 = (s7_pointer)(heap0 + sc->heap_size);
   return((arg >= heap0) && (arg < heap1));
 }
+#endif
 
 bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
 {
@@ -6689,7 +6691,7 @@ static bool is_eof_object_b_p(s7_pointer p) {return(p == eof_object);}
 static bool not_b_7p(s7_scheme *sc, s7_pointer p) {return(p == sc->F);}
 
 static s7_pointer g_not(s7_scheme *sc, s7_pointer args)
-{
+{ /* this doesn't need method handling */
   #define H_not "(not obj) returns #t if obj is #f, otherwise #f: (not ()) -> #f"
   #define Q_not sc->pl_bt
   return((car(args) == sc->F) ? sc->T : sc->F);
@@ -18036,9 +18038,9 @@ static s7_pointer g_make_polar(s7_scheme *sc, s7_pointer args)
   #define Q_make_polar s7_make_signature(sc, 3, sc->is_number_symbol, sc->is_real_symbol, sc->is_real_symbol)
   s7_pointer mag = car(args), ang = cadr(args);
   if (!s7_is_real(mag))
-    method_or_bust_pp(sc, mag, sc->make_polar_symbol, mag, ang, sc->type_names[T_REAL], 1);
+    return(method_or_bust_pp(sc, mag, sc->make_polar_symbol, mag, ang, sc->type_names[T_REAL], 1));
   if (!s7_is_real(ang))
-    method_or_bust_pp(sc, ang, sc->make_polar_symbol, mag, ang, sc->type_names[T_REAL], 2);
+    return(method_or_bust_pp(sc, ang, sc->make_polar_symbol, mag, ang, sc->type_names[T_REAL], 2));
   return(complex_p_pp(sc, multiply_p_pp(sc, mag, cos_p_p(sc, ang)), multiply_p_pp(sc, mag, sin_p_p(sc, ang))));
 }
 #endif
@@ -18350,9 +18352,11 @@ static s7_pointer g_atan(s7_scheme *sc, s7_pointer args)
     case T_INTEGER: case T_RATIO: case T_REAL:
       if (is_small_real(y))
 	return(make_real(sc, atan2(s7_real(x), s7_real(y))));
-#if WITH_GMP
       if (!is_real(y))
 	return(method_or_bust(sc, y, sc->atan_symbol, args, sc->type_names[T_REAL], 2));
+#if !WITH_GMP
+      return(make_real(sc, atan2(s7_real(x), real(y))));
+#else
       mpfr_set_d(sc->mpfr_1, s7_real(x), MPFR_RNDN);
       goto ATAN2_BIG_REAL;
     case T_BIG_INTEGER:
@@ -18809,7 +18813,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 	sqx = (s7_double)integer(num); /* we're trying to protect against (sqrt -9223372036854775808) where we can't negate the integer argument */
 	return(make_complex_not_0i(sc, 0.0, sqrt((s7_double)(-sqx))));
 #else
-	out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
+	out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, no_complex_numbers_string);
 #endif
       }
 
@@ -18828,7 +18832,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 #if HAVE_COMPLEX_NUMBERS
       return(make_complex(sc, 0.0, sqrt((s7_double)(-fraction(num)))));
 #else
-      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
+      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, no_complex_numbers_string);
 #endif
 
     case T_REAL:
@@ -18841,7 +18845,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 #if HAVE_COMPLEX_NUMBERS
       return(c_complex_to_s7(sc, csqrt(to_c_complex(num)))); /* sqrt(+inf.0+1.0i) -> +inf.0 */
 #else
-      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, p, no_complex_numbers_string);
+      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, no_complex_numbers_string);
 #endif
 
 #if WITH_GMP
@@ -19364,7 +19368,6 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
   #define Q_lcm sc->pcl_f
 
   s7_int n = 1, d = 0;
-  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (!is_pair(args))
     return(int_one);
 
@@ -19526,7 +19529,6 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 
   s7_int n = 0, d = 1;
   s7_pointer n_args;
-  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (!is_pair(args))       /* (gcd) */
     return(int_zero);
 
@@ -22159,7 +22161,7 @@ static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer num)
       new_cell(sc, x, T_BIG_RATIO);
       big_ratio_bgr(x) = alloc_bigrat(sc);
       add_big_ratio(sc, x);
-      mpq_inv(big_ratio(x), big_ratio(p));
+      mpq_inv(big_ratio(x), big_ratio(num));
       mpq_canonicalize(big_ratio(x));
       return(x);
     case T_BIG_REAL:
@@ -25403,12 +25405,12 @@ static s7_pointer real_part_p_p(s7_scheme *sc, s7_pointer x)
       return(x);
     case T_BIG_COMPLEX:
       {
-	s7_pointer x;
-	new_cell(sc, x, T_BIG_REAL);
-	big_real_bgf(x) = alloc_bigflt(sc);
-	add_big_real(sc, x);
-	mpc_real(big_real(x), big_complex(x), MPFR_RNDN);
-	return(x);
+	s7_pointer y;
+	new_cell(sc, y, T_BIG_REAL);
+	big_real_bgf(y) = alloc_bigflt(sc);
+	add_big_real(sc, y);
+	mpc_real(big_real(y), big_complex(x), MPFR_RNDN);
+	return(y);
       }
 #endif
     default:
@@ -25461,12 +25463,12 @@ static s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer x)
       return(real_zero);
     case T_BIG_COMPLEX:
       {
-	s7_pointer x;
-	new_cell(sc, x, T_BIG_REAL);
-	big_real_bgf(x) = alloc_bigflt(sc);
-	add_big_real(sc, x);
-	mpc_imag(big_real(x), big_complex(x), MPFR_RNDN);
-	return(x);
+	s7_pointer y;
+	new_cell(sc, y, T_BIG_REAL);
+	big_real_bgf(y) = alloc_bigflt(sc);
+	add_big_real(sc, y);
+	mpc_imag(big_real(y), big_complex(x), MPFR_RNDN);
+	return(y);
       }
 #endif
     default:
@@ -29578,7 +29580,8 @@ static s7_pointer g_set_current_error_port(s7_scheme *sc, s7_pointer args)
   const s7_pointer port = car(args);
   const s7_pointer old_port = current_error_port(sc);
   if (((is_output_port(port)) &&
-       (!port_is_closed(port))) || (port == sc->F))
+       (!port_is_closed(port))) ||
+      (port == sc->F))
     set_current_error_port(sc, port);
   else
     {
@@ -30961,22 +30964,31 @@ If the optional 'clear-port' is #t, the current string is flushed."
                                  s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol), sc->is_boolean_symbol)
   s7_pointer port;
   bool clear_port = false;
-  if (is_pair(cdr(args)))
-    {
-      s7_pointer clear = cadr(args);
-      if (!is_boolean(clear))
-	wrong_type_error_nr(sc, sc->get_output_string_symbol, 2, clear, sc->type_names[T_BOOLEAN]);
-      clear_port = (clear == sc->T);
-    }
   port = car(args);
+  if (port == sc->F)
+    {
+      s7_pointer clear;
+      if ((is_null(cdr(args))) || (is_boolean(cadr(args)))) return(nil_string);
+      clear = cadr(args);
+      if_method_exists_return_value(sc, clear, sc->get_output_string_symbol, set_mlist_2(sc, port, clear));
+      wrong_type_error_nr(sc, sc->get_output_string_symbol, 2, clear, sc->type_names[T_BOOLEAN]);
+    }
   if ((!is_output_port(port)) || (!is_string_port(port)))
     {
-      if (port == sc->F) return(nil_string);
       if_method_exists_return_value(sc, port, sc->get_output_string_symbol, args);
       wrong_type_error_nr(sc, sc->get_output_string_symbol, 1, port, wrap_string(sc, "an open string output port or #f", 32));
     }
   check_get_output_string_port(sc, port);
-
+  if (is_pair(cdr(args)))
+    {
+      s7_pointer clear = cadr(args);
+      if (!is_boolean(clear))
+	{
+	  if_method_exists_return_value(sc, clear, sc->get_output_string_symbol, set_mlist_2(sc, port, clear));
+	  wrong_type_error_nr(sc, sc->get_output_string_symbol, 2, clear, sc->type_names[T_BOOLEAN]);
+	}
+      clear_port = (clear == sc->T);
+    }
   if ((clear_port) &&
       (port_position(port) < port_data_size(port)))
     {
@@ -31269,13 +31281,6 @@ static s7_pointer write_char_p_pp(s7_scheme *sc, s7_pointer c, s7_pointer port)
   return(c);
 }
 
-static s7_pointer g_write_char(s7_scheme *sc, s7_pointer args)
-{
-  #define H_write_char "(write-char char (port (current-output-port))) writes char to the output port"
-  #define Q_write_char s7_make_signature(sc, 3, sc->is_char_symbol, sc->is_char_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
-  return(write_char_p_pp(sc, car(args), (is_pair(cdr(args))) ? cadr(args) : current_output_port(sc)));
-}
-
 static s7_pointer write_char_p_p(s7_scheme *sc, s7_pointer c)
 {
   if (!is_character(c))
@@ -31283,6 +31288,15 @@ static s7_pointer write_char_p_p(s7_scheme *sc, s7_pointer c)
   if (current_output_port(sc) == sc->F) return(c);
   port_write_character(current_output_port(sc))(sc, s7_character(c), current_output_port(sc));
   return(c);
+}
+
+static s7_pointer g_write_char(s7_scheme *sc, s7_pointer args)
+{
+  #define H_write_char "(write-char char (port (current-output-port))) writes char to the output port"
+  #define Q_write_char s7_make_signature(sc, 3, sc->is_char_symbol, sc->is_char_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
+  if (is_null(cdr(args)))
+    return(write_char_p_p(sc, car(args)));
+  return(write_char_p_pp(sc, car(args), (is_pair(cdr(args))) ? cadr(args) : current_output_port(sc)));
 }
 
 /* (with-output-to-string (lambda () (write-char #\space))) -> " "
@@ -55473,7 +55487,6 @@ s7_pointer s7_apply_function(s7_scheme *sc, s7_pointer fnc, s7_pointer args)
 
 static s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointer args)
 {
-  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   push_stack_direct(sc, OP_EVAL_DONE);
   sc->code = func;
   sc->args = (needs_copied_args(sc->code)) ? copy_proper_list(sc, args) : args;
@@ -101550,9 +101563,9 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * t874 methods, segfault memq? [can't repeat this!], subvector of stack?
- *   write-char make-polar make-list, also bignum gcd lcm (and elsewhere?)
- * add to internal debugger docs in s7-ffi.html
+ * t874 methods, segfault memq? [can't repeat this!], subvector of stack? t874->full-s7test?
+ *   symbol[no method support!] tree-memq tree-count gensym string-copy open-output-file object->string
+ * more decoded names?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star

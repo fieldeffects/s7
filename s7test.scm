@@ -6269,6 +6269,15 @@ void block_init(s7_scheme *sc)
 (test (string? "hi" "ho") 'error)
 (test (string? #\null) #f)
 
+(let ()
+  (define (make-string-lm val)
+    (openlet (inlet 'string (lambda (a . b)
+			    (if (let? a)
+				(apply #_string (a 'value) b)
+				(apply #_string a ((car b) 'value) (cdr b))))
+		    'value val)))
+  (test (string (make-string-lm #\c) #\c) "cc")
+  (test (string #\c (make-string-lm #\c)) "cc"))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -21264,6 +21273,21 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (with-output-to-string (lambda () (display _undef_))) "#_asdf")
 (test (with-output-to-string (lambda () (write _undef_))) "#_asdf")
 (test (with-output-to-string (lambda () (make-string (+ (*s7* 'max-string-length) 10)))) 'error)
+
+(let ()
+  (define (make-output-string-lm val)
+    (openlet (inlet 'get-output-string (lambda (a . b)
+				         (if (let? a)
+					     (apply #_get-output-string (a 'value) b)
+					     (apply #_get-output-string a (if (pair? b) (list ((car b) 'value)) b))))
+		    'value val)))
+
+  (call-with-output-string
+    (lambda (p)
+      (format p "asdf 32")
+      (test (get-output-string (make-output-string-lm p)) "asdf 32")
+      (test (get-output-string (make-output-string-lm p) #f) "asdf 32")
+      (test (get-output-string p (make-output-string-lm #f)) "asdf 32"))))
 
 (test (open-input-file "tools") 'error)
 (when with-system-extras
@@ -73748,7 +73772,8 @@ hi6: (string-app...
   (test (gcd (make-gcd-lm 12) (make-gcd-lm 18)) 6)
   (test (gcd 1/3 (make-gcd-lm 3/4)) 1/12)
   (test (gcd (make-gcd-lm 1/3) 3/4) 1/12)
-  (test (gcd 4 8 (make-gcd-lm 12)) 4))
+  (test (gcd 4 8 (make-gcd-lm 12)) 4)
+  (test (gcd (make-gcd-lm (make-gcd-lm 12))) 12))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -81450,6 +81475,16 @@ gmp:
  (list "hi" () (integer->char 65) #f #t '(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ 'a-symbol (cons 1 2) #(0 1 2) abs
        #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
+(let ()
+  (define (make-atan-lm val)
+    (openlet (inlet 'atan (lambda (a b)
+			    (if (let? a)
+				(#_atan (a 'value) b)
+				(#_atan a (b 'value))))
+		    'value val)))
+
+  (test (atan (make-atan-lm 1) 1) (atan 1 1))
+  (test (atan 1 (make-atan-lm 1)) (atan 1 1)))
 
 
 (let ((formulas

@@ -2240,6 +2240,28 @@ The s7 file <a href="#gdb">gdbinit</a> has a few gdb functions that might be hel
 (*s7* 'history).
 </p>
 
+<p>If you find a scheme bug in s7, and want to take a stab at tracking it down, build s7 with S7_DEBUGGING=1,
+and run the buggy code.
+The internal debugger checks nearly everything the
+interpreter does, so s7 runs 10 to 20 times slower,
+but in most cases, it will pinpoint the line where
+things unravel.  It also provides GC info about each
+cell (where it was last allocated or freed, etc)
+To get more context,
+there's also the switch in s7.c, SHOW_EVAL_OPS, which
+sends out an enormous log of the interpreter's adventures.
+Even more detailed info can be generated via the
+OPT_PRINT and DO_PRINT switches, though those are
+more oriented toward questions like "why wan't this code
+fully optimized".  I always try to save a breaking
+test case in s7test.scm,
+and then run tools/auto-tester.scm overnight.
+The auto-tester is a sort of "fuzz tester" generating billions
+of random scheme code fragments, then evaluating
+them in various contexts.
+</p>
+
+
 
 <div class="shortheader" id="cgcprotection">GC protection</div>
 
