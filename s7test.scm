@@ -3161,6 +3161,13 @@ void block_init(s7_scheme *sc)
 (test (equivalent? (vector 1 2) (byte-vector 1 2)) #t)       ; but (equivalent? (vector #\a) "a") -> #f
 (test (equivalent? (float-vector 1 2) (byte-vector 1 2)) #t) ; (equivalent? 1 1.0) -> #t
 
+(let ((f1 (open-output-file "asdf"))
+      (f2 (open-output-file "asdf")))
+  (test (equal? f1 f2) #f)
+  (test (equivalent? f1 f2) #t)
+  (close-output-port f1)
+  (close-output-port f2))
+
 (let ((str "123"))
   (let ((i1 (make-iterator str))
 	(i2 (make-iterator str)))
@@ -94443,6 +94450,53 @@ etc
 |#
 
 (set! (*s7* 'autoloading?) #t) ; t101 turns this off in one test!
+
+(when full-s7test
+  (let ((mfuncs #(* + - / < = > open-input-string cos c-pointer-weak2 int-vector directory->list write-char string-append ash float-vector substring imag-part make-string denominator get-output-string format tree-leaves signature symbol-table acos iterator-sequence exp list->string vector-set! assv round make-polar hook-functions c-pointer-type unlet quotient string->byte-vector remainder dilambda read-byte symbol->keyword bignum write-byte read-char complex string-upcase with-input-from-file reverse! port-position vector-rank with-output-to-string hash-table-key-typer exact->inexact byte-vector->string symbol-initial-value magnitude c-object-let open-output-string open-input-file peek-char substring-uncopied tree-set-memq c-pointer-info c-pointer->list string-length subvector-vector eval-string numerator atanh reverse asinh complex-vector-ref member procedure-source integer-length keyword->symbol byte-vector-ref subvector list-set! c-pointer-weak1 string->symbol symbol->string logxor string-position make-weak-hash-table make-float-vector rationalize int-vector-set! complex-vector vector-append call-with-values complex-vector-set! close-input-port make-byte-vector assoc documentation inexact->exact string-fill! call/cc call-with-output-file list->vector apply logand integer-decode-float modulo open-output-function char-downcase real-part close-output-port char->integer sqrt <= >= integer->char memq char-position angle make-int-vector newline expt float-vector-ref length hash-table-set! dynamic-wind subvector-position string->list c-object-type string->number number->string cyclic-sequences open-input-function read-line assq vector-length caadr flush-output-port caddr read port-string list-tail symbol->dynamic-value cdadr cdddr funclet port-line-number rootlet port-filename acosh string-ref current-output-port caadar caddar cdadar let-set! cdddar atan asin string->keyword byte-vector-set! let->list call-with-input-string write-string provide caaar cadar call-with-output-string hash-table-entries int-vector-ref string-set! caar cdaar cadr cddar with-output-to-file cdar cddr caaaar cadaar iterate tanh caaddr cdaaar cadddr cddaar char-upcase varlet string-downcase random-state->list current-input-port random-state cdaddr cddddr string-copy nan-payload sinh port-file random hash-table-value-typer openlet ceiling call-with-exit make-complex-vector logior open-output-file catch tan gcd car cosh max abs lcm caaadr truncate cadadr sort! cdr vector->list vector-typer make-hash-table cdaadr list-ref pair-line-number cddadr pair-filename call-with-input-file float-vector-set! with-input-from-string lognot byte-vector coverlet hash-table-ref min sin curlet memv cutlet floor current-error-port procedure-arglist log vector-dimension vector-ref vector-dimensions))
+	(args (list 1 #\c (list 1) "asdf" 'asdf #(1 2) #i(1 2) #r(1.0 2.0) #c(1+i 2-i) #u(1 2) #f #t #<eof> (hash-table 'a 1))))
+    (for-each
+     (lambda (f)
+       
+       (when (aritable? (symbol->value f) 1)
+	 (let ((error-args #f))
+	   (for-each
+	    (lambda (arg)
+	      ;; (format *stderr* "(~A ~A)~%" f arg)
+	      (let ((val1 (catch #t (lambda () ((symbol->value f) arg)) (lambda (type info) (set! error-args type) 'error)))
+		    (val2 (let ((lm (openlet (inlet f (lambda (a . b) ((symbol-initial-value f) (a 'value))) 'value arg)))) ; rest arg for make-list et al
+			    (catch #t (lambda () ((symbol->value f) lm)) (lambda (type info) (set! error-args type) 'error)))))
+		(unless (equivalent? val1 val2)
+		  (format *stderr* "(~A ~A): ~A ~A ~A~%" f arg val1 val2
+			  (if (or (eq? val1 'error)
+				  (eq? val2 'error))
+			      error-args
+			      "")))))
+	    args)))
+       
+       (when (aritable? (symbol->value f) 2)
+	 (let ((error-args #f))
+	   (for-each
+	    (lambda (arg1 arg2)
+	      ;; (format *stderr* "(~A ~A ~A)~%" f arg1 arg2)
+	      (let ((val1 (catch #t (lambda () ((symbol->value f) arg1 arg2)) (lambda (type info) (set! error-args type) 'error)))
+		    (val2 (let ((lm (openlet (inlet f (lambda (a b) ((symbol-initial-value f) (a 'value) b)) 'value arg1))))
+			    (catch #t (lambda () ((symbol->value f) lm arg2)) (lambda (type info) (set! error-args type) 'error))))
+		    (val3 (let ((lm (openlet (inlet f (lambda (a b) ((symbol-initial-value f) a (b 'value))) 'value arg2))))
+			    (catch #t (lambda () ((symbol->value f) arg1 lm)) (lambda (type info) (set! error-args type) 'error)))))
+		(unless (equivalent? val1 val2)
+		  (format *stderr* "1 (~A ~A ~A): ~A ~A ~A~%" f arg1 arg2 val1 val2
+			  (if (or (eq? val1 'error)
+				  (eq? val2 'error))
+			      error-args
+			      "")))
+		(unless (equivalent? val1 val3)
+		  (format *stderr* "2 (~A ~A ~A): ~A ~A ~A~%" f arg1 arg2 val1 val3
+			  (if (or (eq? val1 'error)
+				  (eq? val3 'error))
+			      error-args
+			      "")))))
+	    args args))))
+     mfuncs)))
 
 (let ()
   (require mockery.scm)

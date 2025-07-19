@@ -1124,8 +1124,17 @@ struct s7_scheme {
   s7_pointer curlet;
   s7_pointer args;
   opcode_t cur_op;
+
   s7_pointer value, cur_code;
   token_t tok;
+
+  s7_pointer nil;                     /* empty list */
+  s7_pointer T;                       /* #t */
+  s7_pointer F;                       /* #f */
+  s7_pointer undefined;               /* #<undefined> */
+  s7_pointer unspecified;             /* #<unspecified> */
+  s7_pointer no_value;                /* the (values) value */
+  s7_pointer unused;                  /* a marker for an unoccupied slot in sc->protected_objects (and other similar stuff) */
 
   s7_pointer stack;                   /* stack is a vector */
   uint32_t stack_size;
@@ -1155,14 +1164,6 @@ struct s7_scheme {
   s7_int *protected_objects_free_list;    /* to avoid a linear search for a place to store an object in sc->protected_objects */
   s7_int protected_objects_size, protected_setters_size, protected_setters_loc;
   s7_int protected_objects_free_list_loc;
-
-  s7_pointer nil;                     /* empty list */
-  s7_pointer T;                       /* #t */
-  s7_pointer F;                       /* #f */
-  s7_pointer undefined;               /* #<undefined> */
-  s7_pointer unspecified;             /* #<unspecified> */
-  s7_pointer no_value;                /* the (values) value */
-  s7_pointer unused;                  /* a marker for an unoccupied slot in sc->protected_objects (and other similar stuff) */
 
   s7_pointer symbol_table;
   s7_pointer rootlet, rootlet_slots, shadow_rootlet;
@@ -1241,7 +1242,7 @@ struct s7_scheme {
   s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, u1_1;
   s7_pointer elist_1, elist_2, elist_3, elist_4, elist_5, elist_6, elist_7;
   s7_pointer plist_1, plist_2, plist_2_2, plist_3, plist_4;
-  s7_pointer qlist_2, qlist_3, clist_1, clist_2, dlist_1, mlist_1, mlist_2; /* dlist|clist and ulist can't overlap */
+  s7_pointer qlist_2, qlist_3, clist_1, clist_2, dlist_1, mlist_1, mlist_2; /* dlist|clist and ulist must not overlap */
 
   Jmp_Buf *goto_start;
   bool longjmp_ok;
@@ -3821,17 +3822,17 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char
 
 #if WITH_GMP
 #define big_integer(p)                 ((T_Bgi(p))->object.number.bgi->n)
-#define big_integer_nxt(p)             (p)->object.number.bgi->nxt
-#define big_integer_bgi(p)             (p)->object.number.bgi
+#define big_integer_nxt(p)             (T_Bgi(p))->object.number.bgi->nxt
+#define big_integer_bgi(p)             (T_Bgi(p))->object.number.bgi
 #define big_ratio(p)                   ((T_Bgf(p))->object.number.bgr->q)
-#define big_ratio_nxt(p)               (p)->object.number.bgr->nxt
-#define big_ratio_bgr(p)               (p)->object.number.bgr
+#define big_ratio_nxt(p)               (T_Bgf(p))->object.number.bgr->nxt
+#define big_ratio_bgr(p)               (T_Bgf(p))->object.number.bgr
 #define big_real(p)                    ((T_Bgr(p))->object.number.bgf->x)
-#define big_real_nxt(p)                (p)->object.number.bgf->nxt
-#define big_real_bgf(p)                (p)->object.number.bgf
+#define big_real_nxt(p)                (T_Bgr(p))->object.number.bgf->nxt
+#define big_real_bgf(p)                (T_Bgr(p))->object.number.bgf
 #define big_complex(p)                 ((T_Bgz(p))->object.number.bgc->z)
-#define big_complex_nxt(p)             (p)->object.number.bgc->nxt
-#define big_complex_bgc(p)             (p)->object.number.bgc
+#define big_complex_nxt(p)             (T_Bgz(p))->object.number.bgc->nxt
+#define big_complex_bgc(p)             (T_Bgz(p))->object.number.bgc
 #endif
 
 #if S7_DEBUGGING
@@ -28501,7 +28502,7 @@ static s7_pointer g_string_copy(s7_scheme *sc, s7_pointer args)
     }
   dest = cadr(args);
   if (!is_string(dest))
-    wrong_type_error_nr(sc, sc->string_copy_symbol, 2, dest, sc->type_names[T_STRING]);
+    return(method_or_bust(sc, dest, sc->string_copy_symbol, args, sc->type_names[T_STRING], 2));
   if (is_immutable_string(dest))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't string-copy to ~S; it is immutable", 40), dest));
 
@@ -31731,7 +31732,7 @@ static block_t *full_filename(s7_scheme *sc, const char *filename)
     }
   else
     {
-      char *pwd = getcwd(NULL, 0); /* docs say this means it will return a new string of the right size */
+      char *pwd = getcwd(NULL, 0);                   /* docs say this means it will return a new string of the right size */
       const size_t pwd_len = safe_strlen(pwd);
       const size_t filename_len = safe_strlen(filename);
       const s7_int len = pwd_len + filename_len + 2; /* not 1! we need room for the '/' and the terminating 0 */
@@ -31745,8 +31746,10 @@ static block_t *full_filename(s7_scheme *sc, const char *filename)
 	  new_name[pwd_len + filename_len + 1] = '\0';
           free(pwd);
 	}
-      else /* isn't this an error? -- perhaps warn about getcwd, strerror(errno) */
+      else /* can this happen in glibc? */
 	{
+	  if (sc->safety > no_safety)
+	    s7_warn(sc, 256, "getcwd: %s\n", strerror(errno));
           memcpy((void *)new_name, (const void *)filename, filename_len);
           new_name[filename_len] = '\0';
 	}}
@@ -33700,7 +33703,7 @@ static shared_info_t *load_shared_info(s7_scheme *sc, s7_pointer top, bool stop_
 	  no_problem = false;
 	else
 	  for (; is_pair(p); p = cdr(p))
-	    if (has_structure(car(p))) {no_problem = false; break;} /* perhaps (and (length > 0)) or vector typer etc */
+	    if (has_structure(car(p))) {no_problem = false; break;} /* perhaps (and (length > 0 via sequence_is_empty)) or vector typer etc */
       if ((no_problem) &&
 	  (!is_null(p)) && (has_structure(p)))
 	no_problem = false;
@@ -49729,10 +49732,12 @@ static bool port_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_in
       return((port_position(x) == port_position(y)) &&
 	     (port_data_size(x) == port_data_size(y)) &&
 	     (local_strncmp((const char *)port_data(x), (const char *)port_data(y), (is_input_port(x)) ? port_data_size(x) : port_position(x))));
+
     case file_port:
-      return((is_input_port(x)) &&
-	     (port_position(x) == port_position(y)) &&
-	     (local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))));
+      if (!local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))) return(false);
+      if (is_input_port(x)) return(port_position(x) == port_position(y));
+      return(ftell(port_file(x)) == ftell(port_file(y)));
+
     case function_port:
       if (is_input_port(x))
 	return(port_input_function(x) == port_input_function(y));
@@ -80235,7 +80240,7 @@ static void check_letrec(s7_scheme *sc, bool letrec)
 
       if (!is_pair(cdr(var)))                /* (letrec ((x . 1))...) */
 	{
-	  if (is_null(cdr(var)))             /* (letrec ((x)) x) -- perhaps this is legal? */
+	  if (is_null(cdr(var)))             /* (letrec ((x)) x) */
 	    syntax_error_with_caller_nr(sc, "~A: variable declaration has no value?: ~A", 42, caller, var);
 	  syntax_error_with_caller_nr(sc, "~A: variable declaration is not a proper list?: ~A", 50, caller, var);
 	}
@@ -98456,23 +98461,25 @@ static void init_starlet_immutable_field(void)
 
 static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
 {
-  if (p == sc->value)               return("sc->value");
-  if (p == sc->args)                return("sc->args");
-  if (p == sc->code)                return("sc->code");
-  if (p == sc->cur_code)            return("sc->cur_code");
-  if (p == sc->curlet)              return("sc->curlet");
+  if (p == sc->value)               return("s7->value");
+  if (p == sc->args)                return("s7->args");
+  if (p == sc->code)                return("s7->code");
+  if (p == sc->cur_code)            return("s7->cur_code");
+  if (p == sc->curlet)              return("s7->curlet");
   if (p == sc->nil)                 return("()");
   if (p == sc->T)                   return("#t");
   if (p == sc->F)                   return("#f");
-  if (p == eof_object)              return("eof_object");
-  if (p == sc->undefined)           return("undefined");
-  if (p == sc->unspecified)         return("unspecified");
+  if (p == eof_object)              return("#<eof>");
+  if (p == sc->undefined)           return("#<undefined>");
+  if (p == sc->unspecified)         return("#<unspecified>");
+#if S7_DEBUGGING
   if (p == sc->no_value)            return("no_value");
+#endif
   if (p == sc->unused)              return("#<unused>");
-  if (p == sc->symbol_table)        return("symbol_table");
+  if (p == sc->symbol_table)        return("s7->symbol_table");
   if (p == sc->rootlet)             return("rootlet");
-  if (p == sc->starlet)             return("*s7*"); /* this is the function */
-  if (p == sc->owlet)               return("owlet");
+  if (p == sc->starlet)             return("*s7*");   /* this is the function */
+  if (p == sc->owlet)               return("owlet");  /* is this possible? */
   if (p == sc->standard_input)      return("*stdin*");
   if (p == sc->standard_output)     return("*stdout*");
   if (p == sc->standard_error)      return("*stderr*");
@@ -101500,31 +101507,31 @@ int main(int argc, char **argv)
  * thook       7651   ----   2030   1731   1742
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1830
- * s7test             1831   1829   1849   1892
+ * s7test             1831   1829   1849   1901
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   1995
- * tread              2421   2408   2241   2249
+ * dup                3788   2239   2012   1998
+ * tread              2421   2408   2241   2255
  * tcopy              5546   2375   2352   2358
  * tload                     2404   2506   2467
  * trclo       8248   2782   2634   2499   2490
- * fbench      2933   2583   2430   2536   2529
- * tmat               3042   2578   2522   2625
+ * fbench      2933   2583   2430   2536   2543 [lookup_slot_from, "inline" ignored?]
+ * tmat               3042   2578   2522   2627
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3183
- * tobj               3970   3577   3434   3429
+ * tobj               3970   3577   3434   3432
  * teq                4045   3486   3556   3557
  * tmac               4373   4193   4024   3946
- * tcomplex           3869   3844   4215   4204
- * tcase              4793   4430   4376   4382
+ * tcomplex           3869   3844   4215   4211
+ * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4358
- * tlet        11.0   6974   5980   4470   4465
+ * tlet        11.0   6974   5980   4470   4477
  * tfft               7729   4476   4538   4585
  * tshoot             5447   5055   4833   4827
  * tstar              7121   5565   5237   5243
- * tnum               6013   5396   5402   5380
- * concordance 10.0   6095   5165   5345   5402
+ * tnum               6013   5396   5402   5392
+ * concordance 10.0   6095   5165   5345   5417
  * tlist       9219   7546   6240   5770   5791
  * tari        14.3   12.5   6662   6292   5996
  * trec        19.6   6980   6656   6015   6074
@@ -101532,20 +101539,20 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6280
  * tleft       12.2   9753   7331   6393   6407
  * tmisc                     7614   7130   7126
- * tgc                10.4   7579   7619   7634
+ * tgc                10.4   7579   7619   7650
  * tclo               8025   8809   7627   7653
  * tlamb                     8003   7920   7915
  * tform                     9992   9626   9029
  * thash              11.7   9479   9283   9203
- * cb          12.9   11.0   9564   9657   9663
+ * cb          12.9   11.0   9564   9657   9673
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
  * tall        15.9   15.6   15.6   15.1   15.1
- * timp               24.4   19.6   15.5   15.5
+ * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.3
- * sg                        55.8   55.3   55.3
- * tbig              175.8  148.1  145.5  145.1
+ * calls              37.5   37.5   37.1   37.4
+ * sg                        55.8   55.3   55.5
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
@@ -101563,9 +101570,6 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * t874 methods, segfault memq? [can't repeat this!], subvector of stack? t874->full-s7test?
- *   symbol[no method support!] tree-memq tree-count gensym string-copy open-output-file object->string
- * more decoded names?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
