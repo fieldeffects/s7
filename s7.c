@@ -26157,7 +26157,7 @@ static s7_pointer g_logior(s7_scheme *sc, s7_pointer args)
 #endif
       if (!is_t_integer(car(x)))
 	return(method_or_bust(sc, car(x), sc->logior_symbol,
-			      (result == 0) ? x : set_ulist_1(sc, make_integer(sc, result), x),
+			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x),
 			      sc->type_names[T_INTEGER], position_of(x, args)));
       result |= integer(car(x));
     }
@@ -26229,7 +26229,7 @@ static s7_pointer g_logxor(s7_scheme *sc, s7_pointer args)
 #endif
       if (!is_t_integer(car(x)))
 	return(method_or_bust(sc, car(x), sc->logxor_symbol,
-			      (result == 0) ? x : set_ulist_1(sc, make_integer(sc, result), x),
+			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x), /* not (result == 0), (logxor 1 1) is 0 */
 			      sc->type_names[T_INTEGER], position_of(x, args)));
       result ^= integer(car(x));
     }
@@ -26292,7 +26292,7 @@ static s7_pointer g_logand(s7_scheme *sc, s7_pointer args)
 #endif
       if (!is_t_integer(car(x)))
 	return(method_or_bust(sc, car(x), sc->logand_symbol,
-			      (result == -1) ? x : set_ulist_1(sc, make_integer(sc, result), x),
+			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x),
 			      sc->type_names[T_INTEGER], position_of(x, args)));
       result &= integer(car(x));
     }
@@ -28513,7 +28513,7 @@ static s7_pointer g_string_copy(s7_scheme *sc, s7_pointer args)
   else
     {
       if (!s7_is_integer(car(p)))
-	wrong_type_error_nr(sc, sc->string_copy_symbol, 3, car(p), sc->type_names[T_INTEGER]);
+	return(method_or_bust(sc, car(p), sc->string_copy_symbol, args, sc->type_names[T_STRING], 3));
       start = s7_integer_clamped_if_gmp(sc, car(p));
       if (start < 0) start = 0;
       p = cdr(p);
@@ -28522,7 +28522,7 @@ static s7_pointer g_string_copy(s7_scheme *sc, s7_pointer args)
       else
 	{
 	  if (!s7_is_integer(car(p)))
-	    wrong_type_error_nr(sc, sc->string_copy_symbol, 4, car(p), sc->type_names[T_INTEGER]);
+	    return(method_or_bust(sc, car(p), sc->string_copy_symbol, args, sc->type_names[T_STRING], 4));
 	  end = s7_integer_clamped_if_gmp(sc, car(p));
 	  if (end < 0) end = start;
 	}}
@@ -32531,6 +32531,8 @@ static s7_pointer g_call_with_input_file(s7_scheme *sc, s7_pointer args)
   const s7_pointer str = car(args), proc = cadr(args);
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->call_with_input_file_symbol, args, sc->type_names[T_STRING], 1));
+  if (!is_procedure(proc))
+    if_method_exists_return_value(sc, proc, sc->call_with_input_file_symbol, args);
   if (!s7_is_aritable(sc, proc, 1))
     wrong_type_error_nr(sc, sc->call_with_input_file_symbol, 2, proc,
 			wrap_string(sc, "a procedure of one argument (the port)", 38));
@@ -49736,8 +49738,11 @@ static bool port_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_in
     case file_port:
       if (!local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))) return(false);
       if (is_input_port(x)) return(port_position(x) == port_position(y));
+#if MS_WINDOWS
+      return(false);
+#else
       return(ftell(port_file(x)) == ftell(port_file(y)));
-
+#endif
     case function_port:
       if (is_input_port(x))
 	return(port_input_function(x) == port_input_function(y));
