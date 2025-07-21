@@ -40282,7 +40282,7 @@ If 'func' is a function of 2 arguments, it is used for the comparison instead of
        *   assoc point, leaving the op_eval_done on the stack, causing s7 to quit.
        */
       if (type(eq_func) < T_CONTINUATION)
-	return(method_or_bust_p(sc, eq_func, sc->assoc_symbol, a_procedure_string));
+	return(method_or_bust_ppp(sc, eq_func, sc->assoc_symbol, car(args), lst, eq_func, a_procedure_string, 3));
       if (!s7_is_aritable(sc, eq_func, 2))
 	wrong_type_error_nr(sc, sc->assoc_symbol, 3, eq_func, an_eq_func_string);
       if (is_null(lst)) return(sc->F);
@@ -44874,9 +44874,11 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->sort_symbol, 1, data, a_sequence_string);
   if (is_immutable(data))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->sort_symbol, data));
+  if (is_let(data))
+    if_method_exists_return_value(sc, data, sc->sort_symbol, args);
 
   if (type(lessp) <= T_GOTO)
-    wrong_type_error_nr(sc, sc->sort_symbol, 2, lessp, a_normal_procedure_string);
+    return(method_or_bust(sc, lessp, sc->sort_symbol, args, a_procedure_string, 2));
   if (!s7_is_aritable(sc, lessp, 2))
     wrong_type_error_nr(sc, sc->sort_symbol, 2, lessp, an_eq_func_string);
   if ((is_any_macro(lessp)) && (!is_c_macro(lessp)))
@@ -101574,12 +101576,13 @@ int main(int argc, char **argv)
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
+ * doc method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  * can start/end args be keyword/val? start_and_end 28297
- *   affects substring, subvector, string->list, vector->list, fill!, copy, write-string [object->list?]: complicated code.
+ *   affects substring, subvector, string->list, vector->list, fill!, copy, write-string [object->list?]: complicated code: C-side define* is too hard to write
  *
  * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough -ldl -lm -Wl,-export-dynamic
  */

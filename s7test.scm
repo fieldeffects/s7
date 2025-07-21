@@ -10975,6 +10975,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (catch #t (lambda () (assoc 1 (list (list 3 2) (list 2)) (lambda (a b) (catch #t 1 cons)))) (lambda args 'error)) 'error)
 (test (catch #t (lambda () (member 1 (list 3 2) (lambda (a b) (catch #t 1 cons)))) (lambda args 'error)) 'error)
 
+(test (assoc 1.5 () (openlet (inlet 'value eq? 'assoc (lambda (a b c) (#_assoc a b (c 'value)))))) #f)
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; memq
@@ -44563,6 +44565,9 @@ who says the continuation has to restart the map from the top?
       (sort! v <)
       (if (not (apply < (vector->list v)))
 	  (format #t ";(sort! ~A <) -> ~A?" v1 v)))))
+
+(test (sort! #i(2 1) (openlet (inlet 'value < 'sort! (lambda (a b) (#_sort! a (b 'value)))))) #(1 2))
+(test (sort! (openlet (inlet 'value () 'sort! (lambda (a b) (#_sort! (a 'value) b)))) +) ())
 
 (test (sort!) 'error)
 (test (sort! '(1 2 3) < '(3 2 1)) 'error)
@@ -94492,7 +94497,7 @@ etc
 
 (when full-s7test
   (let ((mfuncs #(* + - / < = > <= >= min max open-input-string cos c-pointer-weak2 int-vector directory->list write-char string-append ash float-vector substring imag-part make-string denominator get-output-string format tree-leaves signature symbol-table acos iterator-sequence exp list->string vector-set! assv round make-polar c-pointer-type unlet quotient string->byte-vector remainder read-byte symbol->keyword bignum write-byte read-char complex string-upcase with-input-from-file reverse! port-position vector-rank with-output-to-string hash-table-key-typer exact->inexact byte-vector->string symbol-initial-value magnitude c-object-let open-output-string open-input-file peek-char substring-uncopied tree-set-memq c-pointer-info c-pointer->list string-length subvector-vector eval-string numerator atanh reverse asinh complex-vector-ref procedure-source integer-length keyword->symbol byte-vector-ref subvector list-set! c-pointer-weak1 string->symbol symbol->string logxor string-position make-weak-hash-table make-float-vector rationalize int-vector-set! complex-vector vector-append complex-vector-set! close-input-port make-byte-vector assoc documentation inexact->exact string-fill! call-with-output-file list->vector logand integer-decode-float modulo open-output-function char-downcase real-part close-output-port char->integer sqrt integer->char char-position angle make-int-vector newline expt float-vector-ref length hash-table-set! dynamic-wind subvector-position string->list c-object-type string->number number->string cyclic-sequences open-input-function read-line assq vector-length caadr flush-output-port caddr read port-string list-tail symbol->dynamic-value cdadr cdddr funclet port-line-number rootlet port-filename acosh string-ref current-output-port caadar caddar cdadar cdddar atan asin string->keyword byte-vector-set! let->list call-with-input-string write-string provide caaar cadar call-with-output-string hash-table-entries int-vector-ref string-set! caar cdaar cadr cddar with-output-to-file cdar cddr caaaar cadaar iterate tanh caaddr cdaaar cadddr cddaar char-upcase string-downcase random-state->list current-input-port random-state cdaddr cddddr string-copy nan-payload sinh port-file hash-table-value-typer openlet ceiling make-complex-vector logior open-output-file catch tan gcd car cosh abs lcm caaadr truncate cadadr sort! cdr vector->list vector-typer make-hash-table cdaadr list-ref pair-line-number cddadr pair-filename call-with-input-file float-vector-set! with-input-from-string lognot byte-vector coverlet hash-table-ref sin curlet floor current-error-port procedure-arglist log vector-dimension vector-ref vector-dimensions))
-	(args (list 1 #\c (list 1) "asdf" 'asdf :asdf #(1 2) #i(1 2) #r(1.0 2.0) #c(1+i 2-i) #u(1 2) #f #t #<eof> 
+	(args (list 1 #\c (list 1) "asdf" 'asdf :asdf #(1 2) #i(1 2) #r(1.0 2.0) #c(1+i 2-i) #u(1 2) #f #t #<eof> () eq?
 		    (hash-table 'a 1) 1.5 2/3 1+i when abs quasiquote (inlet 'a 1) + (lambda (x) x) (macro (x) `(list ,x)) :readable)))
     (define (trunc obj)
       (let ((str (object->string obj)))
@@ -94547,7 +94552,7 @@ etc
 	    args)))
 
        (when (and (aritable? fval 3) 
-		  (not (memq f '(catch make-hash-table make-weak-hash-table varlet vector-set! hash-table-set! cutlet -))))  ; - requires special negation handling
+		  (not (memq f '(catch make-hash-table make-weak-hash-table varlet vector-set! hash-table-set! list-set! cutlet -))))  ; - requires special negation handling
 	 (let ((error-args1 #f)
 	       (error-info1 #f)
 	       (error-args2 #f)
