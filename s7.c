@@ -1364,7 +1364,7 @@ struct s7_scheme {
              macro_symbol, macro_star_symbol, magnitude_symbol,
              make_byte_vector_symbol, make_complex_vector_symbol, make_float_vector_symbol, make_hash_table_symbol,
              make_weak_hash_table_symbol, make_int_vector_symbol, make_iterator_symbol, make_list_symbol, make_string_symbol,
-             make_vector_symbol, map_symbol, max_symbol, member_symbol, memq_symbol, memv_symbol, min_symbol, modulo_symbol, multiply_symbol,
+             make_vector_symbol, map_symbol, max_symbol, member_symbol, memq_symbol, memv_symbol, min_symbol, modulo_symbol, multiply_symbol, mutable_symbol,
              name_symbol, nan_symbol, nan_payload_symbol, newline_symbol, not_symbol, number_to_string_symbol, numerator_symbol,
              object_to_string_symbol, object_to_let_symbol, open_input_file_symbol, open_input_function_symbol, open_input_string_symbol,
              open_output_file_symbol, open_output_function_symbol, open_output_string_symbol, openlet_symbol, outlet_symbol, owlet_symbol,
@@ -2438,6 +2438,7 @@ static void init_types(void)
 #define is_immutable_string(p)         has_mid_type_bit(T_Str(p), T_MID_IMMUTABLE)
 #define is_immutable_hash_table(p)     has_mid_type_bit(T_Hsh(p), T_MID_IMMUTABLE)
 #define is_immutable_let(p)            has_mid_type_bit(T_Let(p), T_MID_IMMUTABLE)
+#define set_mutable(p)                 clear_mid_type_bit(T_Exs(p), T_MID_IMMUTABLE)
 /* T_IMMUTABLE is compatible with T_MUTABLE -- the latter is an internal bit for locally mutable numbers */
 
 #define T_FULL_ALLOW_OTHER_KEYS        (1 << (16 + 9))
@@ -6814,10 +6815,8 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
   s7_pointer s7_immutable(s7_pointer obj) {return(s7_set_immutable(cur_sc, obj));}
 #endif
 
-static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_immutable_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 {
-  #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
-  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
   const s7_pointer obj = car(args);
   if (is_symbol(obj))
     {
@@ -6829,7 +6828,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	    {
 	      s7_pointer new_let = find_let(sc, let);
 	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, sc->immutable_symbol, let, new_let, 2, args);
+		find_let_error_nr(sc, caller, let, new_let, 2, args);
 	      let = new_let;
 	    }
 	  slot = symbol_to_local_slot(sc, (is_keyword(obj)) ? keyword_symbol(obj) : obj, let); /* different from immutable? */
@@ -6844,9 +6843,25 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
       return(obj);  /* symbol is not set immutable ? */
     }
   if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
-    wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
-  set_immutable(obj);
+    wrong_type_error_nr(sc, caller, 2, cadr(args), a_let_string);
+  if (caller == sc->immutable_symbol)
+    set_immutable(obj);
+  else set_mutable(obj);
   return(obj);
+}
+
+static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
+{
+  #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
+  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
+  return(g_immutable_1(sc, sc->immutable_symbol, args));
+}
+
+static s7_pointer g_mutable(s7_scheme *sc, s7_pointer args)
+{
+  #define H_mutable "(mutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can be changed. obj is returned."
+  #define Q_mutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
+  return(g_immutable_1(sc, sc->mutable_symbol, args));
 }
 
 /* there's no way to make a slot setter (as setter) immutable (t_multiform as bit) */
@@ -43475,8 +43490,10 @@ static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 	  if (!is_any_closure(typer))
 	    wrong_type_error_nr(sc, sc->vector_typer_symbol, 2, typer, wrap_string(sc, "a built-in procedure, a closure, #f or #t", 41));
 	  if (!is_symbol(find_closure(sc, typer, closure_let(typer))))
-	    wrong_type_error_nr(sc, sc->vector_typer_symbol, 2, typer, wrap_string(sc, "a named function", 16));
-	  /* the name is needed primarily by the error handler: "vector-set! second argument, ..., is a ... but should be a <...>" */
+	    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "can't set! vector-typer to ~A because it has no name", 52), typer));
+	  /* better would be sc->curlet: (let ((<typer-name> ...) (v (vector...))) etc), but that segfaults later
+	   *   because typed_vector_typer_name calls find_closure with closure_let(typer)
+	   */
 	}
       set_typed_vector(vec);
       typed_vector_set_typer(vec, typer);
@@ -99984,8 +100001,8 @@ static void init_rootlet(s7_scheme *sc)
   sc->symbol_to_value_symbol =       defun("symbol->value",	symbol_to_value,	1, 1, false);
   sc->symbol_to_dynamic_value_symbol = defun("symbol->dynamic-value", symbol_to_dynamic_value, 1, 0, false);
   sc->symbol_initial_value_symbol =  defun("symbol-initial-value", symbol_initial_value, 1, 0, false);
-  sc->immutable_symbol =             semisafe_defun("immutable!",immutable,		1, 1, false); /* was unsafe 29-Mar-25 */
-  set_func_is_definer(sc->immutable_symbol);
+  sc->mutable_symbol =               semisafe_defun("mutable!", mutable,		1, 1, false); set_func_is_definer(sc->mutable_symbol);
+  sc->immutable_symbol =             semisafe_defun("immutable!",immutable,		1, 1, false); set_func_is_definer(sc->immutable_symbol);
   sc->is_immutable_symbol =          defun("immutable?",	is_immutable,		1, 1, false); /* added optional let arg 13-Oct-23 */
   sc->is_constant_symbol =           defun("constant?",	        is_constant,		1, 0, false);
   sc->string_to_keyword_symbol =     defun("string->keyword",	string_to_keyword,      1, 0, false); /* keyword->string is symbol->string */
@@ -101576,8 +101593,10 @@ int main(int argc, char **argv)
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * c-object throughout *.html needs rewrite and the rest as well
- * doc method sig match?
+ * doc: belabor method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ * doc/test/lint? mutable!, what happens with define-constant -- no effect but no error either.
+ * doc: t873 immutable/typer stuff, t874 follow-up
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
