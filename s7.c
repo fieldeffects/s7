@@ -5995,7 +5995,7 @@ static s7_pointer wrap_mutable_integer(s7_scheme *sc, s7_int x) /* wrap_integer 
 {
   s7_pointer wrapped_int = car(sc->integer_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(wrapped_int) & (~T_GC_MARK)) != (T_INTEGER | T_IMMUTABLE | T_UNHEAP | T_MUTABLE))
+  if ((full_type(wrapped_int) & (~T_GC_MARK)) != (T_INTEGER | T_UNHEAP))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_int));
   sc->integer_wrapper_allocs++;
 #endif
@@ -6014,7 +6014,7 @@ static s7_pointer wrap_real(s7_scheme *sc, s7_double x)
 {
   s7_pointer wrapped_real = car(sc->real_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(wrapped_real) & (~T_GC_MARK)) != (T_REAL | T_IMMUTABLE | T_UNHEAP | T_MUTABLE))
+  if ((full_type(wrapped_real) & (~T_GC_MARK)) != (T_REAL | T_UNHEAP))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_real));
   sc->real_wrapper_allocs++;
 #endif
@@ -6028,7 +6028,7 @@ static s7_pointer wrap_complex(s7_scheme *sc, s7_double rl, s7_double im)
 {
   s7_pointer wrapped_complex = car(sc->complex_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(wrapped_complex) & (~T_GC_MARK)) != (T_COMPLEX | T_IMMUTABLE | T_UNHEAP | T_MUTABLE))
+  if ((full_type(wrapped_complex) & (~T_GC_MARK)) != (T_COMPLEX | T_UNHEAP))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_complex));
   sc->complex_wrapper_allocs++;
 #endif
@@ -6839,7 +6839,11 @@ static s7_pointer g_immutable_1(s7_scheme *sc, s7_pointer caller, s7_pointer arg
 	  slot = s7_slot(sc, obj);
 	}
       if (is_slot(slot))
-	set_immutable_slot(slot);
+	{
+	  if (caller == sc->immutable_symbol)
+	    set_immutable_slot(slot);
+	  else set_mutable(slot);
+	}
       return(obj);  /* symbol is not set immutable ? */
     }
   if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
@@ -12258,7 +12262,7 @@ s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_poin
 {
   s7_pointer new_cptr = car(sc->c_pointer_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(new_cptr) & (~T_GC_MARK)) != (T_C_POINTER | T_IMMUTABLE | T_UNHEAP)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, new_cptr));
+  if ((full_type(new_cptr) & (~T_GC_MARK)) != (T_C_POINTER | T_UNHEAP)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, new_cptr));
   sc->c_pointer_wrapper_allocs++;
 #endif
   sc->c_pointer_wrappers = cdr(sc->c_pointer_wrappers);
@@ -14312,7 +14316,7 @@ static s7_pointer make_mutable_integer(s7_scheme *sc, s7_int n)
 #endif
 {
   s7_pointer new_int;
-  new_cell(sc, new_int, T_INTEGER | T_MUTABLE | T_IMMUTABLE);
+  new_cell(sc, new_int, T_INTEGER | T_MUTABLE);
 #if S7_DEBUGGING
   new_int->carrier_line = __LINE__;
   new_int->gc_line = line;
@@ -14335,7 +14339,7 @@ s7_pointer s7_make_real(s7_scheme *sc, s7_double n)
 static s7_pointer make_mutable_real_1(s7_scheme *sc, s7_double n, const char *func, int line)
 {
   s7_pointer x;
-  new_cell(sc, x, T_REAL | T_MUTABLE | T_IMMUTABLE);
+  new_cell(sc, x, T_REAL | T_MUTABLE);
   x->carrier_line = __LINE__;
   x->gc_line = line;
   x->gc_func = func;
@@ -14349,7 +14353,7 @@ static s7_pointer make_mutable_real_1(s7_scheme *sc, s7_double n, const char *fu
 s7_pointer s7_make_mutable_real(s7_scheme *sc, s7_double n)
 {
   s7_pointer x;
-  new_cell(sc, x, T_REAL | T_MUTABLE | T_IMMUTABLE);
+  new_cell(sc, x, T_REAL | T_MUTABLE);
   set_real(x, n);
   return(x);
 }
@@ -14374,7 +14378,7 @@ s7_pointer s7_make_complex(s7_scheme *sc, s7_double a, s7_double b)
 static s7_pointer make_mutable_complex(s7_scheme *sc, s7_double rl, s7_double im)
 {
   s7_pointer x;
-  new_cell(sc, x, T_COMPLEX | T_MUTABLE | T_IMMUTABLE); /* do we need to change to real if imag==0? */
+  new_cell(sc, x, T_COMPLEX | T_MUTABLE); /* do we need to change to real if imag==0? */
   set_real_part(x, rl);
   set_imag_part(x, im);
   return(x);
@@ -27743,7 +27747,7 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
 {
   const s7_pointer temp_str = car(sc->string_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(temp_str) & (~T_GC_MARK)) != (T_STRING | T_IMMUTABLE | T_UNHEAP | T_SAFE_PROCEDURE))
+  if ((full_type(temp_str) & (~T_GC_MARK)) != (T_STRING | T_UNHEAP | T_SAFE_PROCEDURE))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str));
   sc->string_wrapper_allocs++;
 #endif
@@ -35190,8 +35194,9 @@ static const char *hash_table_typer_name(s7_scheme *sc, s7_pointer typer)
   if (is_boolean(typer)) return("#t");
   if (typer == sc->unused) return("#<unused>"); /* mapper can be sc->unused briefly */
   sym = find_closure(sc, typer, closure_let(typer));
-  if (is_null(sym)) return(NULL);
-  return(symbol_name(sym));
+  if (!is_symbol(sym))
+    sym = find_closure(sc, typer, sc->curlet);
+  return((is_symbol(sym)) ? symbol_name(sym) : NULL); /* see below in hash_table_procedures_to_port */
 }
 
 static void hash_typers_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port)
@@ -41073,8 +41078,13 @@ static s7_pointer t_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_
 
 static s7_pointer typed_vector_typer_symbol(s7_scheme *sc, s7_pointer vec)
 {
-  s7_pointer typer = typed_vector_typer(vec);
-  return((is_c_function(typer)) ? c_function_symbol(typer) : find_closure(sc, typer, closure_let(typer)));
+  s7_pointer typer_name, typer = typed_vector_typer(vec);
+  if (is_c_function(typer))
+    return(c_function_symbol(typer));
+  typer_name = find_closure(sc, typer, sc->curlet);
+  if (!is_symbol(typer_name))
+    typer_name = find_closure(sc, typer, closure_let(typer));
+  return((is_symbol(typer_name)) ? typer_name : sc->anon_symbol);
 }
 
 static const char *typed_vector_typer_name(s7_scheme *sc, s7_pointer vec)
@@ -43487,13 +43497,14 @@ static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 	check_vector_typer_c_function(sc, sc->vector_typer_symbol, typer); /* this is just error checking */
       else
 	{
+	  s7_pointer typer_name;
 	  if (!is_any_closure(typer))
 	    wrong_type_error_nr(sc, sc->vector_typer_symbol, 2, typer, wrap_string(sc, "a built-in procedure, a closure, #f or #t", 41));
-	  if (!is_symbol(find_closure(sc, typer, closure_let(typer))))
+	  typer_name = find_closure(sc, typer, sc->curlet);
+	  if (!is_symbol(typer_name))
+	    typer_name = find_closure(sc, typer, closure_let(typer));
+	  if (!is_symbol(typer_name))
 	    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "can't set! vector-typer to ~A because it has no name", 52), typer));
-	  /* better would be sc->curlet: (let ((<typer-name> ...) (v (vector...))) etc), but that segfaults later
-	   *   because typed_vector_typer_name calls find_closure with closure_let(typer)
-	   */
 	}
       set_typed_vector(vec);
       typed_vector_set_typer(vec, typer);
@@ -45527,11 +45538,16 @@ static void check_hash_table_typer(s7_scheme *sc, s7_pointer caller, s7_pointer 
     }
   else
     {
+      s7_pointer typer_name;
       if (!is_any_closure(typer))
 	wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a built-in procedure, a closure or #t", 37));
-      if (!is_symbol(find_closure(sc, typer, closure_let(typer))))
-	wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a named function", 16));
-    }
+      typer_name = find_closure(sc, typer, closure_let(typer));
+      if (!is_symbol(typer_name))
+	{
+	  typer_name = find_closure(sc, typer, sc->curlet);
+	  if (!is_symbol(typer_name))
+	    wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a named function", 16));
+	}}
   if (!s7_is_aritable(sc, typer, 1))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_3(sc, wrap_string(sc, "~A: the second argument, ~S, (the type checker) should accept one argument", 74), caller, typer));
@@ -47128,9 +47144,15 @@ static void hash_table_set_default_checker(s7_pointer table, uint8_t typ)
 
 static s7_pointer hash_table_typer_symbol(s7_scheme *sc, s7_pointer typer)
 {
+  s7_pointer typer_name;
   if (typer == sc->T)
     return(sc->T);
-  return((is_c_function(typer)) ? c_function_symbol(typer) : find_closure(sc, typer, closure_let(typer)));
+  if (is_c_function(typer))
+    return(c_function_symbol(typer));
+  typer_name = find_closure(sc, typer, closure_let(typer));
+  if (!is_symbol(typer_name))
+    typer_name = find_closure(sc, typer, sc->curlet);
+  return((is_symbol(typer_name)) ? typer_name : sc->anon_symbol);
 }
 
 static void check_hash_types(s7_scheme *sc, s7_pointer table, s7_pointer key, s7_pointer value)
@@ -99487,7 +99509,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->integer_wrappers, qp = sc->integer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_INTEGER | T_IMMUTABLE | T_MUTABLE | T_UNHEAP;  /* mutable to turn off set_has_number_name (see set_number_name) */
+      full_type(p) = T_INTEGER | T_UNHEAP;
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -99500,7 +99522,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->real_wrappers, qp = sc->real_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_REAL | T_IMMUTABLE | T_MUTABLE | T_UNHEAP;
+      full_type(p) = T_REAL | T_UNHEAP;
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -99513,7 +99535,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->complex_wrappers, qp = sc->complex_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_COMPLEX | T_IMMUTABLE | T_MUTABLE | T_UNHEAP;
+      full_type(p) = T_COMPLEX | T_UNHEAP;
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -99527,7 +99549,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_STRING | T_IMMUTABLE | T_SAFE_PROCEDURE | T_UNHEAP;
+      full_type(p) = T_STRING | T_SAFE_PROCEDURE | T_UNHEAP;
       string_block(p) = NULL;
       string_value(p) = NULL;
       string_length(p) = 0;
@@ -99540,7 +99562,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->c_pointer_wrappers, qp = sc->c_pointer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_C_POINTER | T_IMMUTABLE | T_UNHEAP;
+      full_type(p) = T_C_POINTER | T_UNHEAP;
       c_pointer(p) = NULL;
       c_pointer_type(p) = sc->F;
       c_pointer_info(p) = sc->F;
@@ -101071,7 +101093,7 @@ s7_scheme *s7_init(void)
                                 (apply lambda* hook-args                                                  \n\
                                   '((let ((result #<unspecified>))                                        \n\
                                       (let ((hook (openlet (sublet (curlet) 'let-ref-fallback #<undefined>)))) \n\
-                                        (for-each (lambda (func) (func hook)) body)                        \n\
+                                        (for-each (lambda (func) (func hook)) body)                       \n\
                                         result))))))))");
   /* (procedure-source (make-hook 'x 'y)): (lambda* (x y) (let ((result #<unspecified>)) ... result)), see stuff.scm for commentary
    * '((when (pair? body) ...) at start might be a good idea -- depends on how often an empty hook is called
@@ -101595,8 +101617,9 @@ int main(int argc, char **argv)
  * c-object throughout *.html needs rewrite and the rest as well
  * doc: belabor method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- * doc/test/lint? mutable!, what happens with define-constant -- no effect but no error either.
- * doc: t873 immutable/typer stuff, t874 follow-up
+ *   there's room for int32_t in cell func
+ * s7test hash typers with curlet case, check doc type-names
+ * mutable!->levenshtein table? need doc/test/lint/error checks for this as well, and does it actually make any sense?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star

@@ -28,6 +28,7 @@
 (define with-windows (provided? 'windows))
 (define immutable-unquote (provided? 'immutable-unquote))
 (define with-system-extras (provided? 'system-extras))
+(define s7-debugging (provided? 'debugging))
 
 (unless (defined? 's7test-exits)
   (define s7test-exits #t)) ; use (with-let (rootlet) (define s7test-exits #f)) if using repl
@@ -1662,7 +1663,7 @@ void block_init(s7_scheme *sc)
 ")))
 
   (when with-system-extras
-  (let ((flags (string-append (if (provided? 'debugging) "-g3" "-g -O2") " " asan-flags)))
+  (let ((flags (string-append (if s7-debugging "-g3" "-g -O2") " " asan-flags)))
     (cond ((provided? 'osx)
 	   (system (string-append "gcc -c s7test-block.c " flags))
 	   (system "gcc s7test-block.o s7.o -o s7test-block.so -dynamic -bundle -flat_namespace"))
@@ -7487,7 +7488,8 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (substring-uncopied str 1) "bc")
   (let ((str1 (substring-uncopied str 1)))
     (test str1 "bc")
-    (test (set! (str1 0) #\d) 'error))) ; wrap_string wrappers are immutable
+    (test (set! (str1 0) #\d) #\d)) ; wrap_string wrappers were immutable until 22-Jul-25 -- why were they immutable?
+  (test str "adc"))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -13610,7 +13612,7 @@ i" (lambda (p) (eval (read p)))) pi)
      (test (set! (vector-typer arg) integer?) 'error)
      (test (set! (vector-typer v) arg) 'error))
    (list "hi" #\a 1 () '(1 . 2) (cons #\a #\b) 'a-symbol abs _ht_ _goto_ _cc_ _undef_ _null_ quasiquote macroexpand 1/0 (log 0)
-         3.14 3/4 1.0+1.0i :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1)))))
+         3.14 3/4 1.0+1.0i :hi #<unspecified> (macro (a) `(+ ,a 1)))))
 
 (let ()
   (define (typer x) (symbol? x))
@@ -13756,6 +13758,26 @@ i" (lambda (p) (eval (read p)))) pi)
   (immutable! v)
   (test (set! (vector-typer v) integer?) 'error)
   (test (set! (vector-typer v) #t) 'error))
+
+(let ((v (vector 1 2 3))
+      (unchangeable (lambda (x) #f))) ; here find_closure needs curlet
+  (set! (vector-typer v) unchangeable)
+  (test (catch #t (lambda () (vector-set! v 0 2)) (lambda (type info) (apply format #f info)))
+        "vector-set! third argument 2, is an integer, but the vector's element type checker, unchangeable, rejects it")) ; kinda dumb type stuff
+
+(let ((v (vector 1 2 3)))
+  (set! (vector-typer v) (define (unchangeable x) #f))
+  (test (vector-set! (v 0) 2) 'error))
+
+(let ()
+  (define (fv)
+    (let ((v (vector 1 2 3)))
+      (define (typer x) (<= x 3))
+      (set! (vector-typer v) typer) ; here find_closure needs closure-let
+      v))
+  (let ((v (fv)))
+    (test (catch #t (lambda () (set! (v 0) 4)) (lambda (type info) (apply format #f info)))
+          "vector-set! third argument 4, is an integer, but the vector's element type checker, typer, rejects it")))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -26258,7 +26280,7 @@ c"
   (test (object->string (hash-table 'a 1 'b 2 'c 3 'd 4 'e 5) #f len) "...")
   (test (object->string (inlet 'a 1 'b 2 'c 3 'd 4 'e 5) #f len) "..."))
 
-(test (object->string (values) :readable) (if (provided? 'debugging) "#<no-value>" "#<unspecified>"))
+(test (object->string (values) :readable) (if s7-debugging "#<no-value>" "#<unspecified>"))
 
 (test (object->string pi :readable) (if with-bignums "3.141592653589793238462643383279502884195E0" "3.141592653589793"))
 (test (object->string +inf.0 :readable) "+inf.0")
@@ -36484,7 +36506,7 @@ in s7:
       (set! sum (+ sum (m3))))) ; op_safe_c_sp + op_safe_thunk_any
   (unless (= (dom3) 10) (format *stderr* "dom3: ~S~%" (dom3))))
 
-(when (provided? 'debugging)
+(when s7-debugging
   (report-missed-calls))
 ;;; end optimizer stuff
 
@@ -38527,7 +38549,7 @@ in s7:
 
 (test (cons (values 1 2)) '(1 . 2))
 (test (number->string (values 1 2)) "1")
-(test (object->string (values)) (if (provided? 'debugging) "#<no-value>" "#<unspecified>"))
+(test (object->string (values)) (if s7-debugging "#<no-value>" "#<unspecified>"))
 (test (equal? (begin) (begin (values))) #f) ; () but #<unspecified>
 (test (map (lambda (x) (if #f x #<unspecified>)) (list 1 2)) '(#<unspecified> #<unspecified>))
 (test (equal? (values) (if #f #f)) #t)
@@ -56045,14 +56067,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 (let ((h (hash-table :a 1 :b 2)))
   (test (object->let h)
-        (if (provided? 'debugging) ; this test is easily confused
+        (if s7-debugging ; this test is easily confused
             ;;(inlet :hash-stats:0|1|2|n|max '(6 2 0 0 1) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
             (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function 'eq? 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function 'eq?))))
 
 (let ((h (hash-table 1 1 2 2)))
   (test (object->let h)
-        (if (provided? 'debugging)
+        (if s7-debugging
             ;;(inlet 'hash-stats:0|1|2|n|max '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
             (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function '=))))
@@ -94495,7 +94517,7 @@ etc
 
 (set! (*s7* 'autoloading?) #t) ; t101 turns this off in one test!
 
-(when full-s7test
+(when (and full-s7test (not s7-debugging)) ; else it takes forever
   (let ((mfuncs #(* + - / < = > <= >= min max open-input-string cos c-pointer-weak2 int-vector directory->list write-char string-append ash float-vector substring imag-part make-string denominator get-output-string format tree-leaves signature symbol-table acos iterator-sequence exp list->string vector-set! assv round make-polar c-pointer-type unlet quotient string->byte-vector remainder read-byte symbol->keyword bignum write-byte read-char complex string-upcase with-input-from-file reverse! port-position vector-rank with-output-to-string hash-table-key-typer exact->inexact byte-vector->string symbol-initial-value magnitude c-object-let open-output-string open-input-file peek-char substring-uncopied tree-set-memq c-pointer-info c-pointer->list string-length subvector-vector eval-string numerator atanh reverse asinh complex-vector-ref procedure-source integer-length keyword->symbol byte-vector-ref subvector list-set! c-pointer-weak1 string->symbol symbol->string logxor string-position make-weak-hash-table make-float-vector rationalize int-vector-set! complex-vector vector-append complex-vector-set! close-input-port make-byte-vector assoc documentation inexact->exact string-fill! call-with-output-file list->vector logand integer-decode-float modulo open-output-function char-downcase real-part close-output-port char->integer sqrt integer->char char-position angle make-int-vector newline expt float-vector-ref length hash-table-set! dynamic-wind subvector-position string->list c-object-type string->number number->string cyclic-sequences open-input-function read-line assq vector-length caadr flush-output-port caddr read port-string list-tail symbol->dynamic-value cdadr cdddr funclet port-line-number rootlet port-filename acosh string-ref current-output-port caadar caddar cdadar cdddar atan asin string->keyword byte-vector-set! let->list call-with-input-string write-string provide caaar cadar call-with-output-string hash-table-entries int-vector-ref string-set! caar cdaar cadr cddar with-output-to-file cdar cddr caaaar cadaar iterate tanh caaddr cdaaar cadddr cddaar char-upcase string-downcase random-state->list current-input-port random-state cdaddr cddddr string-copy nan-payload sinh port-file hash-table-value-typer openlet ceiling make-complex-vector logior open-output-file catch tan gcd car cosh abs lcm caaadr truncate cadadr sort! cdr vector->list vector-typer make-hash-table cdaadr list-ref pair-line-number cddadr pair-filename call-with-input-file float-vector-set! with-input-from-string lognot byte-vector coverlet hash-table-ref sin curlet floor current-error-port procedure-arglist log vector-dimension vector-ref vector-dimensions))
 	(args (list 1 #\c (list 1) "asdf" 'asdf :asdf #(1 2) #i(1 2) #r(1.0 2.0) #c(1+i 2-i) #u(1 2) #f #t #<eof> () eq?
 		    (hash-table 'a 1) 1.5 2/3 1+i when abs quasiquote (inlet 'a 1) + (lambda (x) x) (macro (x) `(list ,x)) :readable)))
@@ -113866,7 +113888,7 @@ largest fp integer with a predecessor	2+53 - 1 = 9,007,199,254,740,991
    st))
 |#
 
-(if (provided? 'debugging)
+(if s7-debugging
     (format #t "~%;all done! (debugging flag is on)~%")
     (format #t "~%;all done!~%"))
 
@@ -113876,7 +113898,7 @@ largest fp integer with a predecessor	2+53 - 1 = 9,007,199,254,740,991
   (set! (profile-port) *stderr*)
   (show-profile 200))
 
-(when (provided? 'debugging)
+(when s7-debugging
   ;(define full-s7test #t)
 
 ;  (let ((usage (*s7* 'memory-usage)))
