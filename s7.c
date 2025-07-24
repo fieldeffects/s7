@@ -5066,7 +5066,9 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	  ((full_typ & T_GC_MARK) != 0) ?        " gc-marked" : "",
 
 	  ((full_typ & UNUSED_BITS) != 0) ?      " unused bits set?" : "",
+
 	  ((is_symbol(obj)) && (((uint8_t)(symbol_type(obj) & 0xff) >= NUM_TYPES) || ((symbol_type(obj) & ~0xffff) != 0))) ? " bad-symbol-type" : "",
+	  (((is_any_macro(obj)) || (is_syntax(obj))) && ((full_typ & T_DONT_EVAL_ARGS) == 0)) ? " dont-eval-args not set" : "",
 	  NULL);
 
   buf = (char *)Malloc(1024);
@@ -5082,12 +5084,13 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 static bool never_unheaped[NUM_TYPES];
 static void init_never_unheaped(void)
 {
-  const int32_t heaped[20] = {
+  #define HEAPED_SIZE 20
+  const int32_t heaped[HEAPED_SIZE] = {
     T_BACRO, T_BACRO_STAR, T_CATCH, T_CLOSURE, T_CLOSURE_STAR, T_CONTINUATION, T_COUNTER, T_C_OBJECT, T_C_POINTER, T_DYNAMIC_WIND,
     T_FREE, T_GOTO, T_HASH_TABLE, T_ITERATOR, T_MACRO, T_MACRO_STAR, T_RANDOM_STATE, T_SLOT, T_STACK, T_VECTOR};
-  /* T_UNUSED, like T_NIL, is never in the heap */
+  /* T_UNUSED, like T_NIL, is never in the heap, but can be unheaped slot value */
   for (int32_t i = 0; i < NUM_TYPES; i++) never_unheaped[i] = false;
-  for (int32_t i = 0; i < 20; i++) never_unheaped[heaped[i]] = true;
+  for (int32_t i = 0; i < HEAPED_SIZE; i++) never_unheaped[heaped[i]] = true;
 }
 
 static bool has_odd_bits(s7_pointer obj)
@@ -6863,7 +6866,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_mutable(s7_scheme *sc, s7_pointer args)
 {
-  #define H_mutable "(mutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can be changed. obj is returned."
+  #define H_mutable "(mutable! obj (env (curlet))) reverses an earlier immutable! call. obj is returned."
   #define Q_mutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
   return(g_immutable_1(sc, sc->mutable_symbol, args));
 }
@@ -35187,16 +35190,29 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
 static s7_pointer find_closure(s7_scheme *sc, s7_pointer closure, s7_pointer current_let);
 static const char *hash_table_checker_name(s7_scheme *sc, s7_pointer ht);
 
-static const char *hash_table_typer_name(s7_scheme *sc, s7_pointer typer)
+static s7_pointer find_typer(s7_scheme *sc, s7_pointer typer)
 {
-  s7_pointer sym;
-  if (is_c_function(typer)) return(c_function_name(typer));
-  if (is_boolean(typer)) return("#t");
-  if (typer == sc->unused) return("#<unused>"); /* mapper can be sc->unused briefly */
-  sym = find_closure(sc, typer, closure_let(typer));
+  s7_pointer sym = find_closure(sc, typer, closure_let(typer));
   if (!is_symbol(sym))
     sym = find_closure(sc, typer, sc->curlet);
-  return((is_symbol(sym)) ? symbol_name(sym) : NULL); /* see below in hash_table_procedures_to_port */
+  return(sym);
+}
+
+static const char *hash_table_typer_name(s7_scheme *sc, s7_pointer typer)
+{
+  if (is_c_function(typer)) return(c_function_name(typer));
+  if (is_boolean(typer)) return("#t");
+#if S7_DEBUGGING /* I don't think this happens anymore */
+  if (typer == sc->unused)
+    {
+      fprintf(stderr, "%s[%d]: hash typer is #<unused>\n", __func__, __LINE__);
+      return("#<unused>"); /* mapper can be sc->unused briefly -- where? */
+    }
+#endif
+  {
+    s7_pointer sym = find_typer(sc, typer);
+    return((is_symbol(sym)) ? symbol_name(sym) : NULL); /* see below in hash_table_procedures_to_port */
+  }
 }
 
 static void hash_typers_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port)
@@ -41081,9 +41097,7 @@ static s7_pointer typed_vector_typer_symbol(s7_scheme *sc, s7_pointer vec)
   s7_pointer typer_name, typer = typed_vector_typer(vec);
   if (is_c_function(typer))
     return(c_function_symbol(typer));
-  typer_name = find_closure(sc, typer, sc->curlet);
-  if (!is_symbol(typer_name))
-    typer_name = find_closure(sc, typer, closure_let(typer));
+  typer_name = find_typer(sc, typer);
   return((is_symbol(typer_name)) ? typer_name : sc->anon_symbol);
 }
 
@@ -41103,8 +41117,8 @@ static no_return void typed_vector_type_error_nr(s7_scheme *sc, s7_pointer vec, 
 {
   const char *descr = typed_vector_typer_name(sc, vec);
   error_nr(sc, sc->wrong_type_arg_symbol,
-	   set_elist_4(sc, wrap_string(sc, "vector-set! third argument ~$, is ~A, but the vector's element type checker, ~A, rejects it", 91),
-		       val, type_name_string(sc, val), wrap_string(sc, descr, safe_strlen(descr))));
+	   set_elist_3(sc, wrap_string(sc, "vector-set! new value ~$ is rejected by the vector's vector-typer, ~A", 69),
+		       val, wrap_string(sc, descr, safe_strlen(descr))));
 }
 
 static inline s7_pointer typed_vector_setter(s7_scheme *sc, s7_pointer vec, s7_int loc, s7_pointer val) /* tstr faster without inline, but tbig slower */
@@ -43500,9 +43514,7 @@ static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 	  s7_pointer typer_name;
 	  if (!is_any_closure(typer))
 	    wrong_type_error_nr(sc, sc->vector_typer_symbol, 2, typer, wrap_string(sc, "a built-in procedure, a closure, #f or #t", 41));
-	  typer_name = find_closure(sc, typer, sc->curlet);
-	  if (!is_symbol(typer_name))
-	    typer_name = find_closure(sc, typer, closure_let(typer));
+	  typer_name = find_typer(sc, typer);
 	  if (!is_symbol(typer_name))
 	    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "can't set! vector-typer to ~A because it has no name", 52), typer));
 	}
@@ -45541,13 +45553,10 @@ static void check_hash_table_typer(s7_scheme *sc, s7_pointer caller, s7_pointer 
       s7_pointer typer_name;
       if (!is_any_closure(typer))
 	wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a built-in procedure, a closure or #t", 37));
-      typer_name = find_closure(sc, typer, closure_let(typer));
+      typer_name = find_typer(sc, typer);
       if (!is_symbol(typer_name))
-	{
-	  typer_name = find_closure(sc, typer, sc->curlet);
-	  if (!is_symbol(typer_name))
-	    wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a named function", 16));
-	}}
+	wrong_type_error_nr(sc, caller, 2, typer, wrap_string(sc, "a named function", 16));
+    }
   if (!s7_is_aritable(sc, typer, 1))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_3(sc, wrap_string(sc, "~A: the second argument, ~S, (the type checker) should accept one argument", 74), caller, typer));
@@ -47149,9 +47158,7 @@ static s7_pointer hash_table_typer_symbol(s7_scheme *sc, s7_pointer typer)
     return(sc->T);
   if (is_c_function(typer))
     return(c_function_symbol(typer));
-  typer_name = find_closure(sc, typer, closure_let(typer));
-  if (!is_symbol(typer_name))
-    typer_name = find_closure(sc, typer, sc->curlet);
+  typer_name = find_typer(sc, typer);
   return((is_symbol(typer_name)) ? typer_name : sc->anon_symbol);
 }
 
@@ -47178,8 +47185,8 @@ static void check_hash_types(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
 	    {
 	      const char *descr = hash_table_typer_name(sc, hash_table_key_typer(table));
 	      error_nr(sc, sc->wrong_type_arg_symbol,
-		       set_elist_4(sc, wrap_string(sc, "hash-table-set! second argument ~$, is ~A, but the hash-table's key type checker, ~A, rejects it", 96),
-				   key, type_name_string(sc, key), wrap_string(sc, descr, safe_strlen(descr))));
+		       set_elist_3(sc, wrap_string(sc, "hash-table-set! key ~$ is rejected by the hash-table's key-typer, ~A", 68),
+				   key, wrap_string(sc, descr, safe_strlen(descr))));
 	    }}}
   if (has_hash_value_type(table))
     {
@@ -47202,8 +47209,8 @@ static void check_hash_types(s7_scheme *sc, s7_pointer table, s7_pointer key, s7
 	    {
 	      const char *descr = hash_table_typer_name(sc, hash_table_value_typer(table));
 	      error_nr(sc, sc->wrong_type_arg_symbol,
-		       set_elist_4(sc, wrap_string(sc, "hash-table-set! third argument ~$, is ~A, but the hash-table's value type checker, ~A, rejects it", 97),
-				   value, type_name_string(sc, value), wrap_string(sc, descr, safe_strlen(descr))));
+		       set_elist_3(sc, wrap_string(sc, "hash-table-set! value ~$ is rejected by the hash-table's value-typer, ~A", 72),
+				   value, wrap_string(sc, descr, safe_strlen(descr))));
 	    }}}
 }
 
@@ -73384,7 +73391,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	    (sym == car(err_code)) && (sym_len < 22))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
-	    #define MAIN_NAMES_SIZE 444
+	    #define MAIN_NAMES_SIZE 445
 	    static const char *main_names[MAIN_NAMES_SIZE] = {
 	      "<=", ">=", "gc", "if", "pi", "do", "or",
 	      "cos", "not", "ash", "exp", "sym", "nan", "tan", "map", "gcd", "car", "max", "abs", "lcm", "cdr", "let", "min", "sin", "eq?", "and", "log",
@@ -73402,7 +73409,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	        "iterate", "openlet", "ceiling", "syntax?", "type-of", "number?",
 	      "quotient", "dilambda", "complex?", "reverse!", "string<?", "set-cdr!", "set-car!", "keyword?", "defined?",
 	        "string>?", "integer?", "funclet?", "let-set!", "inexact?", "boolean?", "with-let", "openlet?", "truncate", "string=?",
-	        "list-ref", "coverlet", "for-each",
+	        "list-ref", "coverlet", "for-each", "mutable!",
 	      "substring", "imag-part", "signature", "constant?", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
@@ -73441,8 +73448,8 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "with-output-to-string", "call-with-output-file", "symbol->dynamic-value",
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
-	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
-						        380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 444==NULL, 7858 - 3576 bytes */
+	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 207, 244, 266, 297, 322, 345, 362,
+						        381, 401, 411, 419, 427, 434, 437, 442, 444}; /* 445==NULL, 7858 - 3576 bytes */
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
 	    { /* if above list changed, this might help: */
@@ -100541,15 +100548,12 @@ static void init_rootlet(s7_scheme *sc)
   sc->quasiquote_function = initial_value(sc->quasiquote_symbol);
 
   sc->reader_cond_symbol = s7_define_expansion(sc, "reader-cond", g_reader_cond, 1, 0, true, H_reader_cond);
-  /* set_initial_value(sc->reader_cond_symbol, sc->undefined); *//* until bug is fixed */
+#if !WITH_PURE_S7
+  sc->cond_expand_symbol = s7_define_expansion(sc, "cond-expand", g_cond_expand, 1, 0, true, H_cond_expand);
+#endif
 
   sc->profile_in_symbol = unsafe_defun("profile-in", profile_in, 2, 0, false); /* calls dynamic-unwind */
   sc->profile_out = NULL;
-
-#if !WITH_PURE_S7
-  sc->cond_expand_symbol = s7_define_expansion(sc, "cond-expand", g_cond_expand, 1, 0, true, H_cond_expand);
-  /* set_initial_value(sc->cond_expand_symbol, sc->undefined); *//* until bug is fixed */
-#endif
 
   /* -------- *features* -------- */
   sc->features_symbol = s7_define_variable_with_documentation(sc, "*features*", sc->nil, "list of currently available features ('complex-numbers, etc)");
@@ -101618,13 +101622,9 @@ int main(int argc, char **argv)
  * doc: belabor method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *   there's room for int32_t in cell func
- * s7test hash typers with curlet case, check doc type-names
- * mutable!->levenshtein table? need doc/test/lint/error checks for this as well, and does it actually make any sense?
  *
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
- * can start/end args be keyword/val? start_and_end 28297
- *   affects substring, subvector, string->list, vector->list, fill!, copy, write-string [object->list?]: complicated code: C-side define* is too hard to write
  *
  * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough -ldl -lm -Wl,-export-dynamic
  */

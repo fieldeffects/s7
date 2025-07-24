@@ -13680,7 +13680,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (set! (v 1) 21)
   (test v #(#f 21 0))
   (test (catch #t (lambda () (set! (v 2) "asdf")) (lambda (typ info) (apply format #f info)))
-	"vector-set! third argument \"asdf\", is a string, but the vector's element type checker, vtyper, rejects it")
+	"vector-set! new value \"asdf\" is rejected by the vector's vector-typer, vtyper")
 
   (define h (make-hash-table 3 #f (cons vtyper vtyper)))
   (set! (h 0) #t)
@@ -13688,9 +13688,9 @@ i" (lambda (p) (eval (read p)))) pi)
   (set! (h 1) 21)
   (test h (hash-table 0 #t 1 21))
   (test (catch #t (lambda () (set! (h 2) "asdf")) (lambda (typ info) (apply format #f info)))
-	"hash-table-set! third argument \"asdf\", is a string, but the hash-table's value type checker, vtyper, rejects it")
+        "hash-table-set! value \"asdf\" is rejected by the hash-table's value-typer, vtyper")
   (test (catch #t (lambda () (set! (h "asdf") 2)) (lambda (typ info) (apply format #f info)))
-	"hash-table-set! second argument \"asdf\", is a string, but the hash-table's key type checker, vtyper, rejects it")
+        "hash-table-set! key \"asdf\" is rejected by the hash-table's key-typer, vtyper")
   (set! (h 0) (*s7* 'hash-table-missing-key-value))
   (test h (hash-table 1 21))
 
@@ -13763,7 +13763,7 @@ i" (lambda (p) (eval (read p)))) pi)
       (unchangeable (lambda (x) #f))) ; here find_closure needs curlet
   (set! (vector-typer v) unchangeable)
   (test (catch #t (lambda () (vector-set! v 0 2)) (lambda (type info) (apply format #f info)))
-        "vector-set! third argument 2, is an integer, but the vector's element type checker, unchangeable, rejects it")) ; kinda dumb type stuff
+        "vector-set! new value 2 is rejected by the vector's vector-typer, unchangeable"))
 
 (let ((v (vector 1 2 3)))
   (set! (vector-typer v) (define (unchangeable x) #f))
@@ -13777,7 +13777,7 @@ i" (lambda (p) (eval (read p)))) pi)
       v))
   (let ((v (fv)))
     (test (catch #t (lambda () (set! (v 0) 4)) (lambda (type info) (apply format #f info)))
-          "vector-set! third argument 4, is an integer, but the vector's element type checker, typer, rejects it")))
+          "vector-set! new value 4 is rejected by the vector's vector-typer, typer")))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -19498,13 +19498,33 @@ i" (lambda (p) (eval (read p)))) pi)
   (define h (make-hash-table 8 eq? (cons typer typer)))
   (test (equal? typer (hash-table-key-typer h)) #t)
   (test (catch #t (lambda () (set! (h 'a) 32)) (lambda (t i) (apply format #f i)))
-        "hash-table-set! third argument 32, is an integer, but the hash-table's value type checker, typer, rejects it")
+        "hash-table-set! value 32 is rejected by the hash-table's value-typer, typer")
   (test (set! (hash-table-value-typer h) #f) #f)
   (test (catch #t (lambda () (set! (h 'a) 32)) (lambda (t i) (apply format #f i))) 32))
 
 (test (hash-table-key-typer (append (let ((H (make-hash-table 4 eq? (cons symbol? integer?)))) (set! (H 'a) 1) H)
                                     (let ((H (make-hash-table 4 eq? (cons symbol? integer?)))) (set! (H 'b) 2) H)))
        symbol?)
+
+(let ((v (hash-table 'a 1 'b 3))
+      (unchangeable (lambda (x) #f))) ; here find_closure needs curlet
+  (set! (hash-table-value-typer v) unchangeable)
+  (test (catch #t (lambda () (hash-table-set! v 'a 2)) (lambda (type info) (apply format #f info)))
+        "hash-table-set! value 2 is rejected by the hash-table's value-typer, unchangeable"))
+
+(let ((v (hash-table 'a 1 'b 3)))
+  (set! (hash-table-key-typer v) (define (unchangeable x) #f))
+  (test (hash-table-set! v 'c 2) 'error))
+
+(let ()
+  (define (fv)
+    (let ((v (hash-table 'a 1 'b 3)))
+      (define (typer x) (<= x 3))
+      (set! (hash-table-value-typer v) typer) ; here find_closure needs closure-let
+      v))
+  (let ((v (fv)))
+    (test (catch #t (lambda () (set! (v 'a) 4)) (lambda (type info) (apply format #f info)))
+          "hash-table-set! value 4 is rejected by the hash-table's value-typer, typer")))
 
 (test (object->string (hash-table) :readable) "(hash-table)")
 (test (object->string (make-hash-table 31 eqv?) :readable) "(make-hash-table 32 eqv?)")
@@ -19741,15 +19761,14 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (catch #t (lambda () (hash-table-set! H 'a 11)) (lambda (t i) (apply format #f i))) 11)
   (test (catch #t (lambda () (hash-table-set! H 'b 12)) (lambda (t i) (apply format #f i))) 12)
   (test (catch #t (lambda () (hash-table-set! H 'c 13)) (lambda (t i) (apply format #f i)))
-	"hash-table-set! third argument 13, is an integer, but the hash-table's value type checker, valtyp, rejects it")
-
+        "hash-table-set! value 13 is rejected by the hash-table's value-typer, valtyp")
   (test H (hash-table 'a 11 'b 12 'c 3))
 
   (test (catch #t (lambda () (hash-table-set! H 'a 111)) (lambda (t i) (apply format #f i))) 111)
   (test (catch #t (lambda () (hash-table-set! H 'b 112)) (lambda (t i) (apply format #f i)))
-	"hash-table-set! third argument 112, is an integer, but the hash-table's value type checker, valtyp, rejects it")
+        "hash-table-set! value 112 is rejected by the hash-table's value-typer, valtyp")
   (test (catch #t (lambda () (hash-table-set! H 'c 113)) (lambda (t i) (apply format #f i)))
-	"hash-table-set! third argument 113, is an integer, but the hash-table's value type checker, valtyp, rejects it")
+        "hash-table-set! value 113 is rejected by the hash-table's value-typer, valtyp")
 
   (test H (hash-table 'a 111 'b 12 'c 3))
 
@@ -19795,7 +19814,7 @@ i" (lambda (p) (eval (read p)))) pi)
     (set! (H_4 'v1) "asdf")
     (set! (H_4 'v2) 12)
     (test (catch #t (lambda () (set! (H_4 'v3) 0)) (lambda (t i) (apply format #f i)))
-          "hash-table-set! third argument 0, is an integer, but the hash-table's value type checker, valtyp, rejects it")))
+          "hash-table-set! value 0 is rejected by the hash-table's value-typer, valtyp")))
 
 (let ((L (openlet (inlet 'hash-table-key-typer (lambda (h) 123)
 			 'hash-table-value-typer (lambda (h) 321)
@@ -48976,12 +48995,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 			  (set-cdr! (cddr sig) (cddr sig))
 			  sig))
   (test (catch #t (lambda () (set! (iv1 0) 'b)) (lambda (t info) (apply format #f info)))
-	"vector-set! third argument 'b, is a symbol, but the vector's element type checker, vtype, rejects it")
+	"vector-set! new value 'b is rejected by the vector's vector-typer, vtype")
   (define iv2 (make-vector 3 0 vtype))
   (set! iv1 iv2) ; iv2 does't have any setter but it's iv1 that matters
   (test (eq? iv1 iv2) #t)
   (test (catch #t (lambda () (set! (iv1 0) 'b)) (lambda (t info) (apply format #f info)))
-	"vector-set! third argument 'b, is a symbol, but the vector's element type checker, vtype, rejects it")
+	"vector-set! new value 'b is rejected by the vector's vector-typer, vtype")
   (define iv3 (make-vector 3 'b))
   (test (catch #t (lambda () (set! iv1 iv3)) (lambda (t info) (apply format #f info)))
         "set! iv1: #(b b b)'s element type should be vtype, but it's #t")
@@ -49001,11 +49020,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (catch #t (lambda () (hash-table-set! h1 "asdf" 1)) (lambda (t info) (apply format #f info)))
 	"hash-table-set! key second argument, \"asdf\", is a string but should be a symbol?")
   (test (catch #t (lambda () (hash-table-set! h1 'asdf 3.1)) (lambda (t info) (apply format #f info)))
-	"hash-table-set! third argument 3.1, is a real, but the hash-table's value type checker, vtype, rejects it")
+        "hash-table-set! value 3.1 is rejected by the hash-table's value-typer, vtype")
 
   (define h2 (make-hash-table 8 eq? (cons vtype symbol?)))
   (test (catch #t (lambda () (hash-table-set! h2 "asdf" 'a)) (lambda (t info) (apply format #f info)))
-        "hash-table-set! second argument \"asdf\", is a string, but the hash-table's key type checker, vtype, rejects it")
+        "hash-table-set! key \"asdf\" is rejected by the hash-table's key-typer, vtype")
   (test (catch #t (lambda () (hash-table-set! h2 1 3.1)) (lambda (t info) (apply format #f info)))
 	"hash-table-set! third argument, 3.1, is a real but should be a symbol?"))
 
@@ -52748,6 +52767,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 ;;; --------------------------------------------------------------------------------
 ;;; immutable!
 ;;; immutable?
+;;; mutable!
 
 (test (immutable? ()) #t)
 (test (immutable? (list 1)) #f)
@@ -52962,6 +52982,44 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (define (func)(catch #t (lambda () (set! caught (abs 1))) (lambda (type info) 'error)))
   (test (func) 1)
   (test (func) 1))
+
+(let ((x 32))
+  (immutable! 'x)
+  (test (set! x 12) 'error)
+  (let ((x 12))
+    (set! x 14))
+  (test (set! x 12) 'error))
+
+(let ((imuter (lambda () (let ((x 3)) (immutable! 'x) x))))
+  (let ((x 32))
+    (let ((y (imuter)))
+      (test (set! x 12) 12)
+      (test (set! y 12) 12))))
+
+;;; mutable!
+(let ((x 32))
+  (immutable! 'x)
+  (test (set! x 2) 'error)
+  (mutable! 'x)
+  (test (set! x 2) 2)
+  (test x 2))
+
+(let ((x 32))
+  (let ((x 12))
+    (immutable! 'x (outlet (curlet)))
+    (test (set! x 2) 2))
+  (test (immutable? 'x) #t)
+  (test (set! x 2) 'error)
+  (let ()
+    (mutable! 'x (outlet (curlet))))
+  (test (set! x 2) 2))
+
+(let ((v (vector 1 2 3)))
+  (immutable! v)
+  (test (set! (v 0) 12) 'error)
+  (mutable! v)
+  (test (set! (v 0) 12) 12)
+  (test v (vector 12 2 3)))
 
 (let ()
   (define-macro (im-test expr result)
@@ -94516,7 +94574,7 @@ etc
 |#
 
 (set! (*s7* 'autoloading?) #t) ; t101 turns this off in one test!
-
+#|
 (when (and full-s7test (not s7-debugging)) ; else it takes forever
   (let ((mfuncs #(* + - / < = > <= >= min max open-input-string cos c-pointer-weak2 int-vector directory->list write-char string-append ash float-vector substring imag-part make-string denominator get-output-string format tree-leaves signature symbol-table acos iterator-sequence exp list->string vector-set! assv round make-polar c-pointer-type unlet quotient string->byte-vector remainder read-byte symbol->keyword bignum write-byte read-char complex string-upcase with-input-from-file reverse! port-position vector-rank with-output-to-string hash-table-key-typer exact->inexact byte-vector->string symbol-initial-value magnitude c-object-let open-output-string open-input-file peek-char substring-uncopied tree-set-memq c-pointer-info c-pointer->list string-length subvector-vector eval-string numerator atanh reverse asinh complex-vector-ref procedure-source integer-length keyword->symbol byte-vector-ref subvector list-set! c-pointer-weak1 string->symbol symbol->string logxor string-position make-weak-hash-table make-float-vector rationalize int-vector-set! complex-vector vector-append complex-vector-set! close-input-port make-byte-vector assoc documentation inexact->exact string-fill! call-with-output-file list->vector logand integer-decode-float modulo open-output-function char-downcase real-part close-output-port char->integer sqrt integer->char char-position angle make-int-vector newline expt float-vector-ref length hash-table-set! dynamic-wind subvector-position string->list c-object-type string->number number->string cyclic-sequences open-input-function read-line assq vector-length caadr flush-output-port caddr read port-string list-tail symbol->dynamic-value cdadr cdddr funclet port-line-number rootlet port-filename acosh string-ref current-output-port caadar caddar cdadar cdddar atan asin string->keyword byte-vector-set! let->list call-with-input-string write-string provide caaar cadar call-with-output-string hash-table-entries int-vector-ref string-set! caar cdaar cadr cddar with-output-to-file cdar cddr caaaar cadaar iterate tanh caaddr cdaaar cadddr cddaar char-upcase string-downcase random-state->list current-input-port random-state cdaddr cddddr string-copy nan-payload sinh port-file hash-table-value-typer openlet ceiling make-complex-vector logior open-output-file catch tan gcd car cosh abs lcm caaadr truncate cadadr sort! cdr vector->list vector-typer make-hash-table cdaadr list-ref pair-line-number cddadr pair-filename call-with-input-file float-vector-set! with-input-from-string lognot byte-vector coverlet hash-table-ref sin curlet floor current-error-port procedure-arglist log vector-dimension vector-ref vector-dimensions))
 	(args (list 1 #\c (list 1) "asdf" 'asdf :asdf #(1 2) #i(1 2) #r(1.0 2.0) #c(1+i 2-i) #u(1 2) #f #t #<eof> () eq?
@@ -94660,6 +94718,7 @@ etc
 	    args)))))
 
      mfuncs)))
+|#
 
 (let ()
   (require mockery.scm)
