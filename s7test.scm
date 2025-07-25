@@ -8210,9 +8210,16 @@ i" (lambda (p) (eval (read p)))) pi)
 
 (test (symbol->dynamic-value 'asdasfasdasfg) #<undefined>)
 
+(let ((y 0))
+  (define (gx) (symbol->dynamic-value 'x))
+  (let ((x 12))
+    (set! y (gx)))
+  (test y 12))
+
 (let ((x 32))
   (define (gx) (symbol->dynamic-value 'x))
   (let ((x 12))
+    (test (gx) 12)
     (test (values (gx)) 12)))
 
 (let ((x "hi")
@@ -8221,12 +8228,14 @@ i" (lambda (p) (eval (read p)))) pi)
   (define (gx) (+ (symbol->dynamic-value 'x) (symbol->dynamic-value 'z)))
   (let ((x 32)
 	(z (+ 123 (car z))))
+    (test (gx) 156)
     (test (values (gx)) 156)))
 
 (let ((x 32))
   (define (gx) (symbol->dynamic-value 'x))
   (let ((x 100))
     (let ((x 12))
+      (test (gx) 12)
       (test (values (gx)) 12))))
 
 (let ((x 32))
@@ -8234,6 +8243,7 @@ i" (lambda (p) (eval (read p)))) pi)
     (list x (symbol->value 'x) (symbol->dynamic-value 'x)))
   (let ((x 100))
     (let ((x 12))
+      (test (gx) '(32 32 12))
       (test (values (gx)) '(32 32 12)))))
 
 (test (let () (define (func) (int-vector-set! (subvector #i2d((1 2) (3 4)) 0 4) 1 2 (arity (symbol->dynamic-value (gensym "g_123"))))) (define (hi) (func)) (hi)) 'error)
@@ -59950,7 +59960,7 @@ hi6: (string-app...
 	    '(32 12))
 
       (test (let ((y 0))
-	      (define (gx) (symbol->dynamic-value 'x))
+	      (define (gx) (symbol->dynamic-value 'x)) ; x not defined
 	      (let ((x 100))
 		(let ((x 12))
 		  (set! y (gx))
@@ -102397,6 +102407,8 @@ etc
 (test (set! (*s7* 'default-rationalize-error) -.1) 'error)
 (test (set! (*s7* 'bignum-precision) -10) 'error)
 (test (set! (*s7* 'bignum-precision) .1) 'error)
+(test (set! (*s7* 'bignum-precision) (ash 1 44)) 'error)
+(test (set! (*s7* 'max-stack-size) (ash 1 44)) 'error)
 (test (set! (*s7* 'debug) -1) 'error)
 (when full-s7test
   (test (pair? (append '(1) *s7* ())) #t)

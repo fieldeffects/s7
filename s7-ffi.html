@@ -2782,7 +2782,7 @@ void s7_mark(s7_pointer p);
 </pre>
 
 <p>These functions create a new Scheme object type.  See <a href="#pwstype">dax</a> above for a simple example,
-and s7test.scm for several progressively more complicated examples.
+s7test.scm and ffitest.c for several progressively more complicated examples.
 C-objects in Scheme usually correspond to an instance of a struct in C which you want to access from Scheme.
 The normal sequence is: define a new c-type via s7_make_c_type, call s7_c_type_set* to specialize its behavior,
 then to wrap a C object, call s7_make_c_object.

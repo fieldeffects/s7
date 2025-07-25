@@ -5069,6 +5069,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 
 	  ((is_symbol(obj)) && (((uint8_t)(symbol_type(obj) & 0xff) >= NUM_TYPES) || ((symbol_type(obj) & ~0xffff) != 0))) ? " bad-symbol-type" : "",
 	  (((is_any_macro(obj)) || (is_syntax(obj))) && ((full_typ & T_DONT_EVAL_ARGS) == 0)) ? " dont-eval-args not set" : "",
+	  /* for is_applicable, e.g. goto is not a safe procedure -- maybe check goto/continuation...? */
 	  NULL);
 
   buf = (char *)Malloc(1024);
@@ -8593,10 +8594,10 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
 
 #define push_stack(Sc, Op, Args, Code) \
   do { \
-      stack_end_code(sc) = Code; \
-      stack_end_let(sc) = Sc->curlet; \
-      stack_end_args(sc) = Args; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_code(Sc) = Code; \
+      stack_end_let(Sc) = Sc->curlet; \
+      stack_end_args(Sc) = Args; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
@@ -8604,7 +8605,7 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
   do { \
       Sc->cur_op = Op; \
       memcpy((void *)(Sc->stack_end), (void *)Sc, 4 * sizeof(s7_pointer)); \
-      /* stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); */ \
+      /* stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); */ \
       Sc->stack_end += 4; \
   } while (0)
 /* is this faster with cur_op because of the cast to s7_pointer, or is callgrind messing up memcpy stats?
@@ -8613,52 +8614,52 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
 
 #define push_stack_no_code(Sc, Op, Args) \
   do { \
-      stack_end_let(sc) = Sc->curlet; \
-      stack_end_args(sc) = Args; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_let(Sc) = Sc->curlet; \
+      stack_end_args(Sc) = Args; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_no_let_no_code(Sc, Op, Args) \
   do { \
-      stack_end_args(sc) = Args; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_args(Sc) = Args; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_no_args(Sc, Op, Code) \
   do { \
-      stack_end_code(sc) = Code; \
-      stack_end_let(sc) = Sc->curlet; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_code(Sc) = Code; \
+      stack_end_let(Sc) = Sc->curlet; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_no_args_direct(Sc, Op) \
   do { \
       memcpy((void *)(Sc->stack_end), (void *)Sc, 2 * sizeof(s7_pointer));	\
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_no_let(Sc, Op, Args, Code) \
   do { \
-      stack_end_code(sc) = Code; \
-      stack_end_args(sc) = Args; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_code(Sc) = Code; \
+      stack_end_args(Sc) = Args; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_op(Sc, Op) \
   do { \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 
 #define push_stack_op_let(Sc, Op) \
   do { \
-      stack_end_let(sc) = Sc->curlet; \
-      stack_end_op(sc) = (s7_pointer)(opcode_t)(Op); \
+      stack_end_let(Sc) = Sc->curlet; \
+      stack_end_op(Sc) = (s7_pointer)(opcode_t)(Op); \
       Sc->stack_end += 4; \
   } while (0)
 #endif
@@ -11488,20 +11489,29 @@ static s7_pointer g_symbol_to_dynamic_value(s7_scheme *sc, s7_pointer args)
   if (let_id(sc->curlet) == symbol_id(sym))
     return(local_value(sym));
 
+  /* fprintf(stderr, "curlet id: %" ld64 "\n", let_id(sc->curlet)); */
   val = find_dynamic_value(sc, sc->curlet, sym, &top_id);
+  /* fprintf(stderr, "val: %s, %" ld64 " %" ld64 "\n", display(val), top_id, symbol_id(sym)); */
   if (top_id == symbol_id(sym))
     return(val);
 
+  /* fprintf(stderr, "crawl stack\n"); */
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (is_let_unchecked(stack_let(sc->stack, op_loc))) /* OP_GC_PROTECT let slot can be anything (even free) */
       {
 	s7_pointer cur_val = find_dynamic_value(sc, stack_let(sc->stack, op_loc), sym, &top_id);
 	if (cur_val != sc->unused)
 	  val = cur_val;
+#if 0
+	fprintf(stderr, "  %s stack val: %s, %" ld64 " %" ld64 " %" ld64 " from %s\n", 
+		op_names[stack_op(sc->stack, op_loc)],
+		display(val), top_id, symbol_id(sym), let_id(stack_let(sc->stack, op_loc)), display(stack_let(sc->stack, op_loc)));
+#endif
 	if (top_id == symbol_id(sym))
 	  return(val);
       }
   /* what about call/cc stacks? */
+  /* fprintf(stderr, "use symbol-value: %s %s\n", display(val), display(s7_symbol_value(sc, sym))); */
   return((val == sc->unused) ? s7_symbol_value(sc, sym) : val);
 }
 
@@ -46627,7 +46637,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
       if (size <= 0)                      /* we need s7_int here to catch (make-hash-table most-negative-fixnum) etc */
 	out_of_range_error_nr(sc, caller, int_one, len, wrap_string(sc, "it should be a positive integer", 31));
       if ((size > sc->max_vector_length) ||
-	  (size >= (1LL << 32LL))) /* s7test tests >= */
+	  (size >= (1LL << 32))) /* s7test tests >= */
 	out_of_range_error_nr(sc, caller, int_one, len, it_is_too_large_string);
 
       if (is_pair(cdr(args)))
@@ -65732,7 +65742,7 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 
       if (is_symbol(arg1))
 	{
-	  opc->v[1].p = opt_simple_symbol(sc, arg1); /* perhaps check for null? */
+	  opc->v[1].p = opt_simple_symbol(sc, arg1);
 	  if (!opc->v[1].p)
 	    return_false(sc, expr);
 	  opc->v[0].fp = (ppf == abs_p_p) ? opt_p_p_s_abs : ((ppf == cdr_p_p) ? opt_p_p_s_cdr :
@@ -78514,6 +78524,7 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
 { /* it is possible to encounter a cyclic body here -- TODO: s7test example! */
   if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
     {
+      if ((S7_DEBUGGING) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "body: %s\n", display(body)); abort();}
       if (is_pair(car(body)))
 	{
 	  set_is_fx_treeable(body);
@@ -84361,7 +84372,7 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
       for (s7_pointer step = step_vars; is_pair(step); step = cdr(step))
 	if (caar(step) == expr)
 	  {
-	    if (!all_ints_here(sc, caar(step), cadar(step), step_vars)) /* TODO: can we lookup step_vars here? or only in do_is_safe? */
+	    if (!all_ints_here(sc, caar(step), cadar(step), step_vars))
 	      do_return_false(expr);
 	    if (is_pair(cddar(step)))
 	      return(all_ints_here(sc, caar(step), caddar(step), step_vars));
@@ -84380,13 +84391,13 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
 
   if (is_either_macro(func))
     {
-      if (tree_memq_1(sc, car(step_vars), expr)) /* TODO: all step_vars? */
+      if (tree_memq_1(sc, car(step_vars), expr))
 	do_return_false(expr);
       if (tree_including_quote_memq(sc, car(step_vars), closure_body(func)))
 	do_return_false(expr);
       return(true);
     }
-  if (!is_any_c_function(func))  /* TODO: (case ...) */
+  if (!is_any_c_function(func))
     do_return_false(expr);
 
   if ((car(expr) == sc->vector_ref_symbol) && (is_pair(cdr(expr))) && (is_symbol(cadr(expr))))
@@ -88603,6 +88614,11 @@ static void op_safe_thunk(s7_scheme *sc)             /* no let needed, sc->code:
 static s7_pointer op_safe_thunk_a(s7_scheme *sc, s7_pointer code) /* sc->code: (get-ds) */
 {
   const s7_pointer func = opt1_lambda(code);
+#if 0
+  stack_end_let(sc) = sc->curlet;
+  stack_end_op(sc) = (s7_pointer)(opcode_t)(OP_GC_PROTECT);
+  sc->stack_end += 4; 
+#endif
   set_curlet(sc, closure_let(func));
   return(fx_call(sc, closure_body(func)));
 }
@@ -98186,7 +98202,11 @@ static s7_pointer sl_set_number_separator(s7_scheme *sc, s7_pointer sym, s7_poin
 
 static s7_pointer sl_set_bignum_precision(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  sc->bignum_precision = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  s7_int prec = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  if (prec > (1LL << 32)) /* sc->bignum_precision is uint32_t */
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'bignum-precision) ~S): new value must be less than (ash 1 32) == 4294967296", 88), val));
+  sc->bignum_precision = prec;
 #if WITH_GMP
   set_bignum_precision(sc, sc->bignum_precision);
   mpfr_set_prec(sc->mpfr_1, sc->bignum_precision);
@@ -98204,10 +98224,10 @@ static s7_pointer sl_set_default_hash_table_length(s7_scheme *sc, s7_pointer sym
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'default-hash-table-length) ~D), which is greater than (*s7* 'max-vector-length), ~D", 96),
 			 val, wrap_integer(sc, sc->max_vector_length)));
-  if (iv >= (1LL << 32LL))
+  if (iv >= (1LL << 32))
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'default-hash-table-length) ~D), which is >= ~D", 59),
-			 val, wrap_integer(sc, 1LL << 32LL)));
+			 val, wrap_integer(sc, 1LL << 32)));
   sc->default_hash_table_length = iv;
   return(val);
 }
@@ -98283,6 +98303,9 @@ static s7_pointer sl_set_max_stack_size(s7_scheme *sc, s7_pointer sym, s7_pointe
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value should not be less than the initial stack size: ~D", 94),
 			 val, wrap_integer(sc, INITIAL_STACK_SIZE)));
+  if (iv > (1LL << 32)) /* sc->max_stack_size is uint32_t */
+    error_nr(sc, sc->out_of_range_symbol,
+	     set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value must be less than (ash 1 32) == 4294967296", 86), val));
   sc->max_stack_size = (uint32_t)iv;
   return(val);
 }
