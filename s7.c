@@ -3099,8 +3099,8 @@ static void init_types(void)
 
 #if WITH_GCC
 #if S7_DEBUGGING
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
 #else
   #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
   #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
@@ -3226,7 +3226,7 @@ static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func
 
 #define is_symbol(p)                   (type(p) == T_SYMBOL)
 #define is_normal_symbol(p)            ((is_symbol(p)) && (!is_keyword(p)))  /* ((full_type(p) & (0xff | T_KEYWORD)) == T_SYMBOL) is exactly the same speed */
-#define is_bound_symbol(Sc, p)         (is_slot(s7_slot(Sc, p))) /* (s7_slot(Sc, p) != sc->undefined) is the same speed apparently */
+#define is_bound_symbol(Sc, p)         (is_slot(s7_slot(Sc, p))) /* (s7_slot(Sc, p) != Sc->undefined) is the same speed apparently */
 #define is_safe_symbol(Sc, p)          ((is_symbol(p)) && (is_bound_symbol(Sc, p)))
 #define symbol_name_cell(p)            T_Str((T_Sym(p))->object.sym.name)
 #define symbol_set_name_cell(p, S)     (T_Sym(p))->object.sym.name = T_Str(S)
@@ -3783,7 +3783,7 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char
   else
     if (p == sc->v) sc->v_line = line;
     else
-      if (p == sc->x) sc->x_line = line; 
+      if (p == sc->x) sc->x_line = line;
       else sc->t_line = line;
 }
 #else
@@ -6794,7 +6794,7 @@ static s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args)
   else
     if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable? 1 2) */
       wrong_type_error_nr(sc, sc->is_immutable_symbol, 2, cadr(args), a_let_string);
-  return(make_boolean(sc, (is_immutable(obj)) || (t_immutable_p[type(obj)]) || 
+  return(make_boolean(sc, (is_immutable(obj)) || (t_immutable_p[type(obj)]) ||
 		           ((is_any_vector(obj)) && (vector_length(obj) == 0))));
 }
 
@@ -9793,6 +9793,7 @@ static inline void make_let_with_five_slots(s7_scheme *sc, s7_pointer func, s7_p
 static s7_pointer update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointer val)
 {
   s7_pointer slot = let_slots(let);
+  if ((S7_DEBUGGING) && (slot == slot_end)) fprintf(stderr, "%s[%d]: no slot!\n", __func__, __LINE__);
   s7_int id = ++sc->let_number;
   let_set_id(let, id);
   update_slot(slot, val, id);
@@ -11489,29 +11490,20 @@ static s7_pointer g_symbol_to_dynamic_value(s7_scheme *sc, s7_pointer args)
   if (let_id(sc->curlet) == symbol_id(sym))
     return(local_value(sym));
 
-  /* fprintf(stderr, "curlet id: %" ld64 "\n", let_id(sc->curlet)); */
   val = find_dynamic_value(sc, sc->curlet, sym, &top_id);
-  /* fprintf(stderr, "val: %s, %" ld64 " %" ld64 "\n", display(val), top_id, symbol_id(sym)); */
   if (top_id == symbol_id(sym))
     return(val);
 
-  /* fprintf(stderr, "crawl stack\n"); */
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (is_let_unchecked(stack_let(sc->stack, op_loc))) /* OP_GC_PROTECT let slot can be anything (even free) */
       {
 	s7_pointer cur_val = find_dynamic_value(sc, stack_let(sc->stack, op_loc), sym, &top_id);
 	if (cur_val != sc->unused)
 	  val = cur_val;
-#if 0
-	fprintf(stderr, "  %s stack val: %s, %" ld64 " %" ld64 " %" ld64 " from %s\n", 
-		op_names[stack_op(sc->stack, op_loc)],
-		display(val), top_id, symbol_id(sym), let_id(stack_let(sc->stack, op_loc)), display(stack_let(sc->stack, op_loc)));
-#endif
 	if (top_id == symbol_id(sym))
 	  return(val);
       }
   /* what about call/cc stacks? */
-  /* fprintf(stderr, "use symbol-value: %s %s\n", display(val), display(s7_symbol_value(sc, sym))); */
   return((val == sc->unused) ? s7_symbol_value(sc, sym) : val);
 }
 
@@ -19507,7 +19499,7 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
 
 	default:
 	  return(method_or_bust(sc, x, sc->lcm_symbol,
-				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) : 
+				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) :
 				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->lcm_symbol, n, d), nums),
 				a_rational_string, position_of(nums, args)));
 	}}
@@ -19632,7 +19624,7 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 
 	default:
 	  return(method_or_bust(sc, x, sc->gcd_symbol,
-				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) : 
+				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) :
 				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->gcd_symbol, n, d), nums),
 				a_rational_string, position_of(nums, args)));
 	}}
@@ -23496,7 +23488,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
       if (is_inf(a)) return(make_nan_with_payload(sc, __LINE__)); /* not b */
       if (fabs(a) > 1e17)
 	out_of_range_error_nr(sc, sc->modulo_symbol, int_one, x, it_is_too_large_string);
-      
+
       switch (type(y))
 	{
 	case T_INTEGER:
@@ -23557,8 +23549,8 @@ static bool is_real_via_method_1(s7_scheme *sc, s7_pointer p)
 
 #define is_real_via_method(sc, p) ((is_real(p)) || ((has_active_methods(sc, p)) && (is_real_via_method_1(sc, p))))
 
-#define max_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->max_symbol, X, Y, sc->type_names[T_REAL], 1)
-#define max_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->max_symbol, X, Y, sc->type_names[T_REAL], 2)
+#define max_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 1)
+#define max_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->max_symbol, X, Y, Sc->type_names[T_REAL], 2)
 
 static s7_pointer max_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
@@ -23754,8 +23746,8 @@ static s7_double max_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double 
 
 
 /* ---------------------------------------- min ---------------------------------------- */
-#define min_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->min_symbol, X, Y, sc->type_names[T_REAL], 1)
-#define min_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->min_symbol, X, Y, sc->type_names[T_REAL], 2)
+#define min_out_x(Sc, X, Y) method_or_bust_pp(Sc, X, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 1)
+#define min_out_y(Sc, X, Y) method_or_bust_pp(Sc, Y, Sc->min_symbol, X, Y, Sc->type_names[T_REAL], 2)
 
 static s7_pointer min_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
@@ -27392,8 +27384,8 @@ static s7_pointer g_simple_char_eq2(s7_scheme *sc, s7_pointer args)
 
 #define check_char2_args(Sc, Caller, C1, C2) \
   do { \
-      if (!is_character(C1)) return(method_or_bust(Sc, C1, Caller, set_plist_2(Sc, C1, C2), sc->type_names[T_CHARACTER], 1) != sc->F); \
-      if (!is_character(C2)) return(method_or_bust(Sc, C2, Caller, set_plist_2(Sc, C1, C2), sc->type_names[T_CHARACTER], 2) != sc->F); \
+      if (!is_character(C1)) return(method_or_bust(Sc, C1, Caller, set_plist_2(Sc, C1, C2), Sc->type_names[T_CHARACTER], 1) != sc->F); \
+      if (!is_character(C2)) return(method_or_bust(Sc, C2, Caller, set_plist_2(Sc, C1, C2), Sc->type_names[T_CHARACTER], 2) != sc->F); \
      } while (0)
 
 static bool char_lt_b_unchecked(s7_pointer c1, s7_pointer c2) {return(c1 < c2);}
@@ -28785,8 +28777,8 @@ static s7_pointer string_gt_p_pp(s7_scheme *sc, s7_pointer str1, s7_pointer str2
 
 #define check_string2_args(Sc, Caller, Str1, Str2) \
   do { \
-      if (!is_string(Str1)) return(method_or_bust(sc, Str1, Caller, set_plist_2(Sc, Str1, Str2), sc->type_names[T_STRING], 1) != Sc->F); \
-      if (!is_string(Str2)) return(method_or_bust(sc, Str2, Caller, set_plist_2(Sc, Str1, Str2), sc->type_names[T_STRING], 2) != Sc->F); \
+      if (!is_string(Str1)) return(method_or_bust(sc, Str1, Caller, set_plist_2(Sc, Str1, Str2), Sc->type_names[T_STRING], 1) != Sc->F); \
+      if (!is_string(Str2)) return(method_or_bust(sc, Str2, Caller, set_plist_2(Sc, Str1, Str2), Sc->type_names[T_STRING], 2) != Sc->F); \
      } while (0)
 
 static bool string_lt_b_unchecked(s7_pointer str1, s7_pointer str2) {return(scheme_strcmp(str1, str2) == -1);}
@@ -36979,7 +36971,7 @@ static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
     object_out(sc, obj, strport, choice);
     sc->objstr_max_len = S7_INT64_MAX;
     out_len = port_position(strport);
-    
+
     if ((pending_max >= 0) &&
 	(out_len > pending_max))
       {
@@ -41680,7 +41672,7 @@ static s7_pointer g_vector_fill_1(s7_scheme *sc, s7_pointer caller, s7_pointer a
 	if (start == end) return(fill);
       }
     if (end == 0) return(fill);
-    
+
     if ((start == 0) && (end == vector_length(vect)))
       s7_vector_fill(sc, vect, fill);
     else
@@ -42547,7 +42539,7 @@ a vector that points to the same elements as the original-vector but with differ
     if ((new_len == 0) && (is_t_vector(orig))) set_has_simple_elements(subvect);
     vector_getter(subvect) = vector_getter(orig);
     vector_setter(subvect) = vector_setter(orig);
-    
+
     if (is_int_vector(orig))
       int_vector_ints(subvect) = (s7_int *)(int_vector_ints(orig) + offset);
     else
@@ -43092,7 +43084,7 @@ static s7_pointer g_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer cal
       {
 	set_typed_vector(vec);
 	typed_vector_set_typer(vec, typf);
-	
+
 	if ((is_c_function(typf)) &&
 	    (c_function_has_simple_elements(typf)))
 	  set_has_simple_elements(vec);
@@ -45102,7 +45094,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	push_stack(sc, OP_SORT_PAIR_END, cons(sc, data, lessp), sc->code); /* save and gc protect the original list and func */
 	set_car(args, g_vector(sc, data));
 	break;
-	
+
       case T_BYTE_VECTOR: case T_STRING:
 	{
 	  uint8_t *chrs;
@@ -45152,7 +45144,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	    set_car(args, vec);
 	  }}
 	break;
-	
+
       case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
 	{
 	  len = vector_length(data);
@@ -45213,7 +45205,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	    end_temp(sc->y);
 	  }}
 	break;
-	
+
       case T_VECTOR:
 	len = vector_length(data);
 	if (len < 2)
@@ -45257,7 +45249,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	    return(data);
 	  }
 	break;
-	
+
       default:
 	return(method_or_bust(sc, data, sc->sort_symbol, args, wrap_string(sc, "a sortable sequence", 19), 1));
       }
@@ -48022,20 +48014,20 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
     const s7_pointer func = s7_make_function(sc, NULL, fnc, 0, n_args, false, doc); /* null name to turn off the c_function_symbol stuff */
     c_function_name(func) = name;            /* (procedure-name proc) => (format #f "~A" proc) */
     c_function_name_length(func) = safe_strlen(name);
-    
+
     if (n_args > 0)
       {
 	s7_pointer p = local_args;
 	s7_pointer *names = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
 	s7_pointer *defaults = (s7_pointer *)permalloc(sc, n_args * sizeof(s7_pointer));
-	
+
 	set_full_type(func, T_C_FUNCTION_STAR | T_UNHEAP); /* unheap from s7_make_function */
 	c_function_call_args(func) = NULL;
 	c_function_par_names(func) = names;
 	c_function_arg_defaults(func) = defaults;
 	c_func_set_simple_defaults(func);                  /* mark that the defaults need GC protection */
 	/* (define* (f :allow-other-keys) 32) -> :allow-other-keys can't be the only parameter: (:allow-other-keys) */
-	
+
 	for (s7_int i = 0; i < n_args; p = cdr(p), i++)
 	  {
 	    const s7_pointer arg = car(p);
@@ -49070,7 +49062,7 @@ static s7_pointer vector_arity_to_int(s7_scheme *sc, s7_pointer obj)
 
 static s7_pointer syntax_arity_to_int(s7_scheme *sc, s7_pointer obj)
 {
-  return(cons(sc, small_int(syntax_min_args(obj)), 
+  return(cons(sc, small_int(syntax_min_args(obj)),
 	      (syntax_max_args(obj) == MAX_ARITY) ? max_arity : small_int(syntax_max_args(obj))));
 }
 
@@ -52286,7 +52278,7 @@ static s7_pointer string_or_byte_vector_reverse_in_place(s7_scheme *sc, s7_point
 static s7_pointer int_vector_reverse_in_place(s7_scheme *sc, s7_pointer vec)
 {
   const s7_int len = vector_length(vec);
-  if (len < 2) 
+  if (len < 2)
     return(vec); /* (reverse! #i()) -> #i() independent of immutable bit */
   if (is_immutable_vector(vec))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->reverseb_symbol, vec));
@@ -56301,12 +56293,12 @@ static s7_pointer o_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
 #define V_lookup(Sc, Symbol, Expr) V_lookup_1(Sc, Symbol, __func__, Expr)
 #define o_lookup(Sc, Symbol, Expr) o_lookup_1(Sc, Symbol, __func__, Expr)
 #else
-#define t_lookup(Sc, Symbol, Expr) slot_value(let_slots(sc->curlet))
-#define u_lookup(Sc, Symbol, Expr) slot_value(next_slot(let_slots(sc->curlet)))
-#define v_lookup(Sc, Symbol, Expr) slot_value(next_slot(next_slot(let_slots(sc->curlet))))
-#define T_lookup(Sc, Symbol, Expr) slot_value(let_slots(let_outlet(sc->curlet)))
-#define U_lookup(Sc, Symbol, Expr) slot_value(next_slot(let_slots(let_outlet(sc->curlet))))
-#define V_lookup(Sc, Symbol, Expr) slot_value(next_slot(next_slot(let_slots(let_outlet(sc->curlet)))))
+#define t_lookup(Sc, Symbol, Expr) slot_value(let_slots(Sc->curlet))
+#define u_lookup(Sc, Symbol, Expr) slot_value(next_slot(let_slots(Sc->curlet)))
+#define v_lookup(Sc, Symbol, Expr) slot_value(next_slot(next_slot(let_slots(Sc->curlet))))
+#define T_lookup(Sc, Symbol, Expr) slot_value(let_slots(let_outlet(Sc->curlet)))
+#define U_lookup(Sc, Symbol, Expr) slot_value(next_slot(let_slots(let_outlet(Sc->curlet))))
+#define V_lookup(Sc, Symbol, Expr) slot_value(next_slot(next_slot(let_slots(let_outlet(Sc->curlet)))))
 #define o_lookup(Sc, Symbol, Expr) inline_lookup_from(Sc, Symbol, let_outlet(Sc->curlet))
 #endif
 
@@ -73464,7 +73456,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 #if 0
 	    { /* if above list changed, this might help: */
 	      const char *starts[22] = {"<=", "cos", "acos", "error", "define", "letrec*", "quotient", "substring",
-					"int-vector", "object->let", "float-vector", "string-append", 
+					"int-vector", "object->let", "float-vector", "string-append",
 					"hook-functions", "c-pointer-weak2", "iterator-at-end?", "open-input-string",
 					"open-output-string", "string->byte-vector", "with-input-from-file",
 					"with-output-to-string", "set-current-error-port", "set-current-output-port"};
@@ -74352,7 +74344,7 @@ static opt_t optimize_closure_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer
     const bool safe_case = is_safe_closure(func);
     const s7_pointer body = closure_body(func);
     const bool one_form = is_null(cdr(body));
-    
+
     if (is_immutable(func)) hop = 1;
     if (symbols == 1)
       {
@@ -79372,17 +79364,17 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
       {
 	s7_pointer sym;
 	const s7_pointer var = car(vars);
-	
+
 	if ((!is_pair(var)) || (is_null(cdr(var))))  /* (let ((x)) ...) or (let ((x 1) . (y 2)) ...) */
 	  error_nr(sc, sc->syntax_error_symbol,
 		   set_elist_3(sc, wrap_string(sc, "let variable declaration, but no value?: ~A in ~A", 49),
 			       vars, object_to_string_truncated(sc, form)));
-	
+
 	if (!is_pair(cdr(var)))                       /* (let ((x . 1))...) */
 	  error_nr(sc, sc->syntax_error_symbol,
 		   set_elist_3(sc, wrap_string(sc, "let variable declaration, ~A, is not a proper list in ~A", 56),
 			       vars, object_to_string_truncated(sc, form)));
-	
+
 	if (is_not_null(cddr(var)))                   /* (let ((x 1 2 3)) ...) */
 	  error_nr(sc, sc->syntax_error_symbol,
 		   set_elist_3(sc, wrap_string(sc, "let variable declaration, ~A, has more than one value in ~A", 59),
@@ -79404,7 +79396,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 	  }
 	if (is_constant_symbol(sc, sym))               /* let ((pi 3)) ...) */
 	  error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, cant_bind_immutable_string, sc->let_symbol, vars));
-	
+
 	/* check for name collisions -- not sure this is required by Scheme */
 	if (symbol_is_in_small_symbol_set(sc, sym))
 	  error_nr(sc, sc->syntax_error_symbol,
@@ -79413,17 +79405,17 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 	set_local(sym);
       }
     end_small_symbol_set(sc);
-    
+
     if (is_not_null(vars))                     /* (let* ((a 1) . b) a) */
       syntax_error_nr(sc, "let variable list improper?: ~A", 31, form);
-    
+
     if (!s7_is_proper_list(sc, cdr(code))) /* (let ((a 1)) a . 1) */
       syntax_error_nr(sc, "stray dot in let body: ~S", 25, cdr(code));
-    
+
     if (named_let)
       return(check_named_let(sc, num_vars));
     /* set_opt2_int(code, num_vars); */ /* maybe set on vars? */
-    
+
     if (num_vars == 0)        /* !in_heap does not happen much here */
       pair_set_syntax_op(form, OP_LET_NO_VARS);
     else
@@ -79463,7 +79455,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 		      set_opt1_pair(code, cadar(code));
 		      set_opt2_pair(code, caddar(code));
 		    }}}}}
-    
+
   /* if safe_c or safe_closure as car(body), null cdr(body), see if only vars as args */
   if (optimize_op(form) >= OP_LET_NA_OLD)
     {
@@ -79623,7 +79615,7 @@ static bool op_let(s7_scheme *sc) /* from OP_LET */
     }
   sc->args = sc->nil;
   /* value: (((i 0)) (+ i 1)), code: ((i 0)) */
-  return(op_let_1(sc)); /* sc->code == vars, sc->value = original sc->code */
+  return(op_let_1(sc));  /* sc->code == vars, sc->value = original sc->code */
 }
 
 static bool op_let_unchecked(s7_scheme *sc)     /* not named, but has vars, called from eval if looping via op_let->op_let_1 + unopt'd args */
@@ -88614,11 +88606,6 @@ static void op_safe_thunk(s7_scheme *sc)             /* no let needed, sc->code:
 static s7_pointer op_safe_thunk_a(s7_scheme *sc, s7_pointer code) /* sc->code: (get-ds) */
 {
   const s7_pointer func = opt1_lambda(code);
-#if 0
-  stack_end_let(sc) = sc->curlet;
-  stack_end_op(sc) = (s7_pointer)(opcode_t)(OP_GC_PROTECT);
-  sc->stack_end += 4; 
-#endif
   set_curlet(sc, closure_let(func));
   return(fx_call(sc, closure_body(func)));
 }
@@ -94977,8 +94964,9 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 {
-  if (SHOW_EVAL_OPS) 
-    safe_print(fprintf(stderr, "  eval[%d]: %s %s %s\n", __LINE__, op_names[first_op], display_truncated(sc->code), display_truncated(sc->args)));
+  if (SHOW_EVAL_OPS)
+    safe_print(fprintf(stderr, "  eval[%d]: %s%s%s %s %s\n",
+		       __LINE__, bold_text, op_names[first_op], unbold_text, display_truncated(sc->code), display_truncated(sc->args)));
   sc->cur_op = first_op;
   goto TOP_NO_POP;
 
@@ -94999,7 +94987,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
     TOP_NO_POP:
-      if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s (%d), code: %s\n", op_names[sc->cur_op], (int)(sc->cur_op), display_truncated(sc->code)));
+      if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
+					    bold_text, op_names[sc->cur_op], unbold_text, (int)(sc->cur_op), display_truncated(sc->code)));
 
       /* it is only slightly faster to use labels as values (computed gotos) here. In my timing tests (June-2018), the best case speedup was in titer.scm
        *    callgrind numbers 4808 to 4669; another good case was tread.scm: 2410 to 2386.  Most timings were a draw.  computed-gotos-s7.c has the code,
@@ -95869,8 +95858,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	   */
 	APPLY:
 	case OP_APPLY:
-	  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s[%d]: op_apply %s (%s) to %s\n", __func__, __LINE__,
-						display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
+	  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__,
+						bold_text, unbold_text, display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
 	  /* pulling out T_C_FUNCTION (to avoid the switch) does not gain anything in the timing tests */
 	  switch (type(sc->code))
 	    {
@@ -96780,7 +96769,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       clear_all_optimizations(sc, sc->code);
 
     UNOPT:
-      if (SHOW_EVAL_OPS) fprintf(stderr, "  unopt trailers %s\n", display_truncated(sc->code));
+      if (SHOW_EVAL_OPS) fprintf(stderr, "    %d: unopt trailers %s\n", __LINE__, display_truncated(sc->code));
       set_current_code(sc, sc->code);
       if (is_pair(sc->code))
 	{
@@ -101641,7 +101630,7 @@ int main(int argc, char **argv)
  *   unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
- * c-object throughout *.html needs rewrite and the rest as well
+ * c-object throughout *.html needs rewrite and the rest as well: at least one full example.
  * doc: belabor method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *   there's room for int32_t in cell func
@@ -101649,5 +101638,5 @@ int main(int argc, char **argv)
  * function|format-match
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
  *
- * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough -ldl -lm -Wl,-export-dynamic
+ * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough
  */

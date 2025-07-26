@@ -5514,7 +5514,23 @@ is considered to be a part of the symbol name.  A keyword is a constant that eva
 </p>
 <p>
 <code>symbol-&gt;value</code> returns the value (lexically) bound to the symbol, whereas <code>symbol-&gt;dynamic-value</code>
-returns the value dynamically bound to it.
+returns the value dynamically bound to it.  symbol-&gt;dynamic-value has one gotcha in s7.  If a function calls it, and
+that function is called as the only thing in a let body, the let is not on the stack, so if that let binds some symbol that
+we want to access via symbol-&gt;dynamic-value, the new value will not be seen.  Almost any change will make it work:
+</p>
+<pre class="indented">
+(let ()
+  (define (gx) (symbol->dynamic-value 'x))
+  (let ((x 12))
+    (gx))) ; returns #&lt;undefined&gt;
+
+(let ()
+  (define (gx) (symbol->dynamic-value 'x))
+  (let ((x 12))
+    "comment"
+    (gx))) ; returns 12
+</pre>
+<p>This is a bug in s7, but I would rather remove symbol-&gt;dynamic-value than fix it.
 </p>
 <p>
 <code>symbol-initial-value</code> is normally the built-in (start up) value of a function, accessed via #_abs for example.
