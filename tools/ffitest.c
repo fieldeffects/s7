@@ -1634,8 +1634,9 @@ int main(int argc, char **argv)
   s7_c_type_set_to_string(sc, dax_type_tag, dax_to_string);
 
   s7_define_function(sc, "make-dax", make_dax, 2, 0, false, "(make-dax x data) makes a new dax");
-  s7_define_typed_function(sc, "dax?", is_dax, 1, 0, false, "(dax? anything) returns #t if its argument is a dax object", s7_make_signature(sc, 1, s7_t(sc)));
-  if (s7_car(s7_signature(sc, s7_name_to_value(sc, "dax?"))) != s7_t(sc))
+  s7_define_typed_function(sc, "dax?", is_dax, 1, 0, false, "(dax? anything) returns #t if its argument is a dax object", 
+			   s7_make_signature(sc, 2, s7_make_symbol(sc, "boolean?"), s7_t(sc)));
+  if (s7_cadr(s7_signature(sc, s7_name_to_value(sc, "dax?"))) != s7_t(sc))
     {fprintf(stderr, "%d: dax? signature: %s\n", __LINE__, s1 = TO_STR(s7_signature(sc, s7_name_to_value(sc, "dax?")))); free(s1);}
   p = s7_make_function(sc, "make-dax", make_dax, 2, 0, false, "(make-dax x data) makes a new dax");
   if (!s7_is_procedure(p)) fprintf(stderr, "%d: make-dax is not a procedure\n", __LINE__);
@@ -1647,8 +1648,8 @@ int main(int argc, char **argv)
 
   s7_define_variable(sc, "dax-xx",
                      s7_typed_dilambda(sc, "dax-x", dax_x, 1, 0, set_dax_x, 2, 0, "dax x field (a real)",
-				       s7_make_signature(sc, 1, s7_make_symbol(sc, "real?")),
-				       s7_make_circular_signature(sc, 0, 1, s7_make_symbol(sc, "real?"))));
+				       s7_make_signature(sc, 2, s7_make_symbol(sc, "real?"), s7_make_symbol(sc, "c-object?")),
+				       s7_make_signature(sc, 3, s7_make_symbol(sc, "real?"), s7_make_symbol(sc, "c-object?"), s7_make_symbol(sc, "real?"))));
 
   s7_define_variable(sc, "dax-data",
                      s7_dilambda_with_environment(sc, s7_rootlet(sc), "dax-data", dax_data, 1, 0, set_dax_data, 2, 0, "dax data field"));
@@ -1770,7 +1771,7 @@ int main(int argc, char **argv)
     doc = s7_documentation(sc, p);
     if ((!doc) || (strcmp(s7_documentation(sc, p), "new doc") != 0))
       fprintf(stderr, "%d: s7_set_documentation: %s\n", __LINE__, s7_documentation(sc, p));
-    s7_define_typed_function_star(sc, "fs2", fs2, "", NULL, s7_make_signature(sc, 1, s7_t(sc)));
+    s7_define_typed_function_star(sc, "fs2", fs2, "", NULL, s7_make_signature(sc, 2, s7_t(sc), s7_t(sc)));
     if (s7_car(s7_signature(sc, s7_name_to_value(sc, "fs2"))) != s7_t(sc))
       {fprintf(stderr, "%d: fs2 signature: %s\n", __LINE__, s1 = TO_STR(s7_signature(sc, s7_name_to_value(sc, "fs2")))); free(s1);}
     s7_set_current_error_port(sc, s7_f(sc));
