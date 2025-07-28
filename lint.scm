@@ -204,7 +204,7 @@
 			         catch throw error documentation signature help procedure-arglist procedure-source funclet
 			         setter arity aritable? not eq? eqv? equal? equivalent? gc emergency-exit symbol-initial-value
 			         exit dilambda make-hook hook-functions stacktrace tree-leaves tree-memq object->let
-				 getenv directory? file-exists? type-of mutable! immutable! immutable? byte-vector-set! syntax?
+				 getenv directory? file-exists? type-of immutable! immutable? byte-vector-set! syntax?
 				 list-values apply-values unquote set-current-output-port unspecified? undefined? byte-vector-ref
 				 set-current-input-port set-current-error-port directory->list system subvector-position
 				 tree-count tree-set-memq tree-cyclic?))
@@ -216,7 +216,7 @@
 				 close-output-port flush-output-port open-input-file open-output-file open-input-string open-output-string
 				 get-output-string newline read-char peek-char write-char write-string read-byte write-byte read-line read-string
 				 read call-with-output-string call-with-output-file string-fill! with-output-to-file system format set-car! set-cdr!
-				 mutable! immutable! varlet cutlet coverlet openlet random let-set! iterate
+				 immutable! varlet cutlet coverlet openlet random let-set! iterate
 				 emergency-exit exit error throw))
 
 	(makers (let ((h (make-hash-table)))

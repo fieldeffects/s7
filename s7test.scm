@@ -52773,7 +52773,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 ;;; --------------------------------------------------------------------------------
 ;;; immutable!
 ;;; immutable?
-;;; mutable!
 
 (test (immutable? ()) #t)
 (test (immutable? (list 1)) #f)
@@ -53001,31 +53000,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     (let ((y (imuter)))
       (test (set! x 12) 12)
       (test (set! y 12) 12))))
-
-;;; mutable!
-(let ((x 32))
-  (immutable! 'x)
-  (test (set! x 2) 'error)
-  (mutable! 'x)
-  (test (set! x 2) 2)
-  (test x 2))
-
-(let ((x 32))
-  (let ((x 12))
-    (immutable! 'x (outlet (curlet)))
-    (test (set! x 2) 2))
-  (test (immutable? 'x) #t)
-  (test (set! x 2) 'error)
-  (let ()
-    (mutable! 'x (outlet (curlet))))
-  (test (set! x 2) 2))
-
-(let ((v (vector 1 2 3)))
-  (immutable! v)
-  (test (set! (v 0) 12) 'error)
-  (mutable! v)
-  (test (set! (v 0) 12) 12)
-  (test v (vector 12 2 3)))
 
 (let ()
   (define-macro (im-test expr result)

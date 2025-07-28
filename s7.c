@@ -1364,7 +1364,7 @@ struct s7_scheme {
              macro_symbol, macro_star_symbol, magnitude_symbol,
              make_byte_vector_symbol, make_complex_vector_symbol, make_float_vector_symbol, make_hash_table_symbol,
              make_weak_hash_table_symbol, make_int_vector_symbol, make_iterator_symbol, make_list_symbol, make_string_symbol,
-             make_vector_symbol, map_symbol, max_symbol, member_symbol, memq_symbol, memv_symbol, min_symbol, modulo_symbol, multiply_symbol, mutable_symbol,
+             make_vector_symbol, map_symbol, max_symbol, member_symbol, memq_symbol, memv_symbol, min_symbol, modulo_symbol, multiply_symbol,
              name_symbol, nan_symbol, nan_payload_symbol, newline_symbol, not_symbol, number_to_string_symbol, numerator_symbol,
              object_to_string_symbol, object_to_let_symbol, open_input_file_symbol, open_input_function_symbol, open_input_string_symbol,
              open_output_file_symbol, open_output_function_symbol, open_output_string_symbol, openlet_symbol, outlet_symbol, owlet_symbol,
@@ -2882,12 +2882,12 @@ static void init_types(void)
 #define is_null(p)                     ((T_Exs(p)) == sc->nil)
 #define is_not_null(p)                 ((T_Exs(p)) != sc->nil)
 #define is_list(p)                     ((is_pair(p)) || (type(p) == T_NIL))
-#define is_quote(p)                    (((p) == sc->quote_symbol) || ((p) == sc->quote_function)) /* order here apparently does not matter */
-#define is_safe_quote(p)               ((((p) == sc->quote_symbol) && (is_global(sc->quote_symbol))) || ((p) == sc->quote_function))
-#define is_quoted_pair(p)              ((is_pair(p)) && (is_quote(car(p))))
-#define is_safe_quoted_pair(p)         ((is_pair(p)) && (is_safe_quote(car(p))))
-#define is_unquoted_pair(p)            ((is_pair(p)) && (!is_quote(car(p))))
-#define is_quoted_symbol(p)            ((is_quoted_pair(p)) && (is_pair(cdr(p))) && (is_symbol(cadr(p))))
+#define is_quote(Sc, p)                (((p) == Sc->quote_symbol) || ((p) == Sc->quote_function)) /* order here apparently does not matter */
+#define is_safe_quote(Sc, p)           ((((p) == Sc->quote_symbol) && (is_global(Sc->quote_symbol))) || ((p) == Sc->quote_function))
+#define is_quoted_pair(Sc, p)          ((is_pair(p)) && (is_quote(Sc, car(p))))
+#define is_safe_quoted_pair(Sc, p)     ((is_pair(p)) && (is_safe_quote(Sc, car(p))))
+#define is_unquoted_pair(Sc, p)        ((is_pair(p)) && (!is_quote(Sc, car(p))))
+#define is_quoted_symbol(Sc, p)        ((is_quoted_pair(Sc, p)) && (is_pair(cdr(p))) && (is_symbol(cadr(p))))
 
 /* pair line/file/position */
 #define PAIR_LINE_BITS                 24
@@ -6819,8 +6819,11 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
   s7_pointer s7_immutable(s7_pointer obj) {return(s7_set_immutable(cur_sc, obj));}
 #endif
 
-static s7_pointer g_immutable_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
+static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 {
+  #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
+  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
+
   const s7_pointer obj = car(args);
   if (is_symbol(obj))
     {
@@ -6832,7 +6835,7 @@ static s7_pointer g_immutable_1(s7_scheme *sc, s7_pointer caller, s7_pointer arg
 	    {
 	      s7_pointer new_let = find_let(sc, let);
 	      if ((!is_let(new_let)) || (new_let == sc->rootlet))
-		find_let_error_nr(sc, caller, let, new_let, 2, args);
+		find_let_error_nr(sc, sc->immutable_symbol, let, new_let, 2, args);
 	      let = new_let;
 	    }
 	  slot = symbol_to_local_slot(sc, (is_keyword(obj)) ? keyword_symbol(obj) : obj, let); /* different from immutable? */
@@ -6843,33 +6846,13 @@ static s7_pointer g_immutable_1(s7_scheme *sc, s7_pointer caller, s7_pointer arg
 	  slot = s7_slot(sc, obj);
 	}
       if (is_slot(slot))
-	{
-	  if (caller == sc->immutable_symbol)
-	    set_immutable_slot(slot);
-	  else set_mutable(slot);
-	}
+	set_immutable_slot(slot);
       return(obj);  /* symbol is not set immutable ? */
     }
   if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
-    wrong_type_error_nr(sc, caller, 2, cadr(args), a_let_string);
-  if (caller == sc->immutable_symbol)
-    set_immutable(obj);
-  else set_mutable(obj);
+    wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
+  set_immutable(obj);
   return(obj);
-}
-
-static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
-{
-  #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
-  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
-  return(g_immutable_1(sc, sc->immutable_symbol, args));
-}
-
-static s7_pointer g_mutable(s7_scheme *sc, s7_pointer args)
-{
-  #define H_mutable "(mutable! obj (env (curlet))) reverses an earlier immutable! call. obj is returned."
-  #define Q_mutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
-  return(g_immutable_1(sc, sc->mutable_symbol, args));
 }
 
 /* there's no way to make a slot setter (as setter) immutable (t_multiform as bit) */
@@ -7724,7 +7707,7 @@ static void mark_output_port(s7_pointer port)
     gc_mark(port_string_or_function(port));
 }
 
-static void mark_free(s7_pointer p) {} /* this can happen in make_room_for_cc_stack */
+static void mark_free(s7_pointer p) {if (S7_DEBUGGING) {fprintf(stderr, "mark_free!\n"); abort();}} /* set_mark also checks */
 
 static void init_mark_functions(void)
 {
@@ -10524,7 +10507,7 @@ static s7_pointer sublet_chooser(s7_scheme *sc, s7_pointer func, int32_t num_arg
     {
       s7_pointer args = cdr(expr);
       if ((is_pair(car(args))) && (caar(args) == sc->curlet_symbol) && (is_null(cdar(args))) &&
-	  (is_quoted_symbol(cadr(args))))
+	  (is_quoted_symbol(sc, cadr(args))))
 	return(sc->sublet_curlet);
     }
   return(func);
@@ -10621,7 +10604,7 @@ static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in
 
 static bool is_proper_quote(s7_scheme *sc, s7_pointer p)
 {
-  return((is_safe_quoted_pair(p)) &&
+  return((is_safe_quoted_pair(sc, p)) &&
 	 (is_pair(cdr(p))) &&
 	 (is_null(cddr(p))));
 }
@@ -10888,7 +10871,7 @@ static s7_pointer g_rootlet_ref(s7_scheme *sc, s7_pointer args)
 static s7_pointer let_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t unused_args, s7_pointer expr)
 {
   const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-  if ((is_quoted_symbol(arg2)) && (!is_keyword(cadr(arg2))))
+  if ((is_quoted_symbol(sc, arg2)) && (!is_keyword(cadr(arg2))))
     {
       if (is_pair(arg1))
 	{
@@ -11090,7 +11073,7 @@ static s7_pointer let_set_chooser(s7_scheme *sc, s7_pointer func, int32_t unused
     {
       const s7_pointer arg2 = caddr(expr), arg3 = cadddr(expr);
       if ((car(arg1) == sc->cdr_symbol) &&
-	  (is_quoted_symbol(arg2)) &&
+	  (is_quoted_symbol(sc, arg2)) &&
 	  (!is_possibly_constant(cadr(arg2))) && /* assumes T_Sym */
 	  (!is_possibly_constant(arg3)))
 	return(sc->cdr_let_set);
@@ -11444,7 +11427,7 @@ static s7_pointer g_sv_unlet_ref(s7_scheme *sc, s7_pointer args) {return(initial
 static s7_pointer symbol_to_value_chooser(s7_scheme *sc, s7_pointer func, int32_t unused_args, s7_pointer expr)
 {
   s7_pointer arg1 = cadr(expr), arg2 = (is_pair(cddr(expr))) ? caddr(expr) : sc->F;
-  if ((is_quoted_symbol(arg1)) && (!is_keyword(cadr(arg1))) && (is_pair(arg2)) && (car(arg2) == sc->unlet_symbol)) /* old-style (obsolete) unlet as third arg(!) */
+  if ((is_quoted_symbol(sc, arg1)) && (!is_keyword(cadr(arg1))) && (is_pair(arg2)) && (car(arg2) == sc->unlet_symbol)) /* old-style (obsolete) unlet as third arg(!) */
     {
       set_fn_direct(arg2, g_unlet_disabled);
       return(sc->sv_unlet_ref);
@@ -11608,7 +11591,7 @@ static s7_pointer collect_parameters(s7_scheme *sc, s7_pointer lst, s7_pointer v
 
 static void clear_all_optimizations(s7_scheme *sc, s7_pointer p)
 {
-  if (is_unquoted_pair(p))
+  if (is_unquoted_pair(sc, p))
     {
       if ((is_optimized(p)) &&
  	  (((optimize_op(p) >= first_unhoppable_op) ||  /* avoid clearing hop ops, fx_function and op_unknown* need to be cleared */
@@ -11835,27 +11818,27 @@ static s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree)
    */
 #if WITH_GCC
   #define COPY_TREE_WITH_TYPE(P) ({s7_pointer _p; _p = P; \
-                                   cons_unchecked_with_type(sc, _p, (is_unquoted_pair(car(_p))) ? copy_tree_with_type(sc, car(_p)) : car(_p), \
-                                                                    (is_unquoted_pair(cdr(_p))) ? copy_tree_with_type(sc, cdr(_p)) : cdr(_p));})
+                                   cons_unchecked_with_type(sc, _p, (is_unquoted_pair(sc, car(_p))) ? copy_tree_with_type(sc, car(_p)) : car(_p), \
+                                                                    (is_unquoted_pair(sc, cdr(_p))) ? copy_tree_with_type(sc, cdr(_p)) : cdr(_p));})
 #else
   #define COPY_TREE_WITH_TYPE(P) copy_tree_with_type(sc, P)
 #endif
   return(cons_unchecked_with_type(sc, tree,
-				  (is_unquoted_pair(car(tree))) ? COPY_TREE_WITH_TYPE(car(tree)) : car(tree),
-				  (is_unquoted_pair(cdr(tree))) ? COPY_TREE_WITH_TYPE(cdr(tree)) : cdr(tree)));
+				  (is_unquoted_pair(sc, car(tree))) ? COPY_TREE_WITH_TYPE(car(tree)) : car(tree),
+				  (is_unquoted_pair(sc, cdr(tree))) ? COPY_TREE_WITH_TYPE(cdr(tree)) : cdr(tree)));
 }
 
 static inline s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
 {
 #if WITH_GCC
   #define COPY_TREE(P) ({s7_pointer _p; _p = P; \
-                         cons_unchecked(sc, (is_unquoted_pair(car(_p))) ? copy_tree(sc, car(_p)) : car(_p), \
+                         cons_unchecked(sc, (is_unquoted_pair(sc, car(_p))) ? copy_tree(sc, car(_p)) : car(_p), \
                                             (is_pair(cdr(_p))) ? copy_tree(sc, cdr(_p)) : cdr(_p));})
 #else
   #define COPY_TREE(P) copy_tree(sc, P)
 #endif
   return(cons_unchecked(sc,
-			(is_unquoted_pair(car(tree))) ? COPY_TREE(car(tree)) : car(tree),
+			(is_unquoted_pair(sc, car(tree))) ? COPY_TREE(car(tree)) : car(tree),
 			(is_pair(cdr(tree))) ? COPY_TREE(cdr(tree)) : cdr(tree)));
 }
 
@@ -11872,12 +11855,12 @@ static int32_t tree_is_cyclic_or_has_pairs(s7_scheme *sc, s7_pointer tree)
   while (true)
     {
       if (tree_is_collected(fast)) return(TREE_CYCLIC);
-      if ((!has_pairs) && (is_unquoted_pair(car(fast)))) has_pairs = true;
+      if ((!has_pairs) && (is_unquoted_pair(sc, car(fast)))) has_pairs = true;
       fast = cdr(fast);
       if (!is_pair(fast)) return((has_pairs) ? TREE_HAS_PAIRS : TREE_NOT_CYCLIC);
 
       if (tree_is_collected(fast)) return(TREE_CYCLIC);
-      if ((!has_pairs) && (is_unquoted_pair(car(fast)))) has_pairs = true;
+      if ((!has_pairs) && (is_unquoted_pair(sc, car(fast)))) has_pairs = true;
       fast = cdr(fast);
       if (!is_pair(fast)) return((has_pairs) ? TREE_HAS_PAIRS : TREE_NOT_CYCLIC);
 
@@ -11907,7 +11890,7 @@ static bool tree_is_cyclic_1(s7_scheme *sc, s7_pointer tree)
 	      sc->tree_pointers = (s7_pointer *)Realloc(sc->tree_pointers, sc->tree_pointers_size * sizeof(s7_pointer));
 	    }}
       sc->tree_pointers[sc->tree_pointers_top++] = p;
-      if (is_unquoted_pair(car(p)))
+      if (is_unquoted_pair(sc, car(p)))
 	{
 	  const int32_t old_top = sc->tree_pointers_top;
 	  const int32_t result = tree_is_cyclic_or_has_pairs(sc, car(p));
@@ -12183,7 +12166,7 @@ static s7_pointer g_string_to_keyword(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- keyword->symbol -------------------------------- */
 static s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args)
 {
-  #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended colon"
+  #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
   #define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
 
   s7_pointer sym = car(args);
@@ -20722,7 +20705,7 @@ static s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1)
 {
   if (is_pair(arg1))
     {
-      if (is_quote(car(arg1)))
+      if (is_quote(sc, car(arg1)))
 	return((is_pair(cdr(arg1))) ? s7_type_of(sc, cadr(arg1)) : NULL);    /* arg1 = (quote) */
 
       if ((is_h_optimized(arg1)) &&
@@ -35822,7 +35805,7 @@ static void collect_symbol(s7_scheme *sc, s7_pointer sym, s7_pointer let, s7_poi
 
 static void collect_locals(s7_scheme *sc, s7_pointer body, s7_pointer let, s7_pointer args, s7_int gc_loc) /* currently called only in write_closure_readably */
 {
-  if (is_unquoted_pair(body))
+  if (is_unquoted_pair(sc, body))
     {
       collect_locals(sc, car(body), let, args, gc_loc);
       collect_locals(sc, cdr(body), let, args, gc_loc);
@@ -38671,21 +38654,21 @@ static inline s7_int tree_len_1(s7_scheme *sc, s7_pointer p)
     {
       s7_pointer cp = car(p);
       if ((!is_pair(cp)) ||
-	  (is_quote(car(cp))))
+	  (is_quote(sc, car(cp))))
 	sum++;
       else
 	{
 	  do {
 	    s7_pointer ccp = car(cp);
 	    if ((!is_pair(ccp)) ||
-		(is_quote(car(ccp))))
+		(is_quote(sc, car(ccp))))
 	      sum++;
 	    else
 	      {
 		do {
 		  s7_pointer cccp = car(ccp);
 		  if ((!is_pair(cccp)) ||
-		      (is_quote(car(cccp))))
+		      (is_quote(sc, car(cccp))))
 		    sum++;
 		  else sum += tree_len_1(sc, cccp);
 		  ccp = cdr(ccp);
@@ -38703,7 +38686,7 @@ static inline s7_int tree_len(s7_scheme *sc, s7_pointer tree)
 {
   if (is_null(tree))
     return(0);
-  if ((!is_pair(tree)) || (is_quote(car(tree))))
+  if ((!is_pair(tree)) || (is_quote(sc, car(tree))))
     return(1);
   return(tree_len_1(sc, tree));
 }
@@ -38744,7 +38727,7 @@ static s7_pointer g_tree_leaves(s7_scheme *sc, s7_pointer args)
 /* ---------------- tree-memq ---------------- */
 static inline bool tree_memq_1(s7_scheme *sc, s7_pointer sym, s7_pointer tree)    /* sym need not be a symbol */
 {
-  if (is_quote(car(tree)))
+  if (is_quote(sc, car(tree)))
     return((!is_symbol(sym)) && (!is_pair(sym)) && (is_pair(cdr(tree))) && (sym == cadr(tree)));
   do {
     if (sym == car(tree))
@@ -38752,7 +38735,7 @@ static inline bool tree_memq_1(s7_scheme *sc, s7_pointer sym, s7_pointer tree)  
     if (is_pair(car(tree)))
       {
 	s7_pointer cp = car(tree);
-	if (is_quote(car(cp)))
+	if (is_quote(sc, car(cp)))
 	  {
 	    if ((!is_symbol(sym)) && (!is_pair(sym)) && (is_pair(cdr(cp))) && (sym == cadr(cp)))
 	      return(true);
@@ -38840,7 +38823,7 @@ static inline bool pair_set_memq(s7_scheme *sc, s7_pointer tree)
 	    return(true);
 	}
       else
-	if ((is_unquoted_pair(p)) &&
+	if ((is_unquoted_pair(sc, p)) &&
 	    (pair_set_memq(sc, p)))
 	  return(true);
       tree = cdr(tree);
@@ -38913,7 +38896,7 @@ static s7_pointer tree_set_memq_syms_direct(s7_scheme *sc, s7_pointer syms, s7_p
 	wrong_type_error_nr(sc, sc->tree_set_memq_symbol, 2, tree, a_list_string);
       return(find_and_apply_method(sc, tree, sc->tree_set_memq_symbol, set_mlist_2(sc, syms, tree)));
     }
-  if (is_quote(car(tree))) return(sc->F);
+  if (is_quote(sc, car(tree))) return(sc->F);
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, tree)))
     error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "tree-set-memq: tree is cyclic: ~S", 33), tree));
   begin_small_symbol_set(sc);
@@ -38949,14 +38932,14 @@ static s7_pointer tree_set_memq_chooser(s7_scheme *sc, s7_pointer func, int32_t 
 static s7_int tree_count(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count)
 {
   if (tree == obj) return(count + 1);
-  if ((!is_pair(tree)) || (is_quote(car(tree)))) return(count);
+  if ((!is_pair(tree)) || (is_quote(sc, car(tree)))) return(count);
   return(tree_count(sc, obj, cdr(tree), tree_count(sc, obj, car(tree), count)));
 }
 
 static inline s7_int tree_count_at_least(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count, s7_int top)
 {
   if (tree == obj) return(count + 1);
-  if ((!is_pair(tree)) || (is_quote(car(tree)))) return(count);
+  if ((!is_pair(tree)) || (is_quote(sc, car(tree)))) return(count);
   do {
     count = tree_count_at_least(sc, obj, car(tree), count, top);
     if (count >= top) return(count);
@@ -48362,7 +48345,7 @@ static s7_pointer closure_or_f(s7_scheme *sc, s7_pointer obj)
   body = closure_body(obj);
   if (is_pair(cdr(body))) return(obj);
   if (!is_pair(car(body))) return(sc->F);
-  return((is_quote(caar(body))) ? sc->F : obj);
+  return((is_quote(sc, caar(body))) ? sc->F : obj);
 }
 
 static s7_pointer make_baffled_closure(s7_scheme *sc, s7_pointer old_func)
@@ -54296,7 +54279,7 @@ static s7_pointer sanitize_history(s7_scheme *sc, s7_pointer code)
   add_symbol_to_small_symbol_set(sc, make_symbol(sc, "history-enabled", 15));
   for (s7_pointer p = code; is_pair(p); p = cdr(p))
     {
-      if ((is_pair(car(p))) && (!is_quote(car(p))) && (pair_set_memq(sc, car(p))))
+      if ((is_pair(car(p))) && (!is_quote(sc, car(p))) && (pair_set_memq(sc, car(p))))
 	set_car(p, sc->nil);
       if (cdr(p) == code) break;
     }
@@ -54453,7 +54436,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 	  error_body = car(error_body);
 	  if (is_pair(error_body))
 	    {
-	      if (is_quote(car(error_body)))
+	      if (is_quote(sc, car(error_body)))
 		val = cadr(error_body);
 	      else
 		if ((car(error_body) == sc->car_symbol) &&
@@ -59442,7 +59425,7 @@ static int32_t fx_count(s7_scheme *sc, s7_pointer expr)
   return(count);
 }
 
-static bool is_code_constant(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) ? (is_quote(car(p))) : (!is_normal_symbol(p)));}
+static bool is_code_constant(s7_scheme *sc, s7_pointer p) {return((is_pair(p)) ? (is_quote(sc, car(p))) : (!is_normal_symbol(p)));}
 
 static inline s7_pointer check_quote(s7_scheme *sc, s7_pointer code);
 
@@ -59623,13 +59606,13 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 
 	case HOP_SAFE_C_AAA:
 	  if ((fx_proc(cdr(arg)) == fx_g) && (fx_proc(cdddr(arg)) == fx_c)) return(fx_c_gac);
-	  if ((is_unquoted_pair(cadr(arg))) || (is_unquoted_pair(caddr(arg))) || (is_unquoted_pair(cadddr(arg)))) return(fx_c_aaa);
+	  if ((is_unquoted_pair(sc, cadr(arg))) || (is_unquoted_pair(sc, caddr(arg))) || (is_unquoted_pair(sc, cadddr(arg)))) return(fx_c_aaa);
 	  return(fx_c_3g);
 
 	case HOP_SAFE_C_4A:
 	  set_opt3_pair(arg, cdddr(arg));
 	  for (s7_pointer p = cdr(arg); is_pair(p); p = cdr(p))
-	    if (is_unquoted_pair(car(p)))
+	    if (is_unquoted_pair(sc, car(p)))
 	      return(fx_c_4a);
 	  return(fx_c_4g); /* fx_c_ssaa doesn't save much */
 
@@ -60248,7 +60231,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  return(fx_function[optimize_op(arg)]);
 	}} /* is_optimized */
 
-  if (is_safe_quote(car(arg)))
+  if (is_safe_quote(sc, car(arg)))
     {
       check_quote(sc, arg);
       return(fx_q);
@@ -64989,7 +64972,7 @@ static s7_pointer opt_arg_type(s7_scheme *sc, s7_pointer argp)
 		    }
 		  return(sc->T);
 		}
-	      if ((is_quote(car(arg))) && (is_pair(cdr(arg))))
+	      if ((is_quote(sc, car(arg))) && (is_pair(cdr(arg))))
 		return(s7_type_of(sc, cadr(arg)));
 	    }
 	  {
@@ -66393,7 +66376,7 @@ static bool p_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    }}
 
       if ((car(expr) == sc->let_ref_symbol) && (is_pair(arg1)) &&
-	  ((is_symbol_and_keyword(arg2)) || ((is_quoted_symbol(arg2)))) &&
+	  ((is_symbol_and_keyword(arg2)) || ((is_quoted_symbol(sc, arg2)))) &&
 	  ((car(arg1) == sc->unlet_symbol) || (car(arg1) == sc->rootlet_symbol) || (car(arg1) == sc->curlet_symbol)))
 	return(opt_unlet_rootlet_ref(sc, opc, arg1, (is_pair(arg2)) ? cadr(arg2) : keyword_symbol(arg2), expr));
 
@@ -66805,7 +66788,7 @@ static bool p_piip_to_sx(s7_scheme *sc, opt_info *opc, s7_pointer indexp1, s7_po
     {
       opc->v[2].p = ind1_slot;
       if ((is_symbol(car(valp))) ||
-	  (is_unquoted_pair(car(valp))))
+	  (is_unquoted_pair(sc, car(valp))))
 	{
 	  opc->v[10].o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, valp))
@@ -67161,14 +67144,14 @@ static bool p_ppp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 		  opc->v[5].fp = o1->v[0].fp;
 		  return_true(sc, expr);
 		}}
-	  if ((!is_pair(arg3)) && (is_let(obj)) && (is_quoted_symbol(arg2)) &&
+	  if ((!is_pair(arg3)) && (is_let(obj)) && (is_quoted_symbol(sc, arg2)) &&
 	      (opc->v[3].p_ppp_f == let_set_2) &&                   /* (let-set! L3 'x 0) */
 	      (use_ppc_slot_set(sc, opc, obj, cadr(arg2), arg3)))
 	    return_true(sc, expr);
 
 	  if (cell_optimize(sc, cdddr(expr)))
 	    {
-	      if ((is_let(obj)) && (is_quoted_symbol(arg2)) && (opc->v[3].p_ppp_f == let_set_2) && /* (let-set! L3 'x (+ (L3 'x) 1)) */
+	      if ((is_let(obj)) && (is_quoted_symbol(sc, arg2)) && (opc->v[3].p_ppp_f == let_set_2) && /* (let-set! L3 'x (+ (L3 'x) 1)) */
 		  (use_ppf_slot_set(sc, opc, obj, cadr(arg2))))
 		{
 		  opc->v[4].o1 = o2;
@@ -68039,9 +68022,9 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		    }}}
 	  if (obj == sc->starlet) /* *s7* is open (for let_set_fallback?) */
 	    {
-	      if ((is_symbol_and_keyword(index)) || (is_quoted_symbol(index)))
+	      if ((is_symbol_and_keyword(index)) || (is_quoted_symbol(sc, index)))
 		{
-		  s7_pointer sym = (is_quoted_symbol(index)) ? cadr(index) : keyword_symbol(index);
+		  s7_pointer sym = (is_quoted_symbol(sc, index)) ? cadr(index) : keyword_symbol(index);
 		  if (starlet_symbol_id(sym) != sl_no_field)
 		    {
 		      opc->v[1].p = sym;
@@ -68186,7 +68169,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	  if ((is_pair(cddr(target))) || (is_openlet(obj)))
 	    return_false(sc, expr);
 	  if ((is_symbol_and_keyword(index)) ||
-	      ((is_quoted_symbol(index))))
+	      ((is_quoted_symbol(sc, index))))
 	    opc->v[3].p_ppp_f = let_set_1;
 	  else opc->v[3].p_ppp_f = let_set_p_ppp_2;  /* (set! (L3 'x) (+ (L3 'x) 1)) */
 	  break;
@@ -68315,7 +68298,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		    }}
 	      return_false(sc, expr);
 	    }
-	  if (is_quoted_symbol(index))
+	  if (is_quoted_symbol(sc, index))
 	    {
 	      if (is_symbol(value))
 		{
@@ -68352,7 +68335,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	      if (cell_optimize(sc, cddr(expr)))
 		{
 		  opc->v[0].fp = opt_p_ppp_sff;
-		  if ((is_let(obj)) && (is_quoted_symbol(index)) && (opc->v[3].p_ppp_f == let_set_1) && /* (set! (L3 'x) (+ (L3 'x) 1)) */
+		  if ((is_let(obj)) && (is_quoted_symbol(sc, index)) && (opc->v[3].p_ppp_f == let_set_1) && /* (set! (L3 'x) (+ (L3 'x) 1)) */
 		      (use_ppf_slot_set(sc, opc, obj, cadr(index))))
 		    {
 		      opc->v[4].o1 = o2;
@@ -69604,7 +69587,7 @@ static bool tree_has_setters(s7_scheme *sc, s7_pointer tree)
     {
       s7_pointer p = car(tree);
       if (is_setter(p)) return(true);
-      if ((is_unquoted_pair(p)) &&
+      if ((is_unquoted_pair(sc, p)) &&
 	  (tree_has_setters(sc, p)))
 	return(true);
       tree = cdr(tree);
@@ -70474,12 +70457,12 @@ static bool cell_optimize_1(s7_scheme *sc, s7_pointer form)
 		if (((car(head) == sc->unlet_symbol) || (car(head) == sc->rootlet_symbol)) && (is_pair(cdr(expr)))) /* ((unlet) :abs) */
 		  {
 		    sym = cadr(expr);
-		    if ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sym)))
+		    if ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sc, sym)))
 		      return_bool(sc, opt_unlet_rootlet_ref(sc, alloc_opt_info(sc), head, (is_pair(sym)) ? cadr(sym) : keyword_symbol(sym), expr), expr);
 		    return_false(sc, expr);
 		  }
 		else return_false(sc, expr);
-	    if ((is_symbol(let)) && ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sym))))
+	    if ((is_symbol(let)) && ((is_symbol_and_keyword(sym)) || (is_quoted_symbol(sc, sym))))
 	      {
 		const s7_pointer slot = s7_t_slot(sc, let);
 		if (!is_slot(slot)) return_false(sc, expr);
@@ -72684,8 +72667,8 @@ static s7_pointer g_list_values(s7_scheme *sc, s7_pointer args)
 	{
 	  if (!tree_is_cyclic(sc, args))  /* we're copying to clear optimizations I think, and a cyclic list here can't be optimized */
 	    args = cons_unchecked(sc,     /* since list-values is a safe function, args can be immutable, which should not be passed through the copy */
-				  (is_unquoted_pair(car(args))) ? copy_tree_with_type(sc, car(args)) : car(args),
-				  (is_unquoted_pair(cdr(args))) ? copy_tree_with_type(sc, cdr(args)) : cdr(args));
+				  (is_unquoted_pair(sc, car(args))) ? copy_tree_with_type(sc, car(args)) : car(args),
+				  (is_unquoted_pair(sc, cdr(args))) ? copy_tree_with_type(sc, cdr(args)) : cdr(args));
 	}
       else args = copy_tree(sc, args);    /* not copy_any_list here -- see comment below */
       end_temp(sc->temp6);
@@ -72716,7 +72699,7 @@ static s7_pointer g_simple_list_values(s7_scheme *sc, s7_pointer args)
 static s7_pointer list_values_chooser(s7_scheme *sc, s7_pointer func, int32_t unused_args, s7_pointer expr)
 {
   for (s7_pointer p = cdr(expr); is_pair(p); p = cdr(p))
-    if (is_unquoted_pair(car(p)))
+    if (is_unquoted_pair(sc, car(p)))
       return(func);
   return(sc->simple_list_values);
 }
@@ -73411,7 +73394,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	        "iterate", "openlet", "ceiling", "syntax?", "type-of", "number?",
 	      "quotient", "dilambda", "complex?", "reverse!", "string<?", "set-cdr!", "set-car!", "keyword?", "defined?",
 	        "string>?", "integer?", "funclet?", "let-set!", "inexact?", "boolean?", "with-let", "openlet?", "truncate", "string=?",
-	        "list-ref", "coverlet", "for-each", "mutable!",
+	        "list-ref", "coverlet", "for-each",
 	      "substring", "imag-part", "signature", "constant?", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
@@ -73450,8 +73433,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "with-output-to-string", "call-with-output-file", "symbol->dynamic-value",
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
-	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 207, 244, 266, 297, 322, 345, 362,
-						        381, 401, 411, 419, 427, 434, 437, 442, 444}; /* 445==NULL, 7858 - 3576 bytes */
+
+	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
+							 380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 444==NULL, 7858 - 3576 bytes */
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
 	    { /* if above list changed, this might help: */
@@ -74917,7 +74901,7 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 	      /* unsafe func here won't work unless we check that later and make the new arg list (for list-values etc)
 	       *   (and it has to be the last pair else the unknown_g stuff can mess up)
 	       */
-	      if (is_safe_quote(car(arg2)))
+	      if (is_safe_quote(sc, car(arg2)))
 		{
 		  if (!is_proper_list_1(sc, cdr(arg2)))
 		    return(opt_oops);
@@ -74954,7 +74938,7 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 	    }
 	  if (quotes == 1)
 	    {
-	      if (is_safe_quote(car(arg1)))
+	      if (is_safe_quote(sc, car(arg1)))
 		{
 		  if (!is_proper_list_1(sc, cdr(arg1)))
 		    return(opt_oops);
@@ -75478,7 +75462,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
       if (c_function_call(func) == g_catch)
 	{
 	  if (((bad_pairs == 2) && (!is_pair(arg1))) ||
-	      ((bad_pairs == 3) && (is_quote(car(arg1)))))
+	      ((bad_pairs == 3) && (is_quote(sc, car(arg1)))))
 	    {
 	      const s7_pointer body_lambda = arg2, error_lambda = arg3;
 	      if ((is_ok_lambda(sc, body_lambda)) &&
@@ -75500,7 +75484,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 		       ((is_pair(cadr(error_lambda))) &&
 			(error_result == caadr(error_lambda)))) &&    /* (lambda (type info) type) */
 		      ((!is_pair(error_result)) ||
-		       (is_quote(car(error_result))) ||               /* (lambda args 'a) */
+		       (is_quote(sc, car(error_result))) ||               /* (lambda args 'a) */
 		       ((car(error_result) == sc->car_symbol) &&
 			(is_pair(cdr(error_result))) &&               /* (lambda (type info) (car)) */
 			(cadr(error_result) == cadr(error_lambda))))) /* (lambda args (car args) -> error-type */
@@ -75509,7 +75493,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 		      /* set_class_and_fn_proc(expr, func); */
 
 		      if (is_pair(error_result))
-			error_result = (is_quote(car(error_result))) ? cadr(error_result) : sc->unused;
+			error_result = (is_quote(sc, car(error_result))) ? cadr(error_result) : sc->unused;
 		      else
 			if (is_symbol(error_result))
 			  error_result = sc->unused;
@@ -75736,7 +75720,7 @@ static opt_t optimize_func_many_args(s7_scheme *sc, s7_pointer expr, s7_pointer 
 		  if (is_normal_symbol(car(p)))
 		    break;
 		  if ((is_pair(car(p))) &&
-		      ((!is_pair(cdar(p))) || (!is_quote(caar(p)))))
+		      ((!is_pair(cdar(p))) || (!is_quote(sc, caar(p)))))
 		    break;
 		}
 	      if (is_null(p))
@@ -76574,7 +76558,7 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 		  }
 		if (len == 1)
 		  {
-		    if (!is_quote(head)) /* !! quote can be redefined locally, unsetting the T_SYNTACTIC flag -- can this happen elsewhere? */
+		    if (!is_quote(sc, head)) /* !! quote can be redefined locally, unsetting the T_SYNTACTIC flag -- can this happen elsewhere? */
 		      set_unsafe_optimize_op(expr, (is_normal_symbol(cadr(expr))) ? OP_UNKNOWN_S : OP_UNKNOWN_A);
 		    fx_annotate_arg(sc, args, let_or_list); /* g->a later if closure */
 		    return(opt_bad);
@@ -76604,7 +76588,7 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 		const s7_pointer arg1 = cadr(expr);
 		if ((pairs == 1) && (len == 1))
 		  {
-		    if ((is_quote(head)) &&
+		    if ((is_quote(sc, head)) &&
 			(direct_memq(sc->quote_symbol, let_or_list)))
 		      return(opt_oops);
 		    if (is_fxable(sc, arg1))
@@ -77185,7 +77169,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	      s7_pointer slow_form = form, p = cdr(form);
 	      for (; is_pair(p); p = cdr(p))
 		{
-		  if (is_unquoted_pair(car(p)))
+		  if (is_unquoted_pair(sc, car(p)))
 		    {
 		      if (caar(p) == func)
 			{
@@ -77224,7 +77208,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		}
 	      return((is_null(p)) ? result : unsafe_body);
 	    }
-	  if ((is_safe_quote(expr)) &&
+	  if ((is_safe_quote(sc, expr)) &&
 	      (is_proper_list_1(sc, cdr(form))))
 	    return(result);
 
@@ -78564,7 +78548,7 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 	      if ((is_pair(par)) &&                /* has default value */
 		  (is_pair(cdr(par))) &&           /*   is not a ridiculous improper list */
 		  ((is_symbol(cadr(par))) ||       /*   if default value might involve eval in any way, it isn't simple */
-		   (is_unquoted_pair(cadr(par))))) /*   pair as default only ok if it is (quote ...) */
+		   (is_unquoted_pair(sc, cadr(par))))) /*   pair as default only ok if it is (quote ...) */
 		{
 		  happy = false;
 		  if ((result > unsafe_body) &&
@@ -80502,7 +80486,7 @@ static void check_let_temporarily(s7_scheme *sc)
 	all_fx = false;
       if ((all_s7) &&
 	  ((!is_pair(sym)) || (car(sym) != sc->starlet_symbol) ||
-	   (!is_quoted_symbol(cadr(sym))) || (is_keyword(cadr(cadr(sym)))) ||
+	   (!is_quoted_symbol(sc, cadr(sym))) || (is_keyword(cadr(cadr(sym)))) ||
 	   (!is_fxable(sc, cadr(var)))))
 	all_s7 = false;
     }
@@ -80527,7 +80511,7 @@ static void check_let_temporarily(s7_scheme *sc)
 	    if ((is_fxable(sc, cadr(var))) &&  /* code: ((((*s7* 'openlets) fxable-expr)) ...) */
 		(is_null(cdar(code))))
 	      {
-		if ((is_quoted_symbol(cadar(var))) &&
+		if ((is_quoted_symbol(sc, cadar(var))) &&
 		    (starlet_symbol_id(cadr(cadar(var))) == sl_openlets)) /* (cadr(cadar(var)) == make_symbol_with_strlen(sc, "openlets"))) */
 		  {
 		    pair_set_syntax_op(form, OP_LET_TEMP_S7_OPENLETS);
@@ -80666,7 +80650,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 
       if ((is_pair(settee)) && (car(settee) == sc->starlet_symbol) &&  /* (let-temporarily (((*s7* (symbol "print-length")) 43))...) */
 	  ((is_symbol_and_keyword(cadr(settee))) ||
-	   (is_quoted_symbol(cadr(settee)))))
+	   (is_quoted_symbol(sc, cadr(settee)))))
 	{
 	  s7_pointer sym = cadr(settee);
 	  if (is_pair(sym)) sym = cadr(sym); else sym = keyword_symbol(sym);
@@ -82038,7 +82022,7 @@ static goto_t op_expansion(s7_scheme *sc)
   if ((sc->stack_end > sc->stack_start) &&          /* there is a stack... */
       (stack_top_op(sc) != OP_READ_QUOTE) &&        /* '(expansion ...) */
       (stack_top_op(sc) != OP_READ_VECTOR) &&       /* #(expansion ...) */
-      (!is_quote(caller)) &&                        /* (#_quote ...) */
+      (!is_quote(sc, caller)) &&                        /* (#_quote ...) */
       (caller != sc->macroexpand_symbol) &&         /* (macroexpand (expansion ...)) */
       (caller != sc->define_expansion_symbol) &&    /* (define-expansion ...) being reloaded/redefined */
       (caller != sc->define_expansion_star_symbol)) /* (define-expansion* ...) being reloaded/redefined */
@@ -82804,7 +82788,7 @@ static void check_set(s7_scheme *sc)
 			  {
 			    s7_pointer sym = (is_symbol(index)) ?
 			                       ((is_keyword(index)) ? keyword_symbol(index) : index) :
-                                               ((is_quoted_symbol(index)) ? cadr(index) : index);
+                                               ((is_quoted_symbol(sc, index)) ? cadr(index) : index);
 			    if ((is_symbol(sym)) && (starlet_symbol_id(sym) != sl_no_field))
 			      {
 				/* perhaps preset field -> op_print_length_set[misc?]|safety[tstar] etc */
@@ -82850,7 +82834,7 @@ static void check_set(s7_scheme *sc)
 		}}
 	  else
 	    if ((!is_pair(value)) ||
-		((is_quote(car(value))) && (is_pair(cdr(value))))) /* (quote . 1) ? */
+		((is_quote(sc, car(value))) && (is_pair(cdr(value))))) /* (quote . 1) ? */
 	      {
 		pair_set_syntax_op(form, OP_SET_S_C);
 		set_opt1_con(code, (is_pair(value)) ? cadr(value) : value); /* collision if ((values set!) x 32) code: (x 32) value: 32, opt2: fx_s, opt1|3 is free */
@@ -83977,7 +83961,7 @@ static goto_t set_implicit_hash_table(s7_scheme *sc, s7_pointer table, s7_pointe
   key = car(inds);
   if (is_pair(key))
     {
-      if (is_quote(car(key)))
+      if (is_quote(sc, car(key)))
 	keyval = cadr(key);
     }
   else keyval = (is_normal_symbol(key)) ? lookup_checked(sc, key) : key;
@@ -84007,7 +83991,7 @@ static goto_t set_implicit_hash_table(s7_scheme *sc, s7_pointer table, s7_pointe
       const s7_pointer value = car(val);
       if (is_pair(value))
 	{
-	  if (is_quote(car(value)))
+	  if (is_quote(sc, car(value)))
 	    {
 	      sc->value = s7_hash_table_set(sc, table, keyval, cadr(value));
 	      return(goto_start);
@@ -84039,7 +84023,7 @@ static goto_t set_implicit_let(s7_scheme *sc, s7_pointer let, s7_pointer inds, s
   sym = car(inds);
   if (is_pair(sym))
     {
-      if (is_quote(car(sym)))
+      if (is_quote(sc, car(sym)))
 	symval = cadr(sym);
     }
   else symval = (is_normal_symbol(sym)) ? lookup_checked(sc, sym) : sym;
@@ -85175,7 +85159,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	      {
 		const s7_pointer endp = car(end);
 		const s7_pointer var1 = car(var);
-		if ((!is_quote(car(step_expr))) &&     /* opt1_cfunc(==opt1) might not be set in this case (sigh) */
+		if ((!is_quote(sc, car(step_expr))) &&     /* opt1_cfunc(==opt1) might not be set in this case (sigh) */
 		    (is_safe_c_op(optimize_op(step_expr))) &&
 		    ((preserves_type(sc, c_function_class(opt1_cfunc(step_expr)))) || /* add etc */
 		     (car(step_expr) == sc->cdr_symbol) ||
@@ -87989,7 +87973,7 @@ static inline bool lambda_star_default(s7_scheme *sc)
 	    if (!is_pair(val))
 	      slot_set_value(slot, val);
 	    else
-	      if (is_quote(car(val)))
+	      if (is_quote(sc, car(val)))
 		{
 		  if ((!is_pair(cdr(val))) ||      /* (lambda* ((a (quote))) a) or (lambda* ((a (quote 1 1))) a) etc */
 		      (is_pair(cddr(val))))
@@ -93089,8 +93073,7 @@ static void back_up_stack(s7_scheme *sc)
 static token_t read_block_comment(s7_scheme *sc, s7_pointer port)
 {
   /* block comments in #| ... |#
-   *   since we ignore everything until the |#, internal semicolon comments are ignored,
-   *   meaning that ;|# is as effective as |#
+   *   since we ignore everything until the |#, internal semicolon comments are ignored, meaning that ;|# is as effective as |#
    */
   if (is_file_port(port))
     {
@@ -94297,7 +94280,7 @@ static bool op_unknown_a(s7_scheme *sc)
     case T_LET:
       {
 	const s7_pointer arg1 = cadr(code);
-	if ((is_quoted_symbol(arg1)) || (is_symbol_and_keyword(arg1)))
+	if ((is_quoted_symbol(sc, arg1)) || (is_symbol_and_keyword(arg1)))
 	  {
 	    s7_pointer sym = (is_pair(arg1)) ? cadr(arg1) : arg1;
 	    if (is_keyword(sym)) sym = keyword_symbol(sym);
@@ -100042,7 +100025,6 @@ static void init_rootlet(s7_scheme *sc)
   sc->symbol_to_value_symbol =       defun("symbol->value",	symbol_to_value,	1, 1, false);
   sc->symbol_to_dynamic_value_symbol = defun("symbol->dynamic-value", symbol_to_dynamic_value, 1, 0, false);
   sc->symbol_initial_value_symbol =  defun("symbol-initial-value", symbol_initial_value, 1, 0, false);
-  sc->mutable_symbol =               semisafe_defun("mutable!", mutable,		1, 1, false); set_func_is_definer(sc->mutable_symbol);
   sc->immutable_symbol =             semisafe_defun("immutable!",immutable,		1, 1, false); set_func_is_definer(sc->immutable_symbol);
   sc->is_immutable_symbol =          defun("immutable?",	is_immutable,		1, 1, false); /* added optional let arg 13-Oct-23 */
   sc->is_constant_symbol =           defun("constant?",	        is_constant,		1, 0, false);
@@ -101630,7 +101612,6 @@ int main(int argc, char **argv)
  *   unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
  *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
- * doc: belabor method sig match?
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *   there's room for int32_t in cell func
  * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
