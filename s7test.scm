@@ -1693,7 +1693,7 @@ void block_init(s7_scheme *sc)
   (define _c_obj_ (c-pointer 0))) ; not with-block
 (define _null_ (c-pointer 0))
 
-(when (and (provided? 'linux) 
+(when (and (provided? 'linux)
 	   with-system-extras)
   (if (and (not (file-exists? "ffitest.c"))
 	   (file-exists? "tools/ffitest.c"))
@@ -5899,14 +5899,14 @@ void block_init(s7_scheme *sc)
 	(if (char=? #\a (string-ref chars i)) (set! sum (+ sum 1)) ; g_simple_char_eq
 	    (if (char=? (string-ref chars i) #\z) (error 'oops "oops\n"))))))
   (test (f1) 3)
-  
+
   (define (f2)
     (let* ((chars "abcdaega") (len (length chars)) (as #\a))
       (do ((sum 0) (i 0 (+ i 1))) ((= i len) sum)
 	(if (char=? as (string-ref chars i)) (set! sum (+ sum 1))  ; g_simple_char_eq2
 	    (if (char>=? (string-ref chars i) #\z) (error 'oops "oops\n"))))))
   (test (f2) 3)
-  
+
   (define (f3)
     (let* ((chars "abcdaega") (len (length chars)) (as #\a))
       (do ((sum 0) (i 0 (+ i 1))) ((= i len) sum)
@@ -7126,7 +7126,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (string-copy "hi" (make-string 4 #\.) "ho") 'error)
 (test (string-copy "hi" (make-string 4 #\.) 1 "ho") 'error)
 
-(test (string-copy "asdf" (make-string 3) 
+(test (string-copy "asdf" (make-string 3)
 	           (openlet (inlet 'string-copy (lambda (a b c d)
 		 		                  (#_string-copy a b (c 'value) d))
 		                   'value 0))
@@ -10363,7 +10363,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test ((append '(3) () '(1 2)) 0) 3)
 (test ((append '(3) () 1) 0) 3)
 (test ((append '(3) () 1) 1) 'error)
-;; this works with 0 because: 
+;; this works with 0 because:
 (test ((cons 1 2) 0) 1)
 (test (((list (list 1 2 3)) 0) 0) 1)
 (test (((list (list 1 2 3)) 0) 1) 2)
@@ -12551,17 +12551,17 @@ i" (lambda (p) (eval (read p)))) pi)
 	     (n 0 i))
 	    ((= i size3))
 	  (float-vector-set! v k i n (+ 0.0 i n)))))) ; float_vector_set_d_7piiid
-  
+
   (define (sum-f1111)
     (let ((sum 0.0)
 	  (v (f1111)))
       (do ((k 0 (+ k 1)))
-	  ((= k size3) sum) 
+	  ((= k size3) sum)
 	(do ((i 0 (+ i 1))
 	     (n 0 i))
 	    ((= i size3))
 	  (set! sum (+ sum (float-vector-ref v k i n))))))) ; opt_d_7piii_ssss -> float_vector_ref_d_7piii
-  
+
   (unless (= (sum-f1111) 810.0)
     (format *stderr* "f1111: ~S~%" (sum-f1111))))
 
@@ -17113,7 +17113,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let ((H (hash-table :a 1))) (equal? (H 'a) (H :a))) #f) ; (eq? :a 'a) is #f
 
 (test (catch #t (lambda () (hash-table-ref (hash-table 'a 1) 'b 2)) (lambda (typ info) (apply format #f info)))
-      (format #f "(hash-table-ref (hash-table 'a 1) 'b 2) becomes (~A 2), but ~A can't take arguments" 
+      (format #f "(hash-table-ref (hash-table 'a 1) 'b 2) becomes (~A 2), but ~A can't take arguments"
         (*s7* 'hash-table-missing-key-value) (*s7* 'hash-table-missing-key-value)))
 
 (test (catch #t (lambda () (let ((h (hash-table 'b 1))) (h 'a 'asdf))) (lambda (typ info) (apply format #f info)))
@@ -20682,36 +20682,36 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let () (define (func) (#_call-with-input-string (make-vector 3 'a symbol?) (lambda (x) x))) (func)) 'error)
 (test (let () (define (func) (#_call-with-input-file (openlet (inlet 'a 1)) (lambda (x) x))) (func)) 'error)
 
-(let () 
-  (define (func) 
+(let ()
+  (define (func)
     (call-with-input-string
 	(openlet (inlet 'call-with-input-string (lambda (str func) 32)))
       (lambda (p) 'ignored?)))
   (test (func) 32))
 
-(let () 
-  (define (func) 
+(let ()
+  (define (func)
     (call-with-input-string
 	(openlet (c-pointer 1 'classy (inlet 'call-with-input-string (lambda (str func) 32))))
       (lambda (p) 'ignored?)))
   (test (func) 32))
 
-(let () 
-  (define (func) 
-    (call-with-input-string 
+(let ()
+  (define (func)
+    (call-with-input-string
 	"a-string"
       (openlet (inlet 'call-with-input-string (lambda (str func) 32)))))
   (test (func) 32))
 
-(let () 
-  (define (func) 
+(let ()
+  (define (func)
     (call-with-input-string
 	"a-string"
       (openlet (c-pointer 1 'classy (inlet 'call-with-input-string (lambda (str func) 32))))))
   (test (func) 32))
 
-(let () 
-  (define (func) 
+(let ()
+  (define (func)
     (call-with-output-string
       (openlet (c-pointer 1 'classy (inlet 'call-with-output-string (lambda (func) 32))))))
   (test (func) 32))
@@ -38118,7 +38118,7 @@ in s7:
 (test (values (values 'one)) 'one)
 (when with-block (test (list (c-macro-with-values 1 2 3)) '(1 2 3)))
 (test (let () (define (f) (list (values (int-vector (values 1 2)) (int-vector (values 1 2))))) (f)) (list #i(1 2) #i(1 2)))
-(when with-block 
+(when with-block
   (test (list (values2 1 2)) '(1 2))
   (test (list (unsafe-values2 1 2)) '(1 2)))
 
@@ -40902,7 +40902,7 @@ in s7:
 (test (+ 1 (call-with-exit (lambda (k) (k #\a)))) 'error)
 (test ((call/cc (lambda (return) (call/cc (lambda (cont) (return cont))) list)) 1) '(1)) ; from Guile mailing list -- this strikes me as very strange
 (num-test (let () (define (func) (let ((x 1)) (max (call/cc (lambda (return) (return 1 2))) (log (* 2 x 3.0 4))))) (func)) (log 24.0))
-(test (let () 
+(test (let ()
        (define-constant imp11 (immutable! (cons 0 (immutable! (cons 1 (immutable! (cons 2 ())))))))
        (define (func) (sort! (cddar (list imp11 (call/cc (lambda (return) (return 'oops))))) >))
        (func))
@@ -49436,7 +49436,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (m4 0) 12) 'error)
   (test (set! (m4 (values 1 2)) 12) 'error)
   (test (set! (m4) (values 1 2)) 'error)
-  
+
   (when with-block
     (test (let () (define (f1) (set! (m4) (values 1 2))) (f1)) 'error)
     (test (set! (m4) (c-function-with-values 1)) 1)
@@ -73839,7 +73839,7 @@ hi6: (string-app...
   (test (gcd 7530699980955811472069/11935877073996486182239 96845919575610633161/68480406462161287469) 1/817373713509671731923053344199644801063091)
   (test (gcd 753110839881/1193652440098 367296043199/259717522849) 1/310012454884916918799202))
 
-(let () 
+(let ()
   (define (make-gcd-lm val)
     (openlet (inlet 'gcd (lambda (a . b)
                            (if (not (number? a))
@@ -76499,17 +76499,17 @@ hi6: (string-app...
 (test (let () (define (func) (let ((i 2)) (cond (else (< __fx_lt_1__ __fx_lt_2__ __fx_lt_3__))))) (func) (func)) #t)
 
 (test (< 1 1 (openlet (inlet '< (lambda (a b c) (< a b (c 'value)))
-		       'real? (lambda (x) 
+		       'real? (lambda (x)
 				(if (#_let? x)
 				    (#_real? (x 'value))
 				    (#_real? x)))
 		       'value 1)))
       #f)
-(test (< -1 0 (openlet (inlet '< (lambda (a b . c) 
+(test (< -1 0 (openlet (inlet '< (lambda (a b . c)
 			     (if (null? c)
 				 (< a (b 'value))
 				 (< a b (c 'value))))
-			'real? (lambda (x) 
+			'real? (lambda (x)
 				 (if (#_let? x)
 				     (#_real? (x 'value))
 				     (#_real? x)))
@@ -89845,7 +89845,7 @@ gmp:
 
 
 ;;; --------------------------------------------------------------------------------
-;;; - 
+;;; -
 ;;; --------------------------------------------------------------------------------
 
 (num-test (- -0) 0)
@@ -94567,7 +94567,7 @@ etc
 
        (let ((fval (symbol->value f))
 	     (finit (symbol-initial-value f)))
-       
+
        (when (aritable? fval 1)
 	 (let ((error-args #f))
 	   (for-each
@@ -94611,7 +94611,7 @@ etc
 	       args))
 	    args)))
 
-       (when (and (aritable? fval 3) 
+       (when (and (aritable? fval 3)
 		  (not (memq f '(catch make-hash-table make-weak-hash-table varlet vector-set! hash-table-set! list-set! cutlet -))))  ; - requires special negation handling
 	 (let ((error-args1 #f)
 	       (error-info1 #f)
@@ -94628,8 +94628,8 @@ etc
 		 (for-each
 		  (lambda (arg3)
 		    ;;(format *stderr* "(~A ~A ~A ~A)~%" f arg1 arg2 arg3)
-		    (let ((val1 (catch #t 
-				  (lambda () 
+		    (let ((val1 (catch #t
+				  (lambda ()
 				    (fval arg1 arg2 arg3))
 				  (lambda (type info)
 				    (set! error-args1 type)
@@ -94645,7 +94645,7 @@ etc
 					      (fval lm arg2 arg3))
 					 (lambda (type info)
 					   (set! error-args2 type) (set! error-info2 info) 'error))))
-			  (val3 (let ((lm (openlet (inlet f (lambda (a b . c) 
+			  (val3 (let ((lm (openlet (inlet f (lambda (a b . c)
 							      ;;(format *stderr* "call2 (~A ~A ~A ~A)~%" f a b c)
 							      (if (let? a)
 								  (apply finit (a 'value) b c)
@@ -94654,7 +94654,7 @@ etc
 							  'real? (lambda (x) (#_real? (if (let? x) (x 'value) x)))
 							  'value arg2))))
 				  (catch #t (lambda () (fval arg1 lm arg3)) (lambda (type info) (set! error-args3 type) (set! error-info3 info) 'error))))
-			  (val4 (let ((lm (openlet (inlet f (lambda (a b . c) 
+			  (val4 (let ((lm (openlet (inlet f (lambda (a b . c)
 							      ;;(format *stderr* "call3 (~A ~A ~A ~A)~%" f a b c)
 							      (if (let? a)
 								  (apply finit (a 'value) b c)
@@ -100333,7 +100333,7 @@ etc
 			 (let ((val (#_hash-table-ref (obj 'value) key)))
 			   (if (eq? val (obj 'false))
 			       #f
-			       (or (and (not (eq? val (*s7* 'hash-table-missing-key-value))) val) 
+			       (or (and (not (eq? val (*s7* 'hash-table-missing-key-value))) val)
                                    (obj 'not-a-key)))))
        'hash-table-key? (lambda (obj key)
 			  (#_hash-table-ref (obj 'value) key)))))
@@ -101044,7 +101044,7 @@ etc
 	(test (eval (read mip)) 3)
 	(close-input-port mip)
 	))
-      (when with-block 
+      (when with-block
         (test (with-let (mock-port (open-input-string "asdf")) (append (block) (block))) (block))
         (when full-s7test
           (let ((imfi (mock-port (open-input-string "asdf")))) ; pair_to_port GC problem in fx_c_opaaq

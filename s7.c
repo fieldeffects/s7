@@ -17284,6 +17284,7 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	  return(int_zero);
 	return((c_rationalize(rat, err, &numer, &denom)) ? make_simpler_ratio_or_integer(sc, numer, denom) : sc->F);
       }}
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(sc->F); /* make compiler happy */
 }
 
@@ -22721,6 +22722,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
     default: /* x is not a built-in number */
       return(method_or_bust_pp(sc, x, sc->divide_symbol, x, y, a_number_string, 1)); /* not args here! y = apply * to cdr(args) */
     }
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(NULL); /* make the compiler happy */
 }
 
@@ -46175,6 +46177,7 @@ static s7_uint hash_map_hash_table(s7_scheme *sc, s7_pointer table, s7_pointer k
 		   ((is_sequence_or_iterator(hash_entry_key(entry))) ? 0 : hash_loc(sc, key, hash_entry_key(entry))) +
 		   ((is_sequence_or_iterator(hash_entry_value(entry))) ? 0 : hash_loc(sc, key, hash_entry_value(entry))));
 	}}
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(0); /* placate the compiler */
 }
 
@@ -51198,21 +51201,19 @@ static s7_pointer copy_source_no_dest(s7_scheme *sc, s7_pointer source, s7_point
   s7_pointer dest;
   switch (type(source))
     {
+    case T_VECTOR:        return(copy_vector(sc, source));
+    case T_PAIR:          return(copy_any_list(sc, source));   /* top level only, as in the other cases, checks for circles */
+    case T_HASH_TABLE:    return(copy_hash_table(sc, source)); /* this has to copy nearly everything */
+    case T_C_OBJECT:      return(copy_c_object(sc, args));
+    case T_RANDOM_STATE:  return(random_state_copy(sc, args));
+    case T_ITERATOR:      return(iterator_copy(sc, source));
+
+    case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
+      return(s7_vector_copy(sc, source));                      /* "shallow" copy */
+
     case T_STRING:
       if (string_length(source) == 0) return(nil_string);
       return(make_string_with_length(sc, string_value(source), string_length(source)));
-
-    case T_C_OBJECT:
-      return(copy_c_object(sc, args));
-
-    case T_RANDOM_STATE:
-      return(random_state_copy(sc, args));
-
-    case T_HASH_TABLE:              /* this has to copy nearly everything */
-      return(copy_hash_table(sc, source));
-
-    case T_ITERATOR:
-      return(iterator_copy(sc, source));
 
     case T_LET:
       if_let_method_exists_return_value(sc, source, sc->copy_symbol, args);
@@ -51223,15 +51224,6 @@ static s7_pointer copy_source_no_dest(s7_scheme *sc, s7_pointer source, s7_point
     case T_BACRO:   case T_BACRO_STAR:
       if_method_exists_return_value(sc, source, sc->copy_symbol, args);
       return(copy_closure(sc, source));
-
-    case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
-      return(s7_vector_copy(sc, source)); /* "shallow" copy */
-
-    case T_VECTOR:
-      return(copy_vector(sc, source));
-
-    case T_PAIR:                    /* top level only, as in the other cases, checks for circles */
-      return(copy_any_list(sc, source));
 
     case T_INTEGER:
       new_cell(sc, dest, T_INTEGER);
@@ -51263,6 +51255,7 @@ static s7_pointer copy_source_no_dest(s7_scheme *sc, s7_pointer source, s7_point
       c_pointer_weak1(dest) = c_pointer_weak1(source);
       c_pointer_weak2(dest) = c_pointer_weak2(source);
       return(dest);
+      /* default here it to return the source without comment */
     }
   return(source);
 }
@@ -51978,6 +51971,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	  return(dest);
 	}
       break;
+      /* default (random_state, simple_block etc) is to let "set" handle it below */
     }
 
   if (is_pair(dest))
@@ -79949,8 +79943,9 @@ static bool check_let_star(s7_scheme *sc)
       const s7_pointer var_and_val = car(vars);
       if (!is_pair(var_and_val))                    /* (let* (3) ... */
 	{
-	  /* fprintf(stderr, "%s[%d]: got %s\n", __func__, __LINE__, display(var_and_val)); */
-	  /* (let* name ((i 0) :allow-other-keys) i)
+	  /* does (let* loop ((i 0) :allow-other-keys) i) make sense?
+	   *
+	   * (let* name ((i 0) :allow-other-keys) i)
 	   *   check_let_star[79760]: got :allow-other-keys
 	   *   let* variable list, :allow-other-keys, is messed up in (let* name ((i 0) :allow-other-keys) i)
 	   *
@@ -82082,6 +82077,7 @@ static goto_t macroexpand(s7_scheme *sc)
     case T_C_MACRO:    macroexpand_c_macro(sc);                                                     return(goto_start);
     default:           syntax_error_nr(sc, "macroexpand argument is not a macro call: ~A", 44, sc->args); /* maybe car(sc->args)? */
     }
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(fall_through); /* for the compiler */
 }
 
@@ -82498,6 +82494,7 @@ static bool op_cond1(s7_scheme *sc)
 	  sc->cur_op = optimize_op(sc->code);
 	  return(true);
 	}}
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(true); /* make the compiler happy */
 }
 
@@ -83211,7 +83208,7 @@ static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable
 	{
 	  sc->code = setf;
 	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true); /* goto APPLY */
+	  return(true); /* goto APPLY (if false, continue) */
 	}}
   value = fx_call(sc, cdr(code));
   gc_protect_via_stack(sc, value);
@@ -84725,12 +84722,11 @@ static bool is_simple_end(s7_scheme *sc, s7_pointer end)
 static s7_pointer fxify_step_exprs(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer vars = car(code);
-  s7_pointer var_list = NULL;
   const s7_pointer pre_var_list = cons(sc, sc->nil, sc->nil);
   gc_protect_via_stack(sc, pre_var_list);
 
-  /* clear_big_symbol_set(sc); */ /* an experiment -- slightly slower than pre_e? */
-  for (s7_pointer p = vars; is_pair(p); p = cdr(p))
+  /* clear_big_symbol_set(sc); */ /* an experiment -- slightly slower than pre_var_list? */
+  for (s7_pointer p = vars, var_list = NULL; is_pair(p); p = cdr(p))
     {
       s7_function callee = NULL;
       s7_pointer expr = cdar(p);    /* init */
@@ -84821,7 +84817,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 	       ((is_c_function(pp)) && (is_func_definer(pp))) ||
 	       ((is_syntax(pp)) && (is_syntax_definer(pp)))))
 	    return(true);
-      if (i > 10000) return(true);
+      if (i > 10000) {if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: infinite loop for %s\n", __func__, __LINE__, display(tree)); return(true);}
     }
   return(false);
 }
@@ -87737,7 +87733,6 @@ static bool op_f_np_1(s7_scheme *sc)
       if (slot_value(slot) == sc->undefined)
 	slot_set_value(slot, list_1(sc, sc->value));
       else slot_set_value(slot, pair_append(sc, slot_value(slot), list_1(sc, sc->value)));
-
   {
     const s7_pointer arg = gc_protected2(sc);
     if (is_pair(arg))
@@ -92596,11 +92591,12 @@ static void op_any_closure_np_end(s7_scheme *sc)
 	last_slot = add_slot_at_end(sc, id, last_slot, car(pars), car(args)); /* sets last_slot, don't free sc->args -- used below */
       set_curlet(sc, let);
       end_temp(sc->y);
-
-      if ((S7_DEBUGGING) && ((is_pair(pars)) || (is_pair(args))))
+#if S7_DEBUGGING
+      if ((is_pair(pars)) || (is_pair(args)))
 	fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(pars), display(args));
       if (is_pair(pars))
 	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, not_enough_arguments_string, sc->code, sc->args));
+#endif
     }
   if (is_pair(args))  /* these checks are needed because multiple-values might evade earlier arg num checks */
     error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, too_many_arguments_string, sc->code, sc->args));
@@ -92691,7 +92687,7 @@ static void op_c_sc(s7_scheme *sc)
 static void op_c_ap(s7_scheme *sc)
 {
   sc->args = fx_call(sc, cdr(sc->code));
-  push_stack_direct(sc, OP_C_AP_1); /* op_c_ap_1 sends us to apply which calls check_stack_size I think */
+  push_stack_direct(sc, OP_C_AP_1);                   /* op_c_ap_1 sends us to apply which calls check_stack_size I think */
   sc->code = caddr(sc->code);
 }
 
@@ -93687,6 +93683,7 @@ static s7_pointer read_expression(s7_scheme *sc)
 	  read_error_nr(sc, "unexpected close paren");         /* (+ 1 2)) or (+ 1 . ) */
 	}}
   /* we never get here */
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(sc->nil);
 }
 
@@ -96711,7 +96708,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  }
 	      break;
 
-	    case token_eof:          missing_close_paren_error_nr(sc);       /* can't happen, I believe */
+	    case token_eof:
+	      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
+	      missing_close_paren_error_nr(sc);       /* can't happen, I believe */
 	    case token_atom:         sc->value = port_read_name(current_input_port(sc))(sc, current_input_port(sc)); goto READ_LIST;
 	    case token_sharp_const:  if (read_sharp_const(sc)) goto READ_TOK; goto READ_LIST;
 	    case token_double_quote: read_double_quote(sc); goto READ_LIST;
@@ -96799,6 +96798,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  set_optimize_op(sc->code, OP_CONSTANT);
 	}} /* continue */
 
+  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(sc->F); /* this never happens (make the compiler happy) */
 }
 
@@ -97316,11 +97316,11 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
   add_slot_unchecked_with_id(sc, mu_let, sc->symbol_table_symbol,
 			     s7_inlet(sc,
 			       s7_list(sc, 10,
-				     sc->size_symbol, make_integer(sc, SYMBOL_TABLE_SIZE),
-				     make_symbol(sc, "max-bin", 7), cons(sc, make_integer(sc, mx_list), make_integer(sc, mxs)),
-				     make_symbol(sc, "symbols", 7), cons(sc, make_integer(sc, num_syms), make_integer(sc, num_syms - gens - keys)),
-				     make_symbol(sc, "gensyms", 7), make_integer(sc, gens),
-				     make_symbol(sc, "keys", 4),    make_integer(sc, keys))));
+				       sc->size_symbol, make_integer(sc, SYMBOL_TABLE_SIZE),
+				       make_symbol(sc, "max-bin", 7), cons(sc, make_integer(sc, mx_list), make_integer(sc, mxs)),
+				       make_symbol(sc, "symbols", 7), cons(sc, make_integer(sc, num_syms), make_integer(sc, num_syms - gens - keys)),
+				       make_symbol(sc, "gensyms", 7), make_integer(sc, gens),
+				       make_symbol(sc, "keys", 4),    make_integer(sc, keys))));
 }
 
 static s7_pointer kmg(s7_scheme *sc, s7_int bytes)
@@ -97871,7 +97871,8 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_undefined_identifier_warnings: return(make_boolean(sc, sc->undefined_identifier_warnings));
     case sl_version:                       return(s7_make_string(sc, "s7 " S7_VERSION ", " S7_DATE));
     }
-  return(sc->undefined);
+  if ((S7_DEBUGGING) && (choice != 0)) fprintf(stderr, "%s[%d]: choice %" ld64 "\n", __func__, __LINE__, choice);
+  return(sc->undefined); /* (*s7* 'anything-else) */
 }
 
 s7_pointer s7_starlet_ref(s7_scheme *sc, s7_pointer sym) /* s7.h, not used here */
@@ -98462,7 +98463,9 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_undefined_constant_warnings:   return(sl_set_undefined_constant_warnings(sc, sym, val));
     case sl_undefined_identifier_warnings: return(sl_set_undefined_identifier_warnings(sc, sym, val));
     case sl_version:                       sl_unsettable_error_nr(sc, sym);
-    default: return(sc->undefined); /* can't happen */
+    default: 
+      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
+      return(sc->undefined); /* can't happen */
       /* error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym)); */
     }
   return(sc->undefined);
@@ -98552,9 +98555,6 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
 
 static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
 {
-  s7_pointer *tp = sc->heap;
-  const s7_pointer *heap_top = (s7_pointer *)(sc->heap + sc->heap_size);
-
   /* check symbol-table */
   for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
     for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
@@ -98566,11 +98566,14 @@ static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
       }
   for (int32_t i = 0; i < NUM_CHARS; i++) if (ptr == chars[i]) return(true);
   for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (ptr == &small_ints[i]) return(true);
-
-  /* check the heap */
-  while (tp < heap_top)
-    if (ptr == (*tp++))
-      return(true);
+  {
+    /* check the heap */
+    s7_pointer *tp = sc->heap;
+    const s7_pointer *heap_top = (s7_pointer *)(sc->heap + sc->heap_size);
+    while (tp < heap_top)
+      if (ptr == (*tp++))
+	return(true);
+  }
   return(false);
 }
 
@@ -100143,10 +100146,10 @@ static void init_rootlet(s7_scheme *sc)
    */
   copy_initial_value(sc, sc->read_symbol);
 
-  sc->call_with_input_string_symbol = semisafe_defun("call-with-input-string", call_with_input_string, 2, 0, false); /* body unsafe if func=read */
-  sc->call_with_input_file_symbol =   semisafe_defun("call-with-input-file",   call_with_input_file,   2, 0, false);
-  sc->with_input_from_string_symbol = semisafe_defun("with-input-from-string", with_input_from_string, 2, 0, false);
-  sc->with_input_from_file_symbol =   semisafe_defun("with-input-from-file",   with_input_from_file,   2, 0, false);
+  sc->call_with_input_string_symbol =  semisafe_defun("call-with-input-string",  call_with_input_string,  2, 0, false); /* body unsafe if func=read */
+  sc->call_with_input_file_symbol =    semisafe_defun("call-with-input-file",    call_with_input_file,    2, 0, false);
+  sc->with_input_from_string_symbol =  semisafe_defun("with-input-from-string",  with_input_from_string,  2, 0, false);
+  sc->with_input_from_file_symbol =    semisafe_defun("with-input-from-file",    with_input_from_file,    2, 0, false);
 
   sc->call_with_output_string_symbol = semisafe_defun("call-with-output-string", call_with_output_string, 1, 0, false);
   sc->call_with_output_file_symbol =   semisafe_defun("call-with-output-file",   call_with_output_file,   2, 0, false);
@@ -101525,13 +101528,13 @@ int main(int argc, char **argv)
  * in OSX:    clang s7.c -o repl -DWITH_MAIN -I. -O2 -g -lm
  * in msys2:  gcc s7.c -o s7 -DWITH_MAIN -I. -O2 -g -ldl -lm -Wl,-export-all-symbols,--out-implib,s7.lib
  * for tcc:   tcc -o s7 s7.c -I. -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER
- * according to callgrind, clang is noticeably slower than gcc
- *
  * for nrepl: gcc s7.c -o repl -DWITH_MAIN -DWITH_NOTCURSES -I. -O2 -g -lnotcurses-core -ldl -lm -Wl,-export-dynamic
+ * according to callgrind, clang is noticeably slower than gcc
  *
  * (s7.c compile time 49 secs on x86 Linux, 16 secs on M4 OSX)
  * musl works, but there is some problem in libgsl.scm with gsl/gsl_blas.h I think
  *
+ * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough
  * valgrind --leak-check=full --show-reachable=no --suppressions=/home/bil/cl/free.supp repl s7test.scm
  * addr2line -e repl 0xd7237 -> s7.c:29697
  * 6-May-25: cloc: blank 8773, comment 4007, code 88585, [gmp: ~5600, s7_debugging: ~2900 see search.scm] -> ca 80000 lines of code normally
@@ -101614,7 +101617,4 @@ int main(int argc, char **argv)
  *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
  * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *   there's room for int32_t in cell func
- * does (let* loop ((i 0) :allow-other-keys) i) make sense? see 79760 check_let_star
- *
- * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough
  */
