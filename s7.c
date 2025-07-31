@@ -1126,8 +1126,6 @@ struct s7_scheme {
   opcode_t cur_op;
 
   s7_pointer value, cur_code;
-  token_t tok;
-
   s7_pointer nil;                     /* empty list */
   s7_pointer T;                       /* #t */
   s7_pointer F;                       /* #f */
@@ -1185,6 +1183,7 @@ struct s7_scheme {
   s7_pointer unbound_variable_hook;   /* *unbound-variable-hook* hook object */
   s7_pointer missing_close_paren_hook, rootlet_redefinition_hook;
   s7_pointer error_hook, read_error_hook; /* *error-hook* hook object, and *read-error-hook* */
+  token_t tok;
   bool gc_off, gc_in_progress;        /* gc_off: if true, the GC won't run */
   uint32_t gc_stats, gensym_counter, f_class, add_class, multiply_class, subtract_class, num_eq_class;
   int32_t format_column, error_argnum;
@@ -1279,10 +1278,9 @@ struct s7_scheme {
   s7_pointer *tree_pointers;
   int32_t tree_pointers_size, tree_pointers_top, semipermanent_cells, num_to_str_size;
   s7_pointer format_ports;
-  uint32_t alloc_pointer_k, alloc_function_k, alloc_symbol_k;
+  uint32_t alloc_pointer_k, alloc_function_k, alloc_symbol_k, alloc_big_pointer_k;
   s7_cell *alloc_pointer_cells;
   c_proc_t *alloc_function_cells;
-  uint32_t alloc_big_pointer_k;
   s7_big_cell *alloc_big_pointer_cells;
   s7_pointer string_wrappers, integer_wrappers, real_wrappers, complex_wrappers, c_pointer_wrappers, let_wrappers, slot_wrappers;
   uint8_t *alloc_symbol_cells;
@@ -1484,7 +1482,7 @@ struct s7_scheme {
 
   s7_pointer type_names[NUM_TYPES];
   s7_int overall_start_time;
-};
+};     /* store all s7_scheme bools in one int? ca 60 bytes saved out of 11440? */
 
 static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info);
 static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len);
@@ -4867,7 +4865,6 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 {
   const s7_uint full_typ = full_type(obj);
   const uint8_t typ = unchecked_type(obj);
-  char *buf;
   char str[900];
 
   str[0] = '\0';
@@ -5071,13 +5068,14 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	  (((is_any_macro(obj)) || (is_syntax(obj))) && ((full_typ & T_DONT_EVAL_ARGS) == 0)) ? " dont-eval-args not set" : "",
 	  /* for is_applicable, e.g. goto is not a safe procedure -- maybe check goto/continuation...? */
 	  NULL);
-
-  buf = (char *)Malloc(1024);
-  snprintf(buf, 1024, "%s? (type: %d), opt_op: %d %s, full_type: #x%" PRIx64 "%s",
-	   type_name(sc, obj, no_article), typ,
-	   unchecked_optimize_op(obj), (unchecked_optimize_op(obj) < NUM_OPS) ? op_names[unchecked_optimize_op(obj)] : "", full_typ,
-	   str);
-  return(buf);
+  {
+    char *buf = (char *)Malloc(1024);
+    snprintf(buf, 1024, "%s? (type: %d), opt_op: %d %s, full_type: #x%" PRIx64 "%s",
+	     type_name(sc, obj, no_article), typ,
+	     unchecked_optimize_op(obj), (unchecked_optimize_op(obj) < NUM_OPS) ? op_names[unchecked_optimize_op(obj)] : "", full_typ,
+	     str);
+    return(buf);
+  }
 }
 
 /* snprintf returns the number of bytes that would have been written: (display (c-pointer 123123123 (symbol (make-string 130 #\a)))) */
@@ -10698,7 +10696,6 @@ s7_pointer s7_let_to_list(s7_scheme *sc, s7_pointer let)
       sc->w = proper_list_reverse_in_place(sc, sc->w);
       if (gc_loc != -1)
 	s7_gc_unprotect_at(sc, gc_loc);
-
       {
 	s7_pointer result = sc->w;
 	sc->w = sc->temp3;
@@ -45158,8 +45155,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 		  else qsort((void *)int_vector_ints(data), len, sizeof(s7_int), int_greater);
 		  return(data);
 		}}
-	  /* currently we have to make the ordinary vector here
-	   *   because the sorter uses vector_element to access sort args (see SORT_DATA in eval).
+	  /* currently we have to make the ordinary vector here because the sorter uses vector_element to access sort args (see SORT_DATA in eval).
 	   *   This is probably better than passing down getter/setter (fewer allocations).
 	   *   get/set macro in eval is SORT_DATA(k) then s7_vector_to_list if pair at start (sort_*_end)
 	   */
@@ -49390,7 +49386,6 @@ static s7_pointer g_restore_setter(s7_scheme *sc, s7_pointer args) {closure_set_
 /* -------------------------------- set-setter -------------------------------- */
 static void protect_setter(s7_scheme *sc, s7_pointer sym, s7_pointer setter)
 {
-  s7_int loc;
   if (sc->protected_setters_size == sc->protected_setters_loc)
     {
       const s7_int size = sc->protected_setters_size;
@@ -49415,9 +49410,11 @@ static void protect_setter(s7_scheme *sc, s7_pointer sym, s7_pointer setter)
 	}
       sc->protected_setters_size = new_size;
     }
-  loc = sc->protected_setters_loc++;
-  vector_element(sc->protected_setters, loc) = setter; /* has_closure => T_Prc[Clo?](setter) checked earlier */
-  vector_element(sc->protected_setter_symbols, loc) = sym;
+  {
+    s7_int loc = sc->protected_setters_loc++;
+    vector_element(sc->protected_setters, loc) = setter; /* has_closure => T_Prc[Clo?](setter) checked earlier */
+    vector_element(sc->protected_setter_symbols, loc) = sym;
+  }
 }
 
 static s7_pointer symbol_set_setter(s7_scheme *sc, s7_pointer sym, s7_pointer args)
@@ -49840,7 +49837,6 @@ static bool c_objects_are_equal(s7_scheme *sc, s7_pointer a, s7_pointer b, share
 {
   s7_pointer (*to_list)(s7_scheme *sc, s7_pointer args);
   shared_info_t *nci = ci;
-  s7_pointer pa, pb;
 
   if (a == b)
     return(true);
@@ -49848,7 +49844,6 @@ static bool c_objects_are_equal(s7_scheme *sc, s7_pointer a, s7_pointer b, share
     return(false);
   if (c_object_type(a) != c_object_type(b))
     return(false);
-
   if (c_object_equal(sc, a))
     return(((*(c_object_equal(sc, a)))(sc, set_clist_2(sc, a, b))) != sc->F);
   if (c_object_eql(sc, a))
@@ -49862,11 +49857,14 @@ static bool c_objects_are_equal(s7_scheme *sc, s7_pointer a, s7_pointer b, share
       if (equal_ref(sc, a, b, ci)) return(true); /* and nci == ci above */
     }
   else nci = clear_shared_info(sc->circle_info);
-
-  for (pa = to_list(sc, set_plist_1(sc, a)), pb = to_list(sc, set_plist_1(sc, b)); is_pair(pa) && (is_pair(pb)); pa = cdr(pa), pb = cdr(pb))
-    if (!is_equal_1(sc, car(pa), car(pb), nci))
-      return(false);
-  return(pa == pb); /* presumably both are nil if successful */
+  {
+    s7_pointer pa = to_list(sc, set_plist_1(sc, a));
+    s7_pointer pb = to_list(sc, set_plist_1(sc, b));
+    for (; is_pair(pa) && (is_pair(pb)); pa = cdr(pa), pb = cdr(pb))
+      if (!is_equal_1(sc, car(pa), car(pb), nci))
+	return(false);
+    return(pa == pb); /* presumably both are nil if successful */
+  }
 }
 
 #define check_equivalent_method(Sc, X, Y) \
@@ -49986,7 +49984,6 @@ static bool slots_equivalent_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer 
 
 static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_info_t *ci, bool equivalent)
 {
-  shared_info_t *nci = ci;
   int32_t x_len, y_len;
 
   if ((!is_let(y_let)) || (x_let == sc->rootlet) || (y_let == sc->rootlet)) /* (equal? (rootlet) (rootlet)) is checked in let_equal below */
@@ -50018,18 +50015,18 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 	}
   if (x_len != y_len)                                             /* symbol in x, not in y */
     return(false);
-
-  if (!nci) nci = clear_shared_info(sc->circle_info);
-
-  for (s7_pointer e = x_let; e; e = let_outlet(e))
-    for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
-      if (small_symbol_tag(slot_symbol(slot)) == 0)                 /* unshadowed */
-	{
-	  set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);  /* values don't match */
-	  if (((!equivalent) && (!slots_match(sc, slot, y_let, nci))) ||
-	      ((equivalent) && (!slots_equivalent_match(sc, slot, y_let, nci))))
-	    return(false);
-	}
+  {
+    shared_info_t *nci = ci;
+    if (!nci) nci = clear_shared_info(sc->circle_info);
+    for (s7_pointer e = x_let; e; e = let_outlet(e))
+      for (s7_pointer slot = let_slots(e); is_not_slot_end(slot); slot = next_slot(slot))
+	if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
+	  {
+	    set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);  /* values don't match */
+	    if (((!equivalent) && (!slots_match(sc, slot, y_let, nci))) ||
+		((equivalent) && (!slots_equivalent_match(sc, slot, y_let, nci))))
+	      return(false);
+	  }}
   return(true);
 }
 
@@ -50313,8 +50310,6 @@ static bool vector_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
 {
   /* if this is split like vector_equal above, remember it is called by iterator_equal_1 below */
   s7_int len;
-  shared_info_t *nci = ci;
-
   if (x == y)
     return(true);
   if (!is_any_vector(y))
@@ -50349,18 +50344,20 @@ static bool vector_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
     return(byte_vector_equal_1(sc, x, y));
   if (is_complex_vector(x))
     return(cv_equivalent(sc, x, y, len));
-
-  if (!has_simple_elements(x))
-    {
-      if (ci)
-	{
-	  if (equal_ref(sc, x, y, ci)) return(true);
-	}
-      else nci = clear_shared_info(sc->circle_info);
-    }
-  for (s7_int i = 0; i < len; i++)
-    if (!is_equivalent_1(sc, vector_element(x, i), vector_element(y, i), nci))
-      return(false);
+  {
+    shared_info_t *nci = ci;
+    if (!has_simple_elements(x))
+      {
+	if (ci)
+	  {
+	    if (equal_ref(sc, x, y, ci)) return(true);
+	  }
+	else nci = clear_shared_info(sc->circle_info);
+      }
+    for (s7_int i = 0; i < len; i++)
+      if (!is_equivalent_1(sc, vector_element(x, i), vector_element(y, i), nci))
+	return(false);
+  }
   return(true);
 }
 
@@ -52996,7 +52993,7 @@ static s7_pointer vector_to_let(s7_scheme *sc, s7_pointer vec)
 		biggies++;
 	  if (entries > max_len) max_len = entries;
 	}
-      s7_varlet(sc, let, make_symbol(sc, "stats:empty|1|2|n|most", 22),
+      s7_varlet(sc, let, make_symbol(sc, "symtab-stats:empty|1|2|n|most", 29), /* "symtab-stats" to distinguish from hash-stats below */
 		cons(sc, make_integer(sc, zeros),
 		     cons(sc, make_integer(sc, ones),
 			  cons(sc, make_integer(sc, twos),
@@ -73301,7 +73298,7 @@ static void pair_set_current_input_location(s7_scheme *sc, s7_pointer p)
 static int levenshtein(const char *s1, int len1, const char *s2, int len2)
 {
   /* PERHAPS: don't allocate/free these arrays -- but this isn't called much */
-  int i, j, val;
+  int i, j;
   int **distance = (int **)calloc(len2 + 1, sizeof(int *));
   for (i = 0; i <= len2; i++) distance[i] = (int *)calloc(len1 + 1, sizeof(int));
   for (j = 0; j <= len1; j++) distance[0][j] = j;
@@ -73317,10 +73314,12 @@ static int levenshtein(const char *s1, int len1, const char *s2, int len2)
 	if (c1 > c3) c1 = c3;
 	distance[i][j] = c1;
       }
-  val = distance[len2][len1];
-  for (i = 0; i <= len2; i++) free(distance[i]);
-  free(distance);
-  return(val);
+  {
+    int val = distance[len2][len1];
+    for (i = 0; i <= len2; i++) free(distance[i]);
+    free(distance);
+    return(val);
+  }
 }
 #endif
 
@@ -80787,7 +80786,7 @@ static bool op_let_temp_na(s7_scheme *sc) /* all entries are of the form (symbol
 
 static bool op_let_temp_a(s7_scheme *sc) /* one entry */
 {
-  s7_pointer var, settee, new_val, slot;
+  s7_pointer var, settee, slot;
   sc->code = cdr(sc->code);
   var = caar(sc->code);
   settee = car(var);
@@ -80797,10 +80796,12 @@ static bool op_let_temp_a(s7_scheme *sc) /* one entry */
   if (is_immutable_slot(slot))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, settee));
   push_stack(sc, OP_LET_TEMP_UNWIND, slot_value(slot), slot);
-  new_val = fx_call(sc, cdr(var));
-  if (slot_has_setter(slot))
-    slot_set_value(slot, call_setter(sc, slot, new_val)); /* s7_apply_function(sc, slot_setter(slot), set_plist_2(sc, settee, new_val))); */
-  else slot_set_value(slot, new_val);
+  {
+    s7_pointer new_val = fx_call(sc, cdr(var));
+    if (slot_has_setter(slot))
+      slot_set_value(slot, call_setter(sc, slot, new_val)); /* s7_apply_function(sc, slot_setter(slot), set_plist_2(sc, settee, new_val))); */
+    else slot_set_value(slot, new_val);
+  }
   sc->code = cdr(sc->code);
   return(is_pair(sc->code)); /* sc->code can be null if no body */
 }
@@ -99683,7 +99684,7 @@ static s7_pointer symbol_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 static s7_pointer g_symbol_set(s7_scheme *sc, s7_pointer args) /* (set! (symbol <lst>) <val>) */
 {
   s7_int len;
-  s7_pointer lst, val;
+  s7_pointer lst;
   if (is_null(cddr(args)))
     return(symbol_set_1(sc, g_symbol(sc, set_plist_1(sc, car(args))), cadr(args)));
   len = proper_list_length(args) - 1;
@@ -99693,9 +99694,11 @@ static s7_pointer g_symbol_set(s7_scheme *sc, s7_pointer args) /* (set! (symbol 
     s7_int i = 0;
     for (s7_pointer ap = args, lp = lst; i < len; ap = cdr(ap), lp = cdr(lp), i++) set_car(lp, car(ap));
   }
-  val = symbol_set_1(sc, g_symbol(sc, lst), s7_list_ref(sc, args, len));
-  if (in_heap(lst)) unstack_gc_protect(sc); else clear_safe_list_in_use(sc, lst);
-  return(val);
+  {
+    s7_pointer val = symbol_set_1(sc, g_symbol(sc, lst), s7_list_ref(sc, args, len));
+    if (in_heap(lst)) unstack_gc_protect(sc); else clear_safe_list_in_use(sc, lst);
+    return(val);
+  }
 }
 
 static void init_setters(s7_scheme *sc)
@@ -101168,15 +101171,15 @@ s7_scheme *s7_init(void)
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
   if (NUM_OPS != 913) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), NUM_OPS, (int)sizeof(opt_info));
-  /* cell size: 48, 120 if debugging, block size: 40, opt: 128 or 248 */
+  /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
-#if 0
   if (POINTER_32) fprintf(stderr, "pointer 32!?\n");
-  /* sizes: c_proc_t 104, c_object_t[i.e. type, not the c_object] 160, vunion: 8, port_t 88, block_t 40, port_functions_t 80, s7_cell 120, s7 12264 */
-  fprintf(stderr, "sizes: c_proc_t %d, c_object_t %d, vunion: %d, port_t %d, block_t %d, port_functions_t %d, s7_cell %d, s7 %d\n",
-	  (int)sizeof(c_proc_t), (int)sizeof(c_object_t), (int)sizeof(vunion), (int)sizeof(port_t),
-	  (int)sizeof(block_t), (int)sizeof(port_functions_t), (int)sizeof(s7_cell), (int)sizeof(s7_scheme));
 #endif
+#if 0
+  /* sizes: c_proc_t 104, c_object_t[i.e. type, not the c_object] 160, vunion: 8, port_t 88, block_t 40, port_functions_t 80, s7_cell 48/120, s7 11440/12280, opt_info 128 */
+  fprintf(stderr, "sizes: c_proc_t %d, c_object_t %d, vunion: %d, port_t %d, block_t %d, port_functions_t %d, s7_cell %d, s7 %d, opt_info %d\n",
+	  (int)sizeof(c_proc_t), (int)sizeof(c_object_t), (int)sizeof(vunion), (int)sizeof(port_t),
+	  (int)sizeof(block_t), (int)sizeof(port_functions_t), (int)sizeof(s7_cell), (int)sizeof(s7_scheme), (int)sizeof(opt_info));
 #endif
   return(sc);
 }
@@ -101324,7 +101327,6 @@ void s7_free(s7_scheme *sc)
   for (s7_int i = 0; i < sc->saved_pointers_loc; i++)
     free(sc->saved_pointers[i]);
   free(sc->saved_pointers);
-
   {
     gc_obj_t *gnxt;
     heap_block_t *hpnxt;
@@ -101608,4 +101610,6 @@ int main(int argc, char **argv)
  * sg                        55.8   55.3   55.5
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
+ *
+ * levenshtein is noticeable in t725, op_set_opsaq_a
  */
