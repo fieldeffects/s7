@@ -73293,33 +73293,44 @@ static void pair_set_current_input_location(s7_scheme *sc, s7_pointer p)
     }
 }
 
-#define WITH_LEVEN 1
+#ifndef WITH_LEVEN
+  #define WITH_LEVEN 1
+#endif
+/* maybe add a *features* flag for this so the s7tests can be commented out when it's unavailable */
 #if WITH_LEVEN
+#define LEVEN_MIN_LEN 2
+#define LEVEN_MAX_LEN 23
+static int **current_distance, **original_distance; /* TODO: make these local to sc (at least current_distance) */
+
+static void init_leven(void)
+{
+  int i, j;
+  current_distance = (int **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int *));
+  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) current_distance[i] = (int *)malloc((LEVEN_MAX_LEN + 1) * sizeof(int));
+  original_distance = (int **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int *));
+  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) original_distance[i] = (int *)calloc(LEVEN_MAX_LEN + 1, sizeof(int));
+  for (j = 0; j <= LEVEN_MAX_LEN + 1; j++) original_distance[0][j] = j;
+  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) original_distance[i][0] = i;
+}
+
 static int levenshtein(const char *s1, int len1, const char *s2, int len2)
 {
-  /* PERHAPS: don't allocate/free these arrays -- but this isn't called much */
   int i, j;
-  int **distance = (int **)calloc(len2 + 1, sizeof(int *));
-  for (i = 0; i <= len2; i++) distance[i] = (int *)calloc(len1 + 1, sizeof(int));
-  for (j = 0; j <= len1; j++) distance[0][j] = j;
-  for (i = 0; i <= len2; i++) distance[i][0] = i;
+  int mx = (len1 > len2) ? len1 : len2;
+  if ((mx > LEVEN_MAX_LEN) || (mx < LEVEN_MIN_LEN)) return(100);
+  for (i = 0; i < mx; i++) memcpy((void *)(current_distance + i), (void *)(original_distance + i), mx * sizeof(int));
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
 	int c1, c2, c3;
-	c1 = distance[i][j - 1] + 1;
-	c2 = distance[i - 1][j] + 1;
-	c3 = distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
+	c1 = current_distance[i][j - 1] + 1;
+	c2 = current_distance[i - 1][j] + 1;
+	c3 = current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
 	if (c1 > c2) c1 = c2;
 	if (c1 > c3) c1 = c3;
-	distance[i][j] = c1;
+	current_distance[i][j] = c1;
       }
-  {
-    int val = distance[len2][len1];
-    for (i = 0; i <= len2; i++) free(distance[i]);
-    free(distance);
-    return(val);
-  }
+  return(current_distance[len2][len1]);
 }
 #endif
 
@@ -73372,8 +73383,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		      min_diff = diff;
 		      min_sym = cur_sym;
 		    }}}
+	/* fprintf(stderr, "min_sym: %s, err_code: %s\n", (min_sym) ? display(min_sym) : "none", display(err_code)); */
 	if ((!min_sym) && (err_code) && (is_pair(err_code)) &&
-	    (sym == car(err_code)) && (sym_len < 22))     /* don't treat these as common variables */
+	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
 	    #define MAIN_NAMES_SIZE 445
@@ -73435,7 +73447,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-output-port", "call-with-output-string", NULL};
 
 	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
-							 380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 444==NULL, 7858 - 3576 bytes */
+							 380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 443==NULL, 7858 - 3576 bytes */
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
 	    { /* if above list changed, this might help: */
@@ -73454,6 +73466,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		    }}
 	    for (int32_t i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
 #endif
+	    /* if (S7_DEBUGGING) fprintf(stderr, "%s: start: %d, end: %d, sym_len: %" ld64 "\n", sym_name, start, end, sym_len); */
 	    for (int32_t i = start; i < end; i++)
 	      {
 		int32_t diff = levenshtein(sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
@@ -100657,6 +100670,9 @@ s7_scheme *s7_init(void)
       init_fx_function();
       init_catchers();
       init_starlet_immutable_field();
+#if WITH_LEVEN
+      init_leven();
+#endif
       already_inited = true;
     }
 #if S7_DEBUGGING
@@ -101558,58 +101574,58 @@ int main(int argc, char **argv)
  * tref        1081    687    459    412    407
  * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    985
- * tmock              1145   1042   1031   1031
+ * tmock              1145   1042   1031   1033
  * tvect       3408   2464   1669   1457   1481
- * thook       7651   ----   2030   1731   1742
+ * thook       7651   ----   2030   1731   1744
  * tauto                     2048   1760   1792
- * texit                     3094   3093   1830
- * s7test             1831   1829   1849   1901
+ * texit                     3094   3093   1831
+ * s7test             1831   1829   1849   1915
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   1998
+ * dup                3788   2239   2012   2000
  * tread              2421   2408   2241   2255
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2467
+ * tload                     2404   2506   2471
  * trclo       8248   2782   2634   2499   2490
- * fbench      2933   2583   2430   2536   2543 [lookup_slot_from, "inline" ignored?]
- * tmat               3042   2578   2522   2627
+ * fbench      2933   2583   2430   2536   2545 [lookup_slot_from, "inline" ignored?]
+ * tmat               3042   2578   2522   2633
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
- * tbit        3836   3305   3261   3181   3183
+ * tbit        3836   3305   3261   3181   3186
  * tobj               3970   3577   3434   3432
- * teq                4045   3486   3556   3557
- * tmac               4373   4193   4024   3946
- * tcomplex           3869   3844   4215   4211
+ * teq                4045   3486   3556   3564
+ * tmac               4373   4193   4024   3948
+ * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
- * tmap               8774   4541   4380   4358
- * tlet        11.0   6974   5980   4470   4477
+ * tmap               8774   4541   4380   4360
+ * tlet        11.0   6974   5980   4470   4478
  * tfft               7729   4476   4538   4585
- * tshoot             5447   5055   4833   4827
- * tstar              7121   5565   5237   5243
- * tnum               6013   5396   5402   5392
- * concordance 10.0   6095   5165   5345   5417
- * tlist       9219   7546   6240   5770   5791
- * tari        14.3   12.5   6662   6292   5996
+ * tshoot             5447   5055   4833   4829
+ * tstar              7121   5565   5237   5249
+ * tnum               6013   5396   5402   5394
+ * concordance 10.0   6095   5165   5345   5419
+ * tlist       9219   7546   6240   5770   5793
+ * tari        14.3   12.5   6662   6292   5997
  * trec        19.6   6980   6656   6015   6074
- * tgsl               7802   6282   6208   6217
- * tset                      6260   6278   6280
- * tleft       12.2   9753   7331   6393   6407
- * tmisc                     7614   7130   7126
- * tgc                10.4   7579   7619   7650
- * tclo               8025   8809   7627   7653
- * tlamb                     8003   7920   7915
- * tform                     9992   9626   9029
- * thash              11.7   9479   9283   9203
- * cb          12.9   11.0   9564   9657   9673
+ * tgsl               7802   6282   6208   6221
+ * tset                      6260   6278   6284
+ * tleft       12.2   9753   7331   6393   6419
+ * tmisc                     7614   7130   7131
+ * tgc                10.4   7579   7619   7659
+ * tclo               8025   8809   7627   7648
+ * tlamb                     8003   7920   7929
+ * tform                     9992   9626   9032
+ * thash              11.7   9479   9283   9193
+ * cb          12.9   11.0   9564   9657   9667
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
  * calls              37.5   37.5   37.1   37.4
- * sg                        55.8   55.3   55.5
+ * sg                        55.8   55.3   55.4
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * levenshtein is noticeable in t725, op_set_opsaq_a
+ * op_set_opsaq_a
  */
