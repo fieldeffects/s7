@@ -1452,6 +1452,7 @@ struct s7_scheme {
   #define NUM_SAFE_LISTS 32               /* 36 is the biggest normally (lint.scm), 49 in s7test, 57 in snd-test, > 16 doesn't happen much */
   s7_pointer safe_lists[NUM_SAFE_LISTS];
   int32_t current_safe_list;
+  int32_t **current_distance;
 #if S7_DEBUGGING
   s7_int safe_list_uses[NUM_SAFE_LISTS];
   int32_t *tc_rec_calls;
@@ -3270,8 +3271,8 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define is_defined_global(p)           ((is_slot(global_slot(p))) && (symbol_id(p) == 0))
 
 #define global_slot(p)                 T_Sld((T_Sym(p))->object.sym.global_slot)
-#define set_global_slot(p, Val)        (T_Sym(p))->object.sym.global_slot = T_Sld(Val)
-#define local_slot(p)                  T_Sld((T_Sym(p))->object.sym.local_slot)
+#define set_global_slot(p, Val)        (T_Sym(p))->object.sym.global_slot = T_Sld(Val) /* #<undefined> from new_symbol and g_gensym */
+#define local_slot(p)                  T_Slt((T_Sym(p))->object.sym.local_slot)        /* was T_Sld 1-Aug-25 */
 #define set_local_slot(p, Val)         (T_Sym(p))->object.sym.local_slot = T_Slt(Val)
 
 #define initial_value(p)               symbol_info(p)->ex.ex_ptr
@@ -3405,7 +3406,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 
 #define let_dox_slot1(p)               T_Slt((C_Let(p, L_DOX))->object.let.edat.dox.dox1)
 #define let_set_dox_slot1(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox1 = T_Slt(S); set_has_dox_slot1(p);} while (0)
-#define let_dox_slot2(p)               T_Sld((C_Let(p, L_DOX))->object.let.edat.dox.dox2)
+#define let_dox_slot2(p)               T_Sld((C_Let(p, L_DOX))->object.let.edat.dox.dox2) /* #<undefined> from opt_cell_do */
 #define let_set_dox_slot2(p, S)        do {(S_Let(p, L_DOX))->object.let.edat.dox.dox2 = T_Slt(S); set_has_dox_slot2(p);} while (0)
 #define let_dox_slot2_unchecked(p)     T_Sld(C_Let(p, L_DOX)->object.let.edat.dox.dox2)
 #define let_set_dox_slot2_unchecked(p, S) do {S_Let(p, L_DOX)->object.let.edat.dox.dox2 = T_Sld(S); set_has_dox_slot2(p);} while (0)
@@ -8927,7 +8928,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
 
   full_type(new_sym) = T_SYMBOL | T_UNHEAP;
   symbol_set_name_cell(new_sym, str);
-  set_global_slot(new_sym, sc->undefined);                       /* was sc->nil */
+  set_global_slot(new_sym, sc->undefined);  /* undefined_slot? */
   symbol_info(new_sym) = (block_t *)(base + 3 * sizeof(s7_cell));
   set_initial_value(new_sym, sc->undefined);
   symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->undefined);
@@ -9189,7 +9190,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
       new_cell(sc, new_gensym, T_SYMBOL | T_GENSYM);
       symbol_set_name_cell(new_gensym, str);
       symbol_info(new_gensym) = ib;
-      set_global_slot(new_gensym, sc->undefined);
+      set_global_slot(new_gensym, sc->undefined);   /* undefined_slot? */
       set_initial_value(new_gensym, sc->undefined);
       symbol_set_local_slot_unchecked(new_gensym, 0LL, sc->undefined);
       symbol_clear_ctr(new_gensym);
@@ -11320,7 +11321,7 @@ static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let)
     for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
       if (slot_symbol(slot) == symbol)
 	return(T_Slt(slot));
-  return(T_Sld(global_slot(symbol)));
+  return(T_Sld(global_slot(symbol))); /* #<undefined> when (define x ...) and x is not yet defined */
 }
 
 s7_pointer s7_slot(s7_scheme *sc, s7_pointer symbol) {return(lookup_slot_from(symbol, sc->curlet));}
@@ -70012,7 +70013,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  {
 	    const s7_pointer slot = let_slots(let);
 	    let_set_dox_slot1(let, slot);
-	    let_set_dox_slot2_unchecked(let, (is_symbol(caddr(end))) ? s7_t_slot(sc, caddr(end)) : sc->undefined);
+	    let_set_dox_slot2_unchecked(let, (is_symbol(caddr(end))) ? s7_t_slot(sc, caddr(end)) : sc->undefined); /* undefined_slot? */
 	    slot_set_value(slot, make_mutable_integer(sc, integer(slot_value(slot))));
 	    opc->v[4].i = body_index;
 	    if (body_len == 1) /* opt_do_1 */
@@ -73293,46 +73294,38 @@ static void pair_set_current_input_location(s7_scheme *sc, s7_pointer p)
     }
 }
 
-#ifndef WITH_LEVEN
-  #define WITH_LEVEN 1
-#endif
-/* maybe add a *features* flag for this so the s7tests can be commented out when it's unavailable */
-#if WITH_LEVEN
 #define LEVEN_MIN_LEN 2
 #define LEVEN_MAX_LEN 23
-static int **current_distance, **original_distance; /* TODO: make these local to sc (at least current_distance) */
+static int32_t **original_distance;
 
 static void init_leven(void)
 {
-  int i, j;
-  current_distance = (int **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int *));
-  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) current_distance[i] = (int *)malloc((LEVEN_MAX_LEN + 1) * sizeof(int));
-  original_distance = (int **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int *));
-  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) original_distance[i] = (int *)calloc(LEVEN_MAX_LEN + 1, sizeof(int));
-  for (j = 0; j <= LEVEN_MAX_LEN + 1; j++) original_distance[0][j] = j;
-  for (i = 0; i <= LEVEN_MAX_LEN + 1; i++) original_distance[i][0] = i;
+  int32_t i, j;
+  original_distance = (int32_t **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int32_t *));
+  for (i = 0; i <= LEVEN_MAX_LEN; i++) original_distance[i] = (int32_t *)calloc(LEVEN_MAX_LEN + 1, sizeof(int32_t));
+  for (j = 0; j <= LEVEN_MAX_LEN; j++) original_distance[0][j] = j;
+  for (i = 0; i <= LEVEN_MAX_LEN; i++) original_distance[i][0] = i;
 }
 
-static int levenshtein(const char *s1, int len1, const char *s2, int len2)
+static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const char *s2, int32_t len2)
 {
-  int i, j;
-  int mx = (len1 > len2) ? len1 : len2;
+  int32_t i, j;
+  int32_t mx = (len1 > len2) ? len1 : len2;
   if ((mx > LEVEN_MAX_LEN) || (mx < LEVEN_MIN_LEN)) return(100);
-  for (i = 0; i < mx; i++) memcpy((void *)(current_distance + i), (void *)(original_distance + i), mx * sizeof(int));
+  for (i = 0; i < mx; i++) memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t));
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
-	int c1, c2, c3;
-	c1 = current_distance[i][j - 1] + 1;
-	c2 = current_distance[i - 1][j] + 1;
-	c3 = current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
+	int32_t c1, c2, c3;
+	c1 = sc->current_distance[i][j - 1] + 1;
+	c2 = sc->current_distance[i - 1][j] + 1;
+	c3 = sc->current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
 	if (c1 > c2) c1 = c2;
 	if (c1 > c3) c1 = c3;
-	current_distance[i][j] = c1;
+	sc->current_distance[i][j] = c1;
       }
-  return(current_distance[len2][len1]);
+  return(sc->current_distance[len2][len1]);
 }
-#endif
 
 static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
@@ -73360,7 +73353,6 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
     }
   /* fprintf(stderr, "%s: %s in %s %" ld64 "\n", __func__, display(sym), (err_code) ? display(err_code) : "no code", (err_code && (has_location(err_code))) ? pair_line_number(err_code) : -1); */
-#if WITH_LEVEN
   {
     const s7_int sym_len = symbol_name_length(sym);
     int32_t min_diff = (sym_len == 1) ? 0 : ((sym_len == 2) ? 2 : 3);
@@ -73375,8 +73367,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      const s7_pointer cur_sym = slot_symbol(slot);
 	      if (s7_int_abs(sym_len - symbol_name_length(cur_sym)) < 2)
 		{
-		  int32_t diff;
-		  diff = levenshtein(sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
+		  int32_t diff = levenshtein(sc, sym_name, sym_len, symbol_name(cur_sym), symbol_name_length(cur_sym));
 		  if (sym_name[0] != symbol_name(cur_sym)[0]) diff++;
 		  if (diff < min_diff)
 		    {
@@ -73466,10 +73457,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		    }}
 	    for (int32_t i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
 #endif
-	    /* if (S7_DEBUGGING) fprintf(stderr, "%s: start: %d, end: %d, sym_len: %" ld64 "\n", sym_name, start, end, sym_len); */
 	    for (int32_t i = start; i < end; i++)
 	      {
-		int32_t diff = levenshtein(sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
+		int32_t diff = levenshtein(sc, sym_name, sym_len, main_names[i], sym_len) + 1; /* perhaps same but i+/-1 as well */
 		if (sym_name[0] != main_names[i][0]) diff++;
 		if (diff < min_diff)
 		  {
@@ -73478,12 +73468,10 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		  }}}
 	if (min_sym)
 	  {
-	    /* if (S7_DEBUGGING) fprintf(stderr, " leven: %s -> %s %s (%d)\n", display(sym), display(min_sym), (err_code) ? display(err_code) : "no code", min_diff); */
 	    if (err_code)
 	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
 	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
 	  }}}
-#endif
 
   if (err_code) /* these cases look ok */
     error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S in ~S", 25), sym, err_code));
@@ -100670,9 +100658,7 @@ s7_scheme *s7_init(void)
       init_fx_function();
       init_catchers();
       init_starlet_immutable_field();
-#if WITH_LEVEN
       init_leven();
-#endif
       already_inited = true;
     }
 #if S7_DEBUGGING
@@ -100738,6 +100724,9 @@ s7_scheme *s7_init(void)
   sc->read_line_buf_size = 0;
   sc->stop_at_error = true;
   sc->reset_error_hook = false;
+  sc->current_distance = (int32_t **)malloc((LEVEN_MAX_LEN + 1) * sizeof(int32_t *));
+  for (int32_t i = 0; i <= LEVEN_MAX_LEN; i++)
+    sc->current_distance[i] = (int32_t *)malloc((LEVEN_MAX_LEN + 1) * sizeof(int32_t));
 
   sc->nil =         make_unique(sc, "()",             T_NIL);
   sc->unused =      make_unique(sc, "#<unused>",      T_UNUSED);
@@ -100881,7 +100870,6 @@ s7_scheme *s7_init(void)
 
   sc->max_string_port_length = (1LL << 45);
   sc->output_file_port_length = OUTPUT_FILE_PORT_LENGTH;
-
   {
     s7_int size = (INITIAL_PROTECTED_OBJECTS_SIZE > 0) ? INITIAL_PROTECTED_OBJECTS_SIZE : 2;
     /* this has to precede s7_make_* allocations, need to protect against 0 here else segfault in g_multivector->gc_protect_2 */
@@ -101368,6 +101356,9 @@ void s7_free(s7_scheme *sc)
   free(sc->input_port_stack);
   if (sc->typnam) free(sc->typnam);
 
+  for (s7_int i = 0; i <= LEVEN_MAX_LEN; i++) free(sc->current_distance[i]);
+  free(sc->current_distance);
+
   for (s7_int i = 0; i < sc->num_fdats; i++)
     if (sc->fdats[i])                 /* init val is NULL */
       {
@@ -101627,5 +101618,6 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * op_set_opsaq_a
+ * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
+ *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc?
  */
