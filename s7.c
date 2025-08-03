@@ -2023,10 +2023,10 @@ static void init_types(void)
   #define T_App(P) check_ref_app(P,                      __func__, __LINE__)                /* applicable or #f */
   #define T_Arg(P) check_ref_arg(P,                      __func__, __LINE__)                /* closure arg (list, symbol) */
   #define T_BVc(P) check_ref_one(P, T_BYTE_VECTOR,       __func__, __LINE__, "sweep", NULL)
-  #define T_Bgf(P) check_ref_one(P, T_BIG_RATIO,         __func__, __LINE__, "sweep", NULL)
-  #define T_Bgi(P) check_ref_one(P, T_BIG_INTEGER,       __func__, __LINE__, "sweep", NULL)
-  #define T_Bgr(P) check_ref_one(P, T_BIG_REAL,          __func__, __LINE__, "sweep", NULL)
-  #define T_Bgz(P) check_ref_one(P, T_BIG_COMPLEX,       __func__, __LINE__, "sweep", NULL)
+  #define T_Bgf(P) check_ref_one(P, T_BIG_RATIO,         __func__, __LINE__, "sweep", "free_big_ratio")
+  #define T_Bgi(P) check_ref_one(P, T_BIG_INTEGER,       __func__, __LINE__, "sweep", "free_big_integer")
+  #define T_Bgr(P) check_ref_one(P, T_BIG_REAL,          __func__, __LINE__, "sweep", "free_big_real")
+  #define T_Bgz(P) check_ref_one(P, T_BIG_COMPLEX,       __func__, __LINE__, "sweep", "free_big_complex")
   #define T_CMac(P) check_ref_one(P, T_C_MACRO,          __func__, __LINE__, NULL, NULL)
   #define T_Cat(P) check_ref_one(P, T_CATCH,             __func__, __LINE__, NULL, NULL)
   #define T_CFn(P) check_ref_cfn(P,                      __func__, __LINE__)                /* c-functions (not c-macro) */
@@ -7224,7 +7224,7 @@ static void sweep(s7_scheme *sc)
 
 #if WITH_GMP
   gp = sc->big_integers;
-  process_gc_list(free_big_integer(sc, gc_obj))
+  process_gc_list(free_big_integer(sc, gc_obj)) /* gc_obj == gp->list[i] */
 
   gp = sc->big_ratios;
   process_gc_list(free_big_ratio(sc, gc_obj))
@@ -9775,8 +9775,8 @@ static inline void make_let_with_five_slots(s7_scheme *sc, s7_pointer func, s7_p
 static s7_pointer update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointer val)
 {
   s7_pointer slot = let_slots(let);
-  if ((S7_DEBUGGING) && (slot == slot_end)) fprintf(stderr, "%s[%d]: no slot!\n", __func__, __LINE__);
   s7_int id = ++sc->let_number;
+  if ((S7_DEBUGGING) && (slot == slot_end)) fprintf(stderr, "%s[%d]: no slot!\n", __func__, __LINE__);
   let_set_id(let, id);
   update_slot(slot, val, id);
   return(let);
@@ -16941,7 +16941,7 @@ static s7_pointer g_abs(s7_scheme *sc, s7_pointer args)
   static s7_double abs_d_d(s7_double x) {return((signbit(x)) ? (-x) : x);}
 #endif
 static s7_int abs_i_i(s7_int x) {return((x < 0) ? (-x) : x);}
-/* TODO: (abs|magnitude -9223372036854775808) won't work here */
+/* (abs|magnitude -9223372036854775808) won't work here */
 
 
 /* -------------------------------- magnitude -------------------------------- */
@@ -26096,8 +26096,7 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
 
 static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
 {
-  /* TODO: this needs to be split into 2 calls on has_one_int, and maybe support (apply int-func...) */
-  /*   also the global business is wrong if it is currently shadowed */
+  /* this needs to be split into 2 calls on has_one_int, and maybe support (apply int-func...), also the global business is wrong if it is currently shadowed */
   const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
   if (is_t_integer(arg1))
     {
@@ -66708,7 +66707,7 @@ static bool p_pip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 	  if (is_symbol(arg3))
 	    {
 	      s7_pointer val_slot = opt_simple_symbol(sc, arg3);
-	      /* TODO: for int|byte|float-vector and string need opt_arg_type check?? see val_type above, if vector-set! but have int-vector sig is wrong */
+	      /* for int|byte|float-vector and string need opt_arg_type check?? see val_type above, if vector-set! but have int-vector sig is wrong */
 	      if (val_slot)
 		{
 		  opc->v[4].p_pip_f = opc->v[3].p_pip_f;
@@ -73312,7 +73311,7 @@ static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const ch
   int32_t i, j;
   int32_t mx = (len1 > len2) ? len1 : len2;
   if ((mx > LEVEN_MAX_LEN) || (mx < LEVEN_MIN_LEN)) return(100);
-  for (i = 0; i < mx; i++) memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t));
+  for (i = 0; i < mx; i++) memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t)); /* TODO: (mx+1?) */
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
@@ -73437,7 +73436,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
 
-	    static const int32_t main_names_index[23] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
+	    static const int32_t main_names_index[LEVEN_MAX_LEN] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
 							 380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 443==NULL, 7858 - 3576 bytes */
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
@@ -73455,7 +73454,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		      fprintf(stderr, "%d, ", j);
 		      break;
 		    }}
-	    for (int32_t i = 0; i < 23; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
+	    for (int32_t i = 0; i < LEVEN_MAX_LEN; i++) fprintf(stderr, "%s\n", main_names[main_names_index[i]]);
 #endif
 	    for (int32_t i = start; i < end; i++)
 	      {
@@ -74068,7 +74067,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 	    }
 	  choose_c_function(sc, expr, func, 1);
 #if 0
-	  /* works, not much impact? TODO: see check_c_aa, optimize_func_one|two|three_args for safe_c_functions */
+	  /* works, not much impact? see check_c_aa, optimize_func_one|two|three_args for safe_c_functions */
 	  /*   also, need wrapped field c_proc_t so this doesn't need to check each case by hand */
 	  if (has_fn(arg1))
 	    {
@@ -75841,7 +75840,7 @@ static bool vars_opt_ok(s7_scheme *sc, s7_pointer vars, int32_t hop, s7_pointer 
       const s7_pointer var = caar(p);  /* (define (f) (let ((+ -)) (with-let (curlet) (#_integer? (+))))) (f) */
       if ((initial_value_is_defined(sc, var)) &&  /* is_normal_symbol is checked above in vars_syntax_ok */
 	  (is_slot(global_slot(var))) && (is_c_function(global_value(var))))
-	{ /* this is ridiculous. TODO: vars_opt_ok needs to be smarter! */
+	{ /* this is ridiculous. vars_opt_ok needs to be smarter! */
 	  return(false);
 	}
       if ((is_pair(init)) &&
@@ -78498,7 +78497,7 @@ static bool check_tc(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer ar
 }
 
 static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
-{ /* it is possible to encounter a cyclic body here -- TODO: s7test example! */
+{ /* it is possible to encounter a cyclic body here -- need s7test example! */
   if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
     {
       if ((S7_DEBUGGING) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "body: %s\n", display(body)); abort();}
@@ -101619,5 +101618,8 @@ int main(int argc, char **argv)
  * ----------------------------------------------
  *
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
- *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc?
+ *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
+ * opc->v[0]... need local names (and checks for overwrite?)
+ * "unchecked" at end?
+ * gmp timing test?
  */
