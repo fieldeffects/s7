@@ -387,9 +387,8 @@
   #define SetJmp(A, B)  sigsetjmp(A, B)
   #define LongJmp(A, B) siglongjmp(A, B)
   /* we need sigsetjmp, not setjmp for nrepl's interrupt (something to do with signal masks??)
-   *   unfortunately sigsetjmp is noticeably slower than setjmp, especially when s7_optimize_1 is called a lot.
-   *   In one case, the sigsetjmp version runs in 24 seconds, but the setjmp version takes 10 seconds, and
-   *   yet callgrind says there is almost no difference?
+   *   unfortunately sigsetjmp is slower than setjmp. In one case, the sigsetjmp version runs
+   *   in 24 seconds, but the setjmp version takes 10 seconds, yet callgrind says there is almost no difference?
    */
 #endif
 
@@ -2011,7 +2010,7 @@ static void init_types(void)
   static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line);
   static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
-  #define unchecked_type(p) ((p)->tf.type_field)
+  #define type_unchecked(p) ((p)->tf.type_field)
 #if WITH_GCC
   #define type(p) ({uint8_t _t_; _t_ = (p)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= NUM_TYPES))) print_gc_info(cur_sc, p, __func__, __LINE__); _t_;})
 #else
@@ -2149,7 +2148,7 @@ static void init_types(void)
   #define T_Undf(P) P
   #define T_Vec(P)  P
 
-  #define unchecked_type(p)            ((p)->tf.type_field)
+  #define type_unchecked(p)            ((p)->tf.type_field)
   #define type(p)                      ((p)->tf.type_field)
   #define set_full_type(p, f)          full_type(p) = f
 #endif
@@ -2172,7 +2171,7 @@ static void init_types(void)
 
 #define is_boolean(p)                  (type(p) == T_BOOLEAN)
 
-#define is_free(p)                     (unchecked_type(p) == T_FREE)
+#define is_free(p)                     (type_unchecked(p) == T_FREE)
 #define is_free_and_clear(p)           (full_type(p) == T_FREE) /* protect against new_cell in-between states? full_type is unchecked */
 #define is_simple(P)                   t_simple_p[type(P)]      /* eq? */
 #define has_structure(P)               ((t_structure_p[type(P)]) && ((!is_t_vector(P)) || (!has_simple_elements(P))))
@@ -3111,11 +3110,11 @@ static void init_types(void)
 /* fx_call can affect the stack and sc->value */
 
 #define car(p)                         (T_Pair(p))->object.cons.car
-#define unchecked_car(p)               (T_Pos(p))->object.cons.car
+#define car_unchecked(p)               (T_Pos(p))->object.cons.car
 #define set_car(p, Val)                car(p) = Val                   /* can be a slot or #<unused> or #<catch> etc */
 #define cdr(p)                         (T_Pair(p))->object.cons.cdr
-#define unchecked_set_cdr(p, Val)      cdr(p) = T_Exs(Val)            /* #<unused> in g_gc */
-#define unchecked_cdr(p)               (T_Exs(p))->object.cons.cdr
+#define set_cdr_unchecked(p, Val)      cdr(p) = T_Exs(Val)            /* #<unused> in g_gc */
+#define cdr_unchecked(p)               (T_Exs(p))->object.cons.cdr
 #if S7_DEBUGGING
   static void check_set_cdr(s7_pointer p, s7_pointer Val, const char *func, int32_t line);
   #define set_cdr(p, Val)              check_set_cdr(p, Val, __func__, __LINE__)
@@ -3186,7 +3185,7 @@ static void init_types(void)
 #define string_length(p)               (T_Str(p))->object.string.length
 #define string_hash(p)                 (T_Str(p))->object.string.hash
 #define string_block(p)                (T_Str(p))->object.string.block
-#define unchecked_string_block(p)      p->object.string.block
+#define string_block_unchecked(p)      p->object.string.block
 
 #define character(p)                   (T_Chr(p))->object.chr.c
 #define is_character(p)                (type(p) == T_CHARACTER)
@@ -3200,7 +3199,7 @@ static void init_types(void)
 #define character_name_length(p)       (T_Chr(p))->object.chr.length
 
 #define optimize_op(P)                 (T_Ext(P))->tf.bits.opt_bits
-#define unchecked_optimize_op(P)       (P)->tf.bits.opt_bits
+#define optimize_op_unchecked(P)       (P)->tf.bits.opt_bits
 #define set_optimize_op(P, Op)         (T_Ext(P))->tf.bits.opt_bits = (Op) /* not T_Pair */
 #define OP_HOP_MASK                    0xfffe
 #define optimize_op_match(P, Q)        ((is_optimized(P)) && ((optimize_op(P) & OP_HOP_MASK) == (Q)))
@@ -3278,7 +3277,7 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define initial_value(p)               symbol_info(p)->ex.ex_ptr
 #define set_initial_value(p, Val)      initial_value(p) = T_Ext(Val)
 #define local_value(p)                 slot_value(local_slot(T_Sym(p)))
-#define unchecked_local_value(p)       local_slot(p)->object.slt.val
+#define local_value_unchecked(p)       local_slot(p)->object.slt.val
 #define global_value(p)                slot_value(global_slot(T_Sym(p)))
 #define set_global_value(p, Val)       slot_set_value(global_slot(T_Sym(p)), Val) /* slot_set_value checks T_Ext */
 
@@ -3377,7 +3376,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 
 #define let_id(p)                      (T_Let(p))->object.let.id
 #define is_let(p)                      (type(p) == T_LET)
-#define is_let_unchecked(p)            (unchecked_type(p) == T_LET)
+#define is_let_unchecked(p)            (type_unchecked(p) == T_LET)
 #define let_slots(p)                   T_Sln((T_Let(p))->object.let.slots)
 #define let_outlet(p)                  T_Out((T_Let(p))->object.let.nxt)
 #define let_set_outlet(p, ol)          (T_Let(p))->object.let.nxt = T_Out(ol)
@@ -3429,15 +3428,15 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define is_any_vector(p)               t_vector_p[type(p)]
 #define is_t_vector(p)                 (type(p) == T_VECTOR)
 #define vector_length(p)               (p)->object.vector.length
-#define unchecked_vector_elements(p)   (p)->object.vector.elements.objects
-#define unchecked_vector_element(p, i) ((p)->object.vector.elements.objects[i])
+#define vector_elements_unchecked(p)   (p)->object.vector.elements.objects
+#define vector_element_unchecked(p, i) ((p)->object.vector.elements.objects[i])
 #define vector_element(p, i)           ((T_Nvc(p))->object.vector.elements.objects[i])
 #define vector_elements(p)             (T_Nvc(p))->object.vector.elements.objects
 #define any_vector_elements(p)         (T_Vec(p))->object.vector.elements.objects
 #define vector_getter(p)               (T_Vec(p))->object.vector.vget
 #define vector_setter(p)               (T_Vec(p))->object.vector.setv.vset
 #define vector_block(p)                (T_Vec(p))->object.vector.block
-#define unchecked_vector_block(p)      p->object.vector.block
+#define vector_block_unchecked(p)      p->object.vector.block
 
 #define typed_vector_typer(p)          T_Prc((T_Nvc(p))->object.vector.setv.fset)
 #define typed_vector_set_typer(p, Fnc) (T_Nvc(p))->object.vector.setv.fset = T_Prc(Fnc)
@@ -3476,9 +3475,9 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define subvector_vector(p)            T_Vec(((vector_dimension_info(T_SVec(p))) ? vdims_original(vector_dimension_info(p)) : (p)->object.vector.block->nx.ksym))
 #define subvector_set_vector(p, vect)  (T_SVec(p))->object.vector.block->nx.ksym = T_Vec(vect)
 
-#define stack_element(p, i)            unchecked_vector_element(T_Stk(p), i)
-#define stack_elements(p)              unchecked_vector_elements(T_Stk(p))
-#define stack_block(p)                 unchecked_vector_block(T_Stk(p))
+#define stack_element(p, i)            vector_element_unchecked(T_Stk(p), i)
+#define stack_elements(p)              vector_elements_unchecked(T_Stk(p))
+#define stack_block(p)                 vector_block_unchecked(T_Stk(p))
 #define stack_top(Sc)                  ((Sc)->stack_end - (Sc)->stack_start)
 #define temp_stack_top(p)              (T_Stk(p))->object.stk.top
 /* #define stack_flags(p)              (T_Stk(p))->object.stk.flags */
@@ -3497,7 +3496,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
  */
 #define hash_table_size(p)             ((T_Hsh(p))->object.hasher.mask + 1)
 #define hash_table_block(p)            (T_Hsh(p))->object.hasher.block
-#define unchecked_hash_table_block(p)  p->object.hasher.block
+#define hash_table_block_unchecked(p)  p->object.hasher.block
 #define hash_table_set_block(p, b)     (T_Hsh(p))->object.hasher.block = b
 #define hash_table_element(p, i)       (T_Hsh(p))->object.hasher.elements[i]
 #define hash_table_elements(p)         (T_Hsh(p))->object.hasher.elements /* block data (dx) */
@@ -3560,7 +3559,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define port_filename_length(p)        port_port(p)->filename_length
 #define port_file(p)                   port_port(p)->file
 #define port_data_block(p)             port_port(p)->block
-#define unchecked_port_data_block(p)   p->object.prt.port->block
+#define port_data_block_unchecked(p)   p->object.prt.port->block
 #define port_line_number(p)            port_port(p)->line_number
 #define port_file_number(p)            port_port(p)->file_number
 #define port_data(p)                   (T_Prt(p))->object.prt.data
@@ -3875,7 +3874,7 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
       {
 	if (((full_type(p) & T_IMMUTABLE) != 0) && ((full_type(p) != (s7_uint)(typ))))
 	  {
-	    fprintf(stderr, "%s[%d]: set immutable %p type %d to %" ld64 "\n", __func__, __LINE__, p, unchecked_type(p), (s7_int)(typ));
+	    fprintf(stderr, "%s[%d]: set immutable %p type %d to %" ld64 "\n", __func__, __LINE__, p, type_unchecked(p), (s7_int)(typ));
 	    abort();
 	  }
 	if (((full_type(p) & T_UNHEAP) != 0) && (((typ) & T_UNHEAP) == 0))
@@ -4053,7 +4052,7 @@ static void init_small_ints(void)
     set_full_type(Obj, Type);	      \
     } while (0)
 
-#define new_cell_no_check(Sc, Obj, Type) do {Obj = (*(--(Sc->free_heap_top))); set_full_type(Obj, Type);} while (0)
+#define new_cell_unchecked(Sc, Obj, Type) do {Obj = (*(--(Sc->free_heap_top))); set_full_type(Obj, Type);} while (0)
   /* since sc->free_heap_trigger is GC_TRIGGER_SIZE above the free heap base, we don't need
    *   to check it repeatedly after the first such check.
    */
@@ -4070,9 +4069,9 @@ static void init_small_ints(void)
     set_full_type(Obj, Type);						\
   } while (0)
 
-#define new_cell_no_check(Sc, Obj, Type)				\
+#define new_cell_unchecked(Sc, Obj, Type)				\
   do {									\
-    if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell_no_check during GC\n", __func__, __LINE__); \
+    if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell_unchecked during GC\n", __func__, __LINE__); \
     Obj = (*(--(Sc->free_heap_top)));					\
     if (Sc->free_heap_top < Sc->free_heap) {fprintf(stderr, "%s[%d]: free heap exhausted\n", __func__, __LINE__); abort();}\
     Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0;	\
@@ -4088,10 +4087,10 @@ static void init_small_ints(void)
 #define make_integer(Sc, N) \
   ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
 #define make_integer_unchecked(Sc, N) \
-  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell_no_check(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
+  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell_unchecked(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
 
 #define make_real(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
-#define make_real_unchecked(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell_no_check(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
+#define make_real_unchecked(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell_unchecked(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
 
 #if S7_DEBUGGING
 #define make_complex_not_0i(Sc, R, I) \
@@ -4105,7 +4104,7 @@ static void init_small_ints(void)
 				  ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
 #define make_complex_unchecked(Sc, R, I) \
   ({ s7_double _im_; _im_ = (I); ((_im_ == 0.0) ? make_real_unchecked(Sc, R) : \
-				  ({ s7_pointer _C_; new_cell_no_check(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
+				  ({ s7_pointer _C_; new_cell_unchecked(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
 
 #define real_to_double(Sc, X, Caller) ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_REAL) ? real(_x_) : s7_number_to_real_with_caller(Sc, _x_, Caller)); })
 #define rational_to_double(Sc, X)     ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_INTEGER) ? (s7_double)integer(_x_) : (s7_double)fraction(_x_)); })
@@ -4810,8 +4809,8 @@ bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
       can_jump = 1;
       old_segv = signal(SIGSEGV, segv);
 #endif
-      if ((unchecked_type(arg) > T_FREE) &&
-	  (unchecked_type(arg) < NUM_TYPES))
+      if ((type_unchecked(arg) > T_FREE) &&
+	  (type_unchecked(arg) < NUM_TYPES))
 	{
 	  if (!in_heap(arg))
 	    result = true;
@@ -4865,7 +4864,7 @@ void s7_show_history(s7_scheme *sc)
 static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 {
   const s7_uint full_typ = full_type(obj);
-  const uint8_t typ = unchecked_type(obj);
+  const uint8_t typ = type_unchecked(obj);
   char str[900];
 
   str[0] = '\0';
@@ -5073,7 +5072,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
     char *buf = (char *)Malloc(1024);
     snprintf(buf, 1024, "%s? (type: %d), opt_op: %d %s, full_type: #x%" PRIx64 "%s",
 	     type_name(sc, obj, no_article), typ,
-	     unchecked_optimize_op(obj), (unchecked_optimize_op(obj) < NUM_OPS) ? op_names[unchecked_optimize_op(obj)] : "", full_typ,
+	     optimize_op_unchecked(obj), (optimize_op_unchecked(obj) < NUM_OPS) ? op_names[optimize_op_unchecked(obj)] : "", full_typ,
 	     str);
     return(buf);
   }
@@ -5149,7 +5148,7 @@ static bool has_odd_bits(s7_pointer obj)
       (!is_let(obj)) && (!is_symbol(obj)) && (!is_string(obj)) && (!is_hash_table(obj)) && (!is_pair(obj)) && (!is_any_vector(obj)))
     return(true);
   if (((full_typ & T_FULL_SIMPLE_ELEMENTS) != 0) &&
-      (!is_t_vector(obj)) && (!is_hash_table(obj)) && (!is_normal_symbol(obj)) && (!is_pair(obj)) && (unchecked_type(obj) < T_C_MACRO))
+      (!is_t_vector(obj)) && (!is_hash_table(obj)) && (!is_normal_symbol(obj)) && (!is_pair(obj)) && (type_unchecked(obj) < T_C_MACRO))
     return(true);
   if (((full_typ & T_HAS_METHODS) != 0) &&
       (!is_let(obj)) && (!is_c_object(obj)) && (!is_any_closure(obj)) && (!is_any_macro(obj)) && (!is_c_pointer(obj)))
@@ -5169,7 +5168,7 @@ static bool has_odd_bits(s7_pointer obj)
 
   if (!in_heap(obj))
     {
-      uint8_t typ = unchecked_type(obj);
+      uint8_t typ = type_unchecked(obj);
       if (never_unheaped[typ]) {fprintf(stderr, "unheap %s!\n", s7_type_names[typ]); print_gc_info(cur_sc, obj, __func__, __LINE__); return(true);}
     }
   /* all the hash_table bits seem to be compatible, symbols? (all_float/all_integer only apply to sc->divide_symbol et al at init time) */
@@ -5218,7 +5217,7 @@ static void set_local_1(s7_scheme *sc, s7_pointer symbol, const char *func, int3
 static char *object_raw_type_to_string(s7_pointer p)
 {
   char *buf = (char *)Malloc(128);
-  snprintf(buf, 128, "type: %d", unchecked_type(p));
+  snprintf(buf, 128, "type: %d", type_unchecked(p));
   return(buf);
 }
 
@@ -5287,7 +5286,7 @@ static s7_pointer check_ref_one(s7_pointer p, uint8_t expected_type, const char 
     }
   else
     {
-      const uint8_t typ = unchecked_type(p);
+      const uint8_t typ = type_unchecked(p);
       if (typ != expected_type)
 	{
 	  if ((!func1) || (typ != T_FREE))
@@ -5341,7 +5340,7 @@ static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t oth
     fprintf(stderr, "%s[%d]: null pointer passed to check_ref_two\n", func, line);
   else
     {
-      uint8_t typ = unchecked_type(p);
+      uint8_t typ = type_unchecked(p);
       if ((typ != expected_type) && (typ != other_type))
 	return(check_ref_one(p, expected_type, func, line, func1, func2));
     }
@@ -5350,7 +5349,7 @@ static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t oth
 
 static s7_pointer check_ref_prf(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_PAIR) && (p != cur_sc->F))
     complain(cur_sc, "%s%s[%d]: not a pair or #f, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5358,7 +5357,7 @@ static s7_pointer check_ref_prf(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_prt(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_INPUT_PORT) && (typ != T_OUTPUT_PORT) && (typ != T_FREE))
     complain(cur_sc, "%s%s[%d]: not a port, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5366,7 +5365,7 @@ static s7_pointer check_ref_prt(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_pri(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_INPUT_PORT) && (p != cur_sc->F))
     complain(cur_sc, "%s%s[%d]: not an input port or #f, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5374,7 +5373,7 @@ static s7_pointer check_ref_pri(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_pro(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_OUTPUT_PORT) && (p != cur_sc->F))
     complain(cur_sc, "%s%s[%d]: not an output port or #f, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5385,7 +5384,7 @@ static s7_pointer check_ref_vec(s7_pointer p, const char *func, int32_t line)
   if ((strcmp(func, "sweep") != 0) &&
       (strcmp(func, "process_multivector") != 0))
     {
-      uint8_t typ = unchecked_type(p);
+      uint8_t typ = type_unchecked(p);
       if (!t_vector_p[typ]) complain(cur_sc, "%s%s[%d]: not a vector, but %s (%s)%s\n", p, func, line, typ);
     }
   return(p);
@@ -5397,7 +5396,7 @@ static s7_pointer check_ref_clo(s7_pointer p, const char *func, int32_t line)
     fprintf(stderr, "%s[%d]: null pointer passed to check_ref_clo\n", func, line);
   else
     {
-      uint8_t typ = unchecked_type(p);
+      uint8_t typ = type_unchecked(p);
       if (!t_has_closure_let[typ]) complain(cur_sc, "%s%s[%d]: not a closure, but %s (%s)%s\n", p, func, line, typ);
     }
   return(p);
@@ -5405,21 +5404,21 @@ static s7_pointer check_ref_clo(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_cfn(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if (typ < T_C_FUNCTION_STAR) complain(cur_sc, "%s%s[%d]: not a c-function (type < T_C_FUNCTION_STAR, from T_CFn), but %s (%s)%s\n", p, func, line, typ);
   return(p);
 }
 
 static s7_pointer check_ref_fnc(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if (typ < T_C_MACRO) complain(cur_sc, "%s%s[%d]: not a c-function or c-macro (type < T_C_MACRO, from T_Fnc), but %s (%s)%s\n", p, func, line, typ);
   return(p);
 }
 
 static s7_pointer check_ref_num(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ < T_INTEGER) || (typ > T_COMPLEX))
     complain(cur_sc, "%s%s[%d]: not a number, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5427,7 +5426,7 @@ static s7_pointer check_ref_num(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_seq(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((!t_sequence_p[typ]) && (!t_structure_p[typ]) && (!is_any_closure(p))) /* closure as iterator -- see s7test */
     complain(cur_sc, "%s%s[%d]: not a sequence or structure, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5435,7 +5434,7 @@ static s7_pointer check_ref_seq(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_met(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_LET) && (typ != T_C_OBJECT) && (!is_any_closure(p)) && (!is_any_macro(p)) && (typ != T_C_POINTER))
     complain(cur_sc, "%s%s[%d]: not a possible method holder, but %s (%s)%s\n", p, func, line, typ);
   return(p);
@@ -5443,7 +5442,7 @@ static s7_pointer check_ref_met(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_arg(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((typ != T_PAIR) && (typ != T_NIL) && (typ != T_SYMBOL))
     complain(cur_sc, "%s%s[%d]: arglist is %s (%s)%s?\n", p, func, line, typ);
   return(p);
@@ -5451,7 +5450,7 @@ static s7_pointer check_ref_arg(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_app(s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(p);
+  uint8_t typ = type_unchecked(p);
   if ((!t_applicable_p[typ]) && (p != cur_sc->F))
     complain(cur_sc, "%s%s[%d]: applicable object is %s (%s)%s?\n", p, func, line, typ);
   return(p);
@@ -5461,7 +5460,7 @@ static s7_pointer check_ref_sln(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
   if (is_slot_end(p)) return(p);
-  typ = unchecked_type(p);
+  typ = type_unchecked(p);
   if ((typ != T_SLOT) && (typ != T_UNDEFINED)) /* unset slots are #<undefined> */
     complain(cur_sc, "%s%s[%d]: slot is %s (%s)%s?\n", p, func, line, typ);
   return(p);
@@ -5471,7 +5470,7 @@ static s7_pointer check_ref_out(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
   if (!p) return(NULL);
-  typ = unchecked_type(p);
+  typ = type_unchecked(p);
   if (typ != T_LET)
     complain(cur_sc, "%s%s[%d]: outlet is %s (%s)%s?\n", p, func, line, typ);
   return(p);
@@ -5479,15 +5478,15 @@ static s7_pointer check_ref_out(s7_pointer p, const char *func, int32_t line)
 
 static s7_pointer check_ref_svec(s7_pointer p, const char *func, int32_t line)
 {
-  if (!is_any_vector(p)) complain(cur_sc, "%s%s[%d]: subvector is %s (%s)%s?\n", p, func, line, unchecked_type(p));
-  if (!is_subvector(p)) complain(cur_sc, "%s%s[%d]: subvector is %s (%s), but not a subvector?%s\n", p, func, line, unchecked_type(p));
+  if (!is_any_vector(p)) complain(cur_sc, "%s%s[%d]: subvector is %s (%s)%s?\n", p, func, line, type_unchecked(p));
+  if (!is_subvector(p)) complain(cur_sc, "%s%s[%d]: subvector is %s (%s), but not a subvector?%s\n", p, func, line, type_unchecked(p));
   return(p);
 }
 
 static s7_pointer check_ref_prc(s7_pointer p, const char *func, int32_t line)
 {
   if ((!is_any_procedure(p)) && (!is_boolean(p)))
-    complain(cur_sc, "%s%s[%d]: setter is %s (%s)%s?\n", p, func, line, unchecked_type(p));
+    complain(cur_sc, "%s%s[%d]: setter is %s (%s)%s?\n", p, func, line, type_unchecked(p));
   return(p);
 }
 
@@ -5497,7 +5496,7 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
     fprintf(stderr, "[%d]: obj is %p\n", line, obj);
   else
     if (!is_free(obj))
-      fprintf(stderr, "%s from %s[%d]: %p type is %d?\n", __func__, func, line, obj, unchecked_type(obj));
+      fprintf(stderr, "%s from %s[%d]: %p type is %d?\n", __func__, func, line, obj, type_unchecked(obj));
     else
       {
 	const s7_int free_type = full_type(obj);
@@ -5528,9 +5527,9 @@ static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
       if (cur_sc->stop_at_error) abort();
     }
   else
-    if (unchecked_type(p) >= NUM_TYPES)
+    if (type_unchecked(p) >= NUM_TYPES)
       {
-	fprintf(stderr, "%s%s[%d]: attempt to use messed up cell (type: %d)%s\n", bold_text, func, line, unchecked_type(p), unbold_text);
+	fprintf(stderr, "%s%s[%d]: attempt to use messed up cell (type: %d)%s\n", bold_text, func, line, type_unchecked(p), unbold_text);
 	if (cur_sc->stop_at_error) abort();
       }
   if (is_free(p))
@@ -5546,7 +5545,7 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
   check_nref(p, func, line);
-  typ = unchecked_type(p);  /* must follow check_nref -- p might be NULL */
+  typ = type_unchecked(p);  /* must follow check_nref -- p might be NULL */
   if ((is_multiple_value(p)) &&
       (!safe_strcmp(func, "mark_slot"))) /* match == multiple-values which causes false error messages */
     complain(cur_sc, "%s%s[%d]: slot value is a multiple-value, %s (%s)%s?\n", p, func, line, typ);
@@ -5563,20 +5562,20 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
 static s7_pointer check_ref_mac(s7_pointer p, const char *func, int32_t line)
 {
   if ((!is_any_macro(p)) || (is_c_macro(p)))
-    complain(cur_sc, "%s%s[%d]: macro is %s (%s)%s?\n", p, func, line, unchecked_type(p));
+    complain(cur_sc, "%s%s[%d]: macro is %s (%s)%s?\n", p, func, line, type_unchecked(p));
   return(p);
 }
 
 static s7_pointer check_ref_key(s7_pointer p, const char *func, int32_t line)
 {
   if (!is_symbol_and_keyword(p))
-    complain(cur_sc, "%s%s[%d]: not a keyword: %s (%s)%s?\n", p, func, line, unchecked_type(p));
+    complain(cur_sc, "%s%s[%d]: not a keyword: %s (%s)%s?\n", p, func, line, type_unchecked(p));
   if (strcmp(func, "new_symbol") != 0)
     {
       if (global_value(p) != p)
 	{
 	  fprintf(stderr, "%s%s[%d]: keyword %s value is not itself (type: %s)%s\n",
-		  bold_text, func, line, display(p), s7_type_names[unchecked_type(global_value(p))], unbold_text);
+		  bold_text, func, line, display(p), s7_type_names[type_unchecked(global_value(p))], unbold_text);
 	  if (cur_sc->stop_at_error) abort();
 	}
       if (in_heap(keyword_symbol_unchecked(p)))
@@ -5591,7 +5590,7 @@ static s7_pointer check_ref_ext(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
   check_nref(p, func, line);
-  typ = unchecked_type(p);
+  typ = type_unchecked(p);
   if (t_ext_p[typ])
     {
       fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", bold_text, func, line, s7_type_names[typ], unbold_text);
@@ -5604,7 +5603,7 @@ static s7_pointer check_ref_exs(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
   check_nref(p, func, line);
-  typ = unchecked_type(p);
+  typ = type_unchecked(p);
   if (t_exs_p[typ])
     {
       fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", bold_text, func, line, s7_type_names[typ], unbold_text);
@@ -6222,7 +6221,7 @@ static s7_pointer set_dlist_1(s7_scheme *sc, s7_pointer x1) /* another like clis
 static s7_pointer set_ulist_1(s7_scheme *sc, s7_pointer x1, s7_pointer x2)
 {
   set_car(sc->u1_1, x1);
-  unchecked_set_cdr(sc->u1_1, x2);
+  set_cdr_unchecked(sc->u1_1, x2);
   return(sc->u1_1);
 }
 
@@ -6360,7 +6359,7 @@ static s7_pointer find_method_with_c_object(s7_scheme *sc, s7_pointer c_obj, s7_
 
 static const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article)
 {
-  switch (unchecked_type(arg))
+  switch (type_unchecked(arg))
     {
     case T_C_OBJECT:    return(make_type_name(sc, string_value(c_object_scheme_name(sc, arg)), article));
     case T_INPUT_PORT:  return(make_type_name(sc, (is_file_port(arg)) ? "input file port" : ((is_string_port(arg)) ? "input string port" : "input port"), article));
@@ -6374,7 +6373,7 @@ static const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article)
 	}
     default:
       {
-	const char *str = type_name_from_type(unchecked_type(arg), article);
+	const char *str = type_name_from_type(type_unchecked(arg), article);
 	if (str) return(str);
       }}
   return("messed up object");
@@ -6951,7 +6950,7 @@ s7_pointer s7_gc_unprotect_via_location(s7_scheme *sc, s7_int loc)
 
 /* these 3 are needed by sweep */
 static void (*mark_function[NUM_TYPES])(s7_pointer p);
-void s7_mark(s7_pointer p) {if (!is_marked(p)) (*mark_function[unchecked_type(p)])(p);}
+void s7_mark(s7_pointer p) {if (!is_marked(p)) (*mark_function[type_unchecked(p)])(p);}
 static void mark_noop(s7_pointer unused_p) {}
 
 static void process_iterator(s7_scheme *unused_sc, s7_pointer iter)
@@ -6960,7 +6959,7 @@ static void process_iterator(s7_scheme *unused_sc, s7_pointer iter)
     {
       s7_pointer seq = iterator_sequence(iter);
       clear_weak_hash_iterator(iter);
-      if (unchecked_type(seq) == T_HASH_TABLE)
+      if (type_unchecked(seq) == T_HASH_TABLE)
 	weak_hash_iters(seq)--;
     }
 }
@@ -7341,7 +7340,7 @@ static void add_setter(s7_scheme *sc, s7_pointer func, s7_pointer setter)
       s7_pointer x = sc->setters[i];
       if (car(x) == func)
 	{
-	  unchecked_set_cdr(x, T_Clo(setter)); /* T_Clo else no GC protection needed */
+	  set_cdr_unchecked(x, T_Clo(setter)); /* T_Clo else no GC protection needed */
 	  return;
  	}}
   if (sc->setters_loc == sc->setters_size)
@@ -7353,7 +7352,7 @@ static void add_setter(s7_scheme *sc, s7_pointer func, s7_pointer setter)
 }
 
 
-static inline void gc_mark(s7_pointer p) {if (!is_marked(p)) (*mark_function[unchecked_type(p)])(p);}
+static inline void gc_mark(s7_pointer p) {if (!is_marked(p)) (*mark_function[type_unchecked(p)])(p);}
 
 static void mark_symbol_vector(s7_pointer vec, s7_int len)
 {
@@ -7458,7 +7457,7 @@ static void gc_owlet_mark(s7_pointer tp)
     }
   else
     if (!is_marked(tp))
-      (*mark_function[unchecked_type(tp)])(tp);
+      (*mark_function[type_unchecked(tp)])(tp);
 }
 #endif
 
@@ -8463,7 +8462,7 @@ static void resize_op_stack(s7_scheme *sc)
 #define set_stack_op(Stack, Loc, Op) stack_element(Stack, Loc) = (s7_pointer)(opcode_t)(Op)
 
 #define stack_top_op(Sc)             ((opcode_t)T_Op(Sc->stack_end[-1]))
-#define unchecked_stack_top_op(Sc)   ((opcode_t)(Sc->stack_end[-1]))
+#define stack_top_op_unchecked(Sc)   ((opcode_t)(Sc->stack_end[-1]))
 #define stack_top_args(Sc)           (Sc->stack_end[-2])
 #define stack_top_let(Sc)            (Sc->stack_end[-3])
 #define stack_top_code(Sc)           (Sc->stack_end[-4])
@@ -8959,7 +8958,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
     }
   full_type(p) = T_PAIR | T_IMMUTABLE | T_UNHEAP;  /* add x to the symbol table */
   set_car(p, new_sym);
-  unchecked_set_cdr(p, vector_element(sc->symbol_table, location));
+  set_cdr_unchecked(p, vector_element(sc->symbol_table, location));
   vector_element(sc->symbol_table, location) = p;
   pair_set_raw_hash(p, hash);
   pair_set_raw_len(p, (s7_uint)len); /* symbol name length, so it ought to fit! */
@@ -9093,7 +9092,7 @@ static void remove_gensym_from_symbol_table(s7_scheme *sc, s7_pointer sym)
     for (s7_pointer syms = cdr(symbols); is_pair(syms); symbols = syms, syms = cdr(syms))
       if (car(syms) == sym)
 	{
-	  unchecked_set_cdr(symbols, cdr(syms)); /* delete z */
+	  set_cdr_unchecked(symbols, cdr(syms)); /* delete z */
 	  return;
 	}
 }
@@ -9204,7 +9203,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
       if (S7_DEBUGGING) full_type(stc) = 0;
       set_full_type(stc, T_PAIR | T_IMMUTABLE); /* was T_UNHEAP? 17-Mar-25 */
       set_car(stc, new_gensym);
-      unchecked_set_cdr(stc, vector_element(sc->symbol_table, location));
+      set_cdr_unchecked(stc, vector_element(sc->symbol_table, location));
       vector_element(sc->symbol_table, location) = stc;
       pair_set_raw_hash(stc, hash);
       pair_set_raw_len(stc, (s7_uint)string_length(str));
@@ -9584,7 +9583,7 @@ static Inline s7_pointer inline_make_let_with_slot(s7_scheme *sc, s7_pointer old
   new_cell(sc, new_let, T_LET | T_SAFE_PROCEDURE);
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, old_let);
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   symbol_set_local_slot(symbol, sc->let_number, slot);
   slot_set_next(slot, slot_end);
@@ -9618,12 +9617,12 @@ static Inline s7_pointer inline_make_let_with_two_slots(s7_scheme *sc, s7_pointe
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, old_let);
 
-  new_cell_no_check(sc, slot1, T_SLOT);
+  new_cell_unchecked(sc, slot1, T_SLOT);
   slot_set_symbol_and_value(slot1, symbol1, value1);
   symbol_set_local_slot(symbol1, sc->let_number, slot1);
   let_set_slots(new_let, slot1);
 
-  new_cell_no_check(sc, slot2, T_SLOT);
+  new_cell_unchecked(sc, slot2, T_SLOT);
   slot_set_symbol_and_value(slot2, symbol2, value2);
   symbol_set_local_slot(symbol2, sc->let_number, slot2);
   slot_set_next(slot2, slot_end);
@@ -9640,7 +9639,7 @@ static s7_pointer make_let_with_two_slots(s7_scheme *sc, s7_pointer old_let, s7_
 static inline void add_slot_unchecked(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value, s7_uint id)
 {
   s7_pointer slot;
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   slot_set_next(slot, let_slots(let));
   let_set_slots(let, slot);
@@ -9651,7 +9650,7 @@ static inline void add_slot_unchecked(s7_scheme *sc, s7_pointer let, s7_pointer 
 static s7_pointer add_slot_unchecked_no_local_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   slot_set_next(slot, let_slots(let));
   let_set_slots(let, slot);
@@ -9698,7 +9697,7 @@ static inline s7_pointer add_slot_no_local(s7_scheme *sc, s7_pointer let, s7_poi
 static s7_pointer add_slot_unchecked_with_id(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   set_local(symbol);
   if (let_id(let) >= symbol_id(symbol))
@@ -9711,7 +9710,7 @@ static s7_pointer add_slot_unchecked_with_id(s7_scheme *sc, s7_pointer let, s7_p
 static inline s7_pointer add_slot_at_end(s7_scheme *sc, s7_uint id, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   slot_set_next(slot, slot_end);
   symbol_set_local_slot(symbol, id, slot);
@@ -9733,7 +9732,7 @@ static s7_pointer add_slot_checked_at_end(s7_scheme *sc, s7_uint id, s7_pointer 
 static s7_pointer add_slot_at_end_no_local(s7_scheme *sc, s7_pointer last_slot, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer slot;
-  new_cell_no_check(sc, slot, T_SLOT);
+  new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   slot_set_next(slot, slot_end);
   slot_set_next(last_slot, slot);
@@ -11736,7 +11735,7 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity)
 {
   s7_pointer new_func;
-  new_cell_no_check(sc, new_func, (type | closure_bits(code)));
+  new_cell_unchecked(sc, new_func, (type | closure_bits(code)));
   closure_set_pars(new_func, args);
   closure_set_let(new_func, sc->curlet);
   closure_set_setter(new_func, sc->F);
@@ -11801,7 +11800,7 @@ static int32_t closure_length(s7_scheme *sc, s7_pointer clo)
 static s7_pointer cons_unchecked_with_type(s7_scheme *sc, s7_pointer p, s7_pointer a, s7_pointer b) /* (used only in copy_tree_with_type) */
 {
   s7_pointer new_pair;
-  new_cell_no_check(sc, new_pair, full_type(p) & (TYPE_MASK | T_IMMUTABLE | T_SAFE_PROCEDURE));
+  new_cell_unchecked(sc, new_pair, full_type(p) & (TYPE_MASK | T_IMMUTABLE | T_SAFE_PROCEDURE));
   set_car(new_pair, a);
   set_cdr(new_pair, b);
   return(new_pair);
@@ -32438,7 +32437,7 @@ s7_pointer s7_eval_c_string_with_environment(s7_scheme *sc, const char *str, s7_
   code = s7_read(sc, port);
   s7_close_input_port(sc, port);
   result = s7_eval(sc, T_Ext(code), let);
-  if (unchecked_stack_top_op(sc) == OP_GC_PROTECT) unstack_gc_protect(sc); /* pop_stack(sc); */
+  if (stack_top_op_unchecked(sc) == OP_GC_PROTECT) unstack_gc_protect(sc); /* pop_stack(sc); */
   return(result);
 }
 
@@ -32761,7 +32760,7 @@ static s7_pointer titr_let(s7_scheme *sc, s7_pointer iter, const char *func, int
   if (!is_let(iterator_sequence(iter)))
     {
       fprintf(stderr, "%s%s[%d]: let iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, unchecked_type(iterator_sequence(iter))), unbold_text);
+	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
       if (sc->stop_at_error) abort();
     }
   return(iter);
@@ -32772,7 +32771,7 @@ static s7_pointer titr_pair(s7_scheme *sc, s7_pointer iter, const char *func, in
   if (!is_pair(iterator_sequence(iter)))
     {
       fprintf(stderr, "%s%s[%d]: pair iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, unchecked_type(iterator_sequence(iter))), unbold_text);
+	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
       if (sc->stop_at_error) abort();
     }
   return(iter);
@@ -32783,7 +32782,7 @@ static s7_pointer titr_hash(s7_scheme *sc, s7_pointer iter, const char *func, in
   if (!is_hash_table(iterator_sequence(iter)))
     {
       fprintf(stderr, "%s%s[%d]: hash iterator sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, unchecked_type(iterator_sequence(iter))), unbold_text);
+	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
       if (sc->stop_at_error) abort();
     }
   return(iter);
@@ -32794,7 +32793,7 @@ static s7_pointer titr_len(s7_scheme *sc, s7_pointer iter, const char *func, int
   if ((is_hash_table(iterator_sequence(iter))) || (is_pair(iterator_sequence(iter))))
     {
       fprintf(stderr, "%s%s[%d]: iterator length sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, unchecked_type(iterator_sequence(iter))), unbold_text);
+	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
       if (sc->stop_at_error) abort();
     }
   return(iter);
@@ -32806,7 +32805,7 @@ static s7_pointer titr_pos(s7_scheme *sc, s7_pointer iter, const char *func, int
       (is_pair(iterator_sequence(iter))))
     {
       fprintf(stderr, "%s%s[%d]: iterator-position sequence is %s%s\n",
-	      bold_text, func, line, checked_type_name(sc, unchecked_type(iterator_sequence(iter))), unbold_text);
+	      bold_text, func, line, checked_type_name(sc, type_unchecked(iterator_sequence(iter))), unbold_text);
       if (sc->stop_at_error) abort();
     }
   return(iter);
@@ -33460,7 +33459,7 @@ static bool collect_vector_info(s7_scheme *sc, shared_info_t *ci, s7_pointer top
   else plen = vector_length(top);
   for (s7_int i = 0; i < plen; i++)
     {
-      const s7_pointer vel = unchecked_vector_element(top, i);   /* "unchecked" because top might be rootlet, I think */
+      const s7_pointer vel = vector_element_unchecked(top, i);   /* "unchecked" because top might be rootlet, I think */
       if ((has_structure(vel)) &&
 	  (collect_shared_info(sc, ci, vel, stop_at_print_length)))
 	{
@@ -33839,7 +33838,7 @@ static void object_to_port_with_circle_check_1(s7_scheme *sc, s7_pointer vr, s7_
   } while (0)
 
 static void (*display_functions[256])(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *ci);
-#define object_to_port(Sc, Obj, Port, Use_Write, Ci) (*display_functions[unchecked_type(Obj)])(Sc, Obj, Port, Use_Write, Ci)
+#define object_to_port(Sc, Obj, Port, Use_Write, Ci) (*display_functions[type_unchecked(Obj)])(Sc, Obj, Port, Use_Write, Ci)
 
 static bool string_needs_slashification(const uint8_t *str, s7_int len)
 {
@@ -38527,7 +38526,7 @@ static s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b)
 {
   /* apparently slightly faster as a function? */
   s7_pointer p;
-  new_cell_no_check(sc, p, T_PAIR | T_SAFE_PROCEDURE);
+  new_cell_unchecked(sc, p, T_PAIR | T_SAFE_PROCEDURE);
   set_car(p, a);
   set_cdr(p, b);
   return(p);
@@ -38538,7 +38537,7 @@ static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, 
   s7_pointer p = alloc_pointer(sc);
   set_full_type(p, type | T_UNHEAP);
   set_car(p, a);
-  unchecked_set_cdr(p, b);
+  set_cdr_unchecked(p, b);
   return(p);
 }
 
@@ -38589,7 +38588,7 @@ s7_pointer s7_make_circular_signature(s7_scheme *sc, s7_int cycle_point, s7_int 
       if (i == (len - 1)) end = p;
     }
   va_end(ap);
-  if (end) unchecked_set_cdr(end, back);
+  if (end) set_cdr_unchecked(end, back);
   if (i < len)
     s7_warn(sc, 256, "s7_make_circular_signature got too few entries: %s\n", display(result));
   return(result);
@@ -40085,7 +40084,7 @@ s7_pointer s7_assq(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
        *   and subsequent caar(unspec)->unspec so we could forgo half the is_pair checks below.
        *   This breaks if "x" is a dotted list -- the last cdr is not nil, so we lose.
        */
-      LOOP_8(if ((obj == unchecked_car(car(lst))) && (is_pair(car(lst)))) return(car(lst)); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
+      LOOP_8(if ((obj == car_unchecked(car(lst))) && (is_pair(car(lst)))) return(car(lst)); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
       slow = cdr(slow);
       if (lst == slow) return(sc->F);
     }
@@ -47373,7 +47372,7 @@ static s7_pointer g_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer call
   {
     s7_pointer table = s7_make_hash_table(sc, (len > sc->default_hash_table_length) ? len : sc->default_hash_table_length);
     if (len > 0)
-      for (s7_pointer x = args, y = cdr(args); is_pair(x); x = cddr(x), y = unchecked_cdr(cdr(y)))
+      for (s7_pointer x = args, y = cdr(args); is_pair(x); x = cddr(x), y = cdr_unchecked(cdr(y)))
 	if (car(y) != missing_key_value(sc))
 	  hash_table_add(sc, table, car(x), car(y));
     return(table);
@@ -51075,7 +51074,7 @@ static void init_length_functions(void)
   length_functions[T_RANDOM_STATE]   = rs_length;
 }
 
-static s7_pointer s7_length(s7_scheme *sc, s7_pointer obj) {return((*length_functions[unchecked_type(obj)])(sc, obj));}
+static s7_pointer s7_length(s7_scheme *sc, s7_pointer obj) {return((*length_functions[type_unchecked(obj)])(sc, obj));}
 
 static s7_pointer g_length(s7_scheme *sc, s7_pointer args)
 {
@@ -51083,7 +51082,7 @@ static s7_pointer g_length(s7_scheme *sc, s7_pointer args)
 The length of a dotted list does not include the final cdr, and is returned as a negative number.  A circular \
 list has infinite length.  Length of anything else returns #f."
   #define Q_length s7_make_signature(sc, 2, s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_infinite_symbol, sc->not_symbol), sc->T)
-  return((*length_functions[unchecked_type(car(args))])(sc, car(args)));
+  return((*length_functions[type_unchecked(car(args))])(sc, car(args)));
 }
 
 
@@ -53845,7 +53844,7 @@ static s7_pointer history_cons(s7_scheme *sc, s7_pointer code, s7_pointer args)
   s7_pointer p = car(sc->history_pairs);
   sc->history_pairs = cdr(sc->history_pairs);
   set_car(p, code);
-  unchecked_set_cdr(p, args);
+  set_cdr_unchecked(p, args);
   return(p);
 }
 #else
@@ -54810,7 +54809,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
     clear_safe_list_in_use(sc, sc->safe_lists[sc->current_safe_list]); /* clears current_safe_list */
   slot_set_value(sc->error_type, type);
   slot_set_value(sc->error_data, info);
-  if (unchecked_type(sc->curlet) != T_LET)
+  if (type_unchecked(sc->curlet) != T_LET)
     set_curlet(sc, sc->rootlet);      /* in the reader, the sc->curlet stack entry is mostly ignored, so it can be (and usually is) garbage */
   let_set_outlet(sc->owlet, sc->curlet);
   slot_set_value(sc->error_code, cur_code); /* if mv here, evalable code has the mv bit set, maybe from c-macro that uses s7_values */
@@ -54825,7 +54824,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
       for (s7_pointer p = sc->cur_code; i < sc->history_size; i++, p = cdr(p)) car(p) = sc->nil;
     }
 #endif
-  if (is_pair(cur_code)) /* not redundant -- maybe use unchecked_type here */
+  if (is_pair(cur_code)) /* not redundant -- maybe use type_unchecked here */
     {
       s7_int line = -1, file, position;
       if (has_location(cur_code)) /* ignore callgrind!  this is the normal case */
@@ -55199,7 +55198,7 @@ static no_return void missing_close_paren_error_nr(s7_scheme *sc)
   char *syntax_msg = NULL;
   const s7_pointer port = current_input_port(sc);
 
-  if (unchecked_type(sc->curlet) != T_LET)
+  if (type_unchecked(sc->curlet) != T_LET)
     set_curlet(sc, sc->rootlet);
 
   /* check *missing-close-paren-hook* */
@@ -65998,7 +65997,7 @@ static s7_pointer opt_p_pi_fc(opt_info *o) {return(o->v[3].p_pi_f(o->sc, o->v[5]
 #if S7_DEBUGGING
 static s7_pointer check_loop_end_ref(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
 {
-  uint8_t typ = unchecked_type(T_Slt(p));
+  uint8_t typ = type_unchecked(T_Slt(p));
   if (!has_loop_end(p)) complain(sc, "%s%s[%d]: loop_end not set, %s (%s)%s\n", p, func, line, typ);
   return(T_Int(slot_value(p)));
 }
@@ -67226,7 +67225,7 @@ static s7_pointer opt_p_call_ppp(opt_info *o)
   gc_protect_2_via_stack_no_let(sc, o->v[4].fp(o->v[3].o1), o->v[6].fp(o->v[5].o1));
   result = o->v[11].fp(o->v[10].o1); /* not combinable into next */
   result = o->v[2].call(sc, set_plist_3(sc, gc_protected1(sc), gc_protected2(sc), result));
-  unstack_gc_protect(sc);
+  if (stack_top_op(sc) == OP_GC_PROTECT) unstack_gc_protect(sc);
   return(result);
 }
 
@@ -72264,7 +72263,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 		       (sc->stack_end > sc->stack_start) ? op_names[stack_top_op(sc)] : "no stack!", display_truncated(args)));
   if ((S7_DEBUGGING) && ((is_null(args)) || (is_null(cdr(args))))) fprintf(stderr, "%s: %s\n", __func__, display(args));
 
-  switch (unchecked_stack_top_op(sc)) /* unchecked for C s7_values call at top-level -- see ffitest.c */
+  switch (stack_top_op_unchecked(sc)) /* unchecked for C s7_values call at top-level -- see ffitest.c */
     {
       /* the normal case -- splice values into caller's args */
     case OP_EVAL_ARGS1: case OP_EVAL_ARGS2: case OP_EVAL_ARGS3: case OP_EVAL_ARGS4:
@@ -72648,7 +72647,7 @@ static s7_pointer g_list_values(s7_scheme *sc, s7_pointer args)
 	  checked = true;
       }
     else
-      if (car(arglist) == sc->no_value) /* unchecked_car|cdr unrolled here is not faster */
+      if (car(arglist) == sc->no_value) /* car_unchecked|cdr unrolled here is not faster */
 	break;
   if (is_null(arglist))
     {
@@ -73311,7 +73310,7 @@ static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const ch
   int32_t i, j;
   int32_t mx = (len1 > len2) ? len1 : len2;
   if ((mx > LEVEN_MAX_LEN) || (mx < LEVEN_MIN_LEN)) return(100);
-  for (i = 0; i < mx; i++) memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t)); /* TODO: (mx+1?) */
+  for (i = 0; i <= mx; i++) memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t)); /* TODO: (mx+1?) */
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
@@ -79502,10 +79501,10 @@ static void op_named_let_1(s7_scheme *sc, s7_pointer args) /* sc->code = (name v
   set_curlet(sc, make_let(sc, sc->curlet)); /* inner let */
   for (s7_pointer vars = sc->y; is_not_null(args); vars = cdr(vars), args = cdr(args))
     {
-      add_slot_unchecked_with_id(sc, sc->curlet, car(vars), unchecked_car(args));
+      add_slot_unchecked_with_id(sc, sc->curlet, car(vars), car_unchecked(args));
       vars = cdr(vars); args = cdr(args);
       if (is_null(args)) break;
-      add_slot_checked_with_id(sc, sc->curlet, car(vars), unchecked_car(args));
+      add_slot_checked_with_id(sc, sc->curlet, car(vars), car_unchecked(args));
     }
   closure_set_let(sc->v, sc->curlet);
   let_set_slots(sc->curlet, reverse_slots(let_slots(sc->curlet)));
@@ -79557,9 +79556,9 @@ static bool op_let_1(s7_scheme *sc)
     if (is_pair(vals))
       {
 	s7_pointer vars = car(sc->code);
-	s7_pointer last_slot = add_slot_unchecked_with_id(sc, sc->curlet, caar(vars), unchecked_car(vals));
+	s7_pointer last_slot = add_slot_unchecked_with_id(sc, sc->curlet, caar(vars), car_unchecked(vals));
 	for (vars = cdr(vars), vals = cdr(vals); is_not_null(vals); vars = cdr(vars), vals = cdr(vals))
-	  last_slot = add_slot_checked_at_end(sc, id, last_slot, caar(vars), unchecked_car(vals)); /* not unchecked -- tlimit.scm */
+	  last_slot = add_slot_checked_at_end(sc, id, last_slot, caar(vars), car_unchecked(vals)); /* not unchecked -- tlimit.scm */
       }}
   sc->code = T_Pair(cdr(sc->code));
   sc->temp8 = sc->unused;
@@ -81284,7 +81283,7 @@ static void op_if_unchecked(s7_scheme *sc)
 
 static bool op_if1(s7_scheme *sc)
 {
-  sc->code = (is_true(sc, sc->value)) ? T_Pos(car(sc->code)) : T_Pos(unchecked_car(cdr(sc->code)));
+  sc->code = (is_true(sc, sc->value)) ? T_Pos(car(sc->code)) : T_Pos(car_unchecked(cdr(sc->code)));
   /* even pre-optimization, (if #f #f) ==> #<unspecified> because unique_car(sc->nil) = sc->unspecified */
   if (is_pair(sc->code))
     return(true);
@@ -81680,7 +81679,7 @@ static bool op_define_unchecked(s7_scheme *sc)
 static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer func_name, s7_pointer outer_let)
 {
   s7_pointer new_let, pars;
-  new_cell_no_check(sc, new_let, T_LET | T_FUNCLET);
+  new_cell_unchecked(sc, new_let, T_LET | T_FUNCLET);
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, outer_let);
   closure_set_let(new_func, new_let);
@@ -85511,7 +85510,7 @@ static goto_t op_dox(s7_scheme *sc)
 #if WITH_GMP
       if (!got_bignum) got_bignum = is_big_number(val);
 #endif
-      new_cell_no_check(sc, slot, T_SLOT);
+      new_cell_unchecked(sc, slot, T_SLOT);
       slot_set_symbol_and_value(slot, caar(vars), val);
       if (is_pair(stp))
 	{
@@ -87351,7 +87350,7 @@ static bool op_do_init_1(s7_scheme *sc)
   sc->value = sc->nil;
   for (s7_pointer vars = car(sc->code), inits = sc->args; is_not_null(inits); vars = cdr(vars), inits = cdr(inits))
     {
-      const s7_pointer slot = add_slot_unchecked_with_id(sc, sc->curlet, caar(vars), unchecked_car(inits));
+      const s7_pointer slot = add_slot_unchecked_with_id(sc, sc->curlet, caar(vars), car_unchecked(inits));
       if (is_pair(cddar(vars)))                   /* else no incr expr, so ignore it henceforth */
 	{
 	  slot_set_expression(slot, cddar(vars));
@@ -87630,7 +87629,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
 			     closure_name(sc, sc->code),
 			     (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
 			     closure_pars(sc->code), sc->args));
-      slot = make_slot(sc, sym, T_Ext(unchecked_car(args)));
+      slot = make_slot(sc, sym, T_Ext(car_unchecked(args)));
       symbol_set_local_slot(sym, id, slot);
       if (is_not_slot_end(last_slot))
 	slot_set_next(last_slot, slot);
@@ -88407,7 +88406,7 @@ static bool op_define1(s7_scheme *sc)
       /* local_slot can be free even if sc->code is immutable (local constant now defunct) */
 
       if (!((is_slot(slot)) &&
-	    (type(sc->value) == unchecked_type(slot_value(slot))) &&
+	    (type(sc->value) == type_unchecked(slot_value(slot))) &&
 	    (s7_is_equivalent(sc, sc->value, slot_value(slot)))))                                    /* if value is unchanged, just ignore this (re)definition */
 	syntax_error_with_caller_nr(sc, "~A: ~S is immutable", 19, define1_caller(sc), sc->code); /*   can't use s7_is_equal because value might be NaN, etc */
 
@@ -88507,7 +88506,7 @@ static void op_define_with_setter(s7_scheme *sc)
 		    sc->value = new_func; /* probably not needed? */
 		    return;
 		  }
-	      new_cell_no_check(sc, slot, T_SLOT);
+	      new_cell_unchecked(sc, slot, T_SLOT);
 	      slot_set_symbol_and_value(slot, code, new_func);
 	      symbol_set_local_slot(code, sc->let_number, slot);
 	      slot_set_next(slot, let_slots(sc->curlet));
@@ -89358,7 +89357,7 @@ static void op_closure_na(s7_scheme *sc)             /* sc->code: (f1 0 "a" L1 V
   s7_pointer slot, last_slot;
   sc->z = let;
   sc->value = fx_call(sc, exprs);
-  new_cell_no_check(sc, last_slot, T_SLOT);
+  new_cell_unchecked(sc, last_slot, T_SLOT);
   slot_set_symbol_and_value(last_slot, car(pars), sc->value);
   slot_set_next(last_slot, let_slots(let));   /* i.e. slot_end */
   let_set_slots(let, last_slot);
@@ -89388,7 +89387,7 @@ static bool check_closure_sym(s7_scheme *sc, int32_t args)
 {
   /* can't use closure_is_fine -- (lambda args 1) and (lambda (name . args) 1) are both arity -1 for the internal arity checkers! */
   if ((symbol_ctr(car(sc->code)) != 1) ||
-      (unchecked_local_value(car(sc->code)) != opt1_lambda_unchecked(sc->code)))
+      (local_value_unchecked(car(sc->code)) != opt1_lambda_unchecked(sc->code)))
     {
       const s7_pointer func = lookup_unexamined(sc, car(sc->code));
       if ((func != opt1_lambda_unchecked(sc->code)) &&
@@ -96936,7 +96935,7 @@ static void mark_hash_table_holdees(s7_scheme *sc, s7_pointer table)
 
 static void save_holder_data(s7_scheme *sc, s7_pointer p)
 {
-  switch (unchecked_type(p))
+  switch (type_unchecked(p))
     {
     case T_PAIR:         mark_holdee(p, car(p), NULL); mark_holdee(p, cdr(p), NULL); break;
     case T_CATCH:        mark_holdee(p, catch_tag(p), NULL); mark_holdee(p, catch_handler(p), NULL); break;
@@ -97159,7 +97158,7 @@ void s7_heap_scan(s7_scheme *sc, int32_t typ)
   for (s7_int k = 0; k < sc->heap_size; k++)
     {
       const s7_pointer obj = sc->heap[k];
-      if (unchecked_type(obj) == typ)
+      if (type_unchecked(obj) == typ)
 	{
 	  found_one = true;
 	  if (obj->holders == 0)
@@ -97173,7 +97172,7 @@ void s7_heap_scan(s7_scheme *sc, int32_t typ)
 			display_truncated(obj), obj->root, obj->alloc_func, obj->alloc_line,
 			obj->holders, (obj->holders != 1) ? "s" : "", obj->holder->alloc_func, obj->holder->alloc_line);
 	      else fprintf(stderr, "%s (%s, alloc: %s[%d], holder%s: %d %p %s alloc: %s[%d])\n",
-			   display_truncated(obj), s7_type_names[unchecked_type(obj->holder)], obj->alloc_func, obj->alloc_line,
+			   display_truncated(obj), s7_type_names[type_unchecked(obj->holder)], obj->alloc_func, obj->alloc_line,
 			   (obj->holders != 1) ? "s" : "", obj->holders, obj->holder, display(obj->holder), obj->holder->alloc_func, obj->holder->alloc_line);
 	}}
   if (!found_one)
@@ -97471,7 +97470,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
     fprintf(stderr, "%s[%d]: heap_size: %" ld64 ", max: %" ld64 "\n", __func__, __LINE__, sc->heap_size, sc->max_heap_size);
   for (s7_int i = 0; i < NUM_TYPES; i++) ts[i] = 0;
   for (s7_int k = 0; k < sc->heap_size; k++)
-    ts[unchecked_type(sc->heap[k])]++;
+    ts[type_unchecked(sc->heap[k])]++;
   begin_temp(sc->y, sc->nil);
   for (s7_int i = 0; i < NUM_TYPES; i++)
     {
@@ -98006,15 +98005,15 @@ static s7_pointer sl_set_history_size(s7_scheme *sc, s7_pointer sym, s7_pointer 
       const s7_pointer next1 = cdr(sc->eval_history1);
       const s7_pointer next2 = cdr(sc->eval_history2);
       const s7_pointer next3 = cdr(sc->history_pairs);
-      unchecked_set_cdr(sc->eval_history1, semipermanent_list(sc, iv - sc->true_history_size));
-      unchecked_set_cdr(sc->eval_history2, semipermanent_list(sc, iv - sc->true_history_size));
-      unchecked_set_cdr(sc->history_pairs, semipermanent_list(sc, iv - sc->true_history_size));
+      set_cdr_unchecked(sc->eval_history1, semipermanent_list(sc, iv - sc->true_history_size));
+      set_cdr_unchecked(sc->eval_history2, semipermanent_list(sc, iv - sc->true_history_size));
+      set_cdr_unchecked(sc->history_pairs, semipermanent_list(sc, iv - sc->true_history_size));
       for (p3 = cdr(sc->history_pairs); is_pair(cdr(p3)); p3 = cdr(p3)) set_car(p3, semipermanent_list(sc, 1));
       set_car(p3, semipermanent_list(sc, 1));
-      unchecked_set_cdr(p3, next3);
+      set_cdr_unchecked(p3, next3);
       for (p1 = sc->eval_history1, p2 = sc->eval_history2; is_pair(cdr(p1)); p1 = cdr(p1), p2 = cdr(p2));
-      unchecked_set_cdr(p1, next1);
-      unchecked_set_cdr(p2, next2);
+      set_cdr_unchecked(p1, next1);
+      set_cdr_unchecked(p2, next2);
       sc->true_history_size = iv;
     }
   sc->history_size = iv;
@@ -99529,7 +99528,7 @@ static void init_wrappers(s7_scheme *sc)
       set_integer(p, 0);
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->integer_wrappers);
+  set_cdr_unchecked(qp, sc->integer_wrappers);
 
   sc->real_wrappers = semipermanent_list(sc, NUM_REAL_WRAPPERS);
   for (cp = sc->real_wrappers, qp = sc->real_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99542,7 +99541,7 @@ static void init_wrappers(s7_scheme *sc)
       set_real(p, 0.0);
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->real_wrappers);
+  set_cdr_unchecked(qp, sc->real_wrappers);
 
   sc->complex_wrappers = semipermanent_list(sc, NUM_COMPLEX_WRAPPERS);
   for (cp = sc->complex_wrappers, qp = sc->complex_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99556,7 +99555,7 @@ static void init_wrappers(s7_scheme *sc)
       set_imag_part(p, 0.0);
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->complex_wrappers);
+  set_cdr_unchecked(qp, sc->complex_wrappers);
 
   sc->string_wrappers = semipermanent_list(sc, NUM_STRING_WRAPPERS);
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99569,7 +99568,7 @@ static void init_wrappers(s7_scheme *sc)
       string_hash(p) = 0;
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->string_wrappers);
+  set_cdr_unchecked(qp, sc->string_wrappers);
 
   sc->c_pointer_wrappers = semipermanent_list(sc, NUM_C_POINTER_WRAPPERS);
   for (cp = sc->c_pointer_wrappers, qp = sc->c_pointer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99583,7 +99582,7 @@ static void init_wrappers(s7_scheme *sc)
       c_pointer_weak2(p) = sc->F;
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->c_pointer_wrappers);
+  set_cdr_unchecked(qp, sc->c_pointer_wrappers);
 
   sc->let_wrappers = semipermanent_list(sc, NUM_LET_WRAPPERS);
   for (cp = sc->let_wrappers, qp = sc->let_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99594,7 +99593,7 @@ static void init_wrappers(s7_scheme *sc)
       let_set_outlet(p, sc->rootlet);
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->let_wrappers);
+  set_cdr_unchecked(qp, sc->let_wrappers);
 
   sc->slot_wrappers = semipermanent_list(sc, NUM_SLOT_WRAPPERS);
   for (cp = sc->slot_wrappers, qp = sc->slot_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
@@ -99603,7 +99602,7 @@ static void init_wrappers(s7_scheme *sc)
       full_type(p) = T_SLOT | T_UNHEAP;
       set_car(cp, p);
     }
-  unchecked_set_cdr(qp, sc->slot_wrappers);
+  set_cdr_unchecked(qp, sc->slot_wrappers);
 }
 
 static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointer min_args, s7_pointer max_args, const char *doc)
@@ -100768,15 +100767,15 @@ s7_scheme *s7_init(void)
   sc->eval_history2 = semipermanent_list(sc, DEFAULT_HISTORY_SIZE);
   sc->history_pairs = semipermanent_list(sc, DEFAULT_HISTORY_SIZE);
   sc->history_sink = semipermanent_list(sc, 1);
-  unchecked_set_cdr(sc->history_sink, sc->history_sink);
+  set_cdr_unchecked(sc->history_sink, sc->history_sink);
   {
     s7_pointer p1, p2, p3;
     for (p3 = sc->history_pairs; is_pair(cdr(p3)); p3 = cdr(p3)) set_car(p3, semipermanent_list(sc, 1));
     set_car(p3, semipermanent_list(sc, 1));
-    unchecked_set_cdr(p3, sc->history_pairs);
+    set_cdr_unchecked(p3, sc->history_pairs);
     for (p1 = sc->eval_history1, p2 = sc->eval_history2; is_pair(cdr(p1)); p1 = cdr(p1), p2 = cdr(p2));
-    unchecked_set_cdr(p1, sc->eval_history1);
-    unchecked_set_cdr(p2, sc->eval_history2);
+    set_cdr_unchecked(p1, sc->eval_history1);
+    set_cdr_unchecked(p2, sc->eval_history2);
     sc->cur_code = sc->eval_history1;
     sc->using_history1 = true;
     sc->old_cur_code = sc->cur_code;
@@ -101221,23 +101220,23 @@ void s7_free(s7_scheme *sc)
 
   gp = sc->vectors;
   for (s7_int i = 0; i < gp->loc; i++)
-    if (block_index(unchecked_vector_block(gp->list[i])) == TOP_BLOCK_LIST)
-      free(block_data(unchecked_vector_block(gp->list[i])));
+    if (block_index(vector_block_unchecked(gp->list[i])) == TOP_BLOCK_LIST)
+      free(block_data(vector_block_unchecked(gp->list[i])));
   gc_list_free(gp);
   gc_list_free(sc->multivectors); /* I assume vector_dimension_info won't need 131072 bytes */
 
   gp = sc->strings;
   for (s7_int i = 0; i < gp->loc; i++)
-    if (block_index(unchecked_string_block(gp->list[i])) == TOP_BLOCK_LIST)
-      free(block_data(unchecked_string_block(gp->list[i])));
+    if (block_index(string_block_unchecked(gp->list[i])) == TOP_BLOCK_LIST)
+      free(block_data(string_block_unchecked(gp->list[i])));
   gc_list_free(gp);
 
   gp = sc->output_ports;
   for (s7_int i = 0; i < gp->loc; i++)
     {
-      if ((unchecked_port_data_block(gp->list[i])) &&
-	  (block_index(unchecked_port_data_block(gp->list[i])) == TOP_BLOCK_LIST))
-	free(block_data(unchecked_port_data_block(gp->list[i])));   /* the file contents, port_block is other stuff */
+      if ((port_data_block_unchecked(gp->list[i])) &&
+	  (block_index(port_data_block_unchecked(gp->list[i])) == TOP_BLOCK_LIST))
+	free(block_data(port_data_block_unchecked(gp->list[i])));   /* the file contents, port_block is other stuff */
       if ((is_file_port(gp->list[i])) &&
 	  (!port_is_closed(gp->list[i])))
 	fclose(port_file(gp->list[i]));
@@ -101246,16 +101245,16 @@ void s7_free(s7_scheme *sc)
 
   gp = sc->input_ports;
   for (s7_int i = 0; i < gp->loc; i++)
-    if ((unchecked_port_data_block(gp->list[i])) &&
-	(block_index(unchecked_port_data_block(gp->list[i])) == TOP_BLOCK_LIST))
-      free(block_data(unchecked_port_data_block(gp->list[i])));    /* the file contents, port_block is other stuff */
+    if ((port_data_block_unchecked(gp->list[i])) &&
+	(block_index(port_data_block_unchecked(gp->list[i])) == TOP_BLOCK_LIST))
+      free(block_data(port_data_block_unchecked(gp->list[i])));    /* the file contents, port_block is other stuff */
   gc_list_free(gp);
   gc_list_free(sc->input_string_ports); /* port_data_block is null, port_block is the const char *data, so I assume it is handled elsewhere */
 
   gp = sc->hash_tables;
   for (s7_int i = 0; i < gp->loc; i++)
-    if (block_index(unchecked_hash_table_block(gp->list[i])) == TOP_BLOCK_LIST)
-      free(block_data(unchecked_hash_table_block(gp->list[i])));
+    if (block_index(hash_table_block_unchecked(gp->list[i])) == TOP_BLOCK_LIST)
+      free(block_data(hash_table_block_unchecked(gp->list[i])));
   gc_list_free(gp);
 
 #if WITH_GMP
@@ -101620,6 +101619,4 @@ int main(int argc, char **argv)
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
  * opc->v[0]... need local names (and checks for overwrite?)
- * "unchecked" at end?
- * gmp timing test?
  */
