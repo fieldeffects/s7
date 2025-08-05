@@ -26719,7 +26719,18 @@ static double next_random(s7_pointer r)
    *   2051013963 1075433238 1557985959 1781943330 1893513180 1631296680 2131995753 2083801278 1873196400 1554115554
    * ( or any 'a' for which both a*2^32-1 and a*2^31-1 are prime)
    *
-   * see random_state for 64 bit version of this, L26555 g_random_state
+   * see s7_random_state for 64 bit version of this, L26622
+   * here's a check that things are not totally broken:
+      (define (check-random-integers lo hi)
+        (let* ((range (- hi lo))
+      	       (num-bins 32)
+      	       (bins (make-int-vector num-bins 0)))
+          (do ((i 0 (+ i 1))
+      	       (x (random range) (random range)))
+      	      ((= i 10000) bins)
+            (let ((bin (floor (* (/ x range) num-bins))))
+      	      (set! (bins bin) (+ (bins bin) 1))))))
+      (display (check-random-integers 0 9223372036854775807)) (newline)
    */
   #define RAN_MULT 2131995753UL
 
@@ -61416,22 +61427,31 @@ static bool opt_int_not_pair(s7_scheme *sc, s7_pointer expr)
 }
 
 /* -------- i_i|d|p -------- */
-static s7_int opt_i_i_c(opt_info *o)  {return(o->v[2].i_i_f(o->v[1].i));}
-static s7_int opt_i_i_s(opt_info *o)  {return(o->v[2].i_i_f(integer(slot_value(o->v[1].p))));}
-static s7_int opt_i_7i_c(opt_info *o) {return(o->v[2].i_7i_f(o->sc, o->v[1].i));}
-static s7_int opt_i_7i_s(opt_info *o) {return(o->v[2].i_7i_f(o->sc, integer(slot_value(o->v[1].p))));}
-static s7_int opt_i_7i_s_rand(opt_info *o) {return(random_i_7i(o->sc, integer(slot_value(o->v[1].p))));}
-static s7_int opt_i_d_c(opt_info *o)  {return(o->v[2].i_7d_f(o->sc, o->v[1].x));}
-static s7_int opt_i_d_s(opt_info *o)  {return(o->v[2].i_7d_f(o->sc, real(slot_value(o->v[1].p))));}
 
-static s7_int opt_i_i_f(opt_info *o)  {return(o->v[2].i_i_f(o->v[4].fi(o->v[3].o1)));}
-static s7_int opt_i_7i_f(opt_info *o) {return(o->v[2].i_7i_f(o->sc, o->v[4].fi(o->v[3].o1)));}
-static s7_int opt_i_7d_f(opt_info *o) {return(o->v[2].i_7d_f(o->sc, o->v[4].fd(o->v[3].o1)));}
-static s7_int opt_i_7p_f(opt_info *o) {return(o->v[2].i_7p_f(o->sc, o->v[4].fp(o->v[3].o1)));}
-static s7_int opt_i_7p_f_cint(opt_info *o) {return(char_to_integer_i_7p(o->sc, o->v[4].fp(o->v[3].o1)));}
+/* a naming experiment... */
+#define idp_caller(o)       o->v[0]
+#define idp_func(o)         o->v[2]
+#define idp_arg(o)          o->v[1]
+#define idp_arg_func(o)     o->v[4]
+#define idp_arg_func_arg(o) o->v[3]
+#define idp_arg_caller(sc)  sc->opts[start]->v[0]
 
-static s7_int opt_i_i_s_abs(opt_info *o) {return(abs_i_i(integer(slot_value(o->v[1].p))));}
-static s7_int opt_i_i_f_abs(opt_info *o) {return(abs_i_i(o->v[4].fi(o->v[3].o1)));}
+static s7_int opt_i_i_c(opt_info *o)  {return(idp_func(o).i_i_f(idp_arg(o).i));}
+static s7_int opt_i_i_s(opt_info *o)  {return(idp_func(o).i_i_f(integer(slot_value(idp_arg(o).p))));}
+static s7_int opt_i_7i_c(opt_info *o) {return(idp_func(o).i_7i_f(o->sc, idp_arg(o).i));}
+static s7_int opt_i_7i_s(opt_info *o) {return(idp_func(o).i_7i_f(o->sc, integer(slot_value(idp_arg(o).p))));}
+static s7_int opt_i_7i_s_rand(opt_info *o) {return(random_i_7i(o->sc, integer(slot_value(idp_arg(o).p))));}
+static s7_int opt_i_d_c(opt_info *o)  {return(idp_func(o).i_7d_f(o->sc, idp_arg(o).x));}
+static s7_int opt_i_d_s(opt_info *o)  {return(idp_func(o).i_7d_f(o->sc, real(slot_value(idp_arg(o).p))));}
+
+static s7_int opt_i_i_f(opt_info *o)  {return(idp_func(o).i_i_f(idp_arg_func(o).fi(idp_arg_func_arg(o).o1)));}
+static s7_int opt_i_7i_f(opt_info *o) {return(idp_func(o).i_7i_f(o->sc, idp_arg_func(o).fi(idp_arg_func_arg(o).o1)));}
+static s7_int opt_i_7d_f(opt_info *o) {return(idp_func(o).i_7d_f(o->sc, idp_arg_func(o).fd(idp_arg_func_arg(o).o1)));}
+static s7_int opt_i_7p_f(opt_info *o) {return(idp_func(o).i_7p_f(o->sc, idp_arg_func(o).fp(idp_arg_func_arg(o).o1)));}
+static s7_int opt_i_7p_f_cint(opt_info *o) {return(char_to_integer_i_7p(o->sc, idp_arg_func(o).fp(idp_arg_func_arg(o).o1)));} /* from opt_set_p_i_f v[0]->v[6] 67946 */
+
+static s7_int opt_i_i_s_abs(opt_info *o) {return(abs_i_i(integer(slot_value(idp_arg(o).p))));}
+static s7_int opt_i_i_f_abs(opt_info *o) {return(abs_i_i(idp_arg_func(o).fi(idp_arg_func_arg(o).o1)));}
 
 static bool int_optimize(s7_scheme *sc, s7_pointer expr);
 static bool float_optimize(s7_scheme *sc, s7_pointer expr);
@@ -61443,39 +61463,39 @@ static bool i_idp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
   s7_pointer arg1_slot;
   const s7_pointer arg1 = cadr(expr);
   const int32_t start = sc->pc;
-  opc->v[3].o1 = sc->opts[start];
+  idp_arg_func_arg(opc).o1 = sc->opts[start];
   if (!func)
     func7 = s7_i_7i_function(s_func);
   if ((func) || (func7))
     {
       if (func)
-	opc->v[2].i_i_f = func;
-      else opc->v[2].i_7i_f = func7;
+	idp_func(opc).i_i_f = func;
+      else idp_func(opc).i_7i_f = func7;
       if (is_t_integer(arg1))
 	{
-	  if (opc->v[2].i_i_f == subtract_i_i)
+	  if (idp_func(opc).i_i_f == subtract_i_i)
 	    {
-	      opc->v[1].i = -integer(arg1);
-	      opc->v[0].fi = opt_i_c;
+	      idp_arg(opc).i = -integer(arg1);
+	      idp_caller(opc).fi = opt_i_c;
 	    }
 	  else
 	    {
-	      opc->v[1].i = integer(arg1);
-	      opc->v[0].fi = (func) ? opt_i_i_c : opt_i_7i_c;
+	      idp_arg(opc).i = integer(arg1);
+	      idp_caller(opc).fi = (func) ? opt_i_i_c : opt_i_7i_c;
 	    }
 	  return_true(sc, expr);
 	}
       arg1_slot = opt_integer_symbol(sc, arg1);
       if (arg1_slot)
 	{
-	  opc->v[1].p = arg1_slot;
-	  opc->v[0].fi = (func) ? ((func == abs_i_i) ? opt_i_i_s_abs : opt_i_i_s) : ((func7 == random_i_7i) ? opt_i_7i_s_rand : opt_i_7i_s);
+	  idp_arg(opc).p = arg1_slot;
+	  idp_caller(opc).fi = (func) ? ((func == abs_i_i) ? opt_i_i_s_abs : opt_i_i_s) : ((func7 == random_i_7i) ? opt_i_7i_s_rand : opt_i_7i_s);
 	  return_true(sc, expr);
 	}
       if (int_optimize(sc, cdr(expr)))
 	{
-	  opc->v[4].fi = sc->opts[start]->v[0].fi;
-	  opc->v[0].fi = (func) ? ((func == abs_i_i) ? opt_i_i_f_abs : opt_i_i_f) : opt_i_7i_f;
+	  idp_arg_func(opc).fi = idp_arg_caller(sc).fi;
+	  idp_caller(opc).fi = (func) ? ((func == abs_i_i) ? opt_i_i_f_abs : opt_i_i_f) : opt_i_7i_f;
 	  return_true(sc, expr);
 	}
       sc->pc = start;
@@ -61485,24 +61505,24 @@ static bool i_idp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
       const s7_i_7d_t idf = s7_i_7d_function(s_func);
       if (idf)
 	{
-	  opc->v[2].i_7d_f = idf;
+	  idp_func(opc).i_7d_f = idf;
 	  if (is_small_real(arg1))
 	    {
-	      opc->v[1].x = s7_number_to_real(sc, arg1);
-	      opc->v[0].fi = opt_i_d_c;
+	      idp_arg(opc).x = s7_number_to_real(sc, arg1);
+	      idp_caller(opc).fi = opt_i_d_c;
 	      return_true(sc, expr);
 	    }
 	  arg1_slot = opt_float_symbol(sc, arg1);
 	  if (arg1_slot)
 	    {
-	      opc->v[1].p = arg1_slot;
-	      opc->v[0].fi = opt_i_d_s;
+	      idp_arg(opc).p = arg1_slot;
+	      idp_caller(opc).fi = opt_i_d_s;
 	      return_true(sc, expr);
 	    }
 	  if (float_optimize(sc, cdr(expr)))
 	    {
-	      opc->v[0].fi = opt_i_7d_f;
-	      opc->v[4].fd = sc->opts[start]->v[0].fd;
+	      idp_caller(opc).fi = opt_i_7d_f;
+	      idp_arg_func(opc).fd = idp_arg_caller(sc).fd;
 	      return_true(sc, expr);
 	    }
 	  sc->pc = start;
@@ -61511,11 +61531,11 @@ static bool i_idp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
     s7_i_7p_t ipf = s7_i_7p_function(s_func);
     if (ipf)
       {
-	opc->v[2].i_7p_f = ipf;
+	idp_func(opc).i_7p_f = ipf;
 	if (cell_optimize(sc, cdr(expr)))
 	  {
-	    opc->v[0].fi = (ipf == char_to_integer_i_7p) ? opt_i_7p_f_cint : opt_i_7p_f;
-	    opc->v[4].fp = sc->opts[start]->v[0].fp;
+	    idp_caller(opc).fi = (ipf == char_to_integer_i_7p) ? opt_i_7p_f_cint : opt_i_7p_f;
+	    idp_arg_func(opc).fp = idp_arg_caller(sc).fp;
 	    return_true(sc, expr);
 	  }
 	sc->pc = start;
@@ -101619,4 +101639,5 @@ int main(int argc, char **argv)
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
  * opc->v[0]... need local names (and checks for overwrite?)
+ * 64-bit MWC on compiler switch
  */
