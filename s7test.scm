@@ -92009,7 +92009,7 @@ gmp:
 (test (random-state? (random-state 100) 100) 'error)
 (test (equal? (random-state 1234) #f) #f)
 (unless with-bignums
-  (test (random-state -1) 'error)
+  (test (random-state -1) 'error)    ; these 5 are accepted if -DMWC_32=0
   (test (random-state -1 123) 'error)
   (test (random-state 1 -123) 'error)
   (test (random-state 1 most-negative-fixnum) 'error)

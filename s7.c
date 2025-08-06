@@ -26560,6 +26560,10 @@ static s7_pointer random_state_copy(s7_scheme *sc, s7_pointer args)
 #endif
 }
 
+#ifndef MWC_32
+  #define MWC_32 1
+#endif
+
 s7_pointer s7_random_state(s7_scheme *sc, s7_pointer args)
 {
   #define H_random_state "(random-state seed (carry plausible-default)) returns a new random number state initialized with 'seed'. \
@@ -26586,7 +26590,7 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   return(rs);
 #else
   s7_pointer r1, r2, rs;
-  s7_int i1, i2;
+  s7_int i1, i2;  /* actually want s7_uint here -- we lose the sign bit? */
   if (is_null(args))
     return(sc->default_random_state);
 
@@ -26594,8 +26598,10 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   if (!s7_is_integer(r1))
     return(method_or_bust(sc, r1, sc->random_state_symbol, args, sc->type_names[T_INTEGER], 1));
   i1 = integer(r1);
+#if MWC_32
   if (i1 < 0)
     out_of_range_error_nr(sc, sc->random_state_symbol, int_one, r1, it_is_negative_string);
+#endif
   if (is_null(cdr(args)))
     {
       new_cell(sc, rs, T_RANDOM_STATE);
@@ -26608,31 +26614,16 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   if (!s7_is_integer(r2))
     return(method_or_bust(sc, r2, sc->random_state_symbol, args, sc->type_names[T_INTEGER], 2));
   i2 = integer(r2);
+#if MWC_32
   if (i2 < 0)
     out_of_range_error_nr(sc, sc->random_state_symbol, int_two, r2, it_is_negative_string);
-
+#endif
   new_cell(sc, rs, T_RANDOM_STATE);
   random_seed(rs) = (s7_uint)i1;
   random_carry(rs) = (s7_uint)i2;
   return(rs);
 #endif
 }
-
-#if 0
-    PERHAPS:  a 64-bit MWC from https://prng.di.unimi.it/#shootout
-    #define MWC_A1 0xffebb71d94fcdaf9
-      /* The state must be initialized so that 0 < c < MWC_A1 - 1.
-	 For simplicity, we suggest to set c = 1 and x to a 64-bit seed. */
-      s7_uint x, c;
-
-      s7_uint inline next() {
-	const s7_uint result = x; // Or, result = x ^ (x << 32) (see above)
-	const __uint128_t t = MWC_A1 * (__uint128_t)x + c;
-	x = t;
-	c = t >> 64;
-	return result;
-      }
-#endif
 
 #define g_random_state s7_random_state
 
@@ -26712,6 +26703,7 @@ static double next_random(s7_pointer r)
 #endif
 {
 #if !WITH_GMP
+#if MWC_32
   /* The multiply-with-carry generator for 32-bit integers:
    *        x(n)=a*x(n-1) + carry mod 2^32
    * Choose multiplier a from this list:
@@ -26731,9 +26723,16 @@ static double next_random(s7_pointer r)
             (let ((bin (floor (* (/ x range) num-bins))))
       	      (set! (bins bin) (+ (bins bin) 1))))))
       (display (check-random-integers 0 9223372036854775807)) (newline)
+
+      (let ((mx 0) (mn 1000))
+        (do ((i 0 (+ i 1)))
+            ((= i 10000))
+          (let ((val (random 123)))
+            (set! mx (max mx val))
+            (set! mn (min mn val))))
+        (display (list mn mx)) (newline))
    */
   #define RAN_MULT 2131995753UL
-
   double result;
   s7_uint temp = random_seed(r) * RAN_MULT + random_carry(r);
   random_seed(r) = (temp & 0xffffffffUL);
@@ -26743,8 +26742,20 @@ static double next_random(s7_pointer r)
    *   do we want the double just less than 2^32?
    * can the multiply-add+logand above return 0? I'm getting 0's from (random (expt 2 62))
    */
+#else
+  /* 64-bit MWC from https://prng.di.unimi.it/#shootout */
+  double result;
+  #define MWC_A1 0xffebb71d94fcdaf9
+  /* The state must be initialized so that 0 < c < MWC_A1 - 1. For simplicity, we suggest to set c = 1 and x to a 64-bit seed. */
 
-  /* (let ((mx 0) (mn 1000)) (do ((i 0 (+ i 1))) ((= i 10000)) (let ((val (random 123))) (set! mx (max mx val)) (set! mn (min mn val)))) (list mn mx)) */
+  s7_uint x = random_seed(r), c = random_carry(r);
+  s7_uint u_result = x;                  /* Or, result = x ^ (x << 32) (see above) */ /* s7_uint == uint64_t */
+  const __uint128_t t = MWC_A1 * (__uint128_t)x + c;
+  random_seed(r) = t;
+  random_carry(r) = t >> 64;
+  result = ((long_double)(random_seed(r)) / (long_double)4294967296.0) / (long_double)4294967295.5;
+#endif
+
   return(result);
 #else
   mpfr_urandomb(sc->mpfr_1, random_gmp_state(sc->default_random_state));
@@ -61410,7 +61421,6 @@ static s7_int opt_i_s(opt_info *o) {return(integer(slot_value(o->v[1].p)));}
 static bool opt_int_not_pair(s7_scheme *sc, s7_pointer expr)
 {
   opt_info *opc;
-  s7_pointer slot;
   if (is_t_integer(expr))
     {
       opc = alloc_opt_info(sc);
@@ -61418,11 +61428,13 @@ static bool opt_int_not_pair(s7_scheme *sc, s7_pointer expr)
       opc->v[0].fi = opt_i_c;
       return_true(sc, expr);
     }
-  slot = opt_integer_symbol(sc, expr);
-  if (!slot) return_false(sc, expr);
-  opc = alloc_opt_info(sc);
-  opc->v[1].p = slot;
-  opc->v[0].fi = opt_i_s;
+  {
+    s7_pointer slot = opt_integer_symbol(sc, expr);
+    if (!slot) return_false(sc, expr);
+    opc = alloc_opt_info(sc);
+    opc->v[1].p = slot;
+    opc->v[0].fi = opt_i_s;
+  }
   return_true(sc, expr);
 }
 
@@ -61433,7 +61445,7 @@ static bool opt_int_not_pair(s7_scheme *sc, s7_pointer expr)
 #define idp_func(o)         o->v[2]
 #define idp_arg(o)          o->v[1]
 #define idp_arg_func(o)     o->v[4]
-#define idp_arg_func_arg(o) o->v[3]
+#define idp_arg_func_arg(o) o->v[3]   /* always .o1? */
 #define idp_arg_caller(sc)  sc->opts[start]->v[0]
 
 static s7_int opt_i_i_c(opt_info *o)  {return(idp_func(o).i_i_f(idp_arg(o).i));}
@@ -61546,10 +61558,17 @@ static bool i_idp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 
 /* -------- i_pi -------- */
 
-static s7_int opt_i_7pi_ss(opt_info *o) {return(o->v[3].i_7pi_f(o->sc, slot_value(o->v[1].p), integer(slot_value(o->v[2].p))));}
-static s7_int opt_i_pi_ss_ivref(opt_info *o) {return(int_vector(slot_value(o->v[1].p), integer(slot_value(o->v[2].p))));}
-static s7_int opt_i_pi_ss_bvref(opt_info *o) {return(byte_vector(slot_value(o->v[1].p), integer(slot_value(o->v[2].p))));}
-static s7_int opt_i_7pi_sf(opt_info *o) {return(o->v[3].i_7pi_f(o->sc, slot_value(o->v[1].p), o->v[5].fi(o->v[4].o1)));}
+#define ipi_func(o)          o->v[3]
+#define ipi_arg1(o)          o->v[1]
+#define ipi_arg2(o)          o->v[2]
+#define ipi_caller(o)        o->v[0]
+#define ipi_arg2_func(o)     o->v[5]
+#define ipi_arg2_func_arg(o) o->v[4]
+
+static s7_int opt_i_7pi_ss(opt_info *o) {return(ipi_func(o).i_7pi_f(o->sc, slot_value(ipi_arg1(o).p), integer(slot_value(ipi_arg2(o).p))));}
+static s7_int opt_i_pi_ss_ivref(opt_info *o) {return(int_vector(slot_value(ipi_arg1(o).p), integer(slot_value(ipi_arg2(o).p))));}
+static s7_int opt_i_pi_ss_bvref(opt_info *o) {return(byte_vector(slot_value(ipi_arg1(o).p), integer(slot_value(ipi_arg2(o).p))));}
+static s7_int opt_i_7pi_sf(opt_info *o) {return(ipi_func(o).i_7pi_f(o->sc, slot_value(ipi_arg1(o).p), ipi_arg2_func(o).fi(ipi_arg2_func_arg(o).o1)));}
 
 static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_pointer expr)
 {
@@ -61589,7 +61608,7 @@ static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
 	  (slot = opt_types_match(sc, cadr(sig), arg1)))
 	{
 	  s7_pointer arg2_slot;
-	  opc->v[1].p = slot;
+	  ipi_arg1(opc).p = slot;
 	  if ((s_func == global_value(sc->int_vector_ref_symbol)) && /* ivref etc */
 	      ((!is_int_vector(slot_value(slot))) ||
 	       (vector_rank(slot_value(slot)) > 1)))
@@ -61599,32 +61618,32 @@ static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
 	       (vector_rank(slot_value(slot)) > 1)))
 	    return_false(sc, expr);
 
-	  opc->v[3].i_7pi_f = pfunc;
+	  ipi_func(opc).i_7pi_f = pfunc;
 	  arg2_slot = opt_integer_symbol(sc, arg2);
 	  if (arg2_slot)
 	    {
-	      opc->v[2].p = arg2_slot;
-	      opc->v[0].fi = opt_i_7pi_ss;
+	      ipi_arg2(opc).p = arg2_slot;
+	      ipi_caller(opc).fi = opt_i_7pi_ss;
 	      if ((s_func == global_value(sc->int_vector_ref_symbol)) &&
-		  (loop_end_fits(opc->v[2].p, vector_length(slot_value(opc->v[1].p)))))
+		  (loop_end_fits(ipi_arg2(opc).p, vector_length(slot_value(ipi_arg1(opc).p)))))
 		{
-		  opc->v[0].fi = opt_i_pi_ss_ivref;
-		  opc->v[3].i_7pi_f = int_vector_ref_i_pi_direct;
+		  ipi_caller(opc).fi = opt_i_pi_ss_ivref;
+		  ipi_func(opc).i_7pi_f = int_vector_ref_i_pi_direct;
 		}
 	      else
 		if ((s_func == global_value(sc->byte_vector_ref_symbol)) &&
-		    (loop_end_fits(opc->v[2].p, vector_length(slot_value(opc->v[1].p)))))
+		    (loop_end_fits(ipi_arg2(opc).p, vector_length(slot_value(ipi_arg1(opc).p)))))
 		  {
-		    opc->v[0].fi = opt_i_pi_ss_bvref;
-		    opc->v[3].i_7pi_f = byte_vector_ref_i_7pi_direct;
+		    ipi_caller(opc).fi = opt_i_pi_ss_bvref;
+		    ipi_func(opc).i_7pi_f = byte_vector_ref_i_7pi_direct;
 		  }
 	      return_true(sc, expr);
 	    }
-	  opc->v[4].o1 = sc->opts[sc->pc];
+	  ipi_arg2_func_arg(opc).o1 = sc->opts[sc->pc];
 	  if (int_optimize(sc, cddr(expr)))
 	    {
-	      opc->v[0].fi = opt_i_7pi_sf;
-	      opc->v[5].fi = opc->v[4].o1->v[0].fi;
+	      ipi_caller(opc).fi = opt_i_7pi_sf;
+	      ipi_arg2_func(opc).fi = ipi_arg2_func_arg(opc).o1->v[0].fi;
 	      return_true(sc, expr);
 	    }
 	  sc->pc = start;
@@ -101639,5 +101658,4 @@ int main(int argc, char **argv)
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
  * opc->v[0]... need local names (and checks for overwrite?)
- * 64-bit MWC on compiler switch
  */
