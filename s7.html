@@ -5519,12 +5519,12 @@ we want to access via symbol-&gt;dynamic-value, the new value will not be seen. 
 </p>
 <pre class="indented">
 (let ()
-  (define (gx) (symbol->dynamic-value 'x))
+  (define (gx) (symbol-&gt;dynamic-value 'x))
   (let ((x 12))
     (gx))) ; returns #&lt;undefined&gt;
 
 (let ()
-  (define (gx) (symbol->dynamic-value 'x))
+  (define (gx) (symbol-&gt;dynamic-value 'x))
   (let ((x 12))
     "comment"
     (gx))) ; returns 12
