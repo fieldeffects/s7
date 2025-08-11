@@ -275,3 +275,9 @@ echo ' '
 clang s7.c -c -I. -O -g -Wall -Wextra -Wno-unused-parameter
 clang -o repl repl.c -I. -O2 -g s7.o -ldl -lm -Wl,-export-dynamic
 repl s7test.scm
+
+echo ' '
+echo '-------- pointer-32 (compile only) --------'
+echo ' '
+gcc s7.c -c -I. -Wall -O2 -DPOINTER_32=1 -ldl -lm -Wl,-export-dynamic
+
