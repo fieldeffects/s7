@@ -3097,8 +3097,9 @@ static void init_types(void)
 
 #if WITH_GCC
 #if S7_DEBUGGING
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc-code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", bold_text, __func__, __LINE__, display(_C_), unbold_text); _V_;})
+  /* this warning can happen when calling apply_mv from splice_in_values -- it appears to be innocuous */
 #else
   #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
   #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
@@ -9252,7 +9253,7 @@ static Inline s7_pointer inline_make_string_with_length(s7_scheme *sc, const cha
   new_cell(sc, new_string, T_STRING | T_SAFE_PROCEDURE);
   string_block(new_string) = inline_mallocate(sc, len + 1);
   string_value(new_string) = (char *)block_data(string_block(new_string));
-  memcpy((void *)string_value(new_string), (const void *)str, len);
+  if (str) memcpy((void *)string_value(new_string), (const void *)str, len);
   string_value(new_string)[len] = 0;
   string_length(new_string) = len;
   string_hash(new_string) = 0;
@@ -31976,9 +31977,12 @@ s7_pointer s7_load_c_string_with_environment(s7_scheme *sc, const char *content,
   s7_int port_loc;
   declare_jump_info();
   TRACK(sc);
-
-  if (content[bytes] != 0)
-    error_nr(sc, make_symbol(sc, "bad-data", 8), set_elist_1(sc, wrap_string(sc, "s7_load_c_string content is not null terminated", 47)));
+  
+  if (bytes == 0)
+    bytes = strlen(content);
+  else
+    if (content[bytes] != 0)
+      error_nr(sc, make_symbol(sc, "bad-data", 8), set_elist_1(sc, wrap_string(sc, "s7_load_c_string content is not null terminated", 47)));
   port = open_input_string(sc, content, bytes);
   port_loc = gc_protect_1(sc, port);
   set_loader_port(port);
@@ -45338,35 +45342,35 @@ static s7_pointer vector_into_string(s7_pointer vect, s7_pointer dest)
   return(dest);
 }
 
-#define SORT_N integer(vector_element(sc->code, 0))
-#define SORT_K integer(vector_element(sc->code, 1))
-#define SORT_J integer(vector_element(sc->code, 2))
-#define SORT_K1 integer(vector_element(sc->code, 3))
-#define SORT_CALLS integer(vector_element(sc->code, 4))
-#define SORT_STOP integer(vector_element(sc->code, 5))
-#define SORT_DATA(K) vector_element(car(sc->args), K)
-#define SORT_LESSP cadr(sc->args)
+#define sort_n(Sc) integer(vector_element(Sc->code, 0))
+#define sort_k(Sc) integer(vector_element(Sc->code, 1))
+#define sort_j(Sc) integer(vector_element(Sc->code, 2))
+#define sort_k1(Sc) integer(vector_element(Sc->code, 3))
+#define sort_calls(Sc) integer(vector_element(Sc->code, 4))
+#define sort_stop(Sc) integer(vector_element(Sc->code, 5))
+#define sort_data(Sc, K) vector_element(car(Sc->args), K)
+#define sort_lessp(Sc) cadr(Sc->args)
 
 static s7_pointer op_heapsort(s7_scheme *sc)
 {
-  s7_int n = SORT_N, j, k = SORT_K1;
+  s7_int n = sort_n(sc), j, k = sort_k1(sc);
   if ((n == k) || (k > ((s7_int)(n / 2)))) /* k == n == 0 is the first case */
     return(sc->code);
   if (sc->safety > no_safety)
     {
-      SORT_CALLS++;
-      if (SORT_CALLS > SORT_STOP)
-	error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "sort! is caught in an infinite loop, comparison: ~S", 51), SORT_LESSP));
+      sort_calls(sc)++;
+      if (sort_calls(sc) > sort_stop(sc))
+	error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "sort! is caught in an infinite loop, comparison: ~S", 51), sort_lessp(sc)));
     }
   j = 2 * k;
-  SORT_J = j;
+  sort_j(sc) = j;
   if (j < n)
     {
-      const s7_pointer lx = SORT_LESSP; /* cadr of sc->args */
+      const s7_pointer lx = sort_lessp(sc); /* cadr of sc->args */
       push_stack_direct(sc, OP_SORT1);
       if (needs_copied_args(lx))
-	sc->args = list_2(sc, SORT_DATA(j), SORT_DATA(j + 1));
-      else sc->args = with_list_t2(sc, SORT_DATA(j), SORT_DATA(j + 1));
+	sc->args = list_2(sc, sort_data(sc, j), sort_data(sc, j + 1));
+      else sc->args = with_list_t2(sc, sort_data(sc, j), sort_data(sc, j + 1));
       sc->code = lx;
       sc->value = sc->T; /* for eval */
     }
@@ -45376,32 +45380,32 @@ static s7_pointer op_heapsort(s7_scheme *sc)
 
 static bool op_sort1(s7_scheme *sc)
 {
-  s7_int j = SORT_J, k = SORT_K1;
-  s7_pointer lx = SORT_LESSP;
+  s7_int j = sort_j(sc), k = sort_k1(sc);
+  s7_pointer lx = sort_lessp(sc);
   if (is_true(sc, sc->value))
     {
       j = j + 1;
-      SORT_J = j;
+      sort_j(sc) = j;
     }
   push_stack_direct(sc, OP_SORT2);
   if (needs_copied_args(lx))
-    sc->args = list_2(sc, SORT_DATA(k), SORT_DATA(j));
-  else sc->args = with_list_t2(sc, SORT_DATA(k), SORT_DATA(j));
+    sc->args = list_2(sc, sort_data(sc, k), sort_data(sc, j));
+  else sc->args = with_list_t2(sc, sort_data(sc, k), sort_data(sc, j));
   sc->code = lx;
   return(false);
 }
 
 static bool op_sort2(s7_scheme *sc)
 {
-  s7_int j = SORT_J, k = SORT_K1;
+  s7_int j = sort_j(sc), k = sort_k1(sc);
   if (is_true(sc, sc->value))
     {
-      s7_pointer lx = SORT_DATA(j);
-      SORT_DATA(j) = SORT_DATA(k);
-      SORT_DATA(k) = lx;
+      s7_pointer lx = sort_data(sc, j);
+      sort_data(sc, j) = sort_data(sc, k);
+      sort_data(sc, k) = lx;
     }
   else return(true);
-  SORT_K1 = SORT_J;
+  sort_k1(sc) = sort_j(sc);
   return(false);
 }
 
@@ -45410,11 +45414,11 @@ static bool op_sort(s7_scheme *sc)
   /* coming in sc->args is sort args (data less?), sc->code = #(n k 0 ...)
    * here we call the inner loop until k <= 0 [the local k! -- this is tricky because scheme passes args by value]
    */
-  s7_int k = SORT_K;
+  s7_int k = sort_k(sc);
   if (k > 0)
     {
-      SORT_K = k - 1;
-      SORT_K1 = k - 1;
+      sort_k(sc) = k - 1;
+      sort_k1(sc) = k - 1;
       push_stack_direct(sc, OP_SORT);
       return(false);
     }
@@ -45423,18 +45427,18 @@ static bool op_sort(s7_scheme *sc)
 
 static bool op_sort3(s7_scheme *sc)
 {
-  s7_int n = SORT_N;
+  s7_int n = sort_n(sc);
   s7_pointer lx;
   if (n <= 0)
     {
       sc->value = car(sc->args);
       return(true);
     }
-  lx = SORT_DATA(0);
-  SORT_DATA(0) = SORT_DATA(n);
-  SORT_DATA(n) = lx;
-  SORT_N = n - 1;
-  SORT_K1 = 0;
+  lx = sort_data(sc, 0);
+  sort_data(sc, 0) = sort_data(sc, n);
+  sort_data(sc, n) = lx;
+  sort_n(sc) = n - 1;
+  sort_k1(sc) = 0;
   push_stack_direct(sc, OP_SORT3);
   return(false);
 }
@@ -46639,11 +46643,12 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
       if (!s7_is_integer(len))
 	return(method_or_bust(sc, len, caller, args, sc->type_names[T_INTEGER], 1));
       size = s7_integer_clamped_if_gmp(sc, len);
-      if (size <= 0)                      /* we need s7_int here to catch (make-hash-table most-negative-fixnum) etc */
+      if (size < 0)                      /* we need s7_int here to catch (make-hash-table most-negative-fixnum) etc */
 	out_of_range_error_nr(sc, caller, int_one, len, wrap_string(sc, "it should be a positive integer", 31));
       if ((size > sc->max_vector_length) ||
 	  (size >= (1LL << 32))) /* s7test tests >= */
 	out_of_range_error_nr(sc, caller, int_one, len, it_is_too_large_string);
+      if (size == 0) size = sc->default_hash_table_length;
 
       if (is_pair(cdr(args)))
 	{
@@ -62780,7 +62785,7 @@ static bool d_d_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 /* -------- d_v -------- */
 #define q_dv_gen_arg(o) o->v[5]
 
-static s7_double opt_d_v(opt_info *o) {return(q_d_func(o).d_v_f(q_dv_gen_arg(o).gen));} /* not in s7test */
+static s7_double opt_d_v(opt_info *o) {return(q_d_func(o).d_v_f(q_dv_gen_arg(o).gen));}
 
 static bool d_v_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
 {
@@ -63020,7 +63025,11 @@ static s7_double opt_d_vd_f(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).g
 
 static s7_double opt_d_vd_o(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, q_dvdo_func1(o).d_v_f(q_dvdo_func1_arg(o).gen)));}
 static s7_double opt_d_vd_o1_mul(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, real(slot_value(q_d_arg2(o).p)) * q_d_func2(o).fd(q_d_func2_arg(o).o1)));}
-static s7_double opt_d_vd_o1(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, o->v[4].d_dd_f(real(slot_value(q_d_arg2(o).p)), q_d_func2(o).fd(q_d_func2_arg(o).o1))));}
+
+static s7_double opt_d_vd_o1(opt_info *o)
+{
+  return(q_d_func(o).d_vd_f(q_d_gen(o).gen, q_dvdo_func1(o).d_dd_f(real(slot_value(q_d_arg2(o).p)), q_d_func2(o).fd(q_d_func2_arg(o).o1))));
+}
 
 #define q_dvdo2_func(o)       o->v[4]
 #define q_dvdo2_gen(o)        o->v[6]
@@ -63028,13 +63037,16 @@ static s7_double opt_d_vd_o1(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).
 #define q_dvdo2_func1_arg2(o) o->v[3]
 
 static s7_double opt_d_vd_o2(opt_info *o) 
-{
-  return(q_dvdo2_func(o).d_vd_f(q_dvdo2_gen(o).gen, q_d_gen(o).d_vd_f(q_dvdo2_func1_arg1(o).gen, real(slot_value(q_dvdo2_func1_arg2(o).p)))));
+{        /* [4] */              /* [6] */           /* [5] */                /* [2] */                                 /* [3] */
+  return(q_dvdo2_func(o).d_vd_f(q_dvdo2_gen(o).gen, q_d_func1(o).d_vd_f(q_dvdo2_func1_arg1(o).gen, real(slot_value(q_dvdo2_func1_arg2(o).p)))));
 }
+                                                    /* [3] */          /* [5] */      /* [4] */                  /* [6] */                          /* [2] */
 static s7_double opt_d_vd_o3(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, q_dvdo_func1(o).d_dd_f(q_dvdo_func1_arg(o).x, real(slot_value(q_d_arg2(o).p)))));}
-/* {return(o->v[3].d_vd_f(o->v[5].obj, o->v[4].d_dd_f(o->v[6].x, real(slot_value(o->v[2].p)))));} */
 
-static s7_double opt_d_vd_ff(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, o->v[2].d_vd_f(o->v[4].gen, q_d_func2(o).fd(q_d_func2_arg(o).o1))));}
+#define q_d_vdf_gen(o)   o->v[4]
+#define q_d_vdf_func1(o) o->v[2]
+
+static s7_double opt_d_vd_ff(opt_info *o) {return(q_d_func(o).d_vd_f(q_d_gen(o).gen, q_d_vdf_func1(o).d_vd_f(q_d_vdf_gen(o).gen, q_d_func2(o).fd(q_d_func2_arg(o).o1))));}
 
 static s7_double opt_d_dd_cs(opt_info *o);
 static s7_double opt_d_dd_sf_mul(opt_info *o);
@@ -63046,7 +63058,6 @@ static bool d_vd_f_combinable(s7_scheme *sc, int32_t start)
   opt_info *opc = sc->opts[start - 1], *o1 = sc->opts[start];
   if (q_call(o1).fd == opt_d_v)
     {
-      /* opc->v[2].p = o1->v[1].p; */ opc->v[2].p = NULL;  /* unused in opt_d_v */
       q_dvdo_func1_arg(opc).gen = q_dv_gen_arg(o1).gen;
       q_dvdo_func1(opc).d_v_f = q_d_func(o1).d_v_f;
       q_call(opc).fd = opt_d_vd_o;
@@ -63055,12 +63066,11 @@ static bool d_vd_f_combinable(s7_scheme *sc, int32_t start)
     }
   if (q_call(o1).fd == opt_d_vd_s)
     {
-      q_dvdo2_gen(opc).gen = q_d_gen(opc).gen;
-      q_dvdo2_func(opc).d_vd_f = opc->v[3].d_vd_f; /* room for symbols */
-      q_d_func1(opc).gen = o1->v[5].gen;
-      q_d_gen(opc).d_vd_f = o1->v[3].d_vd_f;
-      q_dvdo2_func1_arg2(opc).p = o1->v[2].p;
-      /* opc->v[7].p = o1->v[1].p; */ opc->v[7].p = NULL;  /* unused in opt_d_vd_s */
+      q_dvdo2_func(opc).d_vd_f = q_d_func(opc).d_vd_f;         /* [4] <- opc[3] */
+      q_dvdo2_gen(opc).gen = q_d_gen(opc).gen;                 /* [6] <- opc[5] */
+      q_d_func1(opc).gen = q_d_func(o1).gen;                   /* [5] <- o1[3]  */
+      q_dvdo2_func1_arg1(opc).d_vd_f = q_d_func1(o1).d_vd_f;   /* [2] <- o1[5]  */
+      q_dvdo2_func1_arg2(opc).p = q_d_arg2(o1).p;              /* [3] <- o1[2]  */
       q_call(opc).fd = opt_d_vd_o2;
       backup_pc(sc);
       return_true(sc, NULL);
@@ -63076,21 +63086,20 @@ static bool d_vd_f_combinable(s7_scheme *sc, int32_t start)
     }
   if ((q_call(o1).fd == opt_d_dd_sf_mul) || (q_call(o1).fd == opt_d_dd_sf) || (q_call(o1).fd == opt_d_dd_sf_add))
     {
-      opc->v[2].p = o1->v[1].p;
-      opc->v[4].d_dd_f = o1->v[3].d_dd_f; /* unused in opt_d_vd_o1_mul (=> mul) */
+      q_d_arg2(opc).p = q_d_arg1(o1).p; /* [2] */
+      q_dvdo_func1(opc).d_dd_f = q_d_func(o1).d_dd_f; /* unused in opt_d_vd_o1_mul (=> mul), v[4] */
       q_call(opc).fd = (q_call(o1).fd == opt_d_dd_sf_mul) ? opt_d_vd_o1_mul : opt_d_vd_o1;
-      opc->v[11].fd = o1->v[5].fd;
-      opc->v[10].o1 = o1->v[4].o1;
+      q_d_func2(opc).fd = q_d_func1(o1).fd;
+      q_d_func2_arg(opc).o1 = q_d_func1_arg(o1).o1;
       return_true(sc, NULL);
     }
   if (q_call(o1).fd == opt_d_vd_f)
     {
-      opc->v[2].d_vd_f = o1->v[3].d_vd_f;
-      opc->v[4].gen = o1->v[5].gen;
-      /* opc->v[6].p = o1->v[1].p; */ opc->v[6].p = NULL;  /* unused in opt_d_vd_f */
+      q_d_vdf_func1(opc).d_vd_f = q_d_func(o1).d_vd_f;
+      q_d_vdf_gen(opc).gen = q_d_gen(o1).gen;
       q_call(opc).fd = opt_d_vd_ff;
-      opc->v[11].fd = o1->v[9].fd;
-      opc->v[10].o1 = o1->v[8].o1;
+      q_d_func2(opc).fd = q_d_gen_func2(o1).fd;
+      q_d_func2_arg(opc).o1 = q_d_gen_func2_arg(o1).o1;
       return_true(sc, NULL);
     }
   return_false(sc, NULL);
@@ -63145,8 +63154,7 @@ static bool d_vd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      if (float_optimize(sc, cddr(expr)))
 		{
-		  opc->v[1].p = slot;
-		  opc->v[5].gen = (void *)c_object_value(slot_value(slot));
+		  q_d_gen(opc).gen = (void *)c_object_value(slot_value(slot));
 		  if (d_vd_f_combinable(sc, start))
 		    return_true(sc, expr);
 		  q_call(opc).fd = opt_d_vd_f;
@@ -63162,11 +63170,11 @@ static bool d_vd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 /* -------- d_id -------- */
 static s7_double opt_d_id_ss(opt_info *o)   {return(q_d_func(o).d_id_f(integer(slot_value(q_d_arg1(o).p)), real(slot_value(q_d_arg2(o).p))));}
 static s7_double opt_d_i2_mul(opt_info *o)  {s7_int p = integer(slot_value(q_d_arg1(o).p)); return(p * p);}
-static s7_double opt_d_id_sf(opt_info *o)   {return(q_d_func(o).d_id_f(integer(slot_value(q_d_arg1(o).p)), o->v[5].fd(o->v[4].o1)));}
+static s7_double opt_d_id_sf(opt_info *o)   {return(q_d_func(o).d_id_f(integer(slot_value(q_d_arg1(o).p)), q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
 static s7_double opt_d_id_sc(opt_info *o)   {return(q_d_func(o).d_id_f(integer(slot_value(q_d_arg1(o).p)), q_d_arg2(o).x));}
 static s7_double opt_d_id_sfo1(opt_info *o) {return(q_d_func(o).d_id_f(integer(slot_value(q_d_arg1(o).p)), o->v[5].d_v_f(o->v[2].gen)));}
 static s7_double opt_d_id_sfo(opt_info *o)  {return(o->v[4].d_id_f(integer(slot_value(q_d_arg1(o).p)), o->v[5].d_vd_f(o->v[6].gen, real(slot_value(o->v[3].p)))));}
-static s7_double opt_d_id_cf(opt_info *o)   {return(q_d_func(o).d_id_f(q_d_arg1(o).i, o->v[5].fd(o->v[4].o1)));}
+static s7_double opt_d_id_cf(opt_info *o)   {return(q_d_func(o).d_id_f(q_d_arg1(o).i, q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
 
 static s7_double opt_d_id_ff(opt_info *o)
 {
@@ -63290,9 +63298,9 @@ static s7_double opt_d_dd_ss(opt_info *o)     {return(q_d_func(o).d_dd_f(real(sl
 static s7_double opt_d_dd_ss_add(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) + real(slot_value(q_d_arg2(o).p)));}
 static s7_double opt_d_dd_ss_mul(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) * real(slot_value(q_d_arg2(o).p)));}
 
-static s7_double opt_d_dd_cf(opt_info *o) {return(q_d_func(o).d_dd_f(q_d_arg1(o).x, o->v[5].fd(o->v[4].o1)));}
-static s7_double opt_d_dd_1f_subtract(opt_info *o) {return(1.0 - o->v[5].fd(o->v[4].o1));}
-static s7_double opt_d_dd_fc(opt_info *o) {return(q_d_func(o).d_dd_f(o->v[5].fd(o->v[4].o1), q_d_arg2(o).x));}
+static s7_double opt_d_dd_cf(opt_info *o) {return(q_d_func(o).d_dd_f(q_d_arg1(o).x, q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
+static s7_double opt_d_dd_1f_subtract(opt_info *o) {return(1.0 - q_d_func1(o).fd(q_d_func1_arg(o).o1));}
+static s7_double opt_d_dd_fc(opt_info *o) {return(q_d_func(o).d_dd_f(q_d_func1(o).fd(q_d_func1_arg(o).o1), q_d_arg2(o).x));}
 
 #if WITH_GMP
 static s7_double opt_subtract_random_f_f(opt_info *o) {return(q_d_arg1(o).x * next_random(o->sc) - q_d_arg2(o).x);}
@@ -63300,21 +63308,21 @@ static s7_double opt_subtract_random_f_f(opt_info *o) {return(q_d_arg1(o).x * ne
 static s7_double opt_subtract_random_f_f(opt_info *o) {return(q_d_arg1(o).x * next_random(o->sc->default_random_state) - q_d_arg2(o).x);}
 #endif
 
-static s7_double opt_d_dd_fc_add(opt_info *o) {return(o->v[5].fd(o->v[4].o1) + q_d_arg2(o).x);}
+static s7_double opt_d_dd_fc_add(opt_info *o) {return(q_d_func1(o).fd(q_d_func1_arg(o).o1) + q_d_arg2(o).x);}
 static s7_double opt_d_dd_fc_fvref_add(opt_info *o) {return(o->v[2].x + float_vector(slot_value(o->v[4].o1->v[1].p), integer(slot_value(o->v[4].o1->v[2].p))));}
-static s7_double opt_d_dd_fc_subtract(opt_info *o) {return(o->v[5].fd(o->v[4].o1) - q_d_arg2(o).x);}
-static s7_double opt_d_dd_sf(opt_info *o) {return(q_d_func(o).d_dd_f(real(slot_value(q_d_arg1(o).p)), o->v[5].fd(o->v[4].o1)));}
-static s7_double opt_d_dd_sf_mul(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) * o->v[5].fd(o->v[4].o1));}
-static s7_double opt_d_dd_sf_add(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) + o->v[5].fd(o->v[4].o1));}
-static s7_double opt_d_dd_sf_sub(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) - o->v[5].fd(o->v[4].o1));}
+static s7_double opt_d_dd_fc_subtract(opt_info *o) {return(q_d_func1(o).fd(q_d_func1_arg(o).o1) - q_d_arg2(o).x);}
+static s7_double opt_d_dd_sf(opt_info *o) {return(q_d_func(o).d_dd_f(real(slot_value(q_d_arg1(o).p)), q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
+static s7_double opt_d_dd_sf_mul(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) * q_d_func1(o).fd(q_d_func1_arg(o).o1));}
+static s7_double opt_d_dd_sf_add(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) + q_d_func1(o).fd(q_d_func1_arg(o).o1));}
+static s7_double opt_d_dd_sf_sub(opt_info *o) {return(real(slot_value(q_d_arg1(o).p)) - q_d_func1(o).fd(q_d_func1_arg(o).o1));}
 
 static s7_double opt_d_7dd_cc(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, q_d_arg1(o).x, q_d_arg2(o).x));}
 static s7_double opt_d_7dd_cs(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, o->v[2].x, real(slot_value(o->v[1].p))));} /* also reversed? */
 static s7_double opt_d_7dd_sc(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, real(slot_value(q_d_arg1(o).p)), q_d_arg2(o).x));}
 static s7_double opt_d_7dd_ss(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, real(slot_value(q_d_arg1(o).p)), real(slot_value(q_d_arg2(o).p))));}
-static s7_double opt_d_7dd_cf(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, q_d_arg1(o).x, o->v[5].fd(o->v[4].o1)));}
-static s7_double opt_d_7dd_fc(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, o->v[5].fd(o->v[4].o1), q_d_arg2(o).x));}
-static s7_double opt_d_7dd_sf(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, real(slot_value(q_d_arg1(o).p)), o->v[5].fd(o->v[4].o1)));}
+static s7_double opt_d_7dd_cf(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, q_d_arg1(o).x, q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
+static s7_double opt_d_7dd_fc(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, q_d_func1(o).fd(q_d_func1_arg(o).o1), q_d_arg2(o).x));}
+static s7_double opt_d_7dd_sf(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, real(slot_value(q_d_arg1(o).p)), q_d_func1(o).fd(q_d_func1_arg(o).o1)));}
 
 static s7_double opt_d_dd_sf_mul_fvref(opt_info *o)
 {
@@ -63359,11 +63367,11 @@ static bool d_dd_sf_combinable(s7_scheme *sc, opt_info *opc, s7_d_dd_t func)
   return_false(sc, NULL);
 }
 
-static s7_double opt_d_dd_fs(opt_info *o) {return(q_d_func(o).d_dd_f(o->v[5].fd(o->v[4].o1), real(slot_value(o->v[1].p))));}
-static s7_double opt_d_dd_fs_mul(opt_info *o) {return(o->v[5].fd(o->v[4].o1) * real(slot_value(o->v[1].p)));}
-static s7_double opt_d_dd_fs_add(opt_info *o) {return(o->v[5].fd(o->v[4].o1) + real(slot_value(o->v[1].p)));}
-static s7_double opt_d_dd_fs_sub(opt_info *o) {return(o->v[5].fd(o->v[4].o1) - real(slot_value(o->v[1].p)));}
-static s7_double opt_d_7dd_fs(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, o->v[5].fd(o->v[4].o1), real(slot_value(o->v[1].p))));}
+static s7_double opt_d_dd_fs(opt_info *o) {return(q_d_func(o).d_dd_f(q_d_func1(o).fd(q_d_func1_arg(o).o1), real(slot_value(o->v[1].p))));}
+static s7_double opt_d_dd_fs_mul(opt_info *o) {return(q_d_func1(o).fd(q_d_func1_arg(o).o1) * real(slot_value(o->v[1].p)));}
+static s7_double opt_d_dd_fs_add(opt_info *o) {return(q_d_func1(o).fd(q_d_func1_arg(o).o1) + real(slot_value(o->v[1].p)));}
+static s7_double opt_d_dd_fs_sub(opt_info *o) {return(q_d_func1(o).fd(q_d_func1_arg(o).o1) - real(slot_value(o->v[1].p)));}
+static s7_double opt_d_7dd_fs(opt_info *o) {return(q_d_func(o).d_7dd_f(o->sc, q_d_func1(o).fd(q_d_func1_arg(o).o1), real(slot_value(o->v[1].p))));}
 
 static s7_double opt_d_dd_fs_add_fvref(opt_info *o)
 {
@@ -63428,26 +63436,26 @@ static s7_double opt_d_dd_ff_square(opt_info *o)
 
 static s7_double opt_d_dd_ff_add(opt_info *o)
 {
-  s7_double x1 = o->v[5].fd(o->v[4].o1);
+  s7_double x1 = q_d_func1(o).fd(q_d_func1_arg(o).o1);
   return(x1 + o->v[11].fd(o->v[10].o1));
 }
 
 static s7_double opt_d_dd_ff_add_mul(opt_info *o)
 {
-  s7_double x1 = o->v[5].fd(o->v[4].o1);
+  s7_double x1 = q_d_func1(o).fd(q_d_func1_arg(o).o1);
   s7_double x2 = o->v[9].fd(o->v[8].o1);
   return(x1 + (x2 * o->v[11].fd(o->v[10].o1)));
 }
 
 static s7_double opt_d_dd_ff_add_fv_ref(opt_info *o)
 {
-  s7_double x1 = o->v[5].fd(o->v[4].o1);
+  s7_double x1 = q_d_func1(o).fd(q_d_func1_arg(o).o1);
   return(x1 + float_vector_ref_d_7pi(o->sc, slot_value(o->v[6].p), o->v[9].fi(o->v[8].o1)));
 }
 
 static s7_double opt_d_dd_ff_sub(opt_info *o)
 {
-  s7_double x1 = o->v[5].fd(o->v[4].o1);
+  s7_double x1 = q_d_func1(o).fd(q_d_func1_arg(o).o1);
   return(x1 - o->v[11].fd(o->v[10].o1));
 }
 
@@ -72526,11 +72534,12 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       return(args); /* ?? */
 
     case OP_ANY_CLOSURE_NP_1: case OP_ANY_CLOSURE_NP_2:
-      sc->code = pop_op_stack(sc);
-      /* to s7test some rainy day: (fop24 (fop24-1 x) (fop24-1 (+ x 1)) x x (values x x)) (128 128) */
-      error_nr(sc, sc->wrong_number_of_args_symbol,
-	       set_elist_3(sc, too_many_arguments_string, closure_name(sc, sc->code), set_ulist_1(sc, sc->value_symbol, args)));
-
+      {
+	s7_pointer func = pop_op_stack(sc);
+	/* to s7test some rainy day: (fop24 (fop24-1 x) (fop24-1 (+ x 1)) x x (values x x)) (128 128) */
+	error_nr(sc, sc->wrong_number_of_args_symbol,
+		 set_elist_3(sc, too_many_arguments_string, closure_name(sc, func), set_ulist_1(sc, sc->value_symbol, args)));
+      }
     case OP_ANY_C_NP_2:
       set_stack_top_op(sc, OP_ANY_C_NP_MV);
       goto FP_MV;
@@ -72746,8 +72755,13 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
        * (+ (reader-cond (#t 1 (values 2 3) 4)))
        */
       if (SHOW_EVAL_OPS)
-	fprintf(stderr, "  %s[%d]: %s stack top: %" ld64 ", op: %s, args: %s\n", __func__, __LINE__,
-		op_names[stack_top_op(sc)], (s7_int)(intptr_t)stack_top(sc), op_names[stack_top4_op(sc)], display_truncated(args));
+	{
+	  s7_int old_print_len = sc->print_length;
+	  sc->print_length = 40;
+	  fprintf(stderr, "  %s[%d]: %s stack top: %" ld64 ", op: %s, args: %s\n", __func__, __LINE__,
+		  op_names[stack_top_op(sc)], (s7_int)(intptr_t)stack_top(sc), op_names[stack_top4_op(sc)], display_truncated(args));
+	  sc->print_length = old_print_len;
+	}
       if (stack_top4_op(sc) == OP_LOAD_RETURN_IF_EOF)
 	{
 	  /* expansion at top-level returned values, eval args in order */
@@ -79978,7 +79992,7 @@ static Inline void inline_op_let_a_old(s7_scheme *sc)  /* tset(2) fb(0) cb(4) le
   set_curlet(sc, let);
 }
 
-static inline void op_let_a_old(s7_scheme *sc) {return(inline_op_let_a_old(sc));}
+static inline void op_let_a_old(s7_scheme *sc) {inline_op_let_a_old(sc);}
 
 static void op_let_a_a_new(s7_scheme *sc)
 {
@@ -87702,7 +87716,6 @@ static s7_pointer apply_c_function_unopt(s7_scheme *sc, s7_pointer func, s7_poin
 
 static void apply_c_rst_no_req_function(s7_scheme *sc)      /* -------- C-based function that can take any number of arguments -------- */
 {
-  if ((S7_DEBUGGING) && (type(sc->code) == T_C_FUNCTION_STAR)) fprintf(stderr, "%s: c_func*!\n", __func__);
   sc->value = c_function_call(sc->code)(sc, sc->args);
 }
 
@@ -101839,6 +101852,8 @@ int main(int argc, char **argv)
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
  * q_... need local names (and checks for overwrite?) and regularize! and s7test cases
- *  where expected type known, add t_Slt or whatever in *_ok or in the opt_* func
+ *   where expected type known, add T_Slt or whatever in *_ok or in the opt_* func
  * free funcname ffitest
+ * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
+ *   in s7test we're using unsafe functions here even though they claim to be safe
  */

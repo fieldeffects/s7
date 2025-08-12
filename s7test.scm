@@ -1505,6 +1505,19 @@ static s7_pointer sevalstr(s7_scheme *sc, s7_pointer args)
   return(s7_wrong_type_arg_error(sc, \"eval-string\", 1, s7_car(args), \"string of code\"));
 }
 
+static s7_double opt_d_v_func(void *x) {g_block *g = (g_block *)x; return(g->data[0]);}
+static s7_pointer g_d_v_func(s7_scheme *sc, s7_pointer args) {g_block *g; g = (g_block *)s7_c_object_value(s7_car(args)); return(s7_make_real(sc, g->data[0]));}
+
+static s7_double opt_d_vd_func(void *x, s7_double y) {g_block *g = (g_block *)x; return(y + g->data[0]);}
+static s7_pointer g_d_vd_func(s7_scheme *sc, s7_pointer args)
+{
+  g_block *g;
+  g = (g_block *)s7_c_object_value(s7_car(args));
+  return(s7_make_real(sc, s7_real(s7_cadr(args)) + g->data[0]));
+}
+
+static s7_pointer check_s7_values(s7_scheme *sc, s7_pointer args) {return(s7_values(sc, s7_list(sc, 2, s7_make_integer(sc, 42), s7_make_integer(sc, 84))));}
+
 void block_init(s7_scheme *sc);
 void block_init(s7_scheme *sc)
 {
@@ -1658,7 +1671,20 @@ void block_init(s7_scheme *sc)
 
   s7_define_macro(sc, \"c-macro-with-values\", g_mvals, 0, 0, true, \"c-macro values test\");
   s7_define_function(sc, \"c-function-with-values\",  g_cvals,  0, 0, true, \"c-function values test\");
-  s7_define_function(sc, \"safe-c-function-with-2-values\",  g_cvals,  2, 0, false, \"c-function values test\");
+  s7_define_function(sc, \"safe-c-function-with-2-values\",  g_cvals,  2, 0, false, \"c-function values test\"); /* TODO: safe here -- calls s7_values? */
+
+  s7_define_typed_function(sc, \"d-v-func\", g_d_v_func, 1, 0, false, \"d-v opt func\",
+                             s7_make_signature(sc, 2, s7_make_symbol(sc, \"real?\"), s7_make_symbol(sc, \"c-object?\")));
+  s7_set_d_v_function(sc, s7_name_to_value(sc, \"d-v-func\"), opt_d_v_func);
+
+  s7_define_typed_function(sc, \"d-vd-func\", g_d_vd_func, 2, 0, false, \"d-vd opt func\",
+                             s7_make_signature(sc, 3, s7_make_symbol(sc, \"real?\"), s7_make_symbol(sc, \"c-object?\"), s7_make_symbol(sc, \"real?\")));
+  s7_set_d_vd_function(sc, s7_name_to_value(sc, \"d-vd-func\"), opt_d_vd_func);
+
+  s7_define_function(sc, \"check-s7-values\", check_s7_values, 0, 0, false, \"check s7_values\");
+  /* if safe here: fx_c_opncq[57532]: (ckvals) clobbered sc->code, op_safe_thunk_a[88856]: (ckvals) clobbered sc->code */
+  s7_define(sc, s7_rootlet(sc), s7_make_symbol(sc, \"unsafe-check-s7-values\"), 
+              s7_make_function(sc, \"unsafe-check-s7-values\", check_s7_values, 0, 0, false, NULL));
 }
 ")))
 
@@ -2107,6 +2133,40 @@ void block_init(s7_scheme *sc)
       (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (+ (* (block-ref b1 i) x1) (* (block-ref b2 j) x2)))))
     (test (g2) 8.0))
 
+  (test (d-v-func (block 1.0)) 1.0)
+  (let ((b (block 1.0))) (test (d-v-func b) 1.0))
+  (let ((b (block 1.0)))
+    (define (opt-dvf) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-v-func b))))
+    (test (opt-dvf) 1.0))
+
+  (test (d-vd-func (block 2.0) 1.0) 3.0)
+  (let ((b (block 1.0))
+        (bb (block 2.0))
+        (one 1.0)
+        (two 2.0))
+    (define (opt-dvdf) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b 2.0))))                         ; opt_d_vd_c
+    (test (opt-dvdf) 3.0)
+    (define (opt-dvdf-1) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b two))))                       ; opt_d_vd_s
+    (test (opt-dvdf-1) 3.0)
+    (define (opt-dvdf-2) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 1.0)))))               ; opt_d_vd_f
+    (test (opt-dvdf-2) 3.0)
+   (define (opt-dvdf-3) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 one)))))                ; opt_d_vd_o3
+    (test (opt-dvdf-3) 3.0)
+   (define (opt-dvdf-4) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (bb 0)))))                     ; opt_d_vc_f
+    (test (opt-dvdf-4) 3.0)
+   (define (opt-dvdf-5) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb one)))))         ; opt_d_vd_o2
+   (let-temporarily (((*s7* 'equivalent-float-epsilon) 1e-12))
+     (test (equivalent? (opt-dvdf-5) 4.0) #t))
+   (define (opt-dvdf-6) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb (+ one one)))))) ; opt_d_vd_ff
+    (test (opt-dvdf-6) 5.0)
+   (define (opt-dvdf-7) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (* two (+ one one))))))        ; opt_d_vd_o1_mul
+    (test (opt-dvdf-7) 5.0)
+   (define (opt-dvdf-8) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ two (+ one one))))))        ; opt_d_vd_o1
+    (test (opt-dvdf-8) 5.0)
+   (define (opt-dvdf-9) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-v-func b)))))               ; opt_d_vd_o
+    (test (opt-dvdf-9) 2.0)
+   )
+
   (test (unsafe-blocks) (list 4 1))
   (test (unsafe-blocks :frequency 2) (list 2 1))
   (test (unsafe-blocks :scaler 3 :frequency 2) (list 2 3))
@@ -2472,6 +2532,10 @@ void block_init(s7_scheme *sc)
 
 (let () (define (f2) f2) (test (eq? f2 (f2)) #t))
 (letrec ((f2 (lambda () f2))) (test (eq? f2 (f2)) #t))
+
+(test (let ((f (lambda () (quote (1 . "H"))))) (eq? (f) (f))) #t)
+(test (let ((f (lambda () (cons 1 (string #\H))))) (eq? (f) (f))) #f)
+(test (let ((tmp0 (cons 1 (string #\H)))) (let ((f (lambda () tmp0))) (eq? (f) (f)))) #t)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -17111,6 +17175,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (hash-code 1.0e15) 1000000000000000)
 
 (test (let ((H (hash-table :a 1))) (equal? (H 'a) (H :a))) #f) ; (eq? :a 'a) is #f
+(let ((H (make-hash-table 0))) (test (hash-table? H) #t) (test (length H) 8))
 
 (test (catch #t (lambda () (hash-table-ref (hash-table 'a 1) 'b 2)) (lambda (typ info) (apply format #f info)))
       (format #f "(hash-table-ref (hash-table 'a 1) 'b 2) becomes (~A 2), but ~A can't take arguments"
@@ -17406,7 +17471,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (make-hash-table ()) 'error)
 (test (make-hash-table 3 ()) 'error)
 (test (make-hash-table eq? ()) 'error)
-(test (make-hash-table 0) 'error)
+;(test (make-hash-table 0) 'error) ; no longer an error, 11-Aug-25
 (test (make-hash-table -4) 'error)
 (test (make-hash-table (ash 1 32)) 'error)
 (test (make-hash-table 9223372036854775807) 'error)
@@ -18441,7 +18506,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (for-each
  (lambda (arg)
    (test (make-hash-table arg) 'error))
- (list "hi" -1 0 #\a 'a-symbol #(1 2 3) 3.14 3/4 1.0+1.0i #t (list 1 2 3) '(1 . 2)))
+ (list "hi" -1 #\a 'a-symbol #(1 2 3) 3.14 3/4 1.0+1.0i #t (list 1 2 3) '(1 . 2)))
 
 (let ((lst (list 1 2)))
   (set-cdr! (cdr lst) lst)
@@ -38578,6 +38643,24 @@ in s7:
 	     (let ((L (openlet (inlet 'func (lambda () (values x x x))))))
 	       (with-let L (func))))))))
   (test (f3 3) 7))
+
+(let ()
+  (define (ckvals) (list (check-s7-values)))
+  ;(display (list (ckvals))) (newline)
+  (test (list (ckvals)) '((42 84)))
+  (define (xckvals) (define vals (list (ckvals))))
+  ;(display (xckvals)) (newline)
+  (test (xckvals) '((42 84)))
+  (test ((lambda () (define vals (list (ckvals))) vals)) '((42 84))))
+
+(let ()
+  (define (ckvals) (list (unsafe-check-s7-values)))
+  ;(display (list (ckvals))) (newline)
+  (test (list (ckvals)) '((42 84)))
+  (define (xckvals) (define vals (list (ckvals))))
+  ;(display (xckvals)) (newline)
+  (test (xckvals) '((42 84)))
+  (test ((lambda () (define vals (list (ckvals))) vals)) '((42 84))))
 
 (test (map values (list (values 1 2) (values 3 4))) '(1 2 3 4))
 (test (let () (define-macro (hi a) `(+ 1 ,a)) (hi (values 2 3 4))) 10)
