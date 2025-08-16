@@ -69053,6 +69053,14 @@ hi6: (string-app...
 
 (test (equal? #_complex #_make-rectangular) #t) ; eq? is #f here
 
+(let ()
+  (define (f1 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex d 1.0)))) ; opt_p_dd_sc
+  (test (f1 2.0) 2+i)
+  (define (f2 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 d)))) ; opt_p_dd_cs
+  (test (f2 2.0) 1+2i)
+  (define (f3) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 1.0)))) ; opt_p_dd_cc
+  (test (f3) 1+i))
+
 
 
 ;;; --------------------------------------------------------------------------------
