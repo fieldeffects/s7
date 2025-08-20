@@ -2164,8 +2164,38 @@ void block_init(s7_scheme *sc)
    (define (opt-dvdf-8) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ two (+ one one))))))        ; opt_d_vd_o1
     (test (opt-dvdf-8) 5.0)
    (define (opt-dvdf-9) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-v-func b)))))               ; opt_d_vd_o
-    (test (opt-dvdf-9) 2.0)
-   )
+    (test (opt-dvdf-9) 2.0))
+
+(let ()
+  (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 3))))                               ; opt_i_c
+  (test (f1) -3)
+  (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (lognot -3))))                         ; opt_i_i_c
+  (test (f2) 2)
+  (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random -1))))                         ; opt_i_7i_c
+  (test (f3) 0)
+  (define (f4) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs val)))))          ; opt_i_i_s_abs
+  (test (f4) 3)
+  (define (f5) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- val)))))            ; opt_i_i_s
+  (test (f5) 3)
+  (define (f6) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random val)))))       ; opt_i_7i_s_rand
+  (test (f6) 0)
+  ;; there's no built-in func for opt_i_7i_s?
+  (define (f7) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs (+ val 2))))))    ; opt_i_i_f_abs
+  (test (f7) 1)
+  (define (f8) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (abs val))))))      ; opt_i_i_f
+  (test (f8) -1)
+  (define (f9) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random (+ val 2)))))) ; opt_i_7i_f
+  (test (f9) 0)
+  (define (f10) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round 3.1))))                        ; opt_i_d_c
+  (test (f10) 3)
+  (define (f11) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round val)))))      ; opt_i_d_s
+  (test (f11) 3)
+  (define (f12) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round (+ val 1)))))) ; opt_i_7d_f
+  (test (f12) 4)
+  (define (f13) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (char->integer #\a))))                ; opt_i_7p_f_cint
+  (test (f13) 97)
+  (define (f14) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (numerator 3/4))))                    ; opt_i_7p_f
+  (test (f14) 3))
 
   (test (unsafe-blocks) (list 4 1))
   (test (unsafe-blocks :frequency 2) (list 2 1))
