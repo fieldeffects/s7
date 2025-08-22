@@ -2259,6 +2259,29 @@ void block_init(s7_scheme *sc)
   (define (f28) (let ((one 1) (v #i(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (set! (v i) (+ (v i) 1))))) ; opt_i_ii_fco_ivref_add
   (test (f28) 3))
 
+(let ()
+  (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i)))) ; opt_when_p_1
+  (test (f1) 1)
+  (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_when_p2
+  (test (f2) 3)
+  (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))))) ; opt_when_p
+  (test (f3) 1)
+  (define (f4) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x i)))) ; opt_unless_p_1
+  (test (f4) 1)
+  (define (f5) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_unless_p
+  (test (f5) 3)
+  (define (f6) 
+    (do ((x 0) (i 0 (+ i 1)))
+	((= i 3) x)
+      (when (< i 2) 
+	(set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+	(set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+	(set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+	(set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+	(set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i)))))
+  (test (f6) 5))
+
+
   (test (unsafe-blocks) (list 4 1))
   (test (unsafe-blocks :frequency 2) (list 2 1))
   (test (unsafe-blocks :scaler 3 :frequency 2) (list 2 3))
