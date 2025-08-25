@@ -396,12 +396,18 @@ end
 			 'error))))
      (number-ok? (list ,proc ,val1 ,val2) result ,expected)))
 
+(if (or (> (*s7* 'major-version) 11) ; used only below for checking opts in older s7's
+	(and (= (*s7* 'major-version) 11)
+	     (>= (*s7* 'minor-version) 5)))
+    (define iter-end-val (*s7* 'iterator-at-end-value))
+    (define iter-end-val #<eof>))
+  
 (define (string-wi=? s1 s2) ; string=? ignoring white-space
   (let ((iter1 (make-iterator s1))
 	(iter2 (make-iterator s2)))
     (let wi-loop ((i1 (iterate iter1)) (i2 (iterate iter2)))
       (if (eq? i1 i2)
-	  (or (eq? i1 (*s7* 'iterator-at-end-value))
+	  (or (eq? i1 iter-end-val) ;(*s7* 'iterator-at-end-value))
 	      (wi-loop (iterate iter1) (iterate iter2)))
 	  (if (and (char? i1)
 		   (char-whitespace? i1))
@@ -2262,8 +2268,7 @@ void block_init(s7_scheme *sc)
   (define (f32) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_o4
   (test (f32) 3.0)
   (define (f33) (let ((b (block 1.0 2.0 3.0)) (x1 2.0) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* x1 (block-ref b i)) (* x1 (block-ref b j)))))))
-    ;; opt_d_dd_fff_rev
-  (test (f33) 6.0)
+  (test (f33) 6.0) ; opt_d_dd_fff_rev
   (define (f34) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (* (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_o1
   (test (f34) 2.0)
   (define (f35) (let ((fv #r(2.0 3.0 4.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (fv i) (/ (fv i) (+ i (fv i)))))))) ; opt_d_7dd_ff_add_div
@@ -2283,8 +2288,7 @@ void block_init(s7_scheme *sc)
   (define (f42) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_mul4
   (test (f42) 2.0)
   (define (f43) (let ((fv #r2d((1.0 2.0 3.0) (3.0 4.0 5.0))) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (do ((j 0 (+ j 1))) ((= j 2)) (set! x (* (fv i j) (fv i j)))))))
-    ;; opt_d_dd_ff_mul_sss_unchecked
-  (test (f43) 16.0))
+  (test (f43) 16.0)) ; opt_d_dd_ff_mul_sss_unchecked
 
   (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 3))))                               ; opt_i_c
@@ -2316,7 +2320,7 @@ void block_init(s7_scheme *sc)
     (test (f13) 97)
     (define (f14) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (numerator 3/4))))                    ; opt_i_7p_f
     (test (f14) 3))
-  
+
   (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 1)))) ; opt_i_ii_cc
     (test (f1) 1)
@@ -2416,6 +2420,16 @@ void block_init(s7_scheme *sc)
     (test (f6) 8.0)
     (define (f7) (let ((b (block 2.0))) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* (d-v-func b) (d-v-func b) x))))) ; opt_d_ddd_fff2
     (test (f7) 32.0))
+
+  (let ()
+    (define (f1) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (j 0) (i 0 (+ i 1))) ((= i 2) x) (set! j i) (set! x (fv j j))))) ; opt_d_7pii_sss
+    (test (f1) 5.0)
+    (define (f2) (let ((fv #r2d((1.0 2.0 3.0) (4.0 5.0 6.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv 0 i))))) ; opt_d_7pii_scs
+    (test (f2) 2.0)
+    (define (f3) (let ((fv #r2d((1.0 2.0 3.0 7.0) (4.0 5.0 6.0 8.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv (+ i 1 -1) (+ i 1)))))) ; opt_d_7pii_sff
+    (test (f3) 6.0)
+    (define (f4) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv i i))))) ; opt_d_7pii_sss_unchecked
+    (test (f4) 5.0))
 
   (test (unsafe-blocks) (list 4 1))
   (test (unsafe-blocks :frequency 2) (list 2 1))
