@@ -396,18 +396,16 @@ end
 			 'error))))
      (number-ok? (list ,proc ,val1 ,val2) result ,expected)))
 
-(if (or (> (*s7* 'major-version) 11) ; used only below for checking opts in older s7's
-	(and (= (*s7* 'major-version) 11)
-	     (>= (*s7* 'minor-version) 5)))
-    (define iter-end-val (*s7* 'iterator-at-end-value))
-    (define iter-end-val #<eof>))
-  
 (define (string-wi=? s1 s2) ; string=? ignoring white-space
   (let ((iter1 (make-iterator s1))
 	(iter2 (make-iterator s2)))
     (let wi-loop ((i1 (iterate iter1)) (i2 (iterate iter2)))
       (if (eq? i1 i2)
-	  (or (eq? i1 iter-end-val) ;(*s7* 'iterator-at-end-value))
+	  (or (eq? i1 (reader-cond ((or (> (*s7* 'major-version) 11)
+					(and (= (*s7* 'major-version) 11)
+					     (>= (*s7* 'minor-version) 5)))
+				    (*s7* 'iterator-at-end-value))
+				   (else #<eof>)))
 	      (wi-loop (iterate iter1) (iterate iter2)))
 	  (if (and (char? i1)
 		   (char-whitespace? i1))
@@ -2382,6 +2380,42 @@ void block_init(s7_scheme *sc)
     (test (f27) -2)
     (define (f28) (let ((one 1) (v #i(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (set! (v i) (+ (v i) 1))))) ; opt_i_ii_fco_ivref_add
     (test (f28) 3))
+
+  (let ()
+    (define (f1) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (if x 1 2)))) ; opt_b_s
+    (test (f1) 1)
+    (define (f2) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? x) 1 2)))) ; opt_b_i_s 9even? sig is (boolean intefer?)
+    (test (f2) 1)
+    (define (f3) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? (- x)) 1 2)))) ; opt_b_i_f
+    (test (f3) 1)
+    (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1.0 2.0)))) ; opt_b_d_s (negative? sig is (boolean? real?)
+    (test (f4) 2.0)
+    (define (f5) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? (- x)) 1.0 2.0)))) ; opt_b_d_f
+    (test (f5) 1.0)
+    (define (f6) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) #\b #\c)))) ; opt_b_p_s (integer? sig is (boolean? #t)
+    (test (f6) #\c)
+    (define (f7) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? (integer->char x)) 96 97)))) ; opt_b_p_f
+    (test (f7) 97)
+    (define (f8) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (constant? x) 96 97)))) ; opt_b_7p_s
+    (test (f8) 96)
+    (define (f9) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not x) 96 97)))) ; opt_b_7p_s_not
+    (test (f9) 97)
+    (define (f10) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (integer? x)) 96 97)))) ; opt_b_7p_f
+    (test (f10) 97)
+    (define (f11) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (positive? x) 1.0 2.0)))) ; opt_b_d_s_is_positive
+    (test (f11) 1.0)
+    (define (f12) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) 1 2)))) ; opt_b_p_s_is_integer
+    (test (f12) 1)
+    (define (f13) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (pair? x) 1 2)))) ; opt_b_p_s_is_pair
+    (test (f13) 2)
+    (define (f14) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (string? (string x)) #\b #\c)))) ; opt_b_p_f_is_string
+    (test (f14) #\b)
+    (define (f15) (do ((x 3) (iter (make-iterator "asd")) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (iterator-at-end? iter) 1 2)))) ; opt_b_7p_s_iter_at_end
+    (test (f15) 2)
+    (define (f16) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (+ x 1)) 96 97)))) ; opt_b_7p_f_not
+    (test (f16) 97)
+    (define (f17) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (zero? (modulo x 3)) 1 2)))) ; opt_zero_mod
+    (test (f17) 2))
 
   (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i)))) ; opt_when_p_1
