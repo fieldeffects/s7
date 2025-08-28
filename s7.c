@@ -45358,7 +45358,7 @@ static s7_pointer op_heapsort(s7_scheme *sc)
   return(NULL);
 }
 
-static bool op_sort1(s7_scheme *sc)
+static void op_sort1(s7_scheme *sc)
 {
   s7_int j = sort_j(sc), k = sort_k1(sc);
   s7_pointer lx = sort_lessp(sc);
@@ -45372,12 +45372,12 @@ static bool op_sort1(s7_scheme *sc)
     sc->args = list_2(sc, sort_data(sc, k), sort_data(sc, j));
   else sc->args = with_list_t2(sc, sort_data(sc, k), sort_data(sc, j));
   sc->code = lx;
-  return(false);
 }
 
 static bool op_sort2(s7_scheme *sc)
 {
   s7_int j = sort_j(sc), k = sort_k1(sc);
+  if (j == k) return(true);
   if (is_true(sc, sc->value))
     {
       s7_pointer lx = sort_data(sc, j);
@@ -61582,6 +61582,8 @@ static s7_int opt_i_7pi_ss(opt_info *o)      {return(q_func(o).i_7pi_f(o->sc, sl
 static s7_int opt_i_pi_ss_ivref(opt_info *o) {return(int_vector(slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_int opt_i_pi_ss_bvref(opt_info *o) {return(byte_vector(slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_int opt_i_7pi_sf(opt_info *o)      {return(q_func(o).i_7pi_f(o->sc, slot_value(q_arg1(o).p), q_i_func2_call(o)));}
+
+/* how can i_7pi_ss be hit? */
 
 static bool i_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_pointer expr)
 {
