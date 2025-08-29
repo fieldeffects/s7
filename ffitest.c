@@ -215,6 +215,9 @@ static s7_pointer equality_dax(s7_scheme *sc, s7_pointer args) /* this is the ne
 			 (s7_is_equal(sc, d1->data, d2->data))));
 }
 
+static char *dax_name = NULL;
+static char *make_dax_name(void) {dax_name = strdup("make-dax"); return(dax_name);}
+static void free_dax_name(void)  {free(dax_name); dax_name = NULL;}
 
 static s7_pointer free_dx(s7_scheme *sc, s7_pointer obj)
 {
@@ -1633,7 +1636,8 @@ int main(int argc, char **argv)
   s7_c_type_set_mark(sc, dax_type_tag, mark_dax);
   s7_c_type_set_to_string(sc, dax_type_tag, dax_to_string);
 
-  s7_define_function(sc, "make-dax", make_dax, 2, 0, false, "(make-dax x data) makes a new dax");
+  s7_define_function(sc, make_dax_name(), make_dax, 2, 0, false, "(make-dax x data) makes a new dax");
+  free_dax_name(); /* a test that the name is copied */
   s7_define_typed_function(sc, "dax?", is_dax, 1, 0, false, "(dax? anything) returns #t if its argument is a dax object", 
 			   s7_make_signature(sc, 2, s7_make_symbol(sc, "boolean?"), s7_t(sc)));
   if (s7_cadr(s7_signature(sc, s7_name_to_value(sc, "dax?"))) != s7_t(sc))
@@ -1685,6 +1689,15 @@ int main(int argc, char **argv)
   if (s7_integer(p1) != 32)
     {fprintf(stderr, "%d: %s is not 32?\n", __LINE__, s1 = TO_STR(p1)); free(s1);}
 
+  s7_gc_unprotect_at(sc, gc_loc);
+
+  p = s7_eval_c_string(sc, "(make-dax 1.0 (list 2))");
+  gc_loc = s7_gc_protect(sc, p);
+  if (!s7_is_c_object(p))
+    {fprintf(stderr, "%d: %s is not a c_object?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+  p1 = s7_apply_function(sc, s7_name_to_value(sc, "dax?"), s7_cons(sc, p, s7_nil(sc)));
+  if (p1 != s7_t(sc))
+    {fprintf(stderr, "%d: %s is not a dax c_object?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
   s7_gc_unprotect_at(sc, gc_loc);
 
   s7_define_function(sc, "dx->list", dx_to_list, 1, 0, false, NULL);

@@ -63996,7 +63996,7 @@ static s7_double opt_d_7pid_ssfo(opt_info *o)
 {
   s7_pointer fv = slot_value(q_arg1(o).p);
   return(q_func(o).d_7pid_f(o->sc, fv, integer(slot_value(q_arg2(o).p)),
-				 q_func2(o).d_dd_f(q_arg1(o).d_7pi_f(o->sc, fv, integer(slot_value(q_arg3(o).p))), real(slot_value(q_arg4(o).p)))));
+				 q_func2(o).d_dd_f(q_func1(o).d_7pi_f(o->sc, fv, integer(slot_value(q_arg3(o).p))), real(slot_value(q_arg4(o).p)))));
 }
 
 static s7_double opt_d_7pid_ssfo_fv(opt_info *o)
@@ -64055,7 +64055,7 @@ static bool d_7pid_ssf_combinable(s7_scheme *sc, opt_info *opc)
 	  (q_arg1(opc).p == q_arg2(o1).p))
 	{
 	  q_func2(opc).d_dd_f = q_func(o1).d_dd_f;
-	  q_arg1(opc).d_7pi_f = q_func1(o1).d_7pi_f;
+	  q_func1(opc).d_7pi_f = q_func1(o1).d_7pi_f;
 	  q_arg3(opc).p = q_arg3(o1).p;
 	  q_arg4(opc).p = q_arg1(o1).p;
 	  q_call(opc).fd = opt_d_7pid_ssfo;
@@ -66199,8 +66199,7 @@ static bool p_pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, s7_pointer 
   return_false(sc, expr);
 }
 
-#define ppi_fco_func(o) o->v[4]
-static s7_pointer opt_p_pi_fco(opt_info *o) {return(q_func(o).p_pi_f(o->sc, ppi_fco_func(o).p_p_f(o->sc, slot_value(q_arg1(o).p)), q_arg2(o).i));}
+static s7_pointer opt_p_pi_fco(opt_info *o) {return(q_func(o).p_pi_f(o->sc, q_func1(o).p_p_f(o->sc, slot_value(q_arg1(o).p)), q_arg2(o).i));}
 
 static bool p_pi_fc_combinable(s7_scheme *sc, opt_info *opc)
 {
@@ -66210,7 +66209,7 @@ static bool p_pi_fc_combinable(s7_scheme *sc, opt_info *opc)
       opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fp == opt_p_p_s)
 	{
-	  ppi_fco_func(opc).p_p_f = q_func1(o1).p_p_f;
+	  q_func1(opc).p_p_f = q_func1(o1).p_p_f;
 	  q_arg1(opc).p = q_arg1(o1).p;
 	  q_call(opc).fp = opt_p_pi_fco;
 	  backup_pc(sc);
@@ -84975,7 +84974,6 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 	       ((is_c_function(pp)) && (is_func_definer(pp))) ||
 	       ((is_syntax(pp)) && (is_syntax_definer(pp)))))
 	    return(true);
-      if (i > 10000) {if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: infinite loop for %s\n", __func__, __LINE__, display(tree)); return(true);}
     }
   return(false);
 }
@@ -101714,18 +101712,18 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    110
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    985
+ * index              1016    967    988    987
  * tmock              1145   1042   1031   1033
- * tvect       3408   2464   1669   1457   1481
+ * tvect       3408   2464   1669   1457   1482
  * thook       7651   ----   2030   1731   1744
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
- * s7test             1831   1829   1849   1893
+ * s7test             1831   1829   1849   1913
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   1929
+ * dup                3788   2239   2012   1989
  * tread              2421   2408   2241   2255
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2542
+ * tload                     2404   2506   2607
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624
@@ -101758,7 +101756,7 @@ int main(int argc, char **argv)
  * tform                     9992   9626   9034
  * thash              11.7   9479   9283   9192
  * cb          12.9   11.0   9564   9657   9667
- * tmap-hash                        10.3   10.2
+ * tmap-hash                        10.3   10.2 [do tree??]
  * tgen               11.4   12.1   12.4   12.5
  * tall        15.9   15.6   15.6   15.1   15.1 [opt_d_ddd_fff replaces opt_d_ddd_fff2]
  * timp               24.4   19.6   15.5   15.6
@@ -101772,33 +101770,31 @@ int main(int argc, char **argv)
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
  * q_... need local names (and checks for overwrite?) and regularize! and s7test cases
  *   where expected type known, add T_Slt or whatever in *_ok or in the opt_* func
- *   ca 600 opt* bramches need s7test coverage, valcall slowdowns
+ *   ca 600 opt* branches need s7test coverage, valcall slowdowns
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ; opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
  *    b_7p version of negative? if arg is set!? try more of these cases
- *    fake up fm-v 87... code, also do-let sort map etc, fill in cases like opt_*_7*
+ *    also do-let sort map etc, fill in cases like opt_*_7*
  *    type mixup above to t725
- * free funcname ffitest
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
- * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], do_tree_has_defined loop 11, tmethod?
- * smsg sort bug involving (A 0) and (car A)
+ * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod?
  *
  * old, maybe someday:
- * fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
- * the fx_tree->fx_tree_in etc routes are a mess (redundant and flags get set at pessimal times)
- * use optn pointers for if branches (also on existing cases -- many ops can be removed)
- *   the rec_p1 swap can collapse funcs in oprec_if_a_opla_aq_a and presumably elsewhere
- *   extend oprec_i* and also to oprec_p[air]* where base p is protected but locals need not be?
- *   tc_if_a_z_la et al in check_tc_cond et al need code merge
- *   recur_if_a_a_if_a_a_la_la needs the 3 other choices (true_quits etc) and combined
- *   op_recur_if_a_a_opa_la_laq op_recur_if_a_a_opla_la_laq can use existing if_and_cond blocks, need cond cases
- * see s7-ffi.html 2631 -- needs rewrite!
- *   unsafe: apply-values values sort! apply [maybe because fx* does not protect against values, sc->code change in apply syntax etc]
- *   unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
- *   ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
- *   t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
- * tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- *   there's room for int32_t in cell func
+ *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
+ *   the fx_tree->fx_tree_in etc routes are a mess (redundant and flags get set at pessimal times)
+ *   use optn pointers for if branches (also on existing cases -- many ops can be removed)
+ *     the rec_p1 swap can collapse funcs in oprec_if_a_opla_aq_a and presumably elsewhere
+ *     extend oprec_i* and also to oprec_p[air]* where base p is protected but locals need not be?
+ *     tc_if_a_z_la et al in check_tc_cond et al need code merge
+ *     recur_if_a_a_if_a_a_la_la needs the 3 other choices (true_quits etc) and combined
+ *     op_recur_if_a_a_opa_la_laq op_recur_if_a_a_opla_la_laq can use existing if_and_cond blocks, need cond cases
+ *   see s7-ffi.html 2631 -- needs rewrite!
+ *     unsafe: apply-values values sort! apply [maybe because fx* does not protect against values, sc->code change in apply syntax etc]
+ *     unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
+ *     ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
+ *     t101-5|6|13|16 trouble fx_safe_thunk_a opt_p_pp_ff etc if unsafe->semisafe or safe (see 29-Mar)
+ *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
+ *     there's room for int32_t in cell func
  */
