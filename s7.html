@@ -7124,8 +7124,6 @@ bench s7 all
 </pre>
 
 <p>
-The benchmark compiler.scm assumes that small
-integers can be compared with eq? (via assq), which is incorrect.
 pi.scm and chudnovsky.scm need the gmp version of s7.
 As of 24-Oct-23, s7 treats '&lt;&gt; as (#_quote &lt;&gt;) so dynamic.scm doesn't run, and peval.scm gets the wrong result,
 but (set! (*7s* 'symbol-quote?) #t) fixes this problem.

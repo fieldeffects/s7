@@ -2169,473 +2169,6 @@ void block_init(s7_scheme *sc)
     (define (opt-dvf) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-v-func b))))
     (test (opt-dvf) 1.0))
 
-  ;; optimizer coverage
-  (test (d-vd-func (block 2.0) 1.0) 3.0)
-  (let ((b (block 1.0))
-        (bb (block 2.0))
-        (one 1.0)
-        (two 2.0))
-    (define (opt-dvdf) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b 2.0))))                          ; opt_d_vd_c
-    (test (opt-dvdf) 3.0)
-    (define (opt-dvdf-1) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b two))))                        ; opt_d_vd_s
-    (test (opt-dvdf-1) 3.0)
-    (define (opt-dvdf-2) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 1.0)))))                ; opt_d_vd_f
-    (test (opt-dvdf-2) 3.0)
-    (define (opt-dvdf-3) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 one)))))                ; opt_d_vd_o3
-    (test (opt-dvdf-3) 3.0)
-    (define (opt-dvdf-4) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (bb 0)))))                     ; opt_d_vc_f
-    (test (opt-dvdf-4) 3.0)
-    (define (opt-dvdf-5) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb one)))))         ; opt_d_vd_o2
-    (let-temporarily (((*s7* 'equivalent-float-epsilon) 1e-12))
-      (test (equivalent? (opt-dvdf-5) 4.0) #t))
-    (define (opt-dvdf-6) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb (+ one one)))))) ; opt_d_vd_ff
-    (test (opt-dvdf-6) 5.0)
-    (define (opt-dvdf-7) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (* two (+ one one))))))        ; opt_d_vd_o1_mul
-    (test (opt-dvdf-7) 5.0)
-    (define (opt-dvdf-8) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ two (+ one one))))))        ; opt_d_vd_o1
-    (test (opt-dvdf-8) 5.0)
-    (define (opt-dvdf-9) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-v-func b)))))               ; opt_d_vd_o
-    (test (opt-dvdf-9) 2.0)
-    (define (f1) (let ((b (block 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-v-func b)))))             ; opt_d_v
-    (test (f1) 2.0)
-    (define (f2) (let ((b (block 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-vdd-func b 1.0 3.0)))))   ; opt_d_vdd_ff
-    (test (f2) 6.0)
-    (define (f1) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-vid-func b i (+ x 1.0))))))  ; opt_d_vid_ssf
-    (test (f1) 5.0) ; x=b[0]+0+1: 2, then x=b[1]+2+1: 5
-    (define (f2)
-      (let ((locsig d-vid-func)
-  	    (env d-v-func)
-  	    (oscil d-vd-func)
-  	    (polywave d-vd-func)
-  	    (vib 1.0)
-  	    (ampf (block 1.0))
-  	    (locs (block 1.0 2.0 3.0))
-  	    (carrier (block 4.0))
-  	    (indf1 (block 5.0))
-  	    (fmosc1 (block 6.0))
-  	    (x 0.0))
-        (do ((i 0 (+ i 1))) ((= i 2) x)
-  	  (set! x (locsig locs i (* (env ampf) (oscil carrier (+ vib (* (env indf1) (polywave fmosc1 vib))))))))))
-    (test (f2) 42.0)) ; opt_fmv
-
-(let ()
-  (define (f1) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 4.0))))                                    ; opt_d_dd_cc
-  (test (f1) 12.0)
-  (define (f1a) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 4.0))))                              ; opt_d_7dd_cc
-  (test (f1a) 3.0)
-  (define (f2) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 y)))))                      ; opt_d_dd_cs
-  (test (f2) 15.0)
-  (define (f2a) (let ((y 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 y)))))                ; opt_d_7dd_cs
-  (test (f2a) 1.0)
-  (define (f3) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* y 4.0)))))                      ; opt_d_dd_sc
-  (test (f3) 20.0)
-  (define (f3a) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder y 4.0)))))             ; opt_d_7dd_sc
-  (test (f3a) 1.0)
-  (define (f4) (let ((y 5.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* y z)))))                ; opt_d_dd_ss_mul
-  (test (f4) 10.0)
-  (define (f5) (let ((y 5.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ y z)))))                ; opt_d_dd_ss_add
-  (test (f5) 7.0)
-  (define (f6) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo y z)))))           ; opt_d_7dd_ss
-  (test (f6) 0.0)
-  (define (f7) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- y z)))))                ; opt_d_dd_ss
-  (test (f7) 4.0)
-  (define (f8) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ 1.0 (+ z 3.0))))))      ; opt_d_dd_cf
-  (test (f8) 6.0)
-  (define (f8a) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 10.0 (+ z 3.0)))))) ; opt_d_7dd_cf
-  (test (f8a) 0.0)
-  (define (f9) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* z 3.0) 1.0)))))      ; opt_d_dd_fc_add
-  (test (f9) 7.0)
-  (define (f10) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ z 3.0) 1.0)))))     ; opt_d_dd_fc
-  (test (f10) 5.0)
-  (define (f10a) (let ((y 6.0) (z 20.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (/ (+ z 3.0) 2.0)))))   ; opt_d_7dd_fc
-  (test (f10a) 11.5)
-  (define (f11) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo y (+ z 3.0))))))  ; opt_d_7dd_sf
-  (test (f11) 1.0)
-  (define (f12) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 1.0 (+ z 3.0))))))     ; opt_d_dd_1f_subtract
-  (test (f12) -4.0)
-  (define (f13) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (random 3.0) 1.0)))))  ; opt_subtract_random_f_f
-  (test (< -1.0 (f13) 2.0) #t)
-  (define (f14) (let ((z #r(1.0 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 1) x) (do ((j 0 (+ j 1))) ((= j 2)) (set! x (+ (z j) 1.0)))))) ; opt_d_dd_fc_fvref_add
-  (test (f14) 3.0)
-  (define (f15) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (* z 3.0) 1.0)))))     ; opt_d_dd_fc_subtract
-  (test (f15) 5.0)
-  (define (f16) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (max z (+ z 3.0))))))     ; opt_d_dd_sf
-  (test (f16) 5.0)
-  (define (f17) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ z (+ z 3.0))))))       ; opt_d_dd_sf_add
-  (test (f17) 7.0)
-  (define (f18) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- z (+ z 3.0))))))       ; opt_d_dd_sf_sub
-  (test (f18) -3.0)
-  (define (f19) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* z (+ z 3.0))))))       ; opt_d_dd_sf_mul
-  (test (f19) 10.0)
-  (define (f20) (let ((wr 2.0) (j 1) (rl #r2d((1.0 2.0) (3.0 4.0))))
-		  (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* wr (float-vector-ref rl 0 j))))))           ; opt_d_dd_sf_mul_fvref (tbig)
-  (test (f20) 4.0)
-  (define (f21) (let ((b (block 1.0 2.0)) (y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (block-ref b i) y))))) ; opt_d_dd_fso
-  (test (f21) 6.0)
-  (define (f22) (let ((b (block 1.0 2.0)) (y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo (block-ref b i) y))))) ; opt_d_7dd_fso
-  (test (f22) 2.0)
-  (define (f23) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ y 1) (- y 1))))))           ; opt_d_dd_ff_mul
-  (test (f23) 8.0)
-  (define (f24) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (+ y 1) (- y 1))))))           ; opt_d_dd_ff_sub
-  (test (f24) 2.0)
-  (define (f24) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (+ y 1) (- y 1))))))           ; opt_d_dd_ff_add
-  (test (f24) 6.0)
-  (define (f25) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (+ y 1.0) (* (+ y 2.0) (+ y 1.0))))))) ; opt_d_dd_ff_add_mul
-  (test (f25) 24.0)
-  (define (f26) (let ((y 3.0) (rl #r(1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* y 2.0) (float-vector-ref rl (+ i 1))))))) ; opt_d_dd_ff_add_fv_ref
-  (test (f26) 9.0)
-  (define (f27) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo (+ y 1.0) (+ z 3.0)))))) ; opt_d_7dd_ff
-  (test (f27) 2.0)
-  (define (f28) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (max (+ y 1.0) (+ z 3.0)))))) ; opt_d_dd_ff
-  (test (f28) 7.0)
-  (define (f29) (let ((b (block 1.0 2.0 3.0)) (x1 2.0) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* (block-ref b i) x1) (* (block-ref b j) x1)))))) ; opt_d_dd_fff
-  (test (f29) 6.0)
-  (define (f30) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 2.0 (+ (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_o2
-  (test (f30) 4.0)
-  (define (f31) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-v-func b)))))) ; opt_d_dd_ff_mul2
-  (test (f31) 1.0)
-  (define (f32) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_o4
-  (test (f32) 3.0)
-  (define (f33) (let ((b (block 1.0 2.0 3.0)) (x1 2.0) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* x1 (block-ref b i)) (* x1 (block-ref b j)))))))
-  (test (f33) 6.0) ; opt_d_dd_fff_rev
-  (define (f34) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (* (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_o1
-  (test (f34) 2.0)
-  (define (f35) (let ((fv #r(2.0 3.0 4.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (fv i) (/ (fv i) (+ i (fv i)))))))) ; opt_d_7dd_ff_add_div
-  (test (f35) 3.75)
-  (define (f36) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-vd-func b x)))))) ; opt_d_dd_ff_o3
-  (test (f36) 12.0)
-  (define (f37) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 (d-v-func b)))))) ; opt_d_dd_cfo
-  (test (f37) 6.0)
-  (define (f38) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 (d-vd-func b x)))))) ; opt_d_dd_cfo1
-  (test (f38) 24.0)
-  (define (f39) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 (d-v-func b)))))) ; opt_d_7dd_cfo
-  (test (f39) 1.0)
-  (define (f40) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 (d-vd-func b x)))))) ; opt_d_7dd_cfo1
-  (test (f40) 0.0)
-  (define (f41) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (* (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_mul1
-  (test (f41) 1.0)
-  (define (f42) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_mul4
-  (test (f42) 2.0)
-  (define (f43) (let ((fv #r2d((1.0 2.0 3.0) (3.0 4.0 5.0))) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (do ((j 0 (+ j 1))) ((= j 2)) (set! x (* (fv i j) (fv i j)))))))
-  (test (f43) 16.0)) ; opt_d_dd_ff_mul_sss_unchecked
-
-  (let ()
-    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 3))))                               ; opt_i_c
-    (test (f1) -3)
-    (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (lognot -3))))                         ; opt_i_i_c
-    (test (f2) 2)
-    (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random -1))))                         ; opt_i_7i_c
-    (test (f3) 0)
-    (define (f4) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs val)))))          ; opt_i_i_s_abs
-    (test (f4) 3)
-    (define (f5) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- val)))))            ; opt_i_i_s
-    (test (f5) 3)
-    (define (f6) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random val)))))       ; opt_i_7i_s_rand
-    (test (f6) 0)
-    ;; there's no built-in func for opt_i_7i_s?
-    (define (f7) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs (+ val 2))))))    ; opt_i_i_f_abs
-    (test (f7) 1)
-    (define (f8) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (abs val))))))      ; opt_i_i_f
-    (test (f8) -1)
-    (define (f9) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random (+ val 2)))))) ; opt_i_7i_f
-    (test (f9) 0)
-    (define (f10) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round 3.1))))                        ; opt_i_d_c
-    (test (f10) 3)
-    (define (f11) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round val)))))      ; opt_i_d_s
-    (test (f11) 3)
-    (define (f12) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round (+ val 1)))))) ; opt_i_7d_f
-    (test (f12) 4)
-    (define (f13) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (char->integer #\a))))                ; opt_i_7p_f_cint
-    (test (f13) 97)
-    (define (f14) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (numerator 3/4))))                    ; opt_i_7p_f
-    (test (f14) 3))
-
-  (let () ; i_pi/i_7pi are not in s7.h so opt_i_7pi_ss can't be tested or hit?
-    (define (f1) (let ((v #i(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i))))) ; opt_i_pi_ss_ivref
-    (test (f1) 2) 
-    (define (f2) (let ((v #u(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (byte-vector-ref v i))))) ; opt_i_pi_ss_bvref
-    (test (f2) 2)
-    (define (f3) (let ((v #i(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v (+ i 1 -1)))))) ; opt_i_7pi_sf
-    (test (f3) 2)
-    (define (f4 v) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i)))) ; opt_i_pi_ss_ivref
-    (test (let ((v #i(1 2 3))) (f4 v)) 2) 
-    (define (f5) (do ((x 0) (v #i(1 2 3)) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i)))) ; opt_i_pi_ss_ivref
-    (test (f5) 2))
-
-  (let ()
-    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 1)))) ; opt_i_ii_cc
-    (test (f1) 1)
-    (define (f2) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 one))))) ; opt_i_ii_cs
-    (test (f2) 1)
-    (define (f3) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 one))))) ; opt_i_ii_cs
-    (test (f3) 1)
-    (define (f4) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3 one))))) ; opt_i_ii_cs_mul
-    (test (f4) 3)
-    (define (f5) (let ((one 1) (v #(3 4 5 6))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (v (+ one 1)))))) ; opt_i_ii_sc_add -- why the v?
-    (test (f5) 5)
-    (define (f6) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- one 3))))) ; opt_i_ii_sc_sub
-    (test (f6) -2)
-    (define (f7) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand one 3))))) ; opt_i_ii_sc
-    (test (f7) 1)
-    (define (f8) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand one one))))) ; opt_i_ii_ss
-    (test (f8) 1)
-    (define (f9) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one one))))) ; opt_i_ii_ss_add
-    (test (f9) 2)
-    (define (f10) (let ((one 1)) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (list (+ one one)))))) ; opt_p_ii_ss_add
-    (test (f10) '(2))
-    (define (f11) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ 1 (floor one)))))) ; opt_i_ii_cf
-    (test (f11) 2)
-    (define (f12) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 2 (logand -1 one)))))) ; opt_i_ii_cf_mul
-    (test (f12) 2)
-    (define (f13) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logior one (logand -1 one)))))) ; opt_i_ii_sf
-    (test (f13) 1)
-    (define (f14) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one (logand -1 one)))))) ; opt_i_ii_sf_add
-    (test (f14) 2)
-    (define (f15) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand (- one 2) 1))))) ; opt_i_ii_fc
-    (test (f15) 1)
-    (define (f16) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* one 2) 1))))) ; opt_i_ii_fc_add
-    (test (f16) 3)
-    (define (f17) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ one 2) 2))))) ; opt_i_ii_fc_mul
-    (test (f17) 6)
-    (define (f18) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ one 2) (+ 2 one)))))) ; opt_i_ii_ff
-    (test (f18) 9)
-    (define (f19) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash (+ one 2) (+ 2 one)))))) ; opt_i_7ii_ff
-    (test (f19) 24)
-    (define (f20) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash 1 3))))) ; opt_i_7ii_cc
-    (test (f20) 8)
-    (define (f21) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash 3 one))))) ; opt_i_7ii_cs
-    (test (f21) 6)
-    (define (f22) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder one 3))))) ; opt_i_ii_sc -> remainder_i_ii_unnchecked
-    (test (f22) 1)
-    (define (f22a) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 3))))) ; opt_i_ii_sc again
-    (test (f22a) 8)
-    (define (f22b) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 65))))) ; opt_i_7ii_sc
-    (test (f22b) 'error)
-    (define (f23) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder one three))))) ; opt_i_7ii_ss
-    (test (f23) 1)
-    (define (f24) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder 21 (+ one three)))))) ; opt_i_7ii_cf
-    (test (f24) 1)
-    (define (f25) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder three (+ one three)))))) ; opt_i_7ii_sf
-    (test (f25) 3)
-    (define (f26) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (quotient (+ one 5) (+ 2 one)))))) ; opt_i_7ii_ff_quo
-    (test (f26) 2)
-    (define (f27) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash (- one 2) 1))))) ; opt_i_7ii_fc
-    (test (f27) -2)
-    (define (f28) (let ((one 1) (v #i(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (set! (v i) (+ (v i) 1))))) ; opt_i_ii_fco_ivref_add
-    (test (f28) 3)
-    (define (f29) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one 2 (+ one 2)))))) ; opt_i_iii_fff
-    (test (f29) 6))
-
-  (let ()
-    (define (f1) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i i))))) ; opt_i_pii_sss_ivref_unchecked
-    (test (f1) 5)
-    (define (f2) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v 0 (max 1 i)))))) ; opt_i_7pii_sff
-    (test (f2) 2)
-    (define (f3) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i 0))))) ; opt_i_7pii_ssf
-    (test (f3) 4)
-    (define (f4) (let ((v #i(1 2 3 4 5))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-set! v 0 (floor (sqrt i))))))) ; opt_i_7pii_sif
-    (test (f4) 1)
-    (define (f5) (let ((v #i(1 2 3 4 5))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-set! v i 0))))) ; opt_i_7pii_ssc
-    (test (f5) 0)
-    (define (f6)
-      (let ((sum 0) (v #u2d((1 2 3) (4 5 6) (7 8 9))))
-        (do ((k 0 (+ k 1)))
-  	    ((= k 1) sum)
-  	  (do ((i 0 (+ i 1))) ((= i 2))
-  	    (set! sum (+ sum (byte-vector-ref v k i)))))))
-    (test (f6) 3)) ; opt_i_7pii_sss
-
-  (let ()
-    (define (f1) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (if x 1 2)))) ; opt_b_s
-    (test (f1) 1)
-    (define (f2) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? x) 1 2)))) ; opt_b_i_s 9even? sig is (boolean intefer?)
-    (test (f2) 1)
-    (define (f3) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? (- x)) 1 2)))) ; opt_b_i_f
-    (test (f3) 1)
-    (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1.0 2.0)))) ; opt_b_d_s (negative? sig is (boolean? real?)
-    (test (f4) 2.0)
-    (define (f5) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? (- x)) 1.0 2.0)))) ; opt_b_d_f
-    (test (f5) 1.0)
-    (define (f6) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) #\b #\c)))) ; opt_b_p_s (integer? sig is (boolean? #t)
-    (test (f6) #\c)
-    (define (f7) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? (integer->char x)) 96 97)))) ; opt_b_p_f
-    (test (f7) 97)
-    (define (f8) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (constant? x) 96 97)))) ; opt_b_7p_s
-    (test (f8) 96)
-    (define (f9) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not x) 96 97)))) ; opt_b_7p_s_not
-    (test (f9) 97)
-    (define (f10) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (integer? x)) 96 97)))) ; opt_b_7p_f
-    (test (f10) 97)
-    (define (f11) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (positive? x) 1.0 2.0)))) ; opt_b_d_s_is_positive
-    (test (f11) 1.0)
-    (define (f12) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) 1 2)))) ; opt_b_p_s_is_integer
-    (test (f12) 1)
-    (define (f13) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (pair? x) 1 2)))) ; opt_b_p_s_is_pair
-    (test (f13) 2)
-    (define (f14) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (string? (string x)) #\b #\c)))) ; opt_b_p_f_is_string
-    (test (f14) #\b)
-    (define (f15) (do ((x 3) (iter (make-iterator "asd")) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (iterator-at-end? iter) 1 2)))) ; opt_b_7p_s_iter_at_end
-    (test (f15) 2)
-    (define (f16) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (+ x 1)) 96 97)))) ; opt_b_7p_f_not
-    (test (f16) 97)
-    (define (f17) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (zero? (modulo x 3)) 1 2)))) ; opt_zero_mod
-    (test (f17) 2))
-
-  (let ()
-    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i)))) ; opt_when_p_1
-    (test (f1) 1)
-    (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_when_p2
-    (test (f2) 3)
-    (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))))) ; opt_when_p
-    (test (f3) 1)
-    (define (f4) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x i)))) ; opt_unless_p_1
-    (test (f4) 1)
-    (define (f5) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_unless_p
-    (test (f5) 3)
-    (define (f6) 
-      (do ((x 0) (i 0 (+ i 1)))
-  	  ((= i 3) x)
-        (when (< i 2) 
-  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
-  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
-  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
-  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
-  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i)))))
-    (test (f6) 5))
-  
-  (let ()
-    (define (f1) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ 1.0 2.0) (+ 3.0 4.0) (+ 5.0 6.0))))) ; opt_d_ddd_fff
-    (test (f1) 231.0)
-    (define (f2) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x x x)))) ; opt_d_ddd_sss
-    (test (f2) 512.0)
-    (define (f3) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x x (- x 1.0))))) ; opt_d_ddd_ssf
-    (test (f3) 48.0)
-    (define (f4) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x (+ x 1.0) (- x 1.0))))) ; opt_d_ddd_sff
-    (test (f4) 210.0)
-    (define (f5) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* i i x)))) ; opt_d_ddd_fff_mul
-    (test (f5) 8.0)
-    (define (f6) (let ((b (block 2.0))) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* (d-v-func b) (d-v-func b) (d-v-func b)))))) ; opt_d_ddd_fff1
-    (test (f6) 8.0)
-    (define (f7) (let ((b (block 2.0))) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* (d-v-func b) (d-v-func b) x))))) ; opt_d_ddd_fff2
-    (test (f7) 32.0)
-    (define (f8) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ 1.0 2.0) (+ 3.0 4.0) (+ 5.0 6.0) (+ 7.0 8.0))))) ; opt_d_dddd_ffff
-    (test (f8) 3465.0)
-    (define (f9) (let ((b #r(1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs (float-vector-ref b i)))))) ; opt_abs_d_ss_fvref
-    (test (f9) 2.0)
-    (define (f10) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b i))))) ; opt_d_7pi_ss
-    (test (f10) 2.0)
-    (define (f11) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b 0))))) ; opt_d_7pi_sc
-    (test (f11) 1.0)
-    (define (f12) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b (+ i 1)))))) ; opt_d_7pi_sf
-    (test (f12) 3.0)
-    (define (f13) (let ((b #r(1.0 2.0 3.0 4.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (float-vector-ref b i))))) ; opt_d_7pi_ss_fvref_direct
-    (test (f13) 2.0)
-    (define (f14)
-      (let ((b #r(1.0 2.0 3.0))) 
-        (do ((x 0.0) (i 0 (+ i 1))) ((= i 20) x)
-  	  (when (< i 3) (set! x (float-vector-ref b i)))))) ; opt_d_7pi_ss_fvref
-    (test (f14) 3.0)
-    ;; opt_d_7pi_ff in tbig (the blocks section) but it's hard to hit
-    )
-
-  (let ()
-    (define (f1) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (j 0) (i 0 (+ i 1))) ((= i 2) x) (set! j i) (set! x (fv j j))))) ; opt_d_7pii_sss
-    (test (f1) 5.0)
-    (define (f2) (let ((fv #r2d((1.0 2.0 3.0) (4.0 5.0 6.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv 0 i))))) ; opt_d_7pii_scs
-    (test (f2) 2.0)
-    (define (f3) (let ((fv #r2d((1.0 2.0 3.0 7.0) (4.0 5.0 6.0 8.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv (+ i 1 -1) (+ i 1)))))) ; opt_d_7pii_sff
-    (test (f3) 6.0)
-    (define (f4) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv i i))))) ; opt_d_7pii_sss_unchecked
-    (test (f4) 5.0))
-
-  (let ()
-    (define (f1) (let ((v #r(1 2 3 4 5))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (v 0))))) ; opt_d_7pid_ssf
-    (test (f1) 1.0)
-    (define (f2) (let ((v #r(1 2 3 4 5)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i one)))) ; opt_d_7pid_sss
-    (test (f2) 1.0)
-    (define (f3) (let ((v #r(1 2 3 4 5)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v (+ i 1) (+ 1.0 one))))) ; opt_d_7pid_sff_fvset
-    (test (f3) 2.0)
-    (define (f4) (let ((v #r(1 2 3 4 5)) (b (block 1.0 2.0))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (d-v-func b))))) ; opt_d_7pid_sso
-    (test (f4) 1.0)
-    (define (f5) (let ((v #r(1 2 3 4 5)) (one 1)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (float-vector-ref v one))))) ; opt_d_7pid_ss_ss
-    (test (f5) 2.0)
-    (define (f6) (let ((v (block 1 2 3 4)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (block-set! v (- (+ i 1) 1) (* 3.0 2.0))))) ; opt_d_7pid_sff
-    (test (f6) 6.0)
-    (define (f7)
-      (let ((b (make-block 10))
-	    (b1 (make-block 10)))
-	(do ((i 0 (+ i 1)))
-	    ((= i 3) (b 0))
-	  (do ((j 0 (+ j 1)))
-	      ((= j 3))
-	    (set! (b1 j) (b j))))))
-    (test (f7) 0.0)  ; opt_d_7pid_ssf_nr
-    (define (f8) (let ((v (float-vector 1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 3) (v 0)) (set! (v i) 2.0)))) ; opt_d_7pid_ssc
-    (test (f8) 2.0)
-    (define (f9)
-      (do ((env (make-float-vector 8))
-	   (i 0 (+ i 2)))
-	  ((= i 8))
-	(set! (env i) i) (set! (env (+ i 1)) (+ 0.1 (random 1.0)))))
-    (test (f9) #t) ; opt_d_7pid_sff_fvset
-    
-    (define (float-vector-fft rl im n dir)
-      (let ((tempr 0.0) (tempi 0.0) (m 0) (j 0) (ipw (floor (log n 2))) (prev 1) (wtemp 0.0) (wpr 0.0) (wpi 0.0) (wr 0.0) (wi 0.0) (mmax 2) (pw (/ n 2)) (end 0) (theta (* pi dir)))
-	(do ((i 0 (+ i 1)))
-	    ((= i n))
-	  (when (> j i)
-	    (set! tempr (float-vector-ref rl j))
-	    (set! tempi (float-vector-ref im j))
-	    (float-vector-set! rl j (float-vector-ref rl i))
-	    (float-vector-set! im j (float-vector-ref im i))
-	    (float-vector-set! rl i tempr)
-	    (float-vector-set! im i tempi))
-	  (set! m (quotient n 2))
-	  (do () 
-	      ((not (<= 2 m j)))
-	    (set! j (- j m))
-	    (set! m (quotient m 2)))
-	  (set! j (+ j m)))
-	(do ((lg 0 (+ lg 1)))
-	    ((= lg ipw))
-	  (set! wpr (cos theta))
-	  (set! wpi (sin theta))
-	  (set! wr 1.0)
-	  (set! wi 0.0)
-	  (do ((ii 0 (+ ii 1)))
-	      ((= ii prev))
-	    (set! j (+ ii prev))
-	    (set! end (+ ii (* pw mmax)))
-	    (do ((i ii (+ i mmax)))
-		((= i end))
-	      (set! tempr (- (* wr (float-vector-ref rl j)) (* wi (float-vector-ref im j))))
-	      (set! tempi (+ (* wr (float-vector-ref im j)) (* wi (float-vector-ref rl j))))
-	      (float-vector-set! rl j (- (float-vector-ref rl i) tempr))
-	      (float-vector-set! rl i (+ (float-vector-ref rl i) tempr))
-	      (float-vector-set! im j (- (float-vector-ref im i) tempi))
-	      (float-vector-set! im i (+ (float-vector-ref im i) tempi))
-	      (set! j (+ j mmax)))
-	    (set! wtemp wr)
-	    (set! wr (- (* wr wpr) (* wi wpi)))
-	    (set! wi (+ (* wi wpr) (* wtemp wpi))))
-	  (set! prev mmax)
-	  (set! mmax (* mmax 2))
-	  (set! pw (quotient pw 2))
-	  (set! theta (* theta 0.5)))
-	rl))
-    
-    (define (float-vector-test)  ; opt_d_7pid_ssfo opt_d_7pid_ssfo_fv_add_nr opt_d_7pid_ssfo_fv_sub_nr
-      (let ((fvr (make-float-vector 16))
-	    (fvi (make-float-vector 16 0.0))
-	    (scl (/ (* 8.0 pi) 16)))
-	(do ((i 0 (+ i 1))
-	     (x 0.0 (+ x scl)))
-	    ((= i 16))
-	  (float-vector-set! fvr i (sin x)))
-	(float-vector-fft fvr fvi 16 1)))
-    
-    (float-vector-test)) ; how to get opt_d_7pid_ssfo_fv?
-
   (test (unsafe-blocks) (list 4 1))
   (test (unsafe-blocks :frequency 2) (list 2 1))
   (test (unsafe-blocks :scaler 3 :frequency 2) (list 2 3))
@@ -33180,6 +32713,504 @@ in s7:
 	  lst
 	  (loop (+ i 1) (cons i lst))))) ; ok in all cases because everything is int-optimized
   (test (f9) '(3 2 1 0))
+)
+
+  ;; optimizer coverage
+(when  with-block
+  (test (d-vd-func (block 2.0) 1.0) 3.0)
+  (let ((b (block 1.0))
+        (bb (block 2.0))
+        (one 1.0)
+        (two 2.0))
+    (define (opt-dvdf) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b 2.0))))                          ; opt_d_vd_c
+    (test (opt-dvdf) 3.0)
+    (define (opt-dvdf-1) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b two))))                        ; opt_d_vd_s
+    (test (opt-dvdf-1) 3.0)
+    (define (opt-dvdf-2) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 1.0)))))                ; opt_d_vd_f
+    (test (opt-dvdf-2) 3.0)
+    (define (opt-dvdf-3) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ 1.0 one)))))                ; opt_d_vd_o3
+    (test (opt-dvdf-3) 3.0)
+    (define (opt-dvdf-4) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (bb 0)))))                     ; opt_d_vc_f
+    (test (opt-dvdf-4) 3.0)
+    (define (opt-dvdf-5) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb one)))))         ; opt_d_vd_o2
+    (let-temporarily (((*s7* 'equivalent-float-epsilon) 1e-12))
+      (test (equivalent? (opt-dvdf-5) 4.0) #t))
+    (define (opt-dvdf-6) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-vd-func bb (+ one one)))))) ; opt_d_vd_ff
+    (test (opt-dvdf-6) 5.0)
+    (define (opt-dvdf-7) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (* two (+ one one))))))        ; opt_d_vd_o1_mul
+    (test (opt-dvdf-7) 5.0)
+    (define (opt-dvdf-8) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (+ two (+ one one))))))        ; opt_d_vd_o1
+    (test (opt-dvdf-8) 5.0)
+    (define (opt-dvdf-9) (do ((i 0 (+ i 1)) (x 0.0)) ((= i 2) x) (set! x (d-vd-func b (d-v-func b)))))               ; opt_d_vd_o
+    (test (opt-dvdf-9) 2.0)
+    (define (f1) (let ((b (block 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-v-func b)))))             ; opt_d_v
+    (test (f1) 2.0)
+    (define (f2) (let ((b (block 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-vdd-func b 1.0 3.0)))))   ; opt_d_vdd_ff
+    (test (f2) 6.0)
+    (define (f1) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (d-vid-func b i (+ x 1.0))))))  ; opt_d_vid_ssf
+    (test (f1) 5.0) ; x=b[0]+0+1: 2, then x=b[1]+2+1: 5
+    (define (f2)
+      (let ((locsig d-vid-func)
+  	    (env d-v-func)
+  	    (oscil d-vd-func)
+  	    (polywave d-vd-func)
+  	    (vib 1.0)
+  	    (ampf (block 1.0))
+  	    (locs (block 1.0 2.0 3.0))
+  	    (carrier (block 4.0))
+  	    (indf1 (block 5.0))
+  	    (fmosc1 (block 6.0))
+  	    (x 0.0))
+        (do ((i 0 (+ i 1))) ((= i 2) x)
+  	  (set! x (locsig locs i (* (env ampf) (oscil carrier (+ vib (* (env indf1) (polywave fmosc1 vib))))))))))
+    (test (f2) 42.0)) ; opt_fmv
+
+(let ()
+  (define (f1) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 4.0))))                                    ; opt_d_dd_cc
+  (test (f1) 12.0)
+  (define (f1a) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 4.0))))                              ; opt_d_7dd_cc
+  (test (f1a) 3.0)
+  (define (f2) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 y)))))                      ; opt_d_dd_cs
+  (test (f2) 15.0)
+  (define (f2a) (let ((y 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 y)))))                ; opt_d_7dd_cs
+  (test (f2a) 1.0)
+  (define (f3) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* y 4.0)))))                      ; opt_d_dd_sc
+  (test (f3) 20.0)
+  (define (f3a) (let ((y 5.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder y 4.0)))))             ; opt_d_7dd_sc
+  (test (f3a) 1.0)
+  (define (f4) (let ((y 5.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* y z)))))                ; opt_d_dd_ss_mul
+  (test (f4) 10.0)
+  (define (f5) (let ((y 5.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ y z)))))                ; opt_d_dd_ss_add
+  (test (f5) 7.0)
+  (define (f6) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo y z)))))           ; opt_d_7dd_ss
+  (test (f6) 0.0)
+  (define (f7) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- y z)))))                ; opt_d_dd_ss
+  (test (f7) 4.0)
+  (define (f8) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ 1.0 (+ z 3.0))))))      ; opt_d_dd_cf
+  (test (f8) 6.0)
+  (define (f8a) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 10.0 (+ z 3.0)))))) ; opt_d_7dd_cf
+  (test (f8a) 0.0)
+  (define (f9) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* z 3.0) 1.0)))))      ; opt_d_dd_fc_add
+  (test (f9) 7.0)
+  (define (f10) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ z 3.0) 1.0)))))     ; opt_d_dd_fc
+  (test (f10) 5.0)
+  (define (f10a) (let ((y 6.0) (z 20.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (/ (+ z 3.0) 2.0)))))   ; opt_d_7dd_fc
+  (test (f10a) 11.5)
+  (define (f11) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo y (+ z 3.0))))))  ; opt_d_7dd_sf
+  (test (f11) 1.0)
+  (define (f12) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 1.0 (+ z 3.0))))))     ; opt_d_dd_1f_subtract
+  (test (f12) -4.0)
+  (define (f13) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (random 3.0) 1.0)))))  ; opt_subtract_random_f_f
+  (test (< -1.0 (f13) 2.0) #t)
+  (define (f14) (let ((z #r(1.0 2.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 1) x) (do ((j 0 (+ j 1))) ((= j 2)) (set! x (+ (z j) 1.0)))))) ; opt_d_dd_fc_fvref_add
+  (test (f14) 3.0)
+  (define (f15) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (* z 3.0) 1.0)))))     ; opt_d_dd_fc_subtract
+  (test (f15) 5.0)
+  (define (f16) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (max z (+ z 3.0))))))     ; opt_d_dd_sf
+  (test (f16) 5.0)
+  (define (f17) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ z (+ z 3.0))))))       ; opt_d_dd_sf_add
+  (test (f17) 7.0)
+  (define (f18) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- z (+ z 3.0))))))       ; opt_d_dd_sf_sub
+  (test (f18) -3.0)
+  (define (f19) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* z (+ z 3.0))))))       ; opt_d_dd_sf_mul
+  (test (f19) 10.0)
+  (define (f20) (let ((wr 2.0) (j 1) (rl #r2d((1.0 2.0) (3.0 4.0))))
+		  (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* wr (float-vector-ref rl 0 j))))))           ; opt_d_dd_sf_mul_fvref (tbig)
+  (test (f20) 4.0)
+  (define (f21) (let ((b (block 1.0 2.0)) (y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (block-ref b i) y))))) ; opt_d_dd_fso
+  (test (f21) 6.0)
+  (define (f22) (let ((b (block 1.0 2.0)) (y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo (block-ref b i) y))))) ; opt_d_7dd_fso
+  (test (f22) 2.0)
+  (define (f23) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ y 1) (- y 1))))))           ; opt_d_dd_ff_mul
+  (test (f23) 8.0)
+  (define (f24) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (+ y 1) (- y 1))))))           ; opt_d_dd_ff_sub
+  (test (f24) 2.0)
+  (define (f24) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (+ y 1) (- y 1))))))           ; opt_d_dd_ff_add
+  (test (f24) 6.0)
+  (define (f25) (let ((y 3.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (+ y 1.0) (* (+ y 2.0) (+ y 1.0))))))) ; opt_d_dd_ff_add_mul
+  (test (f25) 24.0)
+  (define (f26) (let ((y 3.0) (rl #r(1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* y 2.0) (float-vector-ref rl (+ i 1))))))) ; opt_d_dd_ff_add_fv_ref
+  (test (f26) 9.0)
+  (define (f27) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo (+ y 1.0) (+ z 3.0)))))) ; opt_d_7dd_ff
+  (test (f27) 2.0)
+  (define (f28) (let ((y 6.0) (z 2.0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (max (+ y 1.0) (+ z 3.0)))))) ; opt_d_dd_ff
+  (test (f28) 7.0)
+  (define (f29) (let ((b (block 1.0 2.0 3.0)) (x1 2.0) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* (block-ref b i) x1) (* (block-ref b j) x1)))))) ; opt_d_dd_fff
+  (test (f29) 6.0)
+  (define (f30) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 2.0 (+ (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_o2
+  (test (f30) 4.0)
+  (define (f31) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-v-func b)))))) ; opt_d_dd_ff_mul2
+  (test (f31) 1.0)
+  (define (f32) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_o4
+  (test (f32) 3.0)
+  (define (f33) (let ((b (block 1.0 2.0 3.0)) (x1 2.0) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* x1 (block-ref b i)) (* x1 (block-ref b j)))))))
+  (test (f33) 6.0) ; opt_d_dd_fff_rev
+  (define (f34) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (d-v-func b) (* (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_o1
+  (test (f34) 2.0)
+  (define (f35) (let ((fv #r(2.0 3.0 4.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (fv i) (/ (fv i) (+ i (fv i)))))))) ; opt_d_7dd_ff_add_div
+  (test (f35) 3.75)
+  (define (f36) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-vd-func b x)))))) ; opt_d_dd_ff_o3
+  (test (f36) 12.0)
+  (define (f37) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 (d-v-func b)))))) ; opt_d_dd_cfo
+  (test (f37) 6.0)
+  (define (f38) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3.0 (d-vd-func b x)))))) ; opt_d_dd_cfo1
+  (test (f38) 24.0)
+  (define (f39) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 (d-v-func b)))))) ; opt_d_7dd_cfo
+  (test (f39) 1.0)
+  (define (f40) (let ((b (block 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (modulo 3.0 (d-vd-func b x)))))) ; opt_d_7dd_cfo1
+  (test (f40) 0.0)
+  (define (f41) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (* (d-v-func b) (d-v-func b))))))) ; opt_d_dd_ff_mul1
+  (test (f41) 1.0)
+  (define (f42) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (d-v-func b) (d-vd-func b (d-v-func b))))))) ; opt_d_dd_ff_mul4
+  (test (f42) 2.0)
+  (define (f43) (let ((fv #r2d((1.0 2.0 3.0) (3.0 4.0 5.0))) (j 0)) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (do ((j 0 (+ j 1))) ((= j 2)) (set! x (* (fv i j) (fv i j)))))))
+  (test (f43) 16.0)) ; opt_d_dd_ff_mul_sss_unchecked
+
+  (let ()
+    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 3))))                               ; opt_i_c
+    (test (f1) -3)
+    (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (lognot -3))))                         ; opt_i_i_c
+    (test (f2) 2)
+    (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random -1))))                         ; opt_i_7i_c
+    (test (f3) 0)
+    (define (f4) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs val)))))          ; opt_i_i_s_abs
+    (test (f4) 3)
+    (define (f5) (let ((val -3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- val)))))            ; opt_i_i_s
+    (test (f5) 3)
+    (define (f6) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random val)))))       ; opt_i_7i_s_rand
+    (test (f6) 0)
+    ;; there's no built-in func for opt_i_7i_s?
+    (define (f7) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs (+ val 2))))))    ; opt_i_i_f_abs
+    (test (f7) 1)
+    (define (f8) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- (abs val))))))      ; opt_i_i_f
+    (test (f8) -1)
+    (define (f9) (let ((val -1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (random (+ val 2)))))) ; opt_i_7i_f
+    (test (f9) 0)
+    (define (f10) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round 3.1))))                        ; opt_i_d_c
+    (test (f10) 3)
+    (define (f11) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round val)))))      ; opt_i_d_s
+    (test (f11) 3)
+    (define (f12) (let ((val 3.1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (round (+ val 1)))))) ; opt_i_7d_f
+    (test (f12) 4)
+    (define (f13) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (char->integer #\a))))                ; opt_i_7p_f_cint
+    (test (f13) 97)
+    (define (f14) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (numerator 3/4))))                    ; opt_i_7p_f
+    (test (f14) 3))
+
+  (let () ; i_pi/i_7pi are not in s7.h so opt_i_7pi_ss can't be tested or hit?
+    (define (f1) (let ((v #i(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i)))))          ; opt_i_pi_ss_ivref
+    (test (f1) 2) 
+    (define (f2) (let ((v #u(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (byte-vector-ref v i)))))         ; opt_i_pi_ss_bvref
+    (test (f2) 2)
+    (define (f3) (let ((v #i(1 2 3))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v (+ i 1 -1)))))) ; opt_i_7pi_sf
+    (test (f3) 2)
+    (define (f4 v) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i))))                              ; opt_i_pi_ss_ivref
+    (test (let ((v #i(1 2 3))) (f4 v)) 2) 
+    (define (f5) (do ((x 0) (v #i(1 2 3)) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i))))                   ; opt_i_pi_ss_ivref
+    (test (f5) 2))
+
+  (let ()
+    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 1))))                                 ; opt_i_ii_cc
+    (test (f1) 1)
+    (define (f2) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 one)))))               ; opt_i_ii_cs
+    (test (f2) 1)
+    (define (f3) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand 3 one)))))               ; opt_i_ii_cs
+    (test (f3) 1)
+    (define (f4) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 3 one)))))                    ; opt_i_ii_cs_mul
+    (test (f4) 3)
+    (define (f5) (let ((one 1) (v #(3 4 5 6))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (v (+ one 1)))))) ; opt_i_ii_sc_add -- why the v?
+    (test (f5) 5)
+    (define (f6) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- one 3)))))                    ; opt_i_ii_sc_sub
+    (test (f6) -2)
+    (define (f7) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand one 3)))))               ; opt_i_ii_sc
+    (test (f7) 1)
+    (define (f8) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand one one)))))             ; opt_i_ii_ss
+    (test (f8) 1)
+    (define (f9) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one one)))))                  ; opt_i_ii_ss_add
+    (test (f9) 2)
+    (define (f10) (let ((one 1)) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (list (+ one one))))))         ; opt_p_ii_ss_add
+    (test (f10) '(2))
+    (define (f11) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ 1 (floor one))))))           ; opt_i_ii_cf
+    (test (f11) 2)
+    (define (f12) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* 2 (logand -1 one))))))       ; opt_i_ii_cf_mul
+    (test (f12) 2)
+    (define (f13) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logior one (logand -1 one)))))) ; opt_i_ii_sf
+    (test (f13) 1)
+    (define (f14) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one (logand -1 one))))))     ; opt_i_ii_sf_add
+    (test (f14) 2)
+    (define (f15) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (logand (- one 2) 1)))))        ; opt_i_ii_fc
+    (test (f15) 1)
+    (define (f16) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ (* one 2) 1)))))             ; opt_i_ii_fc_add
+    (test (f16) 3)
+    (define (f17) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ one 2) 2)))))             ; opt_i_ii_fc_mul
+    (test (f17) 6)
+    (define (f18) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ one 2) (+ 2 one))))))     ; opt_i_ii_ff
+    (test (f18) 9)
+    (define (f19) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash (+ one 2) (+ 2 one))))))   ; opt_i_7ii_ff
+    (test (f19) 24)
+    (define (f20) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash 1 3)))))                   ; opt_i_7ii_cc
+    (test (f20) 8)
+    (define (f21) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash 3 one)))))                 ; opt_i_7ii_cs
+    (test (f21) 6)
+    (define (f22) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder one 3)))))           ; opt_i_ii_sc -> remainder_i_ii_unnchecked
+    (test (f22) 1)
+    (define (f22a) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 3)))))                ; opt_i_ii_sc again
+    (test (f22a) 8)
+    (define (f22b) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 65)))))               ; opt_i_7ii_sc
+    (test (f22b) 'error)
+    (define (f23) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder one three))))) ; opt_i_7ii_ss
+    (test (f23) 1)
+    (define (f24) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder 21 (+ one three)))))) ; opt_i_7ii_cf
+    (test (f24) 1)
+    (define (f25) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder three (+ one three)))))) ; opt_i_7ii_sf
+    (test (f25) 3)
+    (define (f26) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (quotient (+ one 5) (+ 2 one)))))) ; opt_i_7ii_ff_quo
+    (test (f26) 2)
+    (define (f27) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash (- one 2) 1)))))           ; opt_i_7ii_fc
+    (test (f27) -2)
+    (define (f28) (let ((one 1) (v #i(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (set! (v i) (+ (v i) 1))))) ; opt_i_ii_fco_ivref_add
+    (test (f28) 3)
+    (define (f29) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (+ one 2 (+ one 2))))))         ; opt_i_iii_fff
+    (test (f29) 6))
+
+  (let ()
+    (define (f1) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i i))))) ; opt_i_pii_sss_ivref_unchecked
+    (test (f1) 5)
+    (define (f2) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v 0 (max 1 i)))))) ; opt_i_7pii_sff
+    (test (f2) 2)
+    (define (f3) (let ((v #i2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-ref v i 0))))) ; opt_i_7pii_ssf
+    (test (f3) 4)
+    (define (f4) (let ((v #i(1 2 3 4 5))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-set! v 0 (floor (sqrt i))))))) ; opt_i_7pii_sif
+    (test (f4) 1)
+    (define (f5) (let ((v #i(1 2 3 4 5))) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (int-vector-set! v i 0)))))                ; opt_i_7pii_ssc
+    (test (f5) 0)
+    (define (f6)
+      (let ((sum 0) (v #u2d((1 2 3) (4 5 6) (7 8 9))))
+        (do ((k 0 (+ k 1)))
+  	    ((= k 1) sum)
+  	  (do ((i 0 (+ i 1))) ((= i 2))
+  	    (set! sum (+ sum (byte-vector-ref v k i)))))))
+    (test (f6) 3)) ; opt_i_7pii_sss
+
+  (let ()
+    (define (f1) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (if x 1 2))))                              ; opt_b_s
+    (test (f1) 1)
+    (define (f2) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? x) 1 2))))                       ; opt_b_i_s 9even? sig is (boolean intefer?)
+    (test (f2) 1)
+    (define (f3) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? (- x)) 1 2))))                   ; opt_b_i_f
+    (test (f3) 1)
+    (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1.0 2.0))))             ; opt_b_d_s (negative? sig is (boolean? real?)
+    (test (f4) 2.0)
+    (define (f5) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? (- x)) 1.0 2.0))))         ; opt_b_d_f
+    (test (f5) 1.0)
+    (define (f6) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) #\b #\c))))              ; opt_b_p_s (integer? sig is (boolean? #t)
+    (test (f6) #\c)
+    (define (f7) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? (integer->char x)) 96 97)))) ; opt_b_p_f
+    (test (f7) 97)
+    (define (f8) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (constant? x) 96 97))))                ; opt_b_7p_s
+    (test (f8) 96)
+    (define (f9) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not x) 96 97))))                      ; opt_b_7p_s_not
+    (test (f9) 97)
+    (define (f10) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (integer? x)) 96 97))))          ; opt_b_7p_f
+    (test (f10) 97)
+    (define (f11) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (positive? x) 1.0 2.0))))            ; opt_b_d_s_is_positive
+    (test (f11) 1.0)
+    (define (f12) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (integer? x) 1 2))))                 ; opt_b_p_s_is_integer
+    (test (f12) 1)
+    (define (f13) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (pair? x) 1 2))))                    ; opt_b_p_s_is_pair
+    (test (f13) 2)
+    (define (f14) (do ((x #\a) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (string? (string x)) #\b #\c))))     ; opt_b_p_f_is_string
+    (test (f14) #\b)
+    (define (f15) (do ((x 3) (iter (make-iterator "asd")) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (iterator-at-end? iter) 1 2)))) ; opt_b_7p_s_iter_at_end
+    (test (f15) 2)
+    (define (f16) (do ((x 95) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (not (+ x 1)) 96 97))))              ; opt_b_7p_f_not
+    (test (f16) 97)
+    (define (f17) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (zero? (modulo x 3)) 1 2))))          ; opt_zero_mod
+    (test (f17) 2))
+
+  (let ()
+    (define (f1 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex d 1.0))))                     ; opt_p_dd_sc
+    (test (f1 2.0) 2+i)
+    (define (f2 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 d))))                     ; opt_p_dd_cs
+    (test (f2 2.0) 1+2i)
+    (define (f3) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 1.0))))                     ; opt_p_dd_cc
+    (test (f3) 1+i)
+    
+    (define (f4) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (write (floor pi) #f))))                 ; opt_p_d_s
+    (test (f4) 3)
+    (define (f5) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (write (floor (/ pi 2)) #f))))           ; opt_p_d_f
+    (test (f5) 1)
+
+    (define (f6) (let ((one 97)) (do ((x #\c) (i 0 (+ i 1))) ((= i 2) x) (set! x (integer->char one)))))  ; opt_p_i_s
+    (test (f6) #\a)
+    (define (f7) (let ((one 97)) (do ((x #\c) (i 0 (+ i 1))) ((= i 2) x) (set! x (integer->char (+ one 1)))))) ; opt_p_i_f_intc
+    (test (f7) #\b)
+    (define (f8) (let ((one 1)) (do ((x "asdf") (i 0 (+ i 1))) ((= i 2) x) (set! x (make-string (- one 1)))))) ; opt_p_i_f
+    (test (f8) "")
+
+    (define (f9) (do ((x 1/2) (i 0 (+ i 1))) ((= i 2) x) (set! x (/ (+ 1 9) (- 10 9)))))                  ; opt_p_ii_ff_divide
+    (test (f9) 10)
+    (define (f10) (do ((x 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (/ (+ 1 9) x))))                          ; opt_p_ii_fs
+    (test (f10) 2)
+    (define (f11) (do ((x #f) (y 2) (z 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector z y))))     ; opt_p_ii_ss
+    (test (f11) #i(2 2 2))
+    (define (f12) (do ((z 3) (y 2) (x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector z (+ z y))))) ; opt_p_ii_ff
+    (test (f12) #i(5 5 5)))
+
+  (let ()
+    (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i))))                        ; opt_when_p_1
+    (test (f1) 1)
+    (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_when_p2
+    (test (f2) 3)
+    (define (f3) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))))) ; opt_when_p
+    (test (f3) 1)
+    (define (f4) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x i))))                     ; opt_unless_p_1
+    (test (f4) 1)
+    (define (f5) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (unless (= i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_unless_p
+    (test (f5) 3)
+    (define (f6) 
+      (do ((x 0) (i 0 (+ i 1)))
+  	  ((= i 3) x)
+        (when (< i 2) 
+  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
+  	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i)))))
+    (test (f6) 5))
+  
+  (let ()
+    (define (f1) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ 1.0 2.0) (+ 3.0 4.0) (+ 5.0 6.0))))) ; opt_d_ddd_fff
+    (test (f1) 231.0)
+    (define (f2) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x x x)))) ; opt_d_ddd_sss
+    (test (f2) 512.0)
+    (define (f3) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x x (- x 1.0))))) ; opt_d_ddd_ssf
+    (test (f3) 48.0)
+    (define (f4) (do ((x 2.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* x (+ x 1.0) (- x 1.0))))) ; opt_d_ddd_sff
+    (test (f4) 210.0)
+    (define (f5) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* i i x)))) ; opt_d_ddd_fff_mul
+    (test (f5) 8.0)
+    (define (f6) (let ((b (block 2.0))) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* (d-v-func b) (d-v-func b) (d-v-func b)))))) ; opt_d_ddd_fff1
+    (test (f6) 8.0)
+    (define (f7) (let ((b (block 2.0))) (do ((x 2.0) (i 1 (+ i 1))) ((= i 3) x) (set! x (* (d-v-func b) (d-v-func b) x))))) ; opt_d_ddd_fff2
+    (test (f7) 32.0)
+    (define (f8) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (* (+ 1.0 2.0) (+ 3.0 4.0) (+ 5.0 6.0) (+ 7.0 8.0))))) ; opt_d_dddd_ffff
+    (test (f8) 3465.0)
+    (define (f9) (let ((b #r(1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (abs (float-vector-ref b i)))))) ; opt_abs_d_ss_fvref
+    (test (f9) 2.0)
+    (define (f10) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b i))))) ; opt_d_7pi_ss
+    (test (f10) 2.0)
+    (define (f11) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b 0))))) ; opt_d_7pi_sc
+    (test (f11) 1.0)
+    (define (f12) (let ((b (block 1.0 2.0 3.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (block-ref b (+ i 1)))))) ; opt_d_7pi_sf
+    (test (f12) 3.0)
+    (define (f13) (let ((b #r(1.0 2.0 3.0 4.0))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (float-vector-ref b i))))) ; opt_d_7pi_ss_fvref_direct
+    (test (f13) 2.0)
+    (define (f14)
+      (let ((b #r(1.0 2.0 3.0))) 
+        (do ((x 0.0) (i 0 (+ i 1))) ((= i 20) x)
+  	  (when (< i 3) (set! x (float-vector-ref b i)))))) ; opt_d_7pi_ss_fvref
+    (test (f14) 3.0)
+    ;; opt_d_7pi_ff in tbig (the blocks section) but it's hard to hit
+    )
+
+  (let ()
+    (define (f1) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (j 0) (i 0 (+ i 1))) ((= i 2) x) (set! j i) (set! x (fv j j))))) ; opt_d_7pii_sss
+    (test (f1) 5.0)
+    (define (f2) (let ((fv #r2d((1.0 2.0 3.0) (4.0 5.0 6.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv 0 i))))) ; opt_d_7pii_scs
+    (test (f2) 2.0)
+    (define (f3) (let ((fv #r2d((1.0 2.0 3.0 7.0) (4.0 5.0 6.0 8.0)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv (+ i 1 -1) (+ i 1)))))) ; opt_d_7pii_sff
+    (test (f3) 6.0)
+    (define (f4) (let ((fv #r2d((1 2 3) (4 5 6) (7 8 9)))) (do ((x 0.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (fv i i))))) ; opt_d_7pii_sss_unchecked
+    (test (f4) 5.0))
+
+  (let ()
+    (define (f1) (let ((v #r(1 2 3 4 5))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (v 0))))) ; opt_d_7pid_ssf
+    (test (f1) 1.0)
+    (define (f2) (let ((v #r(1 2 3 4 5)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i one)))) ; opt_d_7pid_sss
+    (test (f2) 1.0)
+    (define (f3) (let ((v #r(1 2 3 4 5)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v (+ i 1) (+ 1.0 one))))) ; opt_d_7pid_sff_fvset
+    (test (f3) 2.0)
+    (define (f4) (let ((v #r(1 2 3 4 5)) (b (block 1.0 2.0))) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (d-v-func b))))) ; opt_d_7pid_sso
+    (test (f4) 1.0)
+    (define (f5) (let ((v #r(1 2 3 4 5)) (one 1)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (float-vector-set! v i (float-vector-ref v one))))) ; opt_d_7pid_ss_ss
+    (test (f5) 2.0)
+    (define (f6) (let ((v (block 1 2 3 4)) (one 1.0)) (do ((i 0 (+ i 1))) ((= i 2) (v 1)) (block-set! v (- (+ i 1) 1) (* 3.0 2.0))))) ; opt_d_7pid_sff
+    (test (f6) 6.0)
+    (define (f7)
+      (let ((b (make-block 10))
+	    (b1 (make-block 10)))
+	(do ((i 0 (+ i 1)))
+	    ((= i 3) (b 0))
+	  (do ((j 0 (+ j 1)))
+	      ((= j 3))
+	    (set! (b1 j) (b j))))))
+    (test (f7) 0.0)  ; opt_d_7pid_ssf_nr
+    (define (f8) (let ((v (float-vector 1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 3) (v 0)) (set! (v i) 2.0)))) ; opt_d_7pid_ssc
+    (test (f8) 2.0)
+    (define (f9)
+      (do ((env (make-float-vector 8))
+	   (i 0 (+ i 2)))
+	  ((= i 8))
+	(set! (env i) i) (set! (env (+ i 1)) (+ 0.1 (random 1.0)))))
+    (test (f9) #t) ; opt_d_7pid_sff_fvset
+    
+    (define (float-vector-fft rl im n dir)
+      (let ((tempr 0.0) (tempi 0.0) (m 0) (j 0) (ipw (floor (log n 2))) (prev 1) (wtemp 0.0) (wpr 0.0) (wpi 0.0) (wr 0.0) (wi 0.0) (mmax 2) (pw (/ n 2)) (end 0) (theta (* pi dir)))
+	(do ((i 0 (+ i 1)))
+	    ((= i n))
+	  (when (> j i)
+	    (set! tempr (float-vector-ref rl j))
+	    (set! tempi (float-vector-ref im j))
+	    (float-vector-set! rl j (float-vector-ref rl i))
+	    (float-vector-set! im j (float-vector-ref im i))
+	    (float-vector-set! rl i tempr)
+	    (float-vector-set! im i tempi))
+	  (set! m (quotient n 2))
+	  (do () 
+	      ((not (<= 2 m j)))
+	    (set! j (- j m))
+	    (set! m (quotient m 2)))
+	  (set! j (+ j m)))
+	(do ((lg 0 (+ lg 1)))
+	    ((= lg ipw))
+	  (set! wpr (cos theta))
+	  (set! wpi (sin theta))
+	  (set! wr 1.0)
+	  (set! wi 0.0)
+	  (do ((ii 0 (+ ii 1)))
+	      ((= ii prev))
+	    (set! j (+ ii prev))
+	    (set! end (+ ii (* pw mmax)))
+	    (do ((i ii (+ i mmax)))
+		((= i end))
+	      (set! tempr (- (* wr (float-vector-ref rl j)) (* wi (float-vector-ref im j))))
+	      (set! tempi (+ (* wr (float-vector-ref im j)) (* wi (float-vector-ref rl j))))
+	      (float-vector-set! rl j (- (float-vector-ref rl i) tempr))
+	      (float-vector-set! rl i (+ (float-vector-ref rl i) tempr))
+	      (float-vector-set! im j (- (float-vector-ref im i) tempi))
+	      (float-vector-set! im i (+ (float-vector-ref im i) tempi))
+	      (set! j (+ j mmax)))
+	    (set! wtemp wr)
+	    (set! wr (- (* wr wpr) (* wi wpi)))
+	    (set! wi (+ (* wi wpr) (* wtemp wpi))))
+	  (set! prev mmax)
+	  (set! mmax (* mmax 2))
+	  (set! pw (quotient pw 2))
+	  (set! theta (* theta 0.5)))
+	rl))
+    
+    (define (float-vector-test)  ; opt_d_7pid_ssfo opt_d_7pid_ssfo_fv_add_nr opt_d_7pid_ssfo_fv_sub_nr
+      (let ((fvr (make-float-vector 16))
+	    (fvi (make-float-vector 16 0.0))
+	    (scl (/ (* 8.0 pi) 16)))
+	(do ((i 0 (+ i 1))
+	     (x 0.0 (+ x scl)))
+	    ((= i 16))
+	  (float-vector-set! fvr i (sin x)))
+	(float-vector-fft fvr fvi 16 1)))
+    
+    (float-vector-test)) ; how to get opt_d_7pid_ssfo_fv?
 )
 
 
@@ -69528,15 +69559,6 @@ hi6: (string-app...
        #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
 (test (equal? #_complex #_make-rectangular) #t) ; eq? is #f here
-
-(let ()
-  (define (f1 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex d 1.0)))) ; opt_p_dd_sc
-  (test (f1 2.0) 2+i)
-  (define (f2 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 d)))) ; opt_p_dd_cs
-  (test (f2 2.0) 1+2i)
-  (define (f3) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 1.0)))) ; opt_p_dd_cc
-  (test (f3) 1+i))
-
 
 
 ;;; --------------------------------------------------------------------------------
