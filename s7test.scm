@@ -33029,6 +33029,66 @@ in s7:
     (test (f17) 2))
 
   (let ()
+    (define (f1) (do ((x #t) (y "asdf") (z "asdf") (i 0 (+ i 1))) ((= i 3) x) (set! x (string=? y z))))              ; opt_p_pp_ss
+    (test (f1) #t)
+    (define (f2) (do ((x #t) (y 2) (z 3) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list y z))))                       ; opt_p_pp_ss
+    (test (f2) '(3 3))
+    (define (f3) (do ((x #t) (y 2) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list y 3))))                             ; opt_p_pp_sc
+    (test (f3) '(3 3))
+    (define (f4) (do ((x #t) (y 2) (L (inlet 'a 3)) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list y (L 'a)))))       ; opt_p_pp_slot_ref
+    (test (f4) '(3 3))
+    (define (f5) (do ((x #t) (y 3) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list 2 y))))                             ; opt_p_pp_cs
+    (test (f5) '(3 3))
+    (define (f6) (do ((x #t) (y 2) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list y (+ y 1)))))                       ; opt_p_pp_sf
+    (test (f6) '(3 3))
+    (define (f7) (do ((x #t) (y 1) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list (+ y 1) 1))))                       ; opt_p_pp_fc
+    (test (f7) '(1 1))
+    (define (f8) (do ((x #t) (y 1) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list (+ y 1) y))))                       ; opt_p_pp_fs  [there is no cf case]
+    (test (f8) '(1 1))
+    (define (f9) (do ((x #t) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list 2 1))))                                   ; opt_p_pp_cc_make_list
+    (test (f9) '(1 1))
+    (define (f10) (do ((x #t) (i 0 (+ i 1))) ((= i 3) x) (set! x (string=? "2" "1"))))                               ; opt_p_pp_cc
+    (test (f10) #f)
+    (define (f11) (do ((x (cons 1 2)) (y 3) (z ()) (i 0 (+ i 1))) ((= i 3) z) (set! z (set-car! x y))))              ; opt_set_car_pp_ss
+    (test (f11) 3)
+    (define (f12) (do ((x (hash-table 'a 1)) (y 'a) (z 2) (i 0 (+ i 1))) ((= i 3) z) (set! z (hash-table-ref x y)))) ; opt_p_pp_ss_href
+    (test (f12) 1)
+    (define (f13) (do ((x 4/3) (y 5/3) (z 2/3) (i 0 (+ i 1))) ((= i 3) z) (set! z (+ x (+ y 1)))))                   ; opt_p_pp_sf_add
+    (test (f13) 4)
+    (define (f14) (do ((x 4/3) (y 5/3) (z 2/3) (i 0 (+ i 1))) ((= i 3) z) (set! z (- x (+ y 1)))))                   ; opt_p_pp_sf_sub
+    (test (f14) -4/3)
+    (define (f15) (do ((x 4/3) (y 5/3) (z 2/3) (i 0 (+ i 1))) ((= i 3) z) (set! z (* x (+ y 1)))))                   ; opt_p_pp_sf_mul
+    (test (f15) 32/9)
+    (define (f16) (do ((y 5/3) (z (cons 0 0)) (i 0 (+ i 1))) ((= i 3) z) (set-car! z (+ y 1))))                      ; opt_p_pp_sf_set_car
+    (test (f16) (cons 8/3 0))
+    (define (f17) (do ((y 5/3) (z (cons 0 0)) (i 0 (+ i 1))) ((= i 3) z) (set-cdr! z (+ y 1))))                      ; opt_p_pp_sf_set_cdr
+    (test (f17) (cons 0 8/3))
+    (define (f18) (do ((x (hash-table 'a 1)) (y (cons 'a 'b)) (z 2) (i 0 (+ i 1))) ((= i 3) z) (set! z (hash-table-ref x (car y))))) ; opt_p_pp_sf_href
+    (test (f18) 1)
+    (define (f19) (do ((x 0) (y (cons (vector 'a 'b) 0)) (z 0) (i 0 (+ i 1))) ((= i 3) x) (set! x (vector-ref (car y) z)))) ; opt_p_pp_fs_vref 
+    (test (f19) 'a)
+    (define (f20) (do ((x 0) (z ()) (i 0 (+ i 1))) ((= i 3) z) (set! z (cons (+ x 1) x))))                           ; opt_p_pp_fs_cons
+    (test (f20) (cons 1 0))
+    (define (f21) (do ((x 1/3) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (+ (+ x 1) x))))                             ; opt_p_pp_fs_add
+    (test (f21) 5/3)
+    (define (f22) (do ((x 1/3) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (- (+ x 1) x))))                             ; opt_p_pp_fs_sub
+    (test (f22) 1)
+    (define (f23) (do ((x (inlet 'a 1)) (y 'a) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (let-ref x y))))             ; opt_p_pp_ss_lref
+    (test (f23) 1)
+    (define (f24) (do ((x (inlet 'a 1)) (y (list 'a)) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (let-ref x (car y))))) ; opt_p_pp_fs_lref
+    (test (f24) 1)
+    (define (f25) (do ((x #t) (y 1) (i 0 (+ i 1))) ((= i 3) x) (set! x (make-list (+ y 1) (+ y 2)))))                ; opt_p_pp_ff
+    (test (f25) '(3 3))
+    (define (f26) (do ((x 0) (z #(1 2 3)) (y 1) (i 0 (+ i 1))) ((= i 3) x) (set! x (+ (* y (vector-ref z y)) (* y (vector-ref z y)))))) ; opt_p_pp_ff_add_mul_mul
+    (test (f26) 4)
+    (define (f27) (do ((x 0) (z #(1 2 3)) (y 1) (i 0 (+ i 1))) ((= i 3) x) (set! x (- (* y (vector-ref z y)) (* y (vector-ref z y)))))) ; opt_p_pp_ff_sub_mul_mul
+    (test (f27) 0)
+    (define (f28) (do ((x #t) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (let-ref (rootlet) :abs)))) ; opt_p_rootlet_ref
+    (test (f28) abs)
+    (define (f29) (do ((x #t) (z 0) (i 0 (+ i 1))) ((= i 3) z) (set! z (let-ref (unlet) :abs)))) ; opt_p_unlet_ref
+    (test (f29) abs))
+
+  (let ()
     (define (f1 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex d 1.0))))                     ; opt_p_dd_sc
     (test (f1 2.0) 2+i)
     (define (f2 d) (do ((x 0.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (complex 1.0 d))))                     ; opt_p_dd_cs

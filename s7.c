@@ -66317,7 +66317,6 @@ static void use_slot_ref(s7_scheme *sc, opt_info *opc, s7_pointer let, s7_pointe
     }
 }
 
-static s7_pointer opt_p_curlet_ref(opt_info *o) {return(slot_value(q_arg1(o).p));}
 static s7_pointer opt_p_unlet_ref(opt_info *o) {return(q_arg1(o).p);}
 static s7_pointer opt_p_rootlet_ref(opt_info *o) {return(global_value(q_arg1(o).p));}
 
@@ -66331,13 +66330,6 @@ static bool opt_unlet_rootlet_ref(s7_scheme *sc, opt_info *opc, s7_pointer arg1,
 	  q_arg1(opc).p = sc->undefined;
 	  return_true(sc, expr);
 	}}
-  if (car(arg1) == sc->curlet_symbol)
-    {
-      s7_pointer sym_slot = opt_simple_symbol(sc, sym);
-      if (!sym_slot) return_false(sc, expr);
-      q_call(opc).fp = opt_p_curlet_ref;
-      return(true);
-    }
   q_call(opc).fp = (car(arg1) == sc->rootlet_symbol) ? opt_p_rootlet_ref : opt_p_unlet_ref;
   q_arg1(opc).p = (car(arg1) == sc->unlet_symbol) ? initial_value(sym) : sym;
   return_true(sc, expr);
@@ -69206,6 +69198,7 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
 #define do_any_results(o)   o->v[11].o1
 #define do_any_test(o)      o->v[12].o1
 #define do_any_steps(o)     o->v[13].o1
+#define do_stepper_opt(o)   o->v[9].o1
 
 static void let_set_has_pending_value(s7_pointer let)
 {
@@ -69292,7 +69285,7 @@ static s7_pointer opt_do_step_1(opt_info *o)
   /* 1 stepper (multi inits perhaps), 1 body, 1 return-expr */
   opt_info *o1;
   opt_info *ostart = do_any_test(o);
-  opt_info *ostep = o->v[9].o1;
+  opt_info *ostep = do_stepper_opt(o);
   const opt_info *inits = do_any_inits(o);
   opt_info *body = do_any_body(o);
   s7_pointer slot, result, stepper = NULL;
@@ -69325,7 +69318,7 @@ static s7_pointer opt_do_step_i(opt_info *o)
   /*   (do ((sum 0.0) (k 0 (+ k 1))) ((= k size) (set! (C i j) sum)) (set! sum (+ sum (* (A i k) (B k j))))) */
   opt_info *o1;
   opt_info *ostart = do_any_test(o);
-  opt_info *ostep = o->v[9].o1;
+  opt_info *ostep = do_stepper_opt(o);
   const opt_info *inits = do_any_inits(o);
   opt_info *body = do_any_body(o);
   s7_pointer (*fp)(opt_info *o) = q_call(body).fp;
@@ -69403,7 +69396,7 @@ static s7_pointer opt_do_1(opt_info *o)
   /* 1 var, 1 expr, no return */
   opt_info *o1 = do_stepper_init(o);
   opt_info *ostart = do_any_test(o);
-  opt_info *ostep = o->v[9].o1;
+  opt_info *ostep = do_stepper_opt(o);
   opt_info *body = do_any_body(o);
   s7_pointer slot = let_slots(do_curlet(o));
   s7_scheme *sc = o->sc;
@@ -69455,7 +69448,7 @@ static s7_pointer opt_do_n(opt_info *o)
   /* 1 var, no return */
   opt_info *o1 = do_stepper_init(o);
   opt_info *ostart = do_any_test(o);
-  opt_info *ostep = o->v[9].o1;
+  opt_info *ostep = do_stepper_opt(o);
   opt_info *body = do_n_body(o);
   const int32_t len = do_body_length(o);
   s7_pointer slot = let_slots(do_curlet(o));
@@ -70039,7 +70032,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
   do_curlet_unchecked(opc) = T_Let(let);
   do_body_length(opc) = len - 3;
   do_result_length(opc) = return_exprs;
-  opc->v[9].o1 = sc->opts[step_pc];
+  do_stepper_opt(opc) = sc->opts[step_pc];
   set_curlet(sc, old_let);
 
   if ((var_len == 0) && (return_exprs == 0))
@@ -70078,7 +70071,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 
       do_any_test(opc) = sc->opts[end_test_pc];
       if ((q_call(opc).fp == opt_do_step_1) &&
-	  (opc->v[9].q_call(o1).fp == i_to_p) &&
+	  (opc->v[9].q_call(o1).fp == i_to_p) &&    /* TODO: q_call(do_stepper_opt(opc)) from q_call(o1) -> o1->v[0] ?? */
 	  (opc->v[9].q_temp(o1).fi == opt_i_ii_sc_add) &&
 	  (q_call(do_any_test(opc)).fb == opt_b_ii_ss_eq))
 	q_call(opc).fp = opt_do_step_i;
@@ -101769,8 +101762,7 @@ int main(int argc, char **argv)
  *
  * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
  *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
- * q_... need local names (and checks for arg.func or func.arg) and s7test cases
- *   ca 600 opt* branches need s7test coverage
+ * q_... need ca 600 opt* branches need s7test coverage
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ; opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
  * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ; not an integer but an int-vector
  *    b_7p version of negative? if arg is set!? try more of these cases
@@ -101783,6 +101775,7 @@ int main(int argc, char **argv)
  * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod?
  *
  * old, maybe someday:
+ *   build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
  *   the fx_tree->fx_tree_in etc routes are a mess (redundant and flags get set at pessimal times)
  *   use optn pointers for if branches (also on existing cases -- many ops can be removed)
