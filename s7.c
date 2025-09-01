@@ -65538,7 +65538,7 @@ static bool b_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
       return_false(sc, expr);
     }
   if (!bif) return_false(sc, expr);
-
+  
   if (is_symbol(arg2))
     {
       q_func2_arg(opc).o1 = sc->opts[sc->pc];
@@ -68540,37 +68540,28 @@ static bool opt_cell_begin(s7_scheme *sc, s7_pointer expr, int32_t len)
 
 /* -------- cell_when|unless -------- */
 
-#define when_body_len(o)  o->v[1]
-#define when_test_arg(o)  o->v[2]
-#define when_test_func(o) o->v[3]
-#define when_test_call(o) when_test_func(o).fb(when_test_arg(o).o1)
-#define when_body(o, i)   o->v[i + 4]
-#define when_p1_call(o)   o->v[5].fp(o->v[4].o1)
-#define when_p2_call(o)   o->v[7].fp(o->v[6].o1)
-#define unless_p1_call(o) o->v[5].q_call(o1).fp(o->v[4].o1)
-
 static s7_pointer opt_when_p_2(opt_info *o)
 {
-  if (when_test_call(o))
+  if (o->v[4].fb(o->v[3].o1))
     {
-      when_p1_call(o);
-      return(when_p2_call(o));
+      o->v[6].fp(o->v[5].o1);
+      return(o->v[8].fp(o->v[7].o1));
     }
   return(o->sc->unspecified);
 }
 
 static s7_pointer opt_when_p(opt_info *o)
 {
-  if (when_test_call(o))
+  if (o->v[4].fb(o->v[3].o1))
     {
-      s7_int i, len = when_body_len(o).i - 1;
+      s7_int i, len = o->v[1].i - 1;
       opt_info *o1;
       for (i = 0; i < len; i++)
 	{
-	  o1 = when_body(o, i).o1;
+	  o1 = o->v[i + 5].o1;
 	  q_call(o1).fp(o1);
 	}
-      o1 = when_body(o, i).o1;
+      o1 = o->v[i + 5].o1;
       return(q_call(o1).fp(o1));
     }
   return(o->sc->unspecified);
@@ -68579,9 +68570,9 @@ static s7_pointer opt_when_p(opt_info *o)
 static s7_pointer opt_when_p_1(opt_info *o)
 {
   opt_info *o1;
-  if (!when_test_call(o))
+  if (!o->v[4].fb(o->v[3].o1))
     return(o->sc->unspecified);
-  o1 = when_body(o, 0).o1;
+  o1 = o->v[5].o1;
   return(q_call(o1).fp(o1));
 }
 
@@ -68589,24 +68580,24 @@ static s7_pointer opt_unless_p(opt_info *o)
 {
   opt_info *o1;
   s7_int i, len;
-  if (when_test_call(o))
+  if (o->v[4].fb(o->v[3].o1))
     return(o->sc->unspecified);
-  len = when_body_len(o).i - 1;
+  len = o->v[1].i - 1;
   for (i = 0; i < len; i++)
     {
-      o1 = when_body(o, i).o1;
+      o1 = o->v[i + 5].o1;
       q_call(o1).fp(o1);
     }
-  o1 = when_body(o, i).o1;
+  o1 = o->v[i + 5].o1;
   return(q_call(o1).fp(o1));
 }
 
 static s7_pointer opt_unless_p_1(opt_info *o)
 {
   opt_info *o1;
-  if (when_test_call(o))
+  if (o->v[4].fb(o->v[3].o1))
     return(o->sc->unspecified);
-  o1 = when_body(o, 0).o1;
+  o1 = o->v[5].o1;
   return(q_call(o1).fp(o1));
 }
 
@@ -68615,13 +68606,13 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
   s7_pointer p;
   int32_t k;
   opt_info *opc;
-  if (len > (NUM_VUNIONS - 5))
+  if (len > (NUM_VUNIONS - 6))
     return_false(sc, expr);
   opc = alloc_opt_info(sc);
-  when_test_arg(opc).o1 = sc->opts[sc->pc];
+  opc->v[3].o1 = sc->opts[sc->pc];
   if (!bool_optimize(sc, cdr(expr)))
     return_false(sc, expr);
-  for (k = 4, p = cddr(expr); is_pair(p); k++, p = cdr(p))
+  for (k = 5, p = cddr(expr); is_pair(p); k++, p = cdr(p))
     {
       opt_info *start = sc->opts[sc->pc];
       if (!cell_optimize(sc, p))
@@ -68630,8 +68621,8 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
 	oo_idp_nr_fixup(start);
       opc->v[k].o1 = start;
     }
-  when_test_func(opc).fb = when_test_arg(opc).q_call(o1).fb;
-  when_body_len(opc).i = len - 2;
+  opc->v[4].fb = opc->v[3].q_call(o1).fb;
+  opc->v[1].i = len - 2;
   if (car(expr) == sc->when_symbol)
     {
       if (len == 3)
@@ -68640,9 +68631,9 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
 	if (len == 4)
 	  {
 	    q_call(opc).fp = opt_when_p_2;
-	    opc->v[6].o1 = opc->v[5].o1;            /* make room for 4->5 below */
-	    opc->v[7].fp = opc->v[6].q_call(o1).fp; /* expand 6(old 5)->7 */
-	    opc->v[5].fp = opc->v[4].q_call(o1).fp;
+	    opc->v[7].o1 = opc->v[6].o1;
+	    opc->v[8].fp = opc->v[7].q_call(o1).fp;
+	    opc->v[6].fp = opc->v[5].q_call(o1).fp;
 	  }
 	else q_call(opc).fp = opt_when_p;
     }
@@ -71098,9 +71089,8 @@ static s7_pointer g_for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer s
 			  if (fp == opt_unless_p_1)
 			    for (s7_int i = 0; i < len; i++) 
 			      {
-				opt_info *o1 = when_body(o, 0).o1;
 				set_real(sv, vals[i]);
-				if (!(when_test_call(o))) q_call(o1).fp(o1);
+				if (!(o->v[4].fb(o->v[3].o1))) o->v[5].o1->v[0].fp(o->v[5].o1);
 			      }
 			  else for (s7_int i = 0; i < len; i++) {set_real(sv, vals[i]); fp(o);}
 			}
@@ -81710,7 +81700,7 @@ static void check_define(s7_scheme *sc)
 			     caller, car(code), object_type_name(sc, car(code))));
       func = car(code);
       if (!is_symbol(func))                                                      /* (define 3 a) */
-	syntax_error_with_caller2_nr(sc, "~A: can't define ~W (~A); it should be a symbol", 47, caller, func, object_type_name(sc, func));
+	syntax_error_with_caller2_nr(sc, "~A: can't define ~W (~A); it should be a symbol or a non-nil list", 65, caller, func, object_type_name(sc, func));
       if (is_keyword(func))                                                      /* (define :hi 1) */
 	syntax_error_with_caller_nr(sc, "~A ~A: keywords are constants", 29, caller, func);
       if (is_syntactic_symbol(func))                                             /* (define and a) */
@@ -81740,7 +81730,7 @@ static void check_define(s7_scheme *sc)
     {
       func = caar(code);
       if (!is_symbol(func))                                                      /* (define (3 a) a) */
-	syntax_error_with_caller2_nr(sc, "~A: can't define ~S, ~A (should be a symbol)", 44, caller, func, object_type_name(sc, func));
+	syntax_error_with_caller2_nr(sc, "~A: can't define ~S, ~A (should be a symbol or a non-nil list)", 62, caller, func, object_type_name(sc, func));
       if (is_syntactic_symbol(func))                                             /* (define (and a) a) */
 	{
 	  if (sc->safety > no_safety)
@@ -84918,6 +84908,7 @@ static s7_pointer fxify_step_exprs(s7_scheme *sc, s7_pointer code)
 	  (is_fxable(sc, car(result))))
 	set_fx_direct(result, fx_choose(sc, result, vars, do_symbol_is_safe));
     }
+  if (DO_PRINT) fprintf(stderr, "  op: %s\n", op_names[optimize_op(sc->code)]);
   return(code);
 }
 
@@ -85062,6 +85053,7 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 		{
 		  for (s7_pointer q = car(code); is_pair(q); q = cdr(q))
 		    clear_match_symbol(caar(q));
+		  if (DO_PRINT) fprintf(stderr, "  %s[%d]: bad stepper %s\n", __func__, __LINE__, display(code));
 		  return(code);
 		}}
 	  set_match_symbol(car(var));
@@ -85077,6 +85069,7 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 	      {
 		if (sc->safety > no_safety)
 		  s7_warn(sc, 256, "%s: infinite do loop: %s\n", __func__, display(form));
+		if (DO_PRINT) fprintf(stderr, "  %s[%d]: infinite loop %s\n", __func__, __LINE__, display(form));
 		return(code);
 	      }
 	    fxify_step_exprs(sc, code);
@@ -85085,9 +85078,12 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 		s7_pointer var = car(vars1);
 		if ((!has_fx(cdr(var))) ||
 		    ((is_pair(cddr(var))) && (!has_fx(cddr(var)))))
-		  return(code);
-	      }
+		  {
+		    if (DO_PRINT) fprintf(stderr, "  %s[%d]: bad stepper %s\n", __func__, __LINE__, display(code));
+		    return(code);
+		  }}
 	    pair_set_syntax_op(form, OP_DO_NO_BODY_NA_VARS);
+	    if (DO_PRINT) fprintf(stderr, "  %s[%d]: ok %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)]);
 	    return(sc->nil);
 	  }}}
   return(fxify_step_exprs(sc, code));
@@ -85105,8 +85101,10 @@ static s7_pointer check_do(s7_scheme *sc)
   end = cadr(code);
 
   if ((!is_pair(end)) || (!is_fxable(sc, car(end))))
-    return(do_end_bad(sc, form)); /* can return code (not sc->nil) */
-
+    {
+      if (DO_PRINT) fprintf(stderr, "%s[%d]: return do_end_bad for %s\n", __func__, __LINE__, display(form));
+      return(do_end_bad(sc, form)); /* can return code (not sc->nil) */
+    }
   /* sc->curlet is the outer environment, local vars are in the big_symbol_set via check_do_for_obvious_errors(???), and it's only needed for fx_unsafe_s */
   set_fx_direct(end, fx_choose(sc, end, sc->curlet, let_symbol_is_safe_or_listed));
   if ((is_pair(cdr(end))) &&
@@ -85142,13 +85140,20 @@ static s7_pointer check_do(s7_scheme *sc)
 			}}}
 	      if (v1) fx_tree_outer(sc, end, v1, v2, v3, more_vs);
 	    }}
+      if (DO_PRINT) fprintf(stderr, "%s[%d]: optimizable %s\n", __func__, __LINE__, display(form));
       return(sc->nil);
     }
 
   if ((sc->safety > no_safety) && (tree_is_cyclic(sc, form)))
-    return(form);
+    {
+      if (DO_PRINT) fprintf(stderr, "%s[%d]: bad: cyclic for %s\n", __func__, __LINE__, display(form));
+      return(form);
+    }
   if (do_tree_has_definer(sc, form))         /* we don't want definers in body, vars, or end test */
-    return(fxify_step_exprs(sc, code));
+    {
+      if (DO_PRINT) fprintf(stderr, "%s[%d]: return fxify_step_exprs for %s\n", __func__, __LINE__, display(form));
+      return(fxify_step_exprs(sc, code));
+    }
 
   body = cddr(code);
   if ((is_pair(end)) && (is_pair(car(end))) &&   /* end test is a pair */
@@ -85230,6 +85235,7 @@ static s7_pointer check_do(s7_scheme *sc)
 		      if (stack_top_op(sc) == OP_SAFE_DO_STEP)
 			fx_tree_outer(sc, body, caaar(stack_top_code(sc)), NULL, NULL, true);
 		    }}
+	      if (DO_PRINT) fprintf(stderr, "%s[%d]: optimizable %s\n", __func__, __LINE__, display(form));
 	      return(sc->nil);
 	    }}}
 
@@ -85243,6 +85249,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	{
 	  for (s7_pointer q = vars; q != p; q = cdr(q))
 	    clear_match_symbol(caar(q));
+	  if (DO_PRINT) fprintf(stderr, "%s[%d]: return fxify_step_exprs for %s\n", __func__, __LINE__, display(form));
 	  return(fxify_step_exprs(sc, code));
 	}
       if (is_pair(cddr(var))) /* if no step expr it's safe in other step exprs 16-Apr-19 */
@@ -85271,8 +85278,11 @@ static s7_pointer check_do(s7_scheme *sc)
 		  clear_match_symbol(caar(q));
 		if (is_null(body))
 		  got_pending = true;
-		else return(fxify_step_exprs(sc, code));
-	      }
+		else
+		  {
+		    if (DO_PRINT) fprintf(stderr, "%s[%d]: return fxify_step_exprs for %s\n", __func__, __LINE__, display(form));
+		    return(fxify_step_exprs(sc, code));
+		  }}
 	    set_match_symbol(var);
 	  }}
 
@@ -85422,6 +85432,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	    if (stepper0) fx_tree(sc, body, stepper0, stepper1, stepper2, stepper3);
 	    if ((var1) && (!outer_shadowed) && (!stepper3)) fx_tree_outer(sc, body, var1, var2, var3, more_vars);
 	  }}}
+  if (DO_PRINT) fprintf(stderr, "%s[%d]: optimizable %s %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)], op_names[optimize_op(sc->code)]);
   return(sc->nil);
 }
 
@@ -85580,7 +85591,6 @@ static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, 
 	    clear_mutable_integer(num);
 	  }
 	else do {slot_set_value(stepper, func(sc, args));} while ((sc->value = endf(sc, endp)) == sc->F);
-
       sc->code = cdr(end);
       return(goto_do_end_clauses);
     }
@@ -85642,6 +85652,7 @@ static goto_t op_dox(s7_scheme *sc)
   bool got_bignum = false;
 #endif
   const s7_pointer let = inline_make_let(sc, sc->curlet);   /* new let is not tied into the symbol lookup process yet */
+  if (SHOW_EVAL_OPS) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(form));
   sc->temp1 = let;
   sc->code = cdr(sc->code);
   for (s7_pointer vars = car(sc->code); is_pair(vars); vars = cdr(vars))
@@ -85696,8 +85707,11 @@ static goto_t op_dox(s7_scheme *sc)
       return(goto_do_end_clauses);
     }
   code = cddr(sc->code);
-  if (is_null(code)) /* no body -- how does this happen? */
-    return(op_dox_no_body_1(sc, slots, end, steppers, stepper));
+  if (is_null(code)) /* no body -- how does this happen? from eval call of op_dox 96130 possibly from check_do */
+    {
+      if (DO_PRINT) fprintf(stderr, "dox %d, no body\n", __LINE__);
+      return(op_dox_no_body_1(sc, slots, end, steppers, stepper));
+    }
 
   if ((is_null(cdr(code))) && /* 1 expr, code is cdddr(form) here */
       (is_pair(car(code))))
@@ -85723,7 +85737,7 @@ static goto_t op_dox(s7_scheme *sc)
 		    display(c_function_symbol(car(body))),
 		    display(lookup(sc, c_function_symbol(car(body)))),
 		    display(body));
-	bodyf = s7_optimize_nv(sc, set_dlist_1(sc, set_ulist_1(sc, c_function_symbol(car(body)), cdr(body)))); /* trouble! #_xyzzy need not match xyzzy */
+	  bodyf = s7_optimize_nv(sc, set_dlist_1(sc, set_ulist_1(sc, c_function_symbol(car(body)), cdr(body)))); /* trouble! #_xyzzy need not match xyzzy */
 	}
       if (bodyf)
 	{
@@ -86831,7 +86845,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			if (fp == opt_unless_p_1)
 			  {  /* (do ((i 0 (+ i 1))) ((= i size)) (unless (= (hash-table-ref vct-hash (float-vector i)) i) (display "oops"))) */
 			    for (; integer(stepper) < end; integer(stepper)++)
-			      if (!(when_test_call(o))) unless_p1_call(o);
+			      if (!(o->v[4].fb(o->v[3].o1))) o->v[5].o1->v[0].fp(o->v[5].o1);
 			  }
 			else /* (do ((i 0 (+ i 1))) ((= i size) (vector-ref v 0)) (vector-set! v i 2)) */
 			  for (; integer(stepper) < end; integer(stepper)++) fp(o);
@@ -86875,10 +86889,10 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			  for (; step < stop; step++)
 			    {
 			      slot_set_value(step_slot, small_int(step));
-			      if (when_test_call(o))
+			      if (o->v[4].fb(o->v[3].o1))
 				{
-				  when_p1_call(o);
-				  when_p2_call(o);
+				  o->v[6].fp(o->v[5].o1);
+				  o->v[8].fp(o->v[7].o1);
 				}}}
 		      else /* (do ((k 0 (+ k 1))) ((= k 10) sum) (do ((i 0 (+ i 1))) ((= i size/10)) (set! sum (+ sum (round (vector-ref v k i)))))) */
 			for (; step < stop; step++)
