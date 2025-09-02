@@ -63095,7 +63095,7 @@ static bool d_id_sf_combinable(s7_scheme *sc, opt_info *opc)
 	  q_arg3(opc).gen = q_arg1(o1).gen;
 	  q_func1(opc).d_vd_f = q_func(o1).d_vd_f;
 	  q_arg2(opc).p = q_arg2(o1).p;
-	  q_call(opc).fd = opt_d_id_sfo; /* not in s7test */
+	  q_call(opc).fd = opt_d_id_sfo; /* not in s7test (see tgen) */
 	  backup_pc(sc);
 	  return_true(sc, NULL);
 	}
@@ -63103,7 +63103,7 @@ static bool d_id_sf_combinable(s7_scheme *sc, opt_info *opc)
 	{
 	  q_arg2(opc).gen = q_arg1(o1).gen;
 	  q_func1(opc).d_v_f = q_func(o1).d_v_f;
-	  q_call(opc).fd = opt_d_id_sfo1; /* not in s7test */
+	  q_call(opc).fd = opt_d_id_sfo1; /* not in s7test (tgen) */
 	  backup_pc(sc);
 	  return_true(sc, NULL);
 	}}
@@ -63129,8 +63129,8 @@ static bool d_id_ok_1(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, con
 	  q_arg2(opc).x = real(arg2);
 	  return_true(sc, expr);
 	}
-      if ((cadr(expr) == arg2) && (flt_func == multiply_d_id))
-	{
+      if ((cadr(expr) == arg2) && (flt_func == multiply_d_id)) /* cadr(expr)==arg2 if both are symbols */
+	{ /* (do... (set! sum 0.0) (do ((k 1 (+ k 1))) ((> k 10)) (set! sum (+ sum (/ (* k k)))))) tnum */
 	  q_call(opc).fd = opt_d_i2_mul;
 	  return_true(sc, expr);
 	}
@@ -101781,7 +101781,8 @@ int main(int argc, char **argv)
  * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ; not an integer but an int-vector
  *    b_7p version of negative? if arg is set!? try more of these cases
  *    also do-let sort map etc, fill in cases like opt_*_7*
- *    type mixup above to t725
+ *    type mixup above to t725, if loop_end large -> opt?
+ *    unless #f #f bug to s7test
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
@@ -101790,6 +101791,8 @@ int main(int argc, char **argv)
  *
  * old, maybe someday:
  *   build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
+ *     similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
+ *     make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
  *   the fx_tree->fx_tree_in etc routes are a mess (redundant and flags get set at pessimal times)
  *   use optn pointers for if branches (also on existing cases -- many ops can be removed)
