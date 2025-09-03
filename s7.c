@@ -31978,7 +31978,7 @@ s7_pointer s7_load_c_string_with_environment(s7_scheme *sc, const char *content,
   s7_int port_loc;
   declare_jump_info();
   TRACK(sc);
-  
+
   if (bytes == 0)
     bytes = strlen(content);
   else
@@ -61095,7 +61095,7 @@ static void *opt_func(s7_pointer base_func, opt_func_t typ)
 }
 
 /* clm2xen.c */
-void s7_set_d_function(s7_scheme *sc, s7_pointer f, s7_d_t df) {add_opt_func(sc, f, o_d, (void *)df);}
+void s7_set_d_function(s7_scheme *sc, s7_pointer f, s7_d_t df) {add_opt_func(sc, f, o_d, (void *)df);} /* mus_srate, mus_float_equal_fudge_factor clm2xen.c */
 s7_d_t s7_d_function(s7_pointer f) {return((s7_d_t)opt_func(f, o_d));}
 
 void s7_set_d_d_function(s7_scheme *sc, s7_pointer f, s7_d_d_t df) {add_opt_func(sc, f, o_d_d, (void *)df);}
@@ -61723,7 +61723,7 @@ static bool i_ii_fc_combinable(s7_scheme *sc, opt_info *opc, s7_i_ii_t func)
 	  q_arg1(opc).p = q_arg1(o1).p;
 	  q_arg2(opc).p = q_arg2(o1).p;
 	  if (func)
-	    q_call(opc).fi = ((q_func(opc).i_ii_f == add_i_ii) && 
+	    q_call(opc).fi = ((q_func(opc).i_ii_f == add_i_ii) &&
 				(q_func1(opc).i_7pi_f == int_vector_ref_i_pi_direct)) ? opt_i_ii_fco_ivref_add : opt_i_ii_fco;
 	  else q_call(opc).fi = opt_i_7ii_fco;
 	  backup_pc(sc);
@@ -62119,7 +62119,7 @@ static bool i_7pii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, con
 
 static s7_int opt_i_7piii_sssf(opt_info *o)
 {
-  return(q_func(o).i_7piii_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)), 
+  return(q_func(o).i_7piii_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)),
 			     integer(slot_value(q_arg3(o).p)), q_i_func3_call(o)));
 }
 
@@ -62139,7 +62139,7 @@ static s7_int opt_i_7piii_sssc(opt_info *o)
 
 static s7_int opt_i_7piii_ssss(opt_info *o)
 {
-  return(q_func(o).i_7piii_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)), 
+  return(q_func(o).i_7piii_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)),
 				   integer(slot_value(q_arg3(o).p)), integer(slot_value(q_arg4(o).p))));
 }
 
@@ -62870,7 +62870,7 @@ static bool d_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
 /* -------- d_ip -------- */
 static s7_double opt_d_ip_ss(opt_info *o) {return(q_func(o).d_ip_f(integer(slot_value(q_arg1(o).p)), slot_value(q_arg2(o).p)));}
 
-static bool d_ip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
+static bool d_ip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr) /* ina/inb clm2xen, ffitest, tgen etc */
 {
   const s7_d_ip_t pfunc = s7_d_ip_function(s_func);
   if ((pfunc) && (is_symbol(caddr(expr))))
@@ -62940,7 +62940,7 @@ static s7_double opt_d_vd_o1(opt_info *o)
   return(q_func(o).d_vd_f(q_arg1(o).gen, q_func3(o).d_dd_f(real(slot_value(q_arg2(o).p)), q_d_func2_call(o))));
 }
 
-static s7_double opt_d_vd_o2(opt_info *o) 
+static s7_double opt_d_vd_o2(opt_info *o)
 {
   return(q_func3(o).d_vd_f(q_arg3(o).gen, q_func1(o).d_vd_f(q_arg2(o).gen, real(slot_value(q_arg4(o).p)))));
 }
@@ -63200,7 +63200,7 @@ static s7_double opt_d_dd_cf(opt_info *o) {return(q_func(o).d_dd_f(q_arg1(o).x, 
 static s7_double opt_d_dd_1f_subtract(opt_info *o) {return(1.0 - q_d_func1_call(o));}
 static s7_double opt_d_dd_fc(opt_info *o) {return(q_func(o).d_dd_f(q_d_func1_call(o), q_arg2(o).x));}
 
-static s7_double opt_subtract_random_f_f(opt_info *o) 
+static s7_double opt_subtract_random_f_f(opt_info *o)
 {
 #if WITH_GMP
   return(q_arg1(o).x * next_random(o->sc) - q_arg2(o).x);
@@ -64719,7 +64719,6 @@ static bool d_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 		   *   and many more, but none will be self-contained I think
 		   */
 		  q_call(opc).fd = (is_mutable_number(slot_value(q_arg1(opc).p))) ? opt_set_d_d_fm : opt_set_d_d_f;
-		  /* if (q_call(opc).fd == opt_set_d_d_f) fprintf(stderr, "%d: %s\n", __LINE__, display(expr)); */
 		  q_arg2(opc).o1 = o1;
 		  q_func(opc).fd = q_call(o1).fd;
 		  return_true(sc, expr);
@@ -65538,7 +65537,7 @@ static bool b_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
       return_false(sc, expr);
     }
   if (!bif) return_false(sc, expr);
-  
+
   if (is_symbol(arg2))
     {
       q_func2_arg(opc).o1 = sc->opts[sc->pc];
@@ -68100,6 +68099,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		(stype != sc->is_list_symbol) && (stype != sc->is_proper_list_symbol)) ||
 	       (stype == sc->is_iterator_symbol)))
 	    return_false(sc, expr);
+	  /* TODO: here if atype is float? or integer? or boolean? we should call the appropriate optimizer! */
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
 	      q_call(opc).fp = opt_set_p_p_f;
@@ -71087,7 +71087,7 @@ static s7_pointer g_for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer s
 			  opt_info *o = sc->opts[0];
 			  s7_pointer (*fp)(opt_info *o) = q_call(o).fp;
 			  if (fp == opt_unless_p_1)
-			    for (s7_int i = 0; i < len; i++) 
+			    for (s7_int i = 0; i < len; i++)
 			      {
 				set_real(sv, vals[i]);
 				if (!(o->v[4].fb(o->v[3].o1))) o->v[5].o1->v[0].fp(o->v[5].o1);
@@ -86386,7 +86386,7 @@ static bool opt_do_copy(s7_scheme *sc, opt_info *o, s7_int start, s7_int stop)
       const s7_pointer source = slot_value(q_arg3(o).p);
       if ((is_t_vector(dest)) &&
 	  (((q_func(o).p_pip_f == vector_set_p_pip_unchecked) || (q_func(o).p_pip_f == t_vector_set_p_pip_direct)) &&
-	   ((q_func3(o).p_pi_f == t_vector_ref_p_pi_unchecked) || (q_func3(o).p_pi_f == vector_ref_p_pi_unchecked) || 
+	   ((q_func3(o).p_pi_f == t_vector_ref_p_pi_unchecked) || (q_func3(o).p_pi_f == vector_ref_p_pi_unchecked) ||
 	    (q_func3(o).p_pi_f == t_vector_ref_p_pi_direct))))
 	caller = sc->vector_set_symbol;
       else
@@ -98628,7 +98628,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_undefined_constant_warnings:   return(sl_set_undefined_constant_warnings(sc, sym, val));
     case sl_undefined_identifier_warnings: return(sl_set_undefined_identifier_warnings(sc, sym, val));
     case sl_version:                       sl_unsettable_error_nr(sc, sym);
-    default: 
+    default:
       if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
       return(sc->undefined); /* can't happen */
       /* error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S); no such field in *s7*", 43), sym)); */
