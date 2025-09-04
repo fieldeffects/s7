@@ -1712,6 +1712,7 @@ void block_init(s7_scheme *sc)
 
   s7_define_typed_function(sc, \"d-p-func\", g_d_p_func, 1, 0, false, \"d-p opt func\", s7_make_signature(sc, 2, s7_make_symbol(sc, \"real?\"), s7_t(sc)));
   s7_set_d_p_function(sc, s7_name_to_value(sc, \"d-p-func\"), opt_d_p_func);
+  /* currently pointless -- can't be called! d_pd is similar -- tons of cases in clm2xen, but almost never actually hit */
 
   s7_define_safe_function(sc, \"d-ip-func\", g_d_ip_func, 2, 0, false, \"d-ip opt func\");
   s7_set_d_ip_function(sc, s7_name_to_value(sc, \"d-ip-func\"), opt_d_ip_func);
@@ -27159,6 +27160,8 @@ c"
 	  (func) (func))
 	#f))
 
+(let () (define (f1) (do ((i 0 (+ i 1))) ((= i 2)) (unless #f #f))) (test (f1) #t)) ; optimizer cleanup bug, #t is from do-loop end-test, not unless (#f)
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; quote
@@ -32390,6 +32393,7 @@ in s7:
   	  (when (< i 3) (set! x (float-vector-ref b i)))))) ; opt_d_7pi_ss_fvref
     (test (f14) 3.0)
     ;; opt_d_7pi_ff in tbig (the blocks section) but it's hard to hit
+    ;; d_p and d_pd appear to be nearly pointless.
     )
 
   (let ()
@@ -32617,6 +32621,18 @@ in s7:
     (test (f6) 3)) ; opt_i_7pii_sss
 
   (let ()
+    (define (f1) (let ((iv (make-int-vector '(3 2) 0)) (x 0)) (do ((i 0 (+ i 1))) ((= i 2) iv) (int-vector-set! iv i i i)))) ; opt_i_7piii_ssss
+    (test (f1) #i2d((0 0) (0 1) (0 0)))
+    (define (f2) (let ((iv (make-int-vector '(3 2) 0)) (x 0)) (do ((i 0 (+ i 1))) ((= i 2) iv) (int-vector-set! iv i i 3)))) ; opt_i_7piii_sssc
+    (test (f2) #i2d((3 0) (0 3) (0 0)))
+    (define (f3) (let ((iv (make-int-vector '(3 2) 0)) (x 0)) (do ((i 0 (+ i 1))) ((= i 2) iv) (int-vector-set! iv i i (floor pi))))) ; opt_i_7piii_sssf_ivset_unchecked
+    (test (f3) #i2d((3 0) (0 3) (0 0)))
+    (define (f4 lim) (let ((iv (make-int-vector '(3 2) 0)) (x 0)) (do ((i 0 (+ i 1))) ((= i (- lim 1)) iv) (int-vector-set! iv i i (floor pi))))) ; opt_i_7piii_sssf
+    (test (f4 3) #i2d((3 0) (0 3) (0 0)))
+    (define (f5 lim) (let ((iv (make-int-vector '(3 2) 0)) (x 0)) (do ((i 0 (+ i 1))) ((= i (- lim 1)) iv) (int-vector-set! iv i (round i) (floor pi))))) ; opt_i_7piii_sfff
+    (test (f5 3) #i2d((3 0) (0 3) (0 0))))
+
+  (let ()
     (define (f1) (do ((x #f) (i 0 (+ i 1))) ((= i 2) x) (set! x (if x 1 2))))                              ; opt_b_s
     (test (f1) 1)
     (define (f2) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (even? x) 1 2))))                       ; opt_b_i_s 9even? sig is (boolean intefer?)
@@ -32711,6 +32727,16 @@ in s7:
     (test (f28) #f)
     (define (f29) (let ((dfn #f)) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (cond ((> (+ i 1) 3) (set! dfn #t))))))  ; opt_b_ii_fc
     (test (f29) #f))
+
+  (let ()
+    (define (f1) (do ((i 0 (+ i 1))) ((= i 2)) (unless (= (values i) i) (display "oops b_pi_fs_num_eq\n")))) ; opt_b_pi_fs_num_eq
+    (f1)
+    (define (f2) (do ((i 0 (+ i 1))) ((= i 2)) (when (< (values i) i) (display "oops b_pi_fs")))) ; opt_b_pi_fs
+    (f2)
+    (define (f3) (do ((i 0 (+ i 1))) ((= i 2)) (unless (< (values i) 2) (display "oops b_pi_fc\n")))) ; opt_b_pi_fc
+    (f3)
+    (define (f4) (do ((i 0 (+ i 1))) ((= i 2)) (unless (< (values i) (+ i 1)) (display "oops b_pi_ff\n")))) ; opt_b_pi_ff
+    (f4))
 
   (let ()
     (define (f1) (let ((dfn #f) (one 1.0)) (do ((count 1.0) (i 0.0 (+ i 1.0))) ((= i 1.0) dfn) (if (<= i one) (set! dfn #t)))))  ; opt_b_dd_sc
@@ -33014,6 +33040,70 @@ in s7:
     (test (f12) #i(5 5 5)))
 
   (let ()
+    ;; uncallable?: opt_p_pi_ss_fvref_direct  opt_p_pi_ss_ivref_direct  opt_p_pi_sf_sref_direct
+    (define (f1) (let ((str "") (strs "asdf")) (do ((i 0 (+ i 1))) ((= i 2) str) (set! str (string (string-ref strs i)))))) ; opt_p_pi_ss_sref_direct
+    (test (f1) "s")
+    (define (f2) (let ((x 0) (vs #(1 2 3))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (vector-ref vs i))))) ; opt_p_pi_ss_vref_direct
+    (test (f2) 2)
+    (define (f3) (let ((x 0) (v (list 1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (list-ref v i))))) ; opt_p_pi_ss_pref
+    (test (f3) 2)
+    (define (f4) (let ((x 0) (v (list 1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (list-ref v 0))))) ; opt_p_pi_sc_pref
+    (test (f4) 1)
+    (define (f5) (let ((str "") (strs "asdf")) (do ((i 0 (+ i 1))) ((= i 2) str) (set! str (string (string-ref strs (+ i 1))))))) ; opt_p_pi_sf_sref
+    (test (f5) "d")
+    (define (f6 lim) (let ((str "") (strs "asdf")) (do ((i 0 (+ i 1))) ((= i (- lim 1)) str) (set! str (string (string-ref strs i)))))) ; opt_p_pi_sf_sref
+    (test (f6 3) "s")
+    (define (f7 lim) (let ((x 0) (vs #(1 2 3))) (do ((i 0 (+ i 1))) ((= i (- lim 1)) x) (set! x (vector-ref vs i))))) ; opt_p_pi_ss_vref
+    (test (f7 3) 2)
+    (define (f8) (let ((x 0) (v #c(1+i 2 3-i))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (complex-vector-ref v i))))) ; opt_p_pi_ss_cvref_direct
+    (test (f8) 2.0)
+    (define (f9) (let ((x 0) (vs #(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (vector-ref vs (+ i 1)))))) ; opt_p_pi_sf
+    (test (f9) 3)
+    (define (f10) (let ((x 0) (vs #(1 2 3 4))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (vector-ref (car (list vs)) 0))))) ; opt_p_pi_fc
+    (test (f10) 1)
+    (define (f11) (let ((x 0) (vs #c(1+i 2 3 4+i))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (magnitude (complex-vector-ref vs i)))))) ; opt_p_pi_ss
+    (test (f11) 2.0)
+    (define (f12) (let ((x 0) (vs #c(1+i 2 3 4+i))) (do ((i 0 (+ i 1))) ((= i 2) x) (set! x (magnitude (complex-vector-ref vs 0)))))) ; opt_p_pi_sc
+    (test (floor (f12)) 1)
+    (define (f13 v1 v2) (do ((i 0 (+ i 1))) ((= i 3)) (exact->inexact (v1 i)) (inexact->exact (v2 i))))
+    (f13 (make-int-vector 4 1) (make-float-vector 4 1)) ; opt_p_pi_ss_fvref_direct_wrapped opt_p_pi_ss_ivref_direct_wrapped
+    (define (f14)
+      (let ((v (make-list 4 0)))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2))
+	  (do ((p v (cdr p)))
+	      ((null? p))
+	    (set-car! p (+ (car p) 1))))
+	v))
+    (test (f14) (list 2 2 2 2))) ; opt_p_pi_fco
+
+  (let () ; p_pii tmat timp
+    (define (f1)
+      (let ((sum 0.0)
+	    (V2 #2d((#_+ #_* #_-) (10 1 .1))))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2) sum)
+	  (set! sum (+ sum (* i (V2 1 1)))))))
+    (test (f1) 1.0) ; opt_p_pii_sff
+    
+    (define (matrix-transpose mat)
+      (let* ((dims (vector-dimensions mat))
+	     (new-mat (make-vector (reverse dims)))
+	     (end1 (car dims))
+	     (end2 (cadr dims)))
+	(do ((i 0 (+ i 1)))
+	    ((= i end1) new-mat)
+	  (do ((j 0 (+ j 1)))
+	      ((= j end2))
+	    (set! (new-mat j i) (mat i j)))))) ; vector_ref_pii_sss_unchecked
+    
+    (test (matrix-transpose #2d((0 1 2 3 4) (0 1 2 3 4) (0 1 2 3 4) (0 1 2 3 4)))
+                            #2d((0 0 0 0) (1 1 1 1) (2 2 2 2) (3 3 3 3) (4 4 4 4)))
+
+    (define (f2) (do ((x "asdf") (y 1) (i 0 (+ i 1))) ((= i 2) x) (set! y (char-position #\a x 0)))) ; opt_p_ppi_psf_cpos
+    (test (f2) "asdf"))
+
+  (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i))))                        ; opt_when_p_1
     (test (f1) 1)
     (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_when_p2
@@ -33036,10 +33126,13 @@ in s7:
     (test (f6) 5))
 )
 
-;; o_i_7piii
-;; o_d_7pi, o_d_7piid, o_d_pd, o_d_7pd
-;; o_b_pi,
-;; o_p_pi, o_p_ppi, o_p_pii, o_p_pip, o_p_piip
+;; o_d_7piid
+;;   opt_d_7piid_sssf  opt_d_7piid_sssc  opt_d_7piid_scsf  opt_d_7piid_sfff
+;; o_p_pip, o_p_piip
+;;   opt_p_piip_sssf  vector_set_piip_sssf_unchecked  opt_p_piip_sssc  opt_p_piip_sfff
+;;   opt_p_pip_ssf opt_p_pip_ssf_sset opt_p_pip_ssf_vset opt_p_pip_sss opt_p_pip_sss_vset opt_p_pip_ssc opt_p_pip_c opt_p_pip_sff
+;;     opt_p_pip_sff_lset opt_p_pip_sso opt_p_pip_ssf1 [many in this file]
+;; syntax cases
 
 
 ;;; --------------------------------------------------------------------------------
