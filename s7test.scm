@@ -32495,6 +32495,36 @@ in s7:
     (float-vector-test)) ; how to get opt_d_7pid_ssfo_fv?
 
   (let ()
+    (define (f1) ; opt_d_7piid_sfff
+      (let ((fv (make-float-vector '(2 3))))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2) fv)
+          (float-vector-set! fv (+ i 0) (+ i 1) (* 2.0 3.0)))))
+    (test (f1) #r2d((0.0 6.0 0.0) (0.0 0.0 6.0)))
+    
+    (define (f2) ; opt_d_7piid_sssf
+      (let ((fv (make-float-vector '(2 3))))
+	(do ((i 0 (+ i 1))
+	     (j 0 (+ j 1)))
+	    ((= i 2) fv)
+          (float-vector-set! fv i j (* 2.0 3.0)))))
+    (test (f2) #r2d((6.0 0.0 0.0) (0.0 6.0 0.0)))
+    
+    (define (f3) ; opt_d_7piid_sssc
+      (let ((fv (make-float-vector '(2 3))))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2) fv)
+          (float-vector-set! fv i i 2.0))))
+    (test (f3) #r2d((2.0 0.0 0.0) (0.0 2.0 0.0)))
+    
+    (define (f4) ; opt_d_7piid_scsf
+      (let ((fv (make-float-vector '(2 3))))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2) fv)
+          (float-vector-set! fv 0 i (* 2.0 3.0)))))
+    (test (f4) #r2d((6.0 6.0 0.0) (0.0 0.0 0.0))))
+
+  (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (- 3))))                               ; opt_i_c
     (test (f1) -3)
     (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (lognot -3))))                         ; opt_i_i_c
@@ -32585,7 +32615,7 @@ in s7:
     (define (f22a) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 3)))))                ; opt_i_ii_sc again
     (test (f22a) 8)
     (define (f22b) (let ((one 1)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (ash one 65)))))               ; opt_i_7ii_sc
-    (test (f22b) 'error)
+    (test (f22b) (if with-bignums 36893488147419103232 'error))
     (define (f23) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder one three))))) ; opt_i_7ii_ss
     (test (f23) 1)
     (define (f24) (let ((one 1) (three 3)) (do ((x 0) (i 0 (+ i 1))) ((= i 2) x) (set! x (remainder 21 (+ one three)))))) ; opt_i_7ii_cf
@@ -33104,6 +33134,81 @@ in s7:
     (test (f2) "asdf"))
 
   (let ()
+    (define (f1) (let ((y (list 2)) (z '(1))) (do ((i 0 (+ i 1))) ((= i 3) y) (list-set! y 0 (car z)))))  ; opt_p_pip_sff_lset
+    (test (f1) '(1))
+    (define (f2) (let ((y (vector 2)) (z 0)) (do ((i 0 (+ i 1))) ((= i 3) y) (vector-set! y z z)))) ; opt_p_pip_sss_vset
+    (test (f2) #(0))
+    (define (f3 len) (let ((lst (make-list len))) (do ((i 0 (+ i 1))) ((= i len) lst) (list-set! lst i i)))) ; opt_p_pip_sss
+    (test (f3 2) '(0 1))
+    (define (f4 len) (let ((lst (make-list len))) (do ((i 0 (+ i 1))) ((= i len) lst) (list-set! lst i #\a)))) ; opt_p_pip_ssc ??? [ssf now I think]
+    (test (f4 2) '(#\a #\a))
+    (define (f5 len) (let ((lst (make-list len))) (do ((i 0 (+ i 1))) ((= i len) lst) (list-set! lst i (+ i 1))))) ; opt_p_pip_ssf
+    (test (f5 2) '(1 2))
+    (define (f6 len) (let ((lst (make-string len))) (do ((i 0 (+ i 1))) ((= i len) lst) (string-set! lst i (integer->char 100))))) ; opt_p_pip_ssf_sset
+    (test (f6 2) "dd")
+    (define (f7) (let ((v (make-vector 2 1 integer?))) (do ((i 0 (+ i 1))) ((= i 2) (vector-ref v 0)) (vector-set! v i 2)))) ; opt_p_pip_ssc
+    (test (f7) 2)
+    (define (f8 size)
+      (let ((sym-hash (make-hash-table size))
+	    (strings (make-vector size)))
+	(do ((i 0 (+ i 1))) 
+	    ((= i size) (sym-hash (symbol "1")))
+	  (hash-table-set! sym-hash (string->symbol (vector-set! strings i (number->string i))) i))))
+    (test (f8 2) 1)
+    (define (f9)
+      (let ((v0 (make-vector 3 'x symbol?)))
+	(do ((i 0 (+ i 1)))
+	    ((= i 3) v0)
+	  (set! (v0 0) 'a))))
+    (test (f9) #(a x x)) ; opt_p_pip_sff
+    (define (f10)
+      (let ((v (byte-vector 1 2 3))
+	    (sv (make-vector 3)))
+	(do ((i 0 (+ i 1)))
+	    ((= i 3) sv)
+	  (set! (sv i) (v i)))))
+    (test (f10) #(1 2 3)) ; opt_p_pip_sso
+    (define (f11) (let ((y (list 2)) (z 0)) (do ((i 0 (+ i 1))) ((= i 3) y) (list-set! y z (car '(1))))))
+    (test (f11) '(1)))  ; opt_p_pip_ssfo
+
+  (let ()
+    (define (f1)
+      (let ((v (make-vector (list 3 3) 21)))
+	(do ((k 0 (+ k 1)))
+	    ((= k 2) (v 0 0))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 2))
+	    (set! (v k i) #\a))))) 
+    (test (f1) #\a) ; opt_p_piip_sssc
+    
+    (define (f2)
+      (let ((v (make-vector (list 3 3) 21)))
+	(do ((k 0 (+ k 1)))
+	    ((= k 2) (v 0 0))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 2))
+	    (set! (v k i) (integer->char 100))))))
+    (test (f2) #\d) ; vector_set_piip_sssf_unchecked
+    
+    (define (f3)
+      (let ((v (make-vector (list 3 3) 21)))
+	(do ((k 0 (+ k 1)))
+	    ((= k 2) (v 0 0))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 2))
+	    (vector-set! v 0 i i)))))
+    (test (f3) 0) ; opt_p_piip_sfff!
+    
+    (define (f4 lim)
+      (let ((v (make-vector (list lim lim) 21)))
+	(do ((k (- lim 1) (- k 1)))
+	    ((= k 0) (v 1 1))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 2))
+	    (set! (v k i) (integer->char 100))))))
+    (test (f4 3) #\d)) ; opt_p_piip_sssf
+
+  (let ()
     (define (f1) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x i))))                        ; opt_when_p_1
     (test (f1) 1)
     (define (f2) (do ((x 0) (i 0 (+ i 1))) ((= i 3) x) (when (< i 2) (set! x (+ x 1)) (set! x (+ x i))))) ; opt_when_p2
@@ -33126,12 +33231,6 @@ in s7:
     (test (f6) 5))
 )
 
-;; o_d_7piid
-;;   opt_d_7piid_sssf  opt_d_7piid_sssc  opt_d_7piid_scsf  opt_d_7piid_sfff
-;; o_p_pip, o_p_piip
-;;   opt_p_piip_sssf  vector_set_piip_sssf_unchecked  opt_p_piip_sssc  opt_p_piip_sfff
-;;   opt_p_pip_ssf opt_p_pip_ssf_sset opt_p_pip_ssf_vset opt_p_pip_sss opt_p_pip_sss_vset opt_p_pip_ssc opt_p_pip_c opt_p_pip_sff
-;;     opt_p_pip_sff_lset opt_p_pip_sso opt_p_pip_ssf1 [many in this file]
 ;; syntax cases
 
 

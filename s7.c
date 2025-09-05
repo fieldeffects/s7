@@ -66665,11 +66665,6 @@ static s7_pointer opt_p_pip_ssc(opt_info *o)
   return(q_func(o).p_pip_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)), q_arg3(o).p));
 }
 
-static s7_pointer opt_p_pip_c(opt_info *o)
-{
-  return(q_func(o).p_pip_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)), q_func1(o).p_p_f(o->sc, q_func1_arg(o).p)));
-}
-
 static s7_pointer opt_p_pip_sff(opt_info *o)
 {
   s7_int i1 = q_i_func2_call(o);
@@ -66710,14 +66705,6 @@ static bool p_pip_ssf_combinable(s7_scheme *sc, opt_info *opc, int32_t start)
 	  q_arg4(opc).p = q_arg2(o1).p;
 	  q_call(opc).fp = opt_p_pip_sso;
 	  backup_pc(sc);
-	  return_true(sc, NULL);
-	}
-      if (q_call(o1).fp == opt_p_p_c)
-	{
-	  q_func1(opc).p_p_f = q_func1(o1).p_p_f;
-	  q_func1_arg(opc).p = q_arg1(o1).p;
-	  backup_pc(sc);
-	  q_call(opc).fp = opt_p_pip_c;
 	  return_true(sc, NULL);
 	}}
   o1 = sc->opts[start];
@@ -68540,28 +68527,36 @@ static bool opt_cell_begin(s7_scheme *sc, s7_pointer expr, int32_t len)
 
 /* -------- cell_when|unless -------- */
 
+#define q_when_body_len(o) o->v[1]
+#define q_when_test_arg(o) o->v[3]
+#define q_when_test_func(o) o->v[4]
+#define q_when_test_call(o) o->v[4].fb(o->v[3].o1)
+#define q_when_body(o, i) o->v[i + 5]
+#define q_when_p1_call(o) o->v[6].fp(o->v[5].o1)
+#define q_when_p2_call(o) o->v[8].fp(o->v[7].o1)
+
 static s7_pointer opt_when_p_2(opt_info *o)
 {
-  if (o->v[4].fb(o->v[3].o1))
+  if (q_when_test_call(o))
     {
-      o->v[6].fp(o->v[5].o1);
-      return(o->v[8].fp(o->v[7].o1));
+      q_when_p1_call(o);
+      return(q_when_p2_call(o));
     }
   return(o->sc->unspecified);
 }
 
 static s7_pointer opt_when_p(opt_info *o)
 {
-  if (o->v[4].fb(o->v[3].o1))
+  if (q_when_test_call(o))
     {
-      s7_int i, len = o->v[1].i - 1;
+      s7_int i, len = q_when_body_len(o).i - 1;
       opt_info *o1;
       for (i = 0; i < len; i++)
 	{
-	  o1 = o->v[i + 5].o1;
+	  o1 = q_when_body(o, i).o1;
 	  q_call(o1).fp(o1);
 	}
-      o1 = o->v[i + 5].o1;
+      o1 = q_when_body(o, i).o1;
       return(q_call(o1).fp(o1));
     }
   return(o->sc->unspecified);
@@ -68570,9 +68565,9 @@ static s7_pointer opt_when_p(opt_info *o)
 static s7_pointer opt_when_p_1(opt_info *o)
 {
   opt_info *o1;
-  if (!o->v[4].fb(o->v[3].o1))
+  if (!q_when_test_call(o))
     return(o->sc->unspecified);
-  o1 = o->v[5].o1;
+  o1 = q_when_body(o, 0).o1;
   return(q_call(o1).fp(o1));
 }
 
@@ -68580,24 +68575,24 @@ static s7_pointer opt_unless_p(opt_info *o)
 {
   opt_info *o1;
   s7_int i, len;
-  if (o->v[4].fb(o->v[3].o1))
+  if (q_when_test_call(o))
     return(o->sc->unspecified);
-  len = o->v[1].i - 1;
+  len = q_when_body_len(o).i - 1;
   for (i = 0; i < len; i++)
     {
-      o1 = o->v[i + 5].o1;
+      o1 = q_when_body(o, i).o1;
       q_call(o1).fp(o1);
     }
-  o1 = o->v[i + 5].o1;
+  o1 = q_when_body(o, i).o1;
   return(q_call(o1).fp(o1));
 }
 
 static s7_pointer opt_unless_p_1(opt_info *o)
 {
   opt_info *o1;
-  if (o->v[4].fb(o->v[3].o1))
+  if (q_when_test_call(o))
     return(o->sc->unspecified);
-  o1 = o->v[5].o1;
+  o1 = q_when_body(o, 0).o1;
   return(q_call(o1).fp(o1));
 }
 
@@ -68609,7 +68604,7 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
   if (len > (NUM_VUNIONS - 6))
     return_false(sc, expr);
   opc = alloc_opt_info(sc);
-  opc->v[3].o1 = sc->opts[sc->pc];
+  q_when_test_arg(opc).o1 = sc->opts[sc->pc];
   if (!bool_optimize(sc, cdr(expr)))
     return_false(sc, expr);
   for (k = 5, p = cddr(expr); is_pair(p); k++, p = cdr(p))
@@ -68621,8 +68616,8 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
 	oo_idp_nr_fixup(start);
       opc->v[k].o1 = start;
     }
-  opc->v[4].fb = opc->v[3].q_call(o1).fb;
-  opc->v[1].i = len - 2;
+  q_when_test_func(opc).fb = q_when_test_arg(opc).q_call(o1).fb;
+  q_when_body_len(opc).i = len - 2;
   if (car(expr) == sc->when_symbol)
     {
       if (len == 3)
@@ -68640,6 +68635,7 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
   else q_call(opc).fp = (len == 3) ? opt_unless_p_1 : opt_unless_p;
   return_true(sc, expr);
 }
+
 
 /* -------- cell_cond -------- */
 
@@ -71089,8 +71085,9 @@ static s7_pointer g_for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer s
 			  if (fp == opt_unless_p_1)
 			    for (s7_int i = 0; i < len; i++)
 			      {
+				opt_info *o1 = q_when_body(o, 0).o1;
 				set_real(sv, vals[i]);
-				if (!(o->v[4].fb(o->v[3].o1))) o->v[5].o1->v[0].fp(o->v[5].o1);
+				if (!(q_when_test_call(o))) q_call(o1).fp(o1);
 			      }
 			  else for (s7_int i = 0; i < len; i++) {set_real(sv, vals[i]); fp(o);}
 			}
@@ -86845,7 +86842,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			if (fp == opt_unless_p_1)
 			  {  /* (do ((i 0 (+ i 1))) ((= i size)) (unless (= (hash-table-ref vct-hash (float-vector i)) i) (display "oops"))) */
 			    for (; integer(stepper) < end; integer(stepper)++)
-			      if (!(o->v[4].fb(o->v[3].o1))) o->v[5].o1->v[0].fp(o->v[5].o1);
+			      if (!(q_when_test_call(o))) o->v[5].o1->v[0].fp(o->v[5].o1);
 			  }
 			else /* (do ((i 0 (+ i 1))) ((= i size) (vector-ref v 0)) (vector-set! v i 2)) */
 			  for (; integer(stepper) < end; integer(stepper)++) fp(o);
@@ -86889,10 +86886,10 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			  for (; step < stop; step++)
 			    {
 			      slot_set_value(step_slot, small_int(step));
-			      if (o->v[4].fb(o->v[3].o1))
+			      if (q_when_test_call(o) /* o->v[4].fb(o->v[3].o1) */)
 				{
-				  o->v[6].fp(o->v[5].o1);
-				  o->v[8].fp(o->v[7].o1);
+				  q_when_p1_call(o); /* o->v[6].fp(o->v[5].o1); */
+				  q_when_p2_call(o); /* o->v[8].fp(o->v[7].o1); */
 				}}}
 		      else /* (do ((k 0 (+ k 1))) ((= k 10) sum) (do ((i 0 (+ i 1))) ((= i size/10)) (set! sum (+ sum (round (vector-ref v k i)))))) */
 			for (; step < stop; step++)
@@ -101774,23 +101771,19 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * perhaps sc->undefined_slot for sc->undefined in new_symbol, g_gensym, and op_cell_do
- *   but then is_slot(global_slot...) and let_dox_slot2 would need to check instead undefined(global_value...) etc? use NULL?
- * q_... need ca 600 opt* branches need s7test coverage
- &   remove d_p and d_pd?
+ * q_... remove d_p and d_pd?
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ; opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
  * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ; not an integer but an int-vector
  *    b_7p version of negative? if arg is set!? try more of these cases
- *    also do-let sort map etc, fill in cases like opt_*_7*
  *    type mixup above to t725, if loop_end large -> opt?
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
  * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod?
- *   build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
- *     similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
- *     make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
+ * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
+ *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
+ *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
