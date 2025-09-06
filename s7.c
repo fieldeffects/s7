@@ -63497,27 +63497,17 @@ static bool d_dd_ff_combinable(s7_scheme *sc, opt_info *opc, int32_t start)
       q_call(opc).fd = (q_func(opc).d_dd_f == multiply_d_dd) ? opt_d_dd_ff_mul1 : opt_d_dd_ff_o1;
       return_true(sc, NULL);
     }
-  if ((q_call(o1).fd == opt_d_dd_fso) && (q_call(o2).fd == opt_d_dd_fso))
+  if (((q_call(o1).fd == opt_d_dd_fso) && (q_call(o2).fd == opt_d_dd_fso)) ||
+      ((q_call(o1).fd == opt_d_dd_sfo) && (q_call(o2).fd == opt_d_dd_sfo)))
     {
-      if ((q_func1_arg(o1).d_dd_f == multiply_d_dd) &&
-	  (q_func1_arg(o2).d_dd_f == multiply_d_dd) &&
+      if ((q_func(o1).d_dd_f == multiply_d_dd) &&
+	  (q_func(o2).d_dd_f == multiply_d_dd) &&
 	  ((q_func1(o1).d_7pi_f == float_vector_ref_d_7pi) || (q_func1(o1).d_7pi_f == float_vector_ref_d_7pi_direct)) &&
 	  ((q_func1(o2).d_7pi_f == float_vector_ref_d_7pi) || (q_func1(o2).d_7pi_f == float_vector_ref_d_7pi_direct)))
-	q_call(opc).fd = opt_d_mm_fff; /* a placeholder (never called) */
-      else q_call(opc).fd = opt_d_dd_fff;
+	q_call(opc).fd = opt_d_mm_fff; /* a placeholder (never called), see p_d_f_combinable */
+      else q_call(opc).fd = (q_call(o1).fd == opt_d_dd_fso) ? opt_d_dd_fff : opt_d_dd_fff_rev;
       return(finish_dd_fso(opc, o1, o2));
     }
-  else
-    if ((q_call(o1).fd == opt_d_dd_sfo) && (q_call(o2).fd == opt_d_dd_sfo))
-      {
-	if ((q_func(o1).d_dd_f == multiply_d_dd) &&
-	    (q_func(o2).d_dd_f == multiply_d_dd) &&
-	    ((q_func1(o1).d_7pi_f == float_vector_ref_d_7pi) || (q_func1(o1).d_7pi_f == float_vector_ref_d_7pi_direct)) &&
-	    ((q_func1(o2).d_7pi_f == float_vector_ref_d_7pi) || (q_func1(o2).d_7pi_f == float_vector_ref_d_7pi_direct)))
-	  q_call(opc).fd = opt_d_mm_fff; /* multiply is commutative */
-	else q_call(opc).fd = opt_d_dd_fff_rev;
-	return(finish_dd_fso(opc, o1, o2));
-      }
   return_false(sc, NULL);
 }
 
@@ -84920,6 +84910,10 @@ static bool do_vector_has_definer(s7_pointer vec)
   return(false);
 }
 
+#if CYCLE_DEBUGGING
+  static char *base = NULL, *min_char = NULL;
+#endif
+
 static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 {
   /* we can't be very fancy here because quote gloms up everything: (cond '(define x 0) ...) etc, and the tree here can
@@ -84927,6 +84921,23 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
    * but what about ((f...)...) where (f...) returns a macro that defines something? Or (for-each or ...) where for-each and or might be
    * obfuscated and the args might contain a definer?
    */
+#if CYCLE_DEBUGGING
+  char x;
+  if (!base) base = &x; 
+  else 
+    {
+      if (&x > base) base = &x; 
+      else 
+	{
+	  if ((!min_char) || (&x < min_char))
+	    {
+	      min_char = &x;
+	      if ((base - min_char) > 10000)
+		{
+		  fprintf(stderr, "infinite recursion? %s\n", display(tree));
+		  abort();
+		}}}}
+#endif
   s7_int i = 0;
   for (s7_pointer p = tree; is_pair(p); p = cdr(p), i++)
     {
@@ -86842,8 +86853,10 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			if (fp == opt_unless_p_1)
 			  {  /* (do ((i 0 (+ i 1))) ((= i size)) (unless (= (hash-table-ref vct-hash (float-vector i)) i) (display "oops"))) */
 			    for (; integer(stepper) < end; integer(stepper)++)
-			      if (!(q_when_test_call(o))) o->v[5].o1->v[0].fp(o->v[5].o1);
-			  }
+			      {
+				opt_info *o1 = q_when_body(o, 0).o1;
+				if (!(q_when_test_call(o))) q_call(o1).fp(o1);
+			      }}
 			else /* (do ((i 0 (+ i 1))) ((= i size) (vector-ref v 0)) (vector-set! v i 2)) */
 			  for (; integer(stepper) < end; integer(stepper)++) fp(o);
 		}}
@@ -86886,10 +86899,10 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			  for (; step < stop; step++)
 			    {
 			      slot_set_value(step_slot, small_int(step));
-			      if (q_when_test_call(o) /* o->v[4].fb(o->v[3].o1) */)
+			      if (q_when_test_call(o))
 				{
-				  q_when_p1_call(o); /* o->v[6].fp(o->v[5].o1); */
-				  q_when_p2_call(o); /* o->v[8].fp(o->v[7].o1); */
+				  q_when_p1_call(o);
+				  q_when_p2_call(o);
 				}}}
 		      else /* (do ((k 0 (+ k 1))) ((= k 10) sum) (do ((i 0 (+ i 1))) ((= i size/10)) (set! sum (+ sum (round (vector-ref v k i)))))) */
 			for (; step < stop; step++)
@@ -87029,6 +87042,11 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 	      else
 		for (; integer(stepper) < end; integer(stepper)++)
 		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
+#if 0 /* thash */
+ 21,111,130  		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
+519,996,302  => s7.c:opt_unless_p_1 (2,222,222x)
+327,777,752  => s7.c:opt_when_p_1 (1,111,111x)
+#endif
 	      clear_mutable_integer(stepper);
 	    }
 	  else
@@ -101726,9 +101744,9 @@ int main(int argc, char **argv)
  * s7test             1831   1829   1849   1913
  * lt          2222   2172   2185   1892   1896
  * dup                3788   2239   2012   1989
- * tread              2421   2408   2241   2255
+ * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2607
+ * tload                     2404   2506   2679
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624
@@ -101736,12 +101754,12 @@ int main(int argc, char **argv)
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3186
- * tobj               3970   3577   3434   3439
+ * tobj               3970   3577   3434   3453
  * teq                4045   3486   3556   3564
  * tmac               4373   4193   4024   3948
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
- * tmap               8774   4541   4380   4360
+ * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4478
  * tfft               7729   4476   4538   4585
  * tshoot             5447   5055   4833   4836
@@ -101756,10 +101774,10 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
- * tclo               8025   8809   7627   7648
+ * tclo               8025   8809   7627   7657
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9192
+ * thash              11.7   9479   9283   9192 9206 [opt_dotimes]
  * cb          12.9   11.0   9564   9657   9667
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
@@ -101771,7 +101789,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_... remove d_p and d_pd?
+ * q_... syntax tests [quote set cond and/or if case let_temp do]
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ; opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
  * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ; not an integer but an int-vector
  *    b_7p version of negative? if arg is set!? try more of these cases
@@ -101784,6 +101802,7 @@ int main(int argc, char **argv)
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
  *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
  *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
+ * [do_tree again -- instrumented...]
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
