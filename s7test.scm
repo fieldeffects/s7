@@ -31162,7 +31162,7 @@ in s7:
 	(set! lsum (+ lsum k)))))
   (test (h4) 140)
 
-  (define (f1)
+  (define (f1) ; opt_case
     (let ((sum #i(0)))
       (do ((i 0 (+ i 1)))
 	  ((= i 10) sum)
@@ -33229,10 +33229,23 @@ in s7:
   	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i))
   	  (set! x (+ x 1)) (set! x (- x 1)) (set! x (+ x i)))))
     (test (f6) 5))
+
+  (let ()
+    (define (f1 x) ; opt_let_temporarily, tmisc w1
+      (let ((y x))
+	(do ((j 0 (+ j 1)))
+	    ((= j 1))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 2))
+	    (let-temporarily ((y 32))
+	      (unless (= y 32)
+		(format *stderr* "let-temp y: ~A~%" y)))
+	    (unless (= y x)
+	      (format *stderr* "y: ~A~%" y))))))
+    (f1 3))
+
+;; opt_cond, opt_case already covered
 )
-
-;; syntax cases
-
 
 ;;; --------------------------------------------------------------------------------
 ;;; some clm opt coverage tests
@@ -34658,7 +34671,7 @@ in s7:
   (define (func)
     (do ((i 0 (+ i 1)))
 	((= i 1))
-      (cond (else 1 2 3 4 5 6 7 8 9 10))))
+      (cond (else 1 2 3 4 5 6 7 8 9 10)))) ; opt_cond_1b
   (func) (func))
 
 (let ()
