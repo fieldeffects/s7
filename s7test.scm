@@ -3133,6 +3133,10 @@ void block_init(s7_scheme *sc)
     (test (equal? H1 H2) #t)
     (test (equivalent? H1 H2) #t)))
 
+;;; kind of confusing:
+(test (equal? (inlet 'a 1 'b 2) (inlet :a 1 :b 2)) #t)
+(test (equal? (hash-table 'a 1 'b 2) (hash-table :a 1 :b 2)) #f)
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; equivalent?
@@ -33244,6 +33248,130 @@ in s7:
 	      (format *stderr* "y: ~A~%" y))))))
     (f1 3))
 
+  (let ()
+    (define (f1 N) ; opt_if_bpp_bit (from tshoot collatz)
+      (do ((x 0) 
+	   (i 0 (+ i 1)))
+	  ((= i N) x)
+	(do ((j 0 (+ j 1)))
+	    ((>= j 1) j)
+	  (if (logbit? i 0) (set! x 1) (set! x 2)))))
+    (test (f1 3) 2)
+
+    (define (f2) ; opt_if_bp
+      (do ((x (make-vector 3 2))
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (eq? (vector-ref x i) (vector-ref x i))
+	    (set! (x 0) 0))))
+    (test (f2) #(0 2 2))
+
+    (define (f3) ; opt_if_b7p
+      (let ((str "asdf")
+	    (count 0))
+	(do ((i 0 (+ i 1)))
+	    ((= i 4) count)
+	  (if (char-alphabetic? (string-ref str i))
+	      (set! count (+ count 1))))))
+    (test (f3) 4)
+    
+    (define (f4) ; opt_if_nbp
+      (do ((x (make-vector 3 2))
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (not (< (vector-ref x i) (vector-ref x i)))
+	    (set! (x 0) 0))))
+    (test (f4) #(0 2 2))
+
+    (define (f5) ; opt_if_bp_and
+      (do ((x (make-vector 3 2))
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (and (eq? (vector-ref x i) (vector-ref x i))
+		 (<= (vector-ref x i) (vector-ref x i)))
+	    (set! (x 0) 0))))
+    (test (f5) #(0 2 2))
+
+    (define (f6) ; opt_if_bp_pb
+      (do ((x (make-vector 3 #t))
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (vector-ref x i) (set! (x 0) #f))))
+    (test (f6) #(#f #t #t))
+
+    (define (f7) ; opt_if_bp_ii_fc
+      (do ((x 0)
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (> (+ i i) 0) (set! x 1))))
+    (test (f7) 1)
+
+    (define (f8) ; opt_if_num_eq_ii_ss
+      (do ((x 0)
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (not (= i x)) (set! x 1))))
+    (test (f8) 1)
+
+    (define (f9) ; opt_if_bpp
+      (do ((x 0)
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (> i 0) (if (> x 1) (set! x 1) (set! x 2)))))
+    (test (f9) 1)
+
+    (define (less-than-2 a b)
+      (if (not (real? a)) (display "oops"))
+      (cond ((< a b) #t) (#t #f)))
+
+    (define (f10) ; opt_if_nbp_s [from (not (real? a))?]
+      (let ((x (float-vector -1.0 -2.0)))
+	(sort! x less-than-2)
+	x))
+    (test (f10) #r(-2.0 -1.0))
+
+    (let ((size 2)) ; opt_if_nbp_sc
+      (define (fe1 x) (if (not (char=? x #\1)) (display x)))
+      (define (fe2) (for-each fe1 (make-string size #\1)))
+      (test (fe2) #<unspecified>))
+
+    (let ((size 2)) ; opt_if_nbp_7sc (?)
+      (define (fe3 x) (if (not (char=? x #\1)) (display x)))
+      (define (fe4) (for-each fe3 (make-list size #\1)))
+      (test (fe4) #<unspecified>))
+
+    (define (f11) ; opt_if_nbp_ss
+      (do ((x 1) (y 2)
+	   (i 0 (+ i 1)))
+	  ((= i 3) x)
+	(if (not (< x y))
+	    (set! x 0))))
+    (test (f11) 1)
+
+    (define (f12) ; opt_if_nbp_fs
+      (do ((x 1) (y 2)
+	   (i 0 (+ i 1)))
+	  ((= i 2) x)
+	(if (not (< (values x) y))
+	    (set! x 0))))
+    (test (f12) 1)
+
+    (define (f13) ; opt_if_nbp_sf
+      (do ((x 1) (y 2)
+	   (i 0 (+ i 1)))
+	  ((= i 2) x)
+	(if (not (eq? x (+ y 1)))
+	    (set! x 0))))
+    (test (f13) 0)
+
+    (define (f14) ; opt_if_nbp_7sf
+      (do ((x 1) (y 2)
+	   (i 0 (+ i 1)))
+	  ((= i 2) x)
+	(if (not (eqv? x (+ y 1)))
+	    (set! x 0))))
+    (test (f14) 0))
+
 ;; opt_cond, opt_case already covered
 )
 
@@ -41579,6 +41707,24 @@ in s7:
       (test (let* ((_let*_x_ 1)) _let*_x_) 'error)))
   (lambda args 'error))
 
+(test (let ((f (lambda () ; from comp.lang.scheme I think
+                     (letrec ((a 4) (j (call/cc (lambda (cc) cc)))) 
+                         (if (eqv? j 0) 
+                             a 
+                             (begin 
+                              (set! a 9) 
+                              (j 0))))))) 
+         (f))
+      4)
+(test (let ((f (lambda () 
+                     (letrec* ((a 4) (j (call/cc (lambda (cc) cc)))) 
+                         (if (eqv? j 0) 
+                             a 
+                             (begin 
+                              (set! a 9) 
+                              (j 0))))))) 
+         (f))
+      9)
 
 #|
 ;;; here is the old letrec* macro:
@@ -57328,15 +57474,13 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ((h (hash-table :a 1 :b 2)))
   (test (object->let h)
         (if s7-debugging ; this test is easily confused
-            ;;(inlet :hash-stats:0|1|2|n|max '(6 2 0 0 1) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
-            (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function 'eq? 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
+            (inlet :hash-stats:empty|1|2|n|most '(7 0 1 0 2) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function 'eq?))))
 
 (let ((h (hash-table 1 1 2 2)))
   (test (object->let h)
         (if s7-debugging
-            ;;(inlet 'hash-stats:0|1|2|n|max '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
-            (inlet 'hash-stats:empty|1|2|n|most '(6 2 0 0 1) 'function '= 'value h 'type 'hash-table? 'size 8 'entries 2 'mutable? #t)
+            (inlet :hash-stats:empty|1|2|n|most '(6 2 0 0 1) :function '= :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function '=))))
 
 (let ((h (make-hash-table 8 string=?))) (test (object->let h) (inlet :value h :type 'hash-table? :size 8 :entries 0 :mutable? #t :function 'string=?)))
@@ -75078,6 +75222,9 @@ hi6: (string-app...
   (test (gcd (make-gcd-lm 1/3) 3/4) 1/12)
   (test (gcd 4 8 (make-gcd-lm 12)) 4)
   (test (gcd (make-gcd-lm (make-gcd-lm 12))) 12))
+
+(test (gcd (expt 2 30) (expt 3 30)) 1)
+(test (gcd (expt 2 40) (expt 3 40)) 'error) ;  gcd second argument, 12157665459056929000.0, is a real but should be an integer or a ratio
 
 
 ;;; --------------------------------------------------------------------------------
@@ -103115,7 +103262,7 @@ etc
 
 ;;; *s7* --------
 
-(define-constant *s7*-length 63)
+(define-constant *s7*-length 64)
 
 (test (let? *s7*) #t)
 (test (immutable? *s7*) #t)

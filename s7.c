@@ -4737,7 +4737,7 @@ typedef enum {sl_no_field=0, sl_accept_all_keyword_arguments, sl_autoloading, sl
 	      sl_max_stack_size, sl_max_string_length, sl_max_string_port_length, sl_max_vector_dimensions, sl_max_vector_length,
 	      sl_memory_usage, sl_minor_version, sl_most_negative_fixnum, sl_most_positive_fixnum, sl_muffle_warnings,
 	      sl_number_separator, sl_openlets, sl_output_file_port_length, sl_print_length, sl_profile, sl_profile_info,
-	      sl_profile_prefix, sl_rootlet_size, sl_safety, sl_stack, sl_stacktrace_defaults, sl_stack_size, sl_stack_top,
+	      sl_profile_prefix, sl_rootlet_size, sl_safety, sl_scheme_version, sl_stack, sl_stacktrace_defaults, sl_stack_size, sl_stack_top,
 	      sl_symbol_quote, sl_symbol_printer, sl_undefined_constant_warnings, sl_undefined_identifier_warnings, sl_version,
 	      sl_num_fields} starlet_t;
 
@@ -4751,7 +4751,7 @@ static const char *starlet_names[sl_num_fields] =
    "max-stack-size", "max-string-length", "max-string-port-length", "max-vector-dimensions", "max-vector-length",
    "memory-usage", "minor-version", "most-negative-fixnum", "most-positive-fixnum", "muffle-warnings?",
    "number-separator", "openlets", "output-file-port-length", "print-length", "profile", "profile-info",
-   "profile-prefix", "rootlet-size", "safety", "stack", "stacktrace-defaults", "stack-size", "stack-top",
+   "profile-prefix", "rootlet-size", "safety", "scheme-version", "stack", "stacktrace-defaults", "stack-size", "stack-top",
    "symbol-quote?", "symbol-printer", "undefined-constant-warnings", "undefined-identifier-warnings", "version"};
 
 static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p);
@@ -98046,6 +98046,7 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_profile_prefix:                return(sc->profile_prefix);
     case sl_rootlet_size:                  return(make_integer(sc, let_length(sc, sc->rootlet)));
     case sl_safety:                        return(make_integer(sc, sc->safety));
+    case sl_scheme_version:                return(make_symbol(sc, "s7", 2));
     case sl_stack:                         return(sl_stack_entries_to_list(sc, sc->stack, stack_top(sc)));
     case sl_stacktrace_defaults:           return(copy_proper_list(sc, sc->stacktrace_defaults)); /* if not copied, we can set! entries directly to garbage */
     case sl_stack_size:                    return(make_integer(sc, sc->stack_size));
@@ -98639,6 +98640,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_profile_prefix:                return(sl_set_profile_prefix(sc, sym, val));
     case sl_rootlet_size:                  sl_unsettable_error_nr(sc, sym);
     case sl_safety:                        return(sl_set_safety(sc, sym, val));
+    case sl_scheme_version:                return(make_symbol(sc, "s7", 2));
     case sl_stacktrace_defaults:           return(sl_set_stacktrace_defaults(sc, sym,val));
     case sl_stack:                         sl_unsettable_error_nr(sc, sym);
     case sl_stack_size:                    sl_unsettable_error_nr(sc, sym);
@@ -101794,20 +101796,32 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_... syntax tests [set and/or if do]
- * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ; opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
- * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ; not an integer but an int-vector
+ * q_... syntax tests [set and/or do]
+ *
+ * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2))))
+ *         opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
+ *   or use (if (negative? x) 1 2+i), and there's no error: 2+i.
+ *        but (negative? 2+i): error: negative? argument, 2.0+1.0i, is a complex number but should be a real
+ * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y))))
+ *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
+ * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (+ 1 (if (positive? x) 1 3.0))))):
+ *        opt_b_d_s_is_positive[64879]: not a real, but an integer (type: 11)
  *    b_7p version of negative? if arg is set!? try more of these cases
  *    type mixup above to t725, if loop_end large -> opt?
+ *    maybe no b_i_s if func not restricted to int arg, or if only ints in expr (b_d_s -> b_D_s if float+int as above)
+ *
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
+ *
  * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod?
+ *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
  *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
  *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
  *    lint/s7test etc
+ *
  * [do_tree again -- instrumented...]
  *
  * old, maybe someday:
