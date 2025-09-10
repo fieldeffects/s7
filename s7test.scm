@@ -508,7 +508,7 @@ end
     (cpy1 x y)
     (test y (make-int-vector 1 123))))
 
-(let () ; list_increment_p_pip_unchecked tref
+(let () ; list_increment_p_pip_unchecked tref, also opt_do_very_simple
   (define (ft7)
     (let ((size 4))
       (let ((v (make-list size 0)))
@@ -9317,7 +9317,7 @@ i" (lambda (p) (eval (read p)))) pi)
 	    ((= i 3))
 	  (do ((j 0 (+ j 1)))
 	      ((= j 3))
-	    (set! (v i j) (+ j (* i 3)))))
+	    (set! (v i j) (+ j (* i 3))))) ; opt_do_prepackaged + opt_do_ipnr
 	(let ((sv (v 1)))
 	  (fill! sv 2)
 	  v))
@@ -33371,6 +33371,69 @@ in s7:
 	(if (not (eqv? x (+ y 1)))
 	    (set! x 0))))
     (test (f14) 0))
+
+  (let ()
+    (define (f1)
+      (assoc 3 '((#\a . 3) (#() . 2) (3.0 . 1) ("3" . 0)) (lambda (a b) (or (number? b) (eqv? a b)))))  ; opt_or_bb
+    (test (f1) '(3.0 . 1))
+    
+    (define (f2)
+      (assoc 3 '((#\a . 3) (#() . 2) (3.0 . 1) ("3" . 0)) (lambda (a b) (and (number? b) (= a b)))))  ; opt_and_bb
+    (test (f2) '(3.0 . 1))
+    
+    (define (f3)
+      (let ((v '((a) (char-position b))))
+	(member #f v (lambda (a b) (and (pair? b) (memq (car b) '(char-position string-position))))))) ; opt_and_pp
+    (test (f3) '((char-position b)))
+    
+    (define (f4)
+      (let ((v '((a) (char-position b))))
+	(member #f v (lambda (a b) (and (pair? b) (not a) (memq (car b) '(char-position string-position))))))) ; opt_and_any_p
+    (test (f4) '((char-position b)))
+    
+    (define (f5)
+      (let ((v '((a) (char-position b))))
+	(member #f v (lambda (a b) (or a (memq (car b) '(char-position string-position))))))) ; opt_or_pp
+    (test (f5) '((char-position b)))
+    
+    (define (f6)
+      (let ((v '((a) (char-position b))))
+	(member #f v (lambda (a b) (or a (not (pair? b)) (memq (car b) '(char-position string-position))))))) ; opt_or_any_p
+    (test (f6) '((char-position b))))
+
+  (let ()
+    (define (f1) ; opt_do_dpnr (tvect), opt_do_ipnr+prepackaged already in s7test
+                 ;   (and opt_do_list_very_simple, opt_do_times, opt_do_n, opt_do_1, opt_do_no_vars, opt_do_step_1, opt_do_any)
+      (let ((v (make-float-vector (list 3 3))))
+	(do ((k 0 (+ k 1)))
+	    ((= k 3) (float-vector-ref v 0 0))
+	  (do ((i 0 (+ i 1)))
+	      ((= i 3))
+	    (float-vector-set! v k i 2.0)))))
+    (test (f1) 2.0)
+
+    (define (f2 size) ; opt_do_list_simple from teq
+      (let ((vj #f)
+	    (teq-vars (list (hash-table 'a 1))))
+	(do ((a teq-vars (cdr a)))
+	    ((null? a))
+	  (set! vj (car a))
+	  (do ((b teq-vars (cdr b)))
+	      ((null? b))
+	    (if (equivalent? vj (car b))
+		(if (not (eq? a b))
+		    (format *stderr* "oops!: ~A ~A~%" a b)))))));)
+    (test (f2 2) #t)
+
+    (define (f3 len) ; opt_do_step_i from tcomplex
+      (let ((cv1 (make-complex-vector len))
+	    (val 1+i))
+	(do ((j 0 (+ j 1)))
+	    ((= j 1) cv1)
+	  (do ((i 0 (+ i 1)))
+	      ((= i len))
+	    (complex-vector-set! cv1 i val)))))
+    (test (f3 2) #c(1+i 1+i)))
 
 ;; opt_cond, opt_case already covered
 )
@@ -103341,6 +103404,10 @@ etc
 (test (load "reactive.scm" *s7*) 'error)
 (test (set! (setter *s7*) #f) 'error)
 (test (set! (outlet *s7*) (curlet)) 'error)
+(test (*s7* 'scheme-version) 's7)
+(test (set! (*s7* 'scheme-version) 1) 'error)
+(test (set! (*s7* 'scheme-version) :s7) 's7)
+(test (set! (*s7* 'scheme-version) 'r4rs) 'error)
 
 (test (integer? (*s7* 'stack-top)) #t)
 (test (integer? (*s7* 'stack-size)) #t)

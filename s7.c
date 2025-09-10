@@ -1195,7 +1195,7 @@ struct s7_scheme {
   s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
   s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
-  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, iterator_at_end_value;
+  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, iterator_at_end_value, scheme_version;
 
   s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
   s7_pointer rec_resp, rec_slot1, rec_slot2, rec_slot3, rec_p1, rec_p2;
@@ -98046,7 +98046,7 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_profile_prefix:                return(sc->profile_prefix);
     case sl_rootlet_size:                  return(make_integer(sc, let_length(sc, sc->rootlet)));
     case sl_safety:                        return(make_integer(sc, sc->safety));
-    case sl_scheme_version:                return(make_symbol(sc, "s7", 2));
+    case sl_scheme_version:                return(sc->scheme_version);
     case sl_stack:                         return(sl_stack_entries_to_list(sc, sc->stack, stack_top(sc)));
     case sl_stacktrace_defaults:           return(copy_proper_list(sc, sc->stacktrace_defaults)); /* if not copied, we can set! entries directly to garbage */
     case sl_stack_size:                    return(make_integer(sc, sc->stack_size));
@@ -98572,6 +98572,16 @@ static s7_pointer sl_set_history_enabled(s7_scheme *sc, s7_pointer sym, s7_point
   return(make_boolean(sc, s7_set_history_enabled(sc, s7_boolean(sc, val))));
 }
 
+static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointer val)
+{
+  if (!is_symbol(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_SYMBOL]);
+  if (is_keyword(val)) val = keyword_symbol(val);
+  if ((val == make_symbol(sc, "s7", 2)) || (val == make_symbol(sc, "r5rs", 4)) || (val == make_symbol(sc, "r7rs", 4)))
+    sc->scheme_version = val;
+  else error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'scheme-version) '~S): unknown scheme version", 57), val));
+  return(val);
+}
+
 static no_return void sl_unsettable_error_nr(s7_scheme *sc, s7_pointer sym)
 {
   immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set (*s7* '~S)", 20), sym));
@@ -98640,7 +98650,7 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_profile_prefix:                return(sl_set_profile_prefix(sc, sym, val));
     case sl_rootlet_size:                  sl_unsettable_error_nr(sc, sym);
     case sl_safety:                        return(sl_set_safety(sc, sym, val));
-    case sl_scheme_version:                return(make_symbol(sc, "s7", 2));
+    case sl_scheme_version:                return(sl_set_scheme_version(sc, sym, val));
     case sl_stacktrace_defaults:           return(sl_set_stacktrace_defaults(sc, sym,val));
     case sl_stack:                         sl_unsettable_error_nr(sc, sym);
     case sl_stack_size:                    sl_unsettable_error_nr(sc, sym);
@@ -101126,6 +101136,7 @@ s7_scheme *s7_init(void)
   sc->number_separator = '\0';
   sc->default_hash_table_length = 8;
   sc->iterator_at_end_value = eof_object;
+  sc->scheme_version = make_symbol(sc, "s7", 2);
   sc->gensym_counter = 0;
   sc->capture_let_counter = 0;
   sc->f_class = 0;
@@ -101796,7 +101807,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_... syntax tests [set and/or do]
+ * q_... set tests, remaining ->v[]
  *
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2))))
  *         opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
