@@ -6,15 +6,15 @@
 
 (define (vector-map p . args) (apply vector (apply map p args)))
 (define (string-map p . args) (apply string (apply map p args)))
-(define vector-for-each for-each) 
+(define vector-for-each for-each)
 (define string-for-each for-each)
 
-(define* (vector->string v (start 0) end) 
-  (let ((stop (or end (length v)))) 
+(define* (vector->string v (start 0) end)
+  (let ((stop (or end (length v))))
     (copy v (make-string (- stop start)) start stop)))
 
 (define* (string->vector s (start 0) end)
-  (let ((stop (or end (length s)))) 
+  (let ((stop (or end (length s))))
     (copy s (make-vector (- stop start)) start stop)))
 
 (define list-copy copy)
@@ -66,7 +66,7 @@
 		 (and (eq? obj (car lst))
 		      (loop obj (cdr lst))))))))
 
-(define (symbol=? . args) 
+(define (symbol=? . args)
   (or (null? args)
       (and (symbol? (car args))
 	   (let loop ((obj (car args)) (lst (cdr args)))
@@ -74,7 +74,7 @@
 		 (and (eq? obj (car lst))
 		      (loop obj (cdr lst))))))))
 
-(define char-foldcase char-downcase) 
+(define char-foldcase char-downcase)
 (define string-foldcase string-downcase)
 ;;; these and the string functions in s7 are not unicode-aware.  To get true unicode
 ;;;   handling of the bytes, use libutf8proc.scm, the glib functions in libxg or use cload (see xgdata.scm).
@@ -82,7 +82,7 @@
 
 
 (define (finite? n) (and (number? n) (not (nan? n)) (not (infinite? n))))
-(define exact-integer? integer?)	
+(define exact-integer? integer?)
 (define (exact-integer-sqrt i) (let ((sq (floor (sqrt i)))) (values sq (- i (* sq sq)))))
 (define inexact exact->inexact)
 (define exact inexact->exact)
@@ -93,8 +93,8 @@
 (define (floor-quotient x y) (floor (/ x y)))
 
 
-(define (input-port-open? p) (not (port-closed? p))) 
-(define (output-port-open? p) (not (port-closed? p))) 
+(define (input-port-open? p) (not (port-closed? p)))
+(define (output-port-open? p) (not (port-closed? p)))
 (define (port? p) (or (input-port? p) (output-port? p)))
 (define binary-port? port?)
 (define textual-port? port?)
@@ -140,16 +140,16 @@
 (define (open-input-bytevector bv) (open-input-string (copy bv (make-string (length bv)))))
 (define open-output-bytevector open-output-string)
 (define read-u8 read-byte)
-(define write-u8 write-byte) 
-(define u8-ready? char-ready?) 
+(define write-u8 write-byte)
+(define u8-ready? char-ready?)
 (define peek-u8 peek-char)
 
-(define* (utf8->string v (start 0) end) 
+(define* (utf8->string v (start 0) end)
   (if (string? v)
       (substring v start (or end (length v)))
       (substring (byte-vector->string v) start (or end (length v)))))
 
-(define* (string->utf8 s (start 0) end) 
+(define* (string->utf8 s (start 0) end)
   (if (byte-vector? s)
       (copy (subvector s start (or end (length s))))
       (string->byte-vector (utf8->string s start end))))
@@ -159,8 +159,8 @@
 (define-macro (features) '*features*) ; needs to be the local *features*
 
 
-(define (with-exception-handler handler thunk) 
-  (catch #t thunk 
+(define (with-exception-handler handler thunk)
+  (catch #t thunk
 	 (lambda args
 	   (if (aritable? handler (length args))
 	       (apply handler args)
@@ -182,17 +182,17 @@
   (apply throw #t args))
 
 (define-macro (guard results . body)
-  `(let ((,(car results) 
-	  (catch #t 
-	    (lambda () 
-	      ,@body) 
+  `(let ((,(car results)
+	  (catch #t
+	    (lambda ()
+	      ,@body)
 	    (lambda (type info)
 	      (if (pair? (*s7* 'catches))
 		  (lambda () (apply throw type info))
 		  (car info))))))
      (cond ,@(cdr results)
-	   (else 
-	    (if (procedure? ,(car results)) 
+	   (else
+	    (if (procedure? ,(car results))
 		(,(car results))
 		,(car results))))))
 |#
@@ -207,7 +207,7 @@
 (define interaction-environment curlet)
 ;; for null-environment see stuff.scm
 
-(define-macro (include . files) 
+(define-macro (include . files)
   `(begin
      ,@(map (lambda (file)
 	      `(load ,file (outlet (curlet))))
@@ -252,13 +252,13 @@
 					   (values ,@(map (lambda (name)
 							    (values (symbol->keyword name) name))
 							  (let args->proper-list ((args (car v)))
-							    (cond ((symbol? args)	
+							    (cond ((symbol? args)
 								   (list args))
-								  ((not (pair? args))	
+								  ((not (pair? args))
 								   args)
-								  ((pair? (car args))	
+								  ((pair? (car args))
 								   (cons (caar args) (args->proper-list (cdr args))))
-								  (else                 
+								  (else
 								   (cons (car args) (args->proper-list (cdr args)))))))))
 					 ,(cadr v)))
 				     vars)))
@@ -282,7 +282,7 @@
       form)))
 
 
-;; case-lambda       
+;; case-lambda
 (define-macro (case-lambda . choices)
   `(lambda args
      (case (length args)
@@ -290,7 +290,7 @@
 		(if (or (symbol? (car choice))
 			(negative? (length (car choice))))
 		    `(else (apply (lambda ,(car choice) ,@(cdr choice)) args))
-		    `((,(length (car choice))) 
+		    `((,(length (car choice)))
 		      (apply (lambda ,(car choice) ,@(cdr choice)) args))))
 	      choices))))
 
@@ -311,7 +311,7 @@
 		     (set! old-values (cons value old-values))
 		     (set! value (convert ,(cadr var)))))
 		vars))
-       (lambda () 
+       (lambda ()
          ,@body)
        (lambda ()
 	 ,@(map (lambda (var)
@@ -325,26 +325,26 @@
 (apply define (symbol (object->string '(scheme base))) (inlet) ()) ; ignore (scheme base)
 (apply define (symbol (object->string '(scheme r5rs))) (inlet) ()) ; ignore (scheme r5rs)
 (apply define (symbol (object->string '(scheme read))) (inlet) ()) ; and so on... what a pile of baloney
-(apply define (symbol (object->string '(scheme write))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme time))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme file))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme cxr))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme inexact))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme char))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme complex))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme eval))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme process-context))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme case-lambda))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme lazy))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme load))) (inlet) ()) 
-(apply define (symbol (object->string '(scheme repl))) (inlet) ()) 
+(apply define (symbol (object->string '(scheme write))) (inlet) ())
+(apply define (symbol (object->string '(scheme time))) (inlet) ())
+(apply define (symbol (object->string '(scheme file))) (inlet) ())
+(apply define (symbol (object->string '(scheme cxr))) (inlet) ())
+(apply define (symbol (object->string '(scheme inexact))) (inlet) ())
+(apply define (symbol (object->string '(scheme char))) (inlet) ())
+(apply define (symbol (object->string '(scheme complex))) (inlet) ())
+(apply define (symbol (object->string '(scheme eval))) (inlet) ())
+(apply define (symbol (object->string '(scheme process-context))) (inlet) ())
+(apply define (symbol (object->string '(scheme case-lambda))) (inlet) ())
+(apply define (symbol (object->string '(scheme lazy))) (inlet) ())
+(apply define (symbol (object->string '(scheme load))) (inlet) ())
+(apply define (symbol (object->string '(scheme repl))) (inlet) ())
 
 (define-macro (define-library libname . body) ; |(lib name)| -> environment
   `(define ,(symbol (object->string libname))
-     (with-let (sublet (unlet) 
+     (with-let (sublet (unlet)
 			 (cons 'import import)
 			 (cons '*export* ())
-			 (cons 'export (define-macro (,(gensym) . names) 
+			 (cons 'export (define-macro (,(gensym) . names)
 					 `(set! *export* (append ',names *export*)))))
        ,@body
        (apply inlet
@@ -373,14 +373,14 @@
 	  (unless (member lib-filename (*s7* 'file-names))
 	    (load lib-filename))))
       (r7rs-import-library-filename (cdr libs)))))
-  
+
 (define-macro (import . libs)
   `(begin
      (r7rs-import-library-filename ',libs)
      (varlet (curlet)
        ,@(map (lambda (lib)
 		(case (car lib)
-		  ((only) 
+		  ((only)
 		   `((lambda (e names)
 		       (apply inlet
 			      (map (lambda (name)
@@ -388,7 +388,7 @@
 				   names)))
 		     (symbol->value (symbol (object->string (cadr ',lib))))
 		     (cddr ',lib)))
-		  
+
 		  ((except)
 		   `((lambda (e names)
 		       (apply inlet
@@ -399,19 +399,19 @@
 				   e)))
 		     (symbol->value (symbol (object->string (cadr ',lib))))
 		     (cddr ',lib)))
-		  
+
 		  ((prefix)
 		   `((lambda (e prefx)
 		       (apply inlet
 			      (map (lambda (entry)
-				     (cons (string->symbol 
-					    (string-append (symbol->string prefx) 
-							   (symbol->string (car entry)))) 
+				     (cons (string->symbol
+					    (string-append (symbol->string prefx)
+							   (symbol->string (car entry))))
 					   (cdr entry)))
 				   e)))
 		     (symbol->value (symbol (object->string (cadr ',lib))))
 		     (caddr ',lib)))
-		  
+
 		  ((rename)
 		   `((lambda (e names)
 		       (apply inlet
@@ -434,11 +434,11 @@
 
 ;; delay and force: ugh
 ;;   this implementation is based on the r7rs spec
-(define-macro (delay-force expr) 
+(define-macro (delay-force expr)
   `(make-promise #f (lambda () ,expr)))
 (define-macro (r7rs-delay expr) ; "delay" is taken damn it
   (list 'delay-force (list 'make-promise #t (list 'lambda () expr))))
-(define (make-promise done? proc) 
+(define (make-promise done? proc)
   (list (cons done? proc)))
 (define (force promise)
   (if (caar promise)
@@ -451,7 +451,7 @@
         (force promise))))
 
 
-;; floor/ and truncate/ can't work as intended: they assume that multiple values 
+;; floor/ and truncate/ can't work as intended: they assume that multiple values
 ;;   are not spliced.  The "division library" is a trivial, pointless micro-optimization.
 ;; and why no euclidean-rationalize or exact-integer-expt?
 ;;   (imagine what will happen when r8rs stumbles on the zoo of continued fraction algorithms!)
@@ -511,8 +511,8 @@
        (define (,? ,obj)
 	 (and (let? ,obj)
 	      (eq? (let-ref ,obj ',typ) ',type)))
-       
-       (define ,make 
+
+       (define ,make
          (inlet ',typ ',type ,@args))
 
        ,@(map
@@ -568,8 +568,8 @@
     `(begin
        (define-class ,new-type ,inherited   ; from stuff.scm
          (map (lambda (f) (if (pair? f) (car f) f)) ',fields))
-       
-       (define ,?    ; perhaps the define-class type predicate should use this 
+
+       (define ,?    ; perhaps the define-class type predicate should use this
 	 (let ()
 	   (define (search-inherited ,obj type)
 	     (define (search-inheritors objs type)
@@ -581,14 +581,14 @@
 	   (lambda (,obj)
 	     (and (let? ,obj)
 		  (search-inherited ,obj ',new-type)))))
-       
-       (define ,make 
+
+       (define ,make
          (let ((,new-obj (copy ,new-type)))
 	   ,@(map (lambda (slot)
 		    `(let-set! ,new-obj ',slot ,slot))
 		  (cdr make))
 	   ,new-obj))
-       
+
        ,@(map
 	  (lambda (field)
 	    (when (pair? field)
@@ -613,13 +613,13 @@
 			(if (pair? par) (car par) #f)))
 		    fields)))
     `(begin
-       (define (,? obj) 
-	 (and (vector? obj) 
+       (define (,? obj)
+	 (and (vector? obj)
 	      (eq? (vector-ref obj 0) ',type)))
-       
-       (define ,make 
+
+       (define ,make
 	 (vector ',type ,@args))
-       
+
        ,@(map
 	  (let ((pos 0))
 	    (lambda (field)

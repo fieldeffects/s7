@@ -439,7 +439,7 @@ end
   (let ((body (op2 (op1 arg))))
     (do ((i3 1 (+ i3 1)))
 	((= i3 n) body)
-      (set! body (op2 (op1 body))))))
+      (set! body (op2 (op1 body)))))) ; opt_set_p_i_f
 
 (define (recompose n op arg)
   (define (recompose-1 n)
@@ -494,7 +494,7 @@ end
   (define (f)
     (let ((i 0) (n 2))
       (do ((k 0 (+ k 1))) ((= k 1) i)
-        (do () ((>= i n)) (set! i (+ i 1))))))
+        (do () ((>= i n)) (set! i (+ i 1)))))) ; opt_set_p_i_fo1_add
   (test (f) 2))
 
 (let ()
@@ -12023,7 +12023,7 @@ i" (lambda (p) (eval (read p)))) pi)
 	 (list mx loc))
       (when (> (abs (vect i)) mx)
 	(set! mx (vect i))
-	(set! loc i)))))
+	(set! loc i)))))  ; opt_set_p_i_s
 (define (tvf111)
   (let ((v (make-int-vector 1))
 	(a #f))
@@ -12064,7 +12064,7 @@ i" (lambda (p) (eval (read p)))) pi)
 	(do ((i 0 (+ i 1))
 	     (n 0 i))
 	    ((= i size3))
-	  (set! sum (+ sum (float-vector-ref v k i n))))))) ; opt_d_7piii_ssss -> float_vector_ref_d_7piii
+	  (set! sum (+ sum (float-vector-ref v k i n))))))) ; opt_d_7piii_ssss -> float_vector_ref_d_7piii + opt_set_p_d_f_sf_add
 
   (unless (= (sum-f1111) 810.0)
     (format *stderr* "f1111: ~S~%" (sum-f1111))))
@@ -16501,7 +16501,7 @@ i" (lambda (p) (eval (read p)))) pi)
                  (list-values (#_quasiquote (odd?)) (let ((<1> (list 1 #f))) (set! (<1> 1) (let ((<L> (list #f 3))) (set-car! <L> <1>) <L>)) <1>)))
                (func)))
       #t)
-(test (let () (define (hi) (let ((x 0) (i 3)) (do ((i i (+ i 1))) ((= i 6)) (do ((i i (+ i 1))) ((= i 7)) (set! x (+ x i)))) x)) (hi)) 44)
+(test (let () (define (hi) (let ((x 0) (i 3)) (do ((i i (+ i 1))) ((= i 6)) (do ((i i (+ i 1))) ((= i 7)) (set! x (+ x i)))) x)) (hi)) 44) ; opt_set_p_i_fo_add
 
 (test (hook-functions *error-hook*) ())
 (test (hook-functions *read-error-hook*) ())
@@ -20945,7 +20945,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (define (call-wis2)
     (let ((p (open-input-string "asdf")))
       (do ((i 0 (+ i 1))) ((= i ssize))
-	(set! (port-string p) "asdf")
+	(set! (port-string p) "asdf") ; opt_set_input_port_string_p_p_f
 	(unless (char=? (read-char p) #\a)  (format *stderr* "read-char trouble 4\n"))
 	(set! p (open-output-string)))
       (close-output-port p)))
@@ -30448,7 +30448,7 @@ in s7:
       (do ((i 0 (+ i 1))
 	   (j 0 (+ j 1)))
 	  ((= i 2) x)
-	(set! x (* i j))
+	(set! x (* i j)) ; opt_set_p_i_fo
 	(cos (+ x (* y 2.3))))))
   (test (f2) 1)
 
@@ -30604,7 +30604,7 @@ in s7:
 	  (y 1.0))
       (do ((i 0 (+ i 1)))
 	  ((= i 3) v)
-	(set! y (+ y 1.0))
+	(set! y (+ y 1.0)) ; opt_set_p_d_f
 	(vector-set! v i y))))
   (test (f2) #(2.0 3.0 4.0)))
 
@@ -33434,6 +33434,58 @@ in s7:
 	      ((= i len))
 	    (complex-vector-set! cv1 i val)))))
     (test (f3 2) #c(1+i 1+i)))
+
+  (let ()
+    ;; already in s7test: opt_set_p_p_f opt_set_input_port_string_p_p_f opt_set_p_i_s opt_set_p_i_f opt_set_p_d_s opt_set_p_d_f
+    ;;    opt_set_p_d_f_sf_add opt_set_p_d_f_mm_add opt_set_p_d_f_mm_subtract opt_set_p_c opt_set_p_i_fo opt_set_p_i_fo_add
+    ;;    opt_set_p_i_fo1 opt_set_p_i_fo1_add list_increment_p_pip_unchecked
+
+    (define (f1) ; opt_starlet_set_i
+      (do ((i 0 (+ i 1)))
+	  ((= i 2) (*s7* 'print-length))
+	(set! (*s7* 'print-length) 32)))
+    (test (f1) 32)
+
+    (define (f2) ; opt_starlet_set
+      (do ((x 32)
+	   (i 0 (+ i 1)))
+	  ((= i 2) (*s7* 'print-length))
+	(set! (*s7* 'print-length) (abs x))))
+    (test (f2) 32)
+
+    (define (matrix-multiply A B)
+      (let ((size (vector-dimension A 0)))
+	(do ((C (make-float-vector (list size size)))
+             (i 0 (+ i 1)))
+	    ((= i size) C)
+	  (do ((j 0 (+ j 1)))
+	      ((= j size))
+	    (do ((sum 0.0)
+		 (k 0 (+ k 1)))
+		((= k size)
+		 (set! (C i j) sum))
+	      (set! sum (+ sum (* (A i k) (B k j)))))))))
+    (test (matrix-multiply #r2d((1 2) (3 4)) #r2d((1 0) (0 1))) #r2d((1.0 2.0) (3.0 4.0))) ; opt_set_p_d_fm_sf_add
+
+    (define (f3)
+      (let ((p (open-output-string)))
+	(do ((i 0 (+ i 1)))
+	    ((= i 2)
+	     (let ((result (get-output-string p)))
+	       (close-output-port p)
+	       result))
+	  (set! (port-string p) "ab") ; opt_set_output_port_string_p_p_f
+	  (unless (string=? (get-output-string p) "ab")
+	    (format *stderr* "write-char trouble\n")))))
+    (test (f3) "ab")
+
+    (define (f4)
+      (let ((x 'a))
+	(set! (setter 'x) symbol?)
+	(do ((i 0 (+ i 1)))
+	    ((= i 2) x)
+	  (set! x 'b)))) ; opt_set_p_p_f_with_setter
+    (test (f4) 'b))
 
 ;; opt_cond, opt_case already covered
 )
