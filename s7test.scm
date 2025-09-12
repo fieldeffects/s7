@@ -33487,7 +33487,7 @@ in s7:
 	  (set! x 'b)))) ; opt_set_p_p_f_with_setter
     (test (f4) 'b))
 
-;; opt_cond, opt_case already covered
+;; opt_cond, opt_case amd sort are already covered
 )
 
 ;;; --------------------------------------------------------------------------------

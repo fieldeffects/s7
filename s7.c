@@ -45028,16 +45028,16 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 			  opt_info *top;
 			  sc->pc = 0;
 			  top = alloc_opt_info(sc);
-			  for (ctr = sort_o1, p = lessp_body; is_pair(cdr(p)); ctr++, p = cdr(p))
+			  for (ctr = 0, p = lessp_body; is_pair(cdr(p)); ctr++, p = cdr(p))
 			    {
-			      top->v[ctr].o1 = sc->opts[sc->pc];
+			      q_sort(top, ctr).o1 = sc->opts[sc->pc];
 			      if (!cell_optimize(sc, p))
 				break;
 			    }
 			  if (is_null(cdr(p)))
 			    {
 			      int32_t start = sc->pc;
-			      top->v[ctr].o1 = sc->opts[start];
+			      q_sort(top, ctr).o1 = sc->opts[start];
 			      if (bool_optimize_nw(sc, p))
 				sort_func = (sc->sort_body_len == 2) ? opt_begin_bool_sort_b2 : opt_begin_bool_sort_b;
 			      else
@@ -68606,14 +68606,14 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
   q_when_test_arg(opc).o1 = sc->opts[sc->pc];
   if (!bool_optimize(sc, cdr(expr)))
     return_false(sc, expr);
-  for (k = 5, p = cddr(expr); is_pair(p); k++, p = cdr(p))
+  for (k = 0, p = cddr(expr); is_pair(p); k++, p = cdr(p))
     {
       opt_info *start = sc->opts[sc->pc];
       if (!cell_optimize(sc, p))
 	return_false(sc, expr);
       if (is_pair(cdr(p)))
 	oo_idp_nr_fixup(start);
-      opc->v[k].o1 = start;
+      q_when_body(opc, k).o1 = start;
     }
   q_when_test_func(opc).fb = q_when_test_arg(opc).q_call(o1).fb;
   q_when_body_len(opc).i = len - 2;
@@ -68638,10 +68638,12 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
 
 /* -------- cell_cond -------- */
 
-#define cond_o1 3
-#define cond_clause_o1 5
-#define q_cond_clause(o, i) o->v[i + cond_clause_o1]
-#define q_cond(o, i) o->v[i + cond_o1]
+#define q_cond_o1 3
+#define q_cond_clause_o1 5
+#define q_cond_val1(o) o->v[6]
+#define q_cond_val2(o) o->v[7]
+#define q_cond_clause(o, i) o->v[i + q_cond_clause_o1]
+#define q_cond(o, i) o->v[i + q_cond_o1]
 
 static s7_pointer cond_value(opt_info *o)
 {
@@ -68662,19 +68664,19 @@ static s7_pointer opt_cond(opt_info *top)
   for (s7_int clause = 0; clause < len; clause++)
     {
       opt_info *o1 = q_cond(top, clause).o1;
-      opt_info *o2 = o1->v[4].o1;
+      opt_info *o2 = q_func1_arg(o1).o1;
       if (q_call(o2).fb(o2))
 	return(cond_value(o1));
     }
   return(top->sc->unspecified);
 }
 
-static s7_pointer opt_cond_1(opt_info *o) {return((o->v[5].fb(o->v[4].o1)) ? cond_value(o->v[6].o1) : o->sc->unspecified);} /* cond as when */
-static s7_pointer opt_cond_1b(opt_info *o) {return((o->v[4].q_temp(o1).fp(o->v[4].o1) != o->sc->F) ? cond_value(o->v[6].o1) : o->sc->unspecified);}
+static s7_pointer opt_cond_1(opt_info *o) {return((q_b_func1_call(o)) ? cond_value(q_cond_val1(o).o1) : o->sc->unspecified);} /* cond as when */
+static s7_pointer opt_cond_1b(opt_info *o) {return((q_func1_arg(o).q_temp(o1).fp(q_func1_arg(o).o1) != o->sc->F) ? cond_value(q_cond_val1(o).o1) : o->sc->unspecified);}
 
 static s7_pointer opt_cond_2(opt_info *o)  /* 2 branches, results 1 expr, else */
 {
-  opt_info *o1 = (q_b_func1_call(o)) ? o->v[6].o1 : o->v[7].o1;
+  opt_info *o1 = (q_b_func1_call(o)) ? q_cond_val1(o).o1 : q_cond_val2(o).o1;
   return(q_call(o1).fp(o1));
 }
 
@@ -68690,7 +68692,7 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
       opt_info *opc;
       s7_pointer clause = car(clauses), cp;
       int32_t blen;
-      if ((branches >= (num_vunions - cond_o1)) ||
+      if ((branches >= (num_vunions - q_cond_o1)) ||
 	  (!is_pair(clause)) ||
 	  (!is_pair(cdr(clause))) || /* leave the test->result case for later */
 	  (cadr(clause) == sc->feed_to_symbol))
@@ -68699,13 +68701,13 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
       last_clause = clause;
       q_cond(top, branches).o1 = sc->opts[sc->pc];
       opc = alloc_opt_info(sc);
-      opc->v[4].o1 = sc->opts[sc->pc];
+      q_func1_arg(opc).o1 = sc->opts[sc->pc];
       if (!bool_optimize(sc, clause))
 	return_false(sc, clause);
 
       for (blen = 0, cp = cdr(clause); is_pair(cp); blen++, cp = cdr(cp))
 	{
-	  if (blen >= num_vunions - cond_clause_o1)
+	  if (blen >= num_vunions - q_cond_clause_o1)
 	    return_false(sc, cp);
 	  q_cond_clause(opc, blen).o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, cp))
@@ -68721,9 +68723,9 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
     {
       opt_info *o1 = sc->opts[start_pc + 1];
       q_call(top).fp = (q_call(o1).fb == p_to_b) ? opt_cond_1b : opt_cond_1;
-      top->v[4].o1 = o1;
-      top->v[5].fb = q_call(o1).fb;
-      top->v[6].o1 = sc->opts[start_pc];
+      q_func1_arg(top).o1 = o1;
+      q_func1(top).fb = q_call(o1).fb;
+      q_cond_val1(top).o1 = sc->opts[start_pc];
       return_true(sc, expr);
     }
   if (branches == 2)
@@ -68733,12 +68735,11 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
 	   ((car(last_clause) == sc->else_symbol) && (is_global(sc->else_symbol)))))
 	{
 	  opt_info *o1;
-	  top->v[6].o1 = q_cond(top, 0).q_cond_clause(o1, 0).o1;
-	  top->v[7].o1 = q_cond(top, 1).q_cond_clause(o1, 0).o1;
-
+	  q_cond_val1(top).o1 = q_cond(top, 0).q_cond_clause(o1, 0).o1;
+	  q_cond_val2(top).o1 = q_cond(top, 1).q_cond_clause(o1, 0).o1;
 	  o1 = sc->opts[start_pc + 1];
-	  top->v[4].o1 = o1;
-	  top->v[5].fb = q_call(o1).fb;
+	  q_func1_arg(top).o1 = o1;
+	  q_func1(top).fb = q_call(o1).fb;
 	  q_call(top).fp = opt_cond_2;
 	  return_true(sc, expr);
 	}}
@@ -68748,6 +68749,8 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
 }
 
 /* -------- cell_and|or -------- */
+#define q_or_clause(o, i) o->v[i + 3]
+
 static s7_pointer opt_and_pp(opt_info *o) {return((q_p_func2_call(o) == o->sc->F) ? o->sc->F : q_p_func3_call(o));}
 
 static s7_pointer opt_and_any_p(opt_info *o)
@@ -68755,7 +68758,7 @@ static s7_pointer opt_and_any_p(opt_info *o)
   s7_pointer val = o->sc->T; /* (and) -> #t */
   for (s7_int i = 0; i < q_arg1(o).i; i++)
     {
-      opt_info *o1 = o->v[i + 3].o1;
+      opt_info *o1 = q_or_clause(o, i).o1;
       val = q_call(o1).fp(o1);
       if (val == o->sc->F)
 	return(o->sc->F);
@@ -68773,7 +68776,7 @@ static s7_pointer opt_or_any_p(opt_info *o)
 {
   for (s7_int i = 0; i < q_arg1(o).i; i++)
     {
-      opt_info *o1 = o->v[i + 3].o1;
+      opt_info *o1 = q_or_clause(o, i).o1;
       s7_pointer val = q_call(o1).fp(o1);
       if (val != o->sc->F)
 	return(val);
@@ -68794,7 +68797,7 @@ static bool opt_cell_and(s7_scheme *sc, s7_pointer expr, int32_t len)
       q_func3_arg(opc).o1 = sc->opts[sc->pc];
       if (!cell_optimize(sc, cddr(expr)))
 	return_false(sc, expr);
-      q_func3(opc).fp = opc->v[8].q_call(o1).fp;
+      q_func3(opc).fp = q_func3_arg(opc).q_call(o1).fp;
       return_true(sc, expr);
     }
   if ((len > 1) && (len < (num_vunions - 4)))
@@ -68802,9 +68805,9 @@ static bool opt_cell_and(s7_scheme *sc, s7_pointer expr, int32_t len)
       s7_pointer p = cdr(expr);
       q_arg1(opc).i = (len - 1);
       q_call(opc).fp = ((car(expr) == sc->or_symbol) ? opt_or_any_p : opt_and_any_p);
-      for (int32_t i = 3; is_pair(p); i++, p = cdr(p))
+      for (int32_t i = 0; is_pair(p); i++, p = cdr(p))
 	{
-	  opc->v[i].o1 = sc->opts[sc->pc];
+	  q_or_clause(opc, i).o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, p))
 	    return_false(sc, expr);
 	}
@@ -69007,10 +69010,12 @@ static bool opt_cell_if(s7_scheme *sc, s7_pointer expr, int32_t len)
 }
 
 /* -------- cell_case -------- */
-#define case_o1 3
-#define case_sel 2
-#define case_clause_o1 4
-#define case_clause_keys 2
+#define q_case_start 3
+#define q_max_case_clauses (num_vunions - 4)
+#define q_case_selector(o)    o->v[2]
+#define q_case_clause(o, i)   o->v[i + 4]
+#define q_case(o, i)          o->v[i]
+#define q_case_clause_keys(o) o->v[2]
 
 static s7_pointer case_value(opt_info *o)
 {
@@ -69018,38 +69023,38 @@ static s7_pointer case_value(opt_info *o)
   int32_t i, len = q_arg1(o).i - 1; /* int32_t here and below seems to be faster than s7_int (tleft.scm) */
   for (i = 0; i < len; i++)
     {
-      o1 = o->v[i + case_clause_o1].o1;
+      o1 = q_case_clause(o, i).o1;
       q_call(o1).fp(o1);
     }
-  o1 = o->v[i + case_clause_o1].o1;
+  o1 = q_case_clause(o, i).o1;
   return(q_call(o1).fp(o1));
 }
 
 static s7_pointer opt_case(opt_info *o)
 {
-  opt_info *o1 = o->v[case_sel].o1;
+  opt_info *o1 = q_case_selector(o).o1;
   const int32_t lim = q_arg1(o).i;
   s7_scheme *sc = o->sc;
   const s7_pointer selector = q_call(o1).fp(o1);
 
   if (is_simple(selector))
     {
-      for (int32_t ctr = case_o1; ctr < lim; ctr++)
+      for (int32_t ctr = q_case_start; ctr < lim; ctr++)
 	{
 	  s7_pointer p;
-	  o1 = o->v[ctr].o1;
-	  for (p = o1->v[case_clause_keys].p; is_pair(p); p = cdr(p))
+	  o1 = q_case(o, ctr).o1;
+	  for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
 	    if (selector == car(p))
 	      return(case_value(o1));
 	  if (p == sc->else_symbol)
 	    return(case_value(o1));
 	}}
   else
-    for (int32_t ctr = case_o1; ctr < lim; ctr++)
+    for (int32_t ctr = q_case_start; ctr < lim; ctr++)
       {
 	s7_pointer p;
-	o1 = o->v[ctr].o1;
-	for (p = o1->v[case_clause_keys].p; is_pair(p); p = cdr(p))
+	o1 = q_case(o, ctr).o1;
+	for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
 	  if (s7_is_eqv(sc, selector, car(p)))
 	    return(case_value(o1));
 	if (p == sc->else_symbol)
@@ -69064,10 +69069,10 @@ static bool opt_cell_case(s7_scheme *sc, s7_pointer expr)
   s7_pointer p;
   int32_t ctr;
   opt_info *top = alloc_opt_info(sc);
-  top->v[case_sel].o1 = sc->opts[sc->pc];
+  q_case_selector(top).o1 = sc->opts[sc->pc];
   if (!cell_optimize(sc, cdr(expr))) /* selector */
     return_false(sc, expr);
-  for (ctr = case_o1, p = cddr(expr); (is_pair(p)) && (ctr < num_vunions); ctr++, p = cdr(p))
+  for (ctr = q_case_start, p = cddr(expr); (is_pair(p)) && (ctr < num_vunions); ctr++, p = cdr(p))
     {
       opt_info *opc;
       s7_pointer clause = car(p), cp;
@@ -69079,23 +69084,23 @@ static bool opt_cell_case(s7_scheme *sc, s7_pointer expr)
 	return_false(sc, clause);
 
       opc = alloc_opt_info(sc);
-      top->v[ctr].o1 = opc;
+      q_case(top, ctr).o1 = opc;
       if (car(clause) == sc->else_symbol)
 	{
 	  if (!is_null(cdr(p)))
 	    return_false(sc, clause);
-	  opc->v[case_clause_keys].p = sc->else_symbol;
+	  q_case_clause_keys(opc).p = sc->else_symbol;
 	}
       else
 	{
 	  if (!s7_is_proper_list(sc, car(clause)))
 	    return_false(sc, clause);
-	  opc->v[case_clause_keys].p = car(clause);
+	  q_case_clause_keys(opc).p = car(clause);
 	}
 
-      for (blen = 0, cp = cdr(clause); (is_pair(cp)) && (blen < (num_vunions - case_clause_o1)); blen++, cp = cdr(cp))
+      for (blen = 0, cp = cdr(clause); (is_pair(cp)) && (blen < q_max_case_clauses); blen++, cp = cdr(cp))
 	{
-	  opc->v[blen + case_clause_o1].o1 = sc->opts[sc->pc];
+	  q_case_clause(opc, blen).o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, cp))
 	    return_false(sc, cp);
 	}
@@ -69113,11 +69118,14 @@ static bool opt_cell_case(s7_scheme *sc, s7_pointer expr)
 
 /* -------- cell_let_temporarily -------- */
 
-#define let_temp_o1 5
+#define q_let_temp_o1 5
+#define q_let_temp(o, i)        o->v[i + q_let_temp_o1]
+#define q_let_temp_old_value(o) o->v[3]
+#define q_let_temp_new_value(o) o->v[4]
 
 static s7_pointer opt_let_temporarily(opt_info *o)
 {
-  opt_info *o1 = o->v[4].o1;
+  opt_info *new_o1 = q_let_temp_new_value(o).o1;
   s7_int i, len;
   s7_pointer result;
   s7_scheme *sc = o->sc;
@@ -69125,18 +69133,21 @@ static s7_pointer opt_let_temporarily(opt_info *o)
   if (is_immutable_slot(q_arg1(o).p))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, slot_symbol(q_arg1(o).p)));
 
-  o->v[3].p = slot_value(q_arg1(o).p);         /* save and protect old value */
-  gc_protect_via_stack(sc, o->v[3].p);
-  slot_set_value(q_arg1(o).p, q_call(o1).fp(o1)); /* set new value */
+  q_let_temp_old_value(o).p = slot_value(q_arg1(o).p);    /* save and protect old value */
+  gc_protect_via_stack(sc, q_let_temp_old_value(o).p);
+  slot_set_value(q_arg1(o).p, q_call(new_o1).fp(new_o1)); /* set new value */
   len = q_arg2(o).i - 1;
-  for (i = 0; i < len; i++)
-    {
-      o1 = o->v[i + let_temp_o1].o1;
-      q_call(o1).fp(o1);
-    }
-  o1 = o->v[i + let_temp_o1].o1;
-  result = q_call(o1).fp(o1);
-  slot_set_value(q_arg1(o).p, o->v[3].p);      /* restore old */
+  {
+    opt_info *o1;
+    for (i = 0; i < len; i++)
+      {
+	o1 = q_let_temp(o, i).o1;
+	q_call(o1).fp(o1);
+      }
+    o1 = q_let_temp(o, i).o1;
+    result = q_call(o1).fp(o1);
+  }
+  slot_set_value(q_arg1(o).p, q_let_temp_old_value(o).p);  /* restore old */
   unstack_gc_protect(sc);
   return(result);
 }
@@ -69146,7 +69157,7 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
   s7_pointer vars;
   if (len <= 2) return_false(sc, expr);
   vars = cadr(expr);
-  if ((len < (num_vunions - let_temp_o1)) &&
+  if ((len < (num_vunions - q_let_temp_o1)) &&
       (is_proper_list_1(sc, vars)) &&       /* just one var for now */
       (is_proper_list_2(sc, car(vars))) &&  /*   and var is (sym val) */
       (is_symbol(caar(vars))) &&
@@ -69157,14 +69168,14 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
       opt_info *opc = alloc_opt_info(sc);
       q_arg1(opc).p = s7_t_slot(sc, caaadr(expr));
       if (!is_slot(q_arg1(opc).p)) return_false(sc, expr);
-      opc->v[4].o1 = sc->opts[sc->pc];
+      q_let_temp_new_value(opc).o1 = sc->opts[sc->pc];
       if (!cell_optimize(sc, cdaadr(expr)))
 	return_false(sc, expr);
 
       p = cddr(expr);
-      for (int32_t i = let_temp_o1; is_pair(p); i++, p = cdr(p))
+      for (int32_t i = 0; is_pair(p); i++, p = cdr(p))
 	{
-	  opc->v[i].o1 = sc->opts[sc->pc];
+	  q_let_temp(opc, i).o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, p))
 	    return_false(sc, expr);
 	}
@@ -69177,16 +69188,16 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
 
 /* -------- cell_do -------- */
 
-#define do_curlet(o)        T_Let(q_arg2(o).p)
+#define do_curlet(o)           T_Let(q_arg2(o).p)
 #define do_curlet_unchecked(o) o->v[2].p
-#define do_body_length(o)   o->v[3].i
-#define do_result_length(o) o->v[4].i
-#define do_any_inits(o)     o->v[7].o1
-#define do_any_body(o)      o->v[10].o1
-#define do_any_results(o)   o->v[11].o1
-#define do_any_test(o)      o->v[12].o1
-#define do_any_steps(o)     o->v[13].o1
-#define do_stepper_opt(o)   o->v[9].o1
+#define do_body_length(o)      o->v[3].i
+#define do_result_length(o)    o->v[4].i
+#define do_any_inits(o)        o->v[7].o1
+#define do_any_body(o)         o->v[10].o1
+#define do_any_results(o)      o->v[11].o1
+#define do_any_test(o)         o->v[12].o1
+#define do_any_steps(o)        o->v[13].o1
+#define do_stepper_opt(o)      o->v[9].o1
 
 static void let_set_has_pending_value(s7_pointer let)
 {
@@ -71080,11 +71091,11 @@ static s7_pointer g_for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer s
 		      if (func == opt_cell_any_nv)
 			{
 			  opt_info *o = sc->opts[0];
+			  opt_info *o1 = q_when_body(o, 0).o1;
 			  s7_pointer (*fp)(opt_info *o) = q_call(o).fp;
 			  if (fp == opt_unless_p_1)
 			    for (s7_int i = 0; i < len; i++)
 			      {
-				opt_info *o1 = q_when_body(o, 0).o1;
 				set_real(sv, vals[i]);
 				if (!(q_when_test_call(o))) q_call(o1).fp(o1);
 			      }
@@ -85800,9 +85811,9 @@ static goto_t op_dox(s7_scheme *sc)
 
 			  ((bodyf == opt_int_any_nv) && ((q_call(o).fi == opt_i_7pii_ssf) || (q_call(o).fi == opt_i_7pii_ssf_vset)) &&
 			   (q_arg2(o).p == q_func1_arg(o).q_arg2(o1).p) &&
-			   (((q_func(o).i_7pii_f == int_vector_set_i_7pii) && (q_func1_arg(o).o1->v[3].i_7pi_f == int_vector_ref_i_7pi)) ||
-			    ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (q_func1_arg(o).o1->v[3].i_7pi_f == int_vector_ref_i_pi_direct))) &&
-			   (copy_if_end_ok(sc, slot_value(q_arg1(o).p), slot_value(q_func1_arg(o).o1->v[1].p), i, endp, stepper)))))
+			   (((q_func(o).i_7pii_f == int_vector_set_i_7pii) && (q_func1_arg(o).q_func(o1).i_7pi_f == int_vector_ref_i_7pi)) ||
+			    ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (q_func1_arg(o).q_func(o1).i_7pi_f == int_vector_ref_i_pi_direct))) &&
+			   (copy_if_end_ok(sc, slot_value(q_arg1(o).p), slot_value(q_func1_arg(o).q_arg1(o1).p), i, endp, stepper)))))
 		      /* here the has_loop_end business doesn't happen much */
 		      do {                 /* (do ((count 0) (i 7 (+ i 1))) ((= i 10) count) (set! count (quotient i 3))) */
 			bodyf(sc);
@@ -86861,11 +86872,10 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 		      else
 			if (fp == opt_unless_p_1)
 			  {  /* (do ((i 0 (+ i 1))) ((= i size)) (unless (= (hash-table-ref vct-hash (float-vector i)) i) (display "oops"))) */
+			    opt_info *o1 = q_when_body(o, 0).o1;
 			    for (; integer(stepper) < end; integer(stepper)++)
-			      {
-				opt_info *o1 = q_when_body(o, 0).o1;
-				if (!(q_when_test_call(o))) q_call(o1).fp(o1);
-			      }}
+			      if (!(q_when_test_call(o))) q_call(o1).fp(o1);
+			  }
 			else /* (do ((i 0 (+ i 1))) ((= i size) (vector-ref v 0)) (vector-set! v i 2)) */
 			  for (; integer(stepper) < end; integer(stepper)++) fp(o);
 		}}
@@ -87143,13 +87153,13 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer scc)
 
   if (body_len == 1)
     {
+      opt_info *o = body[0];
+      s7_double (*f2)(opt_info *o) = q_call(o).fd;
       if (var_len == 1)
 	{
 	  opt_info *first = sc->opts[0];
-	  opt_info *o = body[0];
 	  const s7_pointer xp = t_lookup(sc, caar(let_vars), let_vars);
 	  s7_double (*f1)(opt_info *o) = q_call(first).fd;
-	  s7_double (*f2)(opt_info *o) = q_call(o).fd;
 	  set_integer(ip, numerator(stepper));
 	  set_real(xp, f1(first));
 	  f2(o);
@@ -87194,12 +87204,13 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer scc)
 	    {
 	      const s7_pointer s1 = let_slots(sc->curlet);
 	      const s7_pointer s2 = next_slot(s1);
+	      opt_info *v0 = vars[0], *v1 = vars[1];
 	      for (s7_int k = numerator(stepper); k < end; k++)
 		{
 		  set_integer(ip, k);
-		  set_real(slot_value(s1), q_call(vars[0]).fd(vars[0]));
-		  set_real(slot_value(s2), q_call(vars[1]).fd(vars[1]));
-		  q_call(body[0]).fd(body[0]);
+		  set_real(slot_value(s1), q_call(v0).fd(v0));
+		  set_real(slot_value(s2), q_call(v1).fd(v1));
+		  f2(o);
 		}} /* body_len == 1 and var_len == 2 */
 	  else
 	    for (s7_int k = numerator(stepper); k < end; k++)
@@ -87208,7 +87219,7 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer scc)
 		set_integer(ip, k);
 		for (int32_t n = 0; is_not_slot_end(slot); n++, slot = next_slot(slot))
 		  set_real(slot_value(slot), q_call(vars[n]).fd(vars[n]));
-		q_call(body[0]).fd(body[0]);
+		f2(o); /* q_call(body[0]).fd(body[0]) is possibly slightly faster */
 	      }}} /* end body_len == 1 */
   else
     if ((body_len == 2) && (var_len == 1))
@@ -100822,6 +100833,11 @@ static void init_rootlet(s7_scheme *sc)
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
+#if WITH_R7RS
+/* TODO: insert r7rs array directly (not via .h file) */
+#include "r7rs-bits.h"
+#endif
+
 s7_scheme *s7_init(void)
 {
   s7_scheme *sc;
@@ -101363,6 +101379,11 @@ s7_scheme *s7_init(void)
    */
 #endif
 
+#if WITH_R7RS
+  /* TODO: do this once if -> r7rs */
+  s7_load_c_string(sc, (const char *)r7rs_scm, r7rs_scm_len);
+#endif
+
 #if S7_DEBUGGING
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
@@ -101799,7 +101820,7 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7657
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9192 9206 [opt_dotimes]
+ * thash              11.7   9479   9283   9192
  * cb          12.9   11.0   9564   9657   9667
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5
@@ -101811,7 +101832,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_: remaining ->v[]
+ * q_: remaining ->v[] (ca 80 refs left, 153 total) opt_do
  *
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2))))
  *         opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
@@ -101830,12 +101851,15 @@ int main(int argc, char **argv)
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
  *
- * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod?
+ * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod? see thash comment above
  *
- * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe also nrepl.c->repl.c to remove libc_s7 requirement.
+ * build-in a repl as in nrepl, so WITH_MAIN is less stupid
  *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
- *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm and r7rs.scm, maybe nrepl if not too onerous
- *    lint/s7test etc
+ *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm, maybe nrepl if not too onerous
+ *    compressed r7rs is 410 lines, 14752 bytes -- can be reduced to 370/14489 (ca 1/250 size of s7.c)
+ *      r7rs needs getenv(if not system_extras) getenvs clock-gettime time CLOCK_REALTIME access(file_exists if system_extras?) F_OK unlink uname 
+ *      repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
+ *      see r7rs-bits.h and WITH_R7RS above, still need to handle eq? -> eqv?
  *
  * [do_tree again -- instrumented...]
  *
