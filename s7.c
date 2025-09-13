@@ -69198,6 +69198,7 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
 #define do_any_test(o)         o->v[12].o1
 #define do_any_steps(o)        o->v[13].o1
 #define do_stepper_opt(o)      o->v[9].o1
+#define do_expr(o, i)          o->v[i]
 
 static void let_set_has_pending_value(s7_pointer let)
 {
@@ -69233,13 +69234,13 @@ static s7_pointer opt_do_any(opt_info *o)
   slot = let_slots(sc->curlet);
   for (int32_t k = 0; is_not_slot_end(slot); k++, slot = next_slot(slot))
     {
-      o1 = inits->v[k].o1;
+      o1 = do_expr(inits, k).o1;
       slot_set_value(slot, q_call(o1).fp(o1));
     }
   let_set_has_pending_value(sc->curlet);
   for (int32_t i = 0; i < len; i++)
     {
-      os[i] = body->v[i].o1;
+      os[i] = do_expr(body, i).o1;
       fp[i] = q_call(os[i]).fp;
     }
   while (true)
@@ -69259,7 +69260,7 @@ static s7_pointer opt_do_any(opt_info *o)
       for (int32_t k = 0; is_not_slot_end(slot); k++, slot = next_slot(slot))
 	if (has_stepper(slot))
 	  {
-	    o1 = steps->v[k].o1;
+	    o1 = do_expr(steps, k).o1;
 	    slot_simply_set_pending_value(slot, q_call(o1).fp(o1));
 	  }
       for (s7_pointer slot1 = let_slots(sc->curlet); is_not_slot_end(slot1); slot1 = next_slot(slot1))
@@ -69270,7 +69271,7 @@ static s7_pointer opt_do_any(opt_info *o)
   result = sc->T;
   for (int32_t i = 0; i < do_result_length(o); i++)
     {
-      o1 = results->v[i].o1;
+      o1 = do_expr(results, i).o1;
       result = q_call(o1).fp(o1);
     }
   let_clear_has_pending_value(sc, sc->curlet);
@@ -69295,7 +69296,7 @@ static s7_pointer opt_do_step_1(opt_info *o)
   slot = let_slots(sc->curlet);
   for (int32_t k = 0; is_not_slot_end(slot); k++, slot = next_slot(slot))
     {
-      o1 = inits->v[k].o1;
+      o1 = do_expr(inits, k).o1;
       slot_set_value(slot, q_call(o1).fp(o1));
       if (has_stepper(slot)) stepper = slot;
     }
@@ -69330,7 +69331,7 @@ static s7_pointer opt_do_step_i(opt_info *o)
   slot = let_slots(sc->curlet);
   for (int32_t k = 0; is_not_slot_end(slot); k++, slot = next_slot(slot))
     {
-      o1 = inits->v[k].o1;
+      o1 = do_expr(inits, k).o1;
       slot_set_value(slot, q_call(o1).fp(o1));
       if (has_stepper(slot)) stepper = slot;
     }
@@ -69379,7 +69380,7 @@ static s7_pointer opt_do_no_vars(opt_info *o)
       while (!fb(ostart))   /* tshoot, tfft */
 	for (int32_t i = 0; i < len; i++)
 	  {
-	    opt_info *o1 = body->v[i].o1;
+	    opt_info *o1 = do_expr(body, i).o1;
 	    q_call(o1).fp(o1);
 	  }}
   unstack_gc_protect(sc);
@@ -69471,7 +69472,7 @@ static s7_pointer opt_do_n(opt_info *o)
       opt_info_fp fp[num_vunions];
       for (int32_t i = 0; i < len; i++)
 	{
-	  os[i] = body->v[i].o1;
+	  os[i] = do_expr(body, i).o1;
 	  fp[i] = q_call(os[i]).fp;
 	}
       if (len == 7)
@@ -69491,13 +69492,15 @@ static s7_pointer opt_do_n(opt_info *o)
   return(sc->T);
 }
 
+#define do_times_end(o) o->v[6]
+
 static s7_pointer opt_do_times(opt_info *o)
 {
   /* 1 var, no return */
   opt_info *o1 = do_stepper_init(o);
   opt_info *body = do_n_body(o);
   const int32_t len = do_body_length(o);
-  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : o->v[6].i;
+  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : do_times_end(o).i;
   s7_pointer slot = let_dox1_value(do_curlet(o));
   s7_scheme *sc = o->sc;
   const s7_pointer old_let = sc->curlet;
@@ -69518,7 +69521,7 @@ static s7_pointer opt_do_times(opt_info *o)
       {
 	for (int32_t i = 0; i < len; i++)
 	  {
-	    o1 = body->v[i].o1;
+	    o1 = do_expr(body, i).o1;
 	    q_call(o1).fp(o1);
 	  }
 	integer(slot)++;
@@ -69527,6 +69530,8 @@ static s7_pointer opt_do_times(opt_info *o)
   set_curlet(sc, old_let);
   return(sc->T);
 }
+
+#define do_end(o) o->v[3]
 
 static s7_pointer opt_do_list_simple(opt_info *o)
 {
@@ -69560,9 +69565,9 @@ static s7_pointer opt_do_list_simple(opt_info *o)
 
 static s7_pointer opt_do_very_simple(opt_info *o)
 {
-  /* like simple but step can be direct, v[2].p is a let, v[3].i=end? */
+  /* like simple but step can be direct, v[2].p is a let, v[3].i=end */
   opt_info *o1 = do_stepper_init(o);
-  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet_unchecked(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : o->v[3].i;
+  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet_unchecked(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : do_end(o).i;
   s7_pointer vp = let_dox1_value(do_curlet(o));
   s7_pointer (*f)(opt_info *o);
   s7_scheme *sc = o->sc;
@@ -69656,11 +69661,12 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 
 #define do_prepack_end(o)     o->v[1].i
 #define do_prepack_stepper(o) o->v[6].p
+#define do_dpnr_func(o)       o->v[7]
 
 static s7_pointer opt_do_prepackaged(opt_info *o)
 {
   opt_info *o1 = do_stepper_init(o);
-  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet_unchecked(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : o->v[3].i;
+  s7_int end = (is_slot(let_dox_slot2_unchecked(do_curlet_unchecked(o)))) ? integer(slot_value(let_dox_slot2(do_curlet(o)))) : do_end(o).i;
   s7_pointer vp = let_dox1_value(do_curlet(o));
   s7_scheme *sc = o->sc;
   const s7_pointer old_let = sc->curlet;
@@ -69670,7 +69676,7 @@ static s7_pointer opt_do_prepackaged(opt_info *o)
 
   do_prepack_stepper(o) = vp;
   do_prepack_end(o) = end;
-  o->v[7].fp(o);  /* call opt_do_i|dpnr below */
+  do_dpnr_func(o).fp(o);  /* call opt_do_i|dpnr below */
 
   unstack_gc_protect(sc);
   set_curlet(sc, old_let);
@@ -69784,6 +69790,15 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
   int32_t var_len, body_index, step_len, return_exprs, step_pc, init_pc, end_test_pc;
   bool has_set = false;
   opt_info *init_o[num_vunions], *step_o[num_vunions], *body_o[num_vunions], *return_o[num_vunions];
+#if S7_DEBUGGING
+  for (int32_t i = 0; i < num_vunions; i++)
+    {
+      body_o[i] = NULL;
+      init_o[i] = NULL;
+      step_o[i] = NULL;
+      return_o[i] = NULL;
+    }
+#endif
 
   if (len < 3) return_false(sc, expr);
   if (body_len > num_vunions) return_false(sc, expr);
@@ -69964,12 +69979,12 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
   body_index = sc->pc;
   {
     s7_pointer p = cdddr(expr);
-    for (int32_t i = 3, k = 0; i < len; k++, i++, p = cdr(p))
+    for (int32_t k = 0; k < len - 3; k++, p = cdr(p)) /* len (from p_syntax_ok)=form length (do <vars> <end> body...) */
       {
 	opt_info *start = sc->opts[sc->pc];
 	body_o[k] = start;
 	sc->do_body_p = car(p); /* a horrible kludge, but I have run out of type bits for pairs */
-	if (i < 5) opc->v[i + 7].o1 = start;
+	/* if (i < 5) opc-v[i + 7].o1 = start; *//* why this? */
 	if (!cell_optimize(sc, p))
 	  break;
 	oo_idp_nr_fixup(start);
@@ -70041,7 +70056,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	{
 	  body = alloc_opt_info(sc);
 	  for (int32_t k = 0; k < body_len; k++)
-	    body->v[k].o1 = body_o[k];
+	    do_expr(body, k).o1 = body_o[k];
 	  do_no_vars_body(opc) = body;
 	}
       return_true(sc, expr);
@@ -70068,14 +70083,14 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 
       do_any_test(opc) = sc->opts[end_test_pc];
       if ((q_call(opc).fp == opt_do_step_1) &&
-	  (opc->v[9].q_call(o1).fp == i_to_p) &&    /* TODO: q_call(do_stepper_opt(opc)) from q_call(o1) -> o1->v[0] ?? */
-	  (opc->v[9].q_temp(o1).fi == opt_i_ii_sc_add) &&
+	  (q_call(do_stepper_opt(opc)).fp == i_to_p) &&
+	  (q_temp(do_stepper_opt(opc)).fi == opt_i_ii_sc_add) &&
 	  (q_call(do_any_test(opc)).fb == opt_b_ii_ss_eq))
 	q_call(opc).fp = opt_do_step_i;
 
       inits = alloc_opt_info(sc);
       for (int32_t k = 0; k < var_len; k++)
-	inits->v[k].o1 = init_o[k];
+	do_expr(inits, k).o1 = init_o[k];
       do_any_inits(opc) = inits;
 
       if (q_call(opc).fp == opt_do_any)
@@ -70084,17 +70099,17 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  opt_info *body = alloc_opt_info(sc);
 
 	  for (int32_t k = 0; k < body_len; k++)
-	    body->v[k].o1 = body_o[k];
+	    do_expr(body, k).o1 = body_o[k];
 	  do_any_body(opc) = body;
 
 	  result = alloc_opt_info(sc);
 	  for (int32_t k = 0; k < return_exprs; k++)
-	    result->v[k].o1 = return_o[k];
+	    do_expr(result, k).o1 = return_o[k];
 	  do_any_results(opc) = result;
 
 	  step = alloc_opt_info(sc);
 	  for (int32_t k = 0; k < var_len; k++)
-	    step->v[k].o1 = step_o[k];
+	    do_expr(step, k).o1 = step_o[k];
 	  do_any_steps(opc) = step;
 	}
       else
@@ -70116,7 +70131,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
       {
 	opt_info *body = alloc_opt_info(sc);
 	for (int32_t k = 0; k < body_len; k++)
-	  body->v[k].o1 = body_o[k];
+	  do_expr(body, k).o1 = body_o[k];
 	do_n_body(opc) = body;
       }
     do_stepper_init(opc) = sc->opts[init_pc];
@@ -70148,23 +70163,23 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 		const opt_info *o1 = sc->opts[body_index];
 		q_call(opc).fp = opt_do_very_simple;
 		if (is_t_integer(caddr(end)))
-		  opc->v[3].i = integer(caddr(end));
+		  do_end(opc).i = integer(caddr(end));
 		if (q_call(o1).fp == d_to_p_nr) /* snd-test: (do ((k 0 (+ k 1))) ((= k N)) (float-vector-set! rl k (read-sample rd))) */
 		  {
 		    q_call(opc).fp = opt_do_prepackaged;
-		    opc->v[7].fp = opt_do_dpnr;
+		    do_dpnr_func(opc).fp = opt_do_dpnr;
 		  }
 		else
 		  if (q_call(o1).fp == i_to_p_nr)
 		    {
 		      q_call(opc).fp = opt_do_prepackaged;
-		      opc->v[7].fp = opt_do_ipnr;
+		      do_dpnr_func(opc).fp = opt_do_ipnr;
 		    }}
 	    else
 	      {
 		q_call(opc).fp = opt_do_times;
 		if (is_t_integer(caddr(end)))
-		  opc->v[6].i = integer(caddr(end));
+		  do_times_end(opc).i = integer(caddr(end));
 	      }}
 	else
 	  if ((car(end) == sc->is_null_symbol) &&
@@ -86887,7 +86902,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 		if ((fi == opt_i_7pii_ssc) && (stepper == slot_value(q_arg2(o).p)) && (q_func(o).i_7pii_f == int_vector_set_i_7pii_direct))
 		  s7_fill(sc, set_plist_4(sc, slot_value(q_arg1(o).p), wrap_integer(sc, q_arg3(o).i), stepper, wrap_integer(sc, end)));  /* wrapped 16-Nov-23 */
 		else
-		  if ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (o->v[5].fi == opt_i_pi_ss_ivref) && (q_arg2(o).p == o->v[4].q_arg2(o1).p))
+		  if ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (q_func1(o).fi == opt_i_pi_ss_ivref) && (q_arg2(o).p == o->v[4].q_arg2(o1).p))
 		    copy_to_same_type(sc, slot_value(q_arg1(o).p), slot_value(o->v[4].o1->v[1].p), integer(stepper), end, integer(stepper));
 		  else /* (do ((i 0 (+ i 1))) ((= i size) (byte-vector-ref v 0)) (byte-vector-set! v i 2)) */
 		    for (; integer(stepper) < end; integer(stepper)++)
@@ -100834,8 +100849,421 @@ static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
 #if WITH_R7RS
-/* TODO: insert r7rs array directly (not via .h file) */
-#include "r7rs-bits.h"
+/* seems ok in gcc 12.2, clang 15, tcc 0.9.27 -- why did I think xxd was needed? */
+static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
+(define (vector-map p . args) (apply vector (apply map p args))) \n\
+(define (string-map p . args) (apply string (apply map p args))) \n\
+(define vector-for-each for-each) \n\
+(define string-for-each for-each) \n\
+(define* (vector->string v (start 0) end) \n\
+  (let ((stop (or end (length v)))) \n\
+    (copy v (make-string (- stop start)) start stop))) \n\
+(define* (string->vector s (start 0) end) \n\
+  (let ((stop (or end (length s)))) \n\
+    (copy s (make-vector (- stop start)) start stop))) \n\
+(define list-copy copy) \n\
+(define vector-copy string->vector) \n\
+(define r7rs-string-copy vector->string) \n\
+(define r7rs-vector-fill! fill!) \n\
+(define r7rs-string-fill! fill!) \n\
+(define* (vector-copy! dest at src (start 0) end) \n\
+  (if (not at) \n\
+      (copy dest) \n\
+      (if (not src) \n\
+	  (copy (subvector dest at)) \n\
+	  (if (integer? src) \n\
+	      (copy (subvector dest at src)) \n\
+	      (let ((len (or end (length src)))) \n\
+		(if (or (not (eq? dest src)) \n\
+			(<= at start)) \n\
+		    (do ((i at (+ i 1)) \n\
+			 (k start (+ k 1))) \n\
+			((= k len) dest) \n\
+		      (set! (dest i) (src k))) \n\
+		    (do ((i (- (+ at len) start 1) (- i 1)) \n\
+			 (k (- len 1) (- k 1))) \n\
+			((< k start) dest) \n\
+		      (set! (dest i) (src k))))))))) \n\
+(define (r7rs-make-hash-table . args) \n\
+  (if (null? args) \n\
+      (#_make-hash-table) \n\
+      (if (procedure? (car args)) \n\
+	  (#_make-hash-table (if (null? (cdr args))  \n\
+				 (*s7* 'default-hash-table-length) \n\
+				 (cadr args)) \n\
+			     (car args)) \n\
+	  (apply #_make-hash-table args)))) \n\
+(define bytevector byte-vector) \n\
+(define bytevector? byte-vector?) \n\
+(define make-bytevector make-byte-vector) \n\
+(define bytevector-ref byte-vector-ref) \n\
+(define bytevector-set! byte-vector-set!) \n\
+(define bytevector-copy! vector-copy!) \n\
+(define (bytevector->list bv) (copy bv (make-list (length bv)))) \n\
+(define string-copy! vector-copy!) \n\
+(define (boolean=? . args) \n\
+  (or (null? args) \n\
+      (and (boolean? (car args)) \n\
+	   (let loop ((obj (car args)) (lst (cdr args))) \n\
+	     (or (null? lst) \n\
+		 (and (eq? obj (car lst)) \n\
+		      (loop obj (cdr lst)))))))) \n\
+(define (symbol=? . args) \n\
+  (or (null? args) \n\
+      (and (symbol? (car args)) \n\
+	   (let loop ((obj (car args)) (lst (cdr args))) \n\
+	     (or (null? lst) \n\
+		 (and (eq? obj (car lst)) \n\
+		      (loop obj (cdr lst)))))))) \n\
+(define char-foldcase char-downcase) \n\
+(define string-foldcase string-downcase) \n\
+(define (digit-value c) (and (char-numeric? c) (- (char->integer c) (char->integer #\\0)))) \n\
+(define (finite? n) (and (number? n) (not (nan? n)) (not (infinite? n)))) \n\
+(define exact-integer? integer?) \n\
+(define (exact-integer-sqrt i) (let ((sq (floor (sqrt i)))) (values sq (- i (* sq sq))))) \n\
+(define inexact exact->inexact) \n\
+(define exact inexact->exact) \n\
+(define (square x) (* x x)) \n\
+(define truncate-quotient quotient) \n\
+(define truncate-remainder remainder) \n\
+(define floor-remainder modulo) \n\
+(define (floor-quotient x y) (floor (/ x y))) \n\
+(define (input-port-open? p) (not (port-closed? p))) \n\
+(define (output-port-open? p) (not (port-closed? p))) \n\
+(define (port? p) (or (input-port? p) (output-port? p))) \n\
+(define binary-port? port?) \n\
+(define textual-port? port?) \n\
+(define (close-port p) (if (input-port? p) (close-input-port p) (close-output-port p))) \n\
+(define open-binary-input-file open-input-file) \n\
+(define open-binary-output-file open-output-file) \n\
+(define (call-with-port port proc) (let ((res (proc port))) (if res (close-port port)) res)) \n\
+(define bytevector-u8-ref byte-vector-ref) \n\
+(define bytevector-u8-set! byte-vector-set!) \n\
+(define bytevector-u8 (dilambda (lambda (b k) (b k)) (lambda (b k c) (set! (b k) c)))) \n\
+(define bytevector-length length) \n\
+(define bytevector-copy vector-copy!) \n\
+(define bytevector-append append) \n\
+(define* (write-bytevector bv port start end) \n\
+  (if (not port) \n\
+      (write bv) \n\
+      (if (not start) \n\
+	  (write bv port) \n\
+	  (write (subvector bv start (or end (length bv))))))) \n\
+(define* (read-bytevector! bv port (start 0) end) \n\
+  (let ((lim (or end (length bv))) \n\
+	(pt (or port (current-input-port)))) \n\
+    (do ((i start (+ i 1)) \n\
+	 (c (read-byte pt) (read-byte pt))) \n\
+	((or (>= i lim) \n\
+	     (eof-object? c)) \n\
+	 (if (= i start) #<eof> (- i start))) \n\
+      (set! (bv i) c)))) \n\
+(define* (read-bytevector k port) \n\
+  (let* ((buf (make-byte-vector k)) \n\
+	 (bytes (read-bytevector! buf port))) \n\
+    (if (eof-object? bytes) \n\
+	bytes \n\
+	(if (= k bytes) \n\
+	    buf \n\
+	    (subvector buf 0 bytes))))) \n\
+(define (get-output-bytevector port) (string->byte-vector (get-output-string port))) \n\
+(define (open-input-bytevector bv) (open-input-string (copy bv (make-string (length bv))))) \n\
+(define open-output-bytevector open-output-string) \n\
+(define read-u8 read-byte) \n\
+(define write-u8 write-byte) \n\
+(define u8-ready? char-ready?) \n\
+(define peek-u8 peek-char) \n\
+(define* (utf8->string v (start 0) end) \n\
+  (if (string? v) \n\
+      (substring v start (or end (length v))) \n\
+      (substring (byte-vector->string v) start (or end (length v))))) \n\
+(define* (string->utf8 s (start 0) end) \n\
+  (if (byte-vector? s) \n\
+      (copy (subvector s start (or end (length s)))) \n\
+      (string->byte-vector (utf8->string s start end)))) \n\
+(define write-simple write) \n\
+(define (eof-object) #<eof>) \n\
+(define-macro (features) '*features*) \n\
+(define (with-exception-handler handler thunk) \n\
+  (catch #t thunk \n\
+	 (lambda args \n\
+	   (if (aritable? handler (length args)) \n\
+	       (apply handler args) \n\
+	       (handler (cadr args)))))) \n\
+(define raise error) \n\
+(define raise-continuable error) \n\
+(define (error-object? obj) #f) \n\
+(define (error-object-message . args) #f) \n\
+(define (error-object-irritants . args) #f) \n\
+(define-macro (guard results . body) \n\
+  `(let ((,(car results) (catch #t (lambda () ,@body) (lambda args (car args))))) \n\
+     (cond ,@(cdr results)))) \n\
+(define (read-error? obj) (eq? (car obj) 'read-error)) \n\
+(define (file-error? obj) (eq? (car obj) 'io-error)) \n\
+(define (error-message obj) (apply format #f (cadr obj))) \n\
+(define error-irritants cdadr) \n\
+(define write-shared write) \n\
+(define write-simple write) \n\
+(define interaction-environment curlet) \n\
+(define-macro (include . files) \n\
+  `(begin \n\
+     ,@(map (lambda (file) \n\
+	      `(load ,file (outlet (curlet)))) \n\
+	    files))) \n\
+(set! *#readers* (cons (cons #\\; (lambda (s) (read) (values))) *#readers*)) \n\
+(define-macro (define-values vars expression) \n\
+  `(if (not (null? ',vars)) \n\
+       (varlet (curlet) ((lambda ,vars (curlet)) ,expression)))) \n\
+(define-macro (let-values vars . body) \n\
+  (if (and (pair? vars) \n\
+	   (pair? (car vars)) \n\
+	   (null? (cdar vars))) \n\
+      `((lambda ,(caar vars) \n\
+	  ,@body) \n\
+	,(cadar vars)) \n\
+      `(with-let (apply sublet (curlet) \n\
+			(list ,@(map (lambda (v) \n\
+				       `((lambda ,(car v) \n\
+					   (values ,@(map (lambda (name) \n\
+							    (values (symbol->keyword name) name)) \n\
+							  (let args->proper-list ((args (car v))) \n\
+							    (cond ((symbol? args) \n\
+								   (list args)) \n\
+								  ((not (pair? args)) \n\
+								   args) \n\
+								  ((pair? (car args)) \n\
+								   (cons (caar args) (args->proper-list (cdr args)))) \n\
+								  (else \n\
+								   (cons (car args) (args->proper-list (cdr args))))))))) \n\
+					 ,(cadr v))) \n\
+				     vars))) \n\
+	 ,@body))) \n\
+(define-macro (let*-values vals . body) \n\
+  (let ((args ()) \n\
+	(exprs ())) \n\
+    (for-each \n\
+     (lambda (arg+expr) \n\
+       (set! args (cons (car arg+expr) args)) \n\
+       (set! exprs (cons (cadr arg+expr) exprs))) \n\
+     vals) \n\
+    (let ((form `((lambda ,(car args) ,@body) ,(car exprs)))) \n\
+      (if (not (null? (cdr args))) \n\
+	  (for-each \n\
+	   (lambda (arg expr) \n\
+	     (set! form (list (list 'lambda arg form) expr))) \n\
+	   (cdr args) \n\
+	   (cdr exprs))) \n\
+      form))) \n\
+(define-macro (case-lambda . choices) \n\
+  `(lambda args \n\
+     (case (length args) \n\
+       ,@(map (lambda (choice) \n\
+		(if (or (symbol? (car choice)) \n\
+			(negative? (length (car choice)))) \n\
+		    `(else (apply (lambda ,(car choice) ,@(cdr choice)) args)) \n\
+		    `((,(length (car choice))) \n\
+		      (apply (lambda ,(car choice) ,@(cdr choice)) args)))) \n\
+	      choices)))) \n\
+(define* (make-parameter init converter) \n\
+  (let* ((convert (or converter (lambda (x) x))) \n\
+	 (old-values ()) \n\
+	 (value (convert init))) \n\
+    (lambda () value))) \n\
+(define-macro (parameterize vars . body) \n\
+  `(dynamic-wind \n\
+       (lambda () \n\
+	 ,@(map (lambda (var) \n\
+		  `(with-let (funclet ,(car var)) \n\
+		     (set! old-values (cons value old-values)) \n\
+		     (set! value (convert ,(cadr var))))) \n\
+		vars)) \n\
+       (lambda () \n\
+         ,@body) \n\
+       (lambda () \n\
+	 ,@(map (lambda (var) \n\
+		  `(with-let (funclet ,(car var)) \n\
+		     (set! value (car old-values)) \n\
+		     (set! old-values (cdr old-values)))) \n\
+		vars)))) \n\
+(apply define (symbol (object->string '(scheme base))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme r5rs))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme read))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme write))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme time))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme file))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme cxr))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme inexact))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme char))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme complex))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme eval))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme process-context))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme case-lambda))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme lazy))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme load))) (inlet) ()) \n\
+(apply define (symbol (object->string '(scheme repl))) (inlet) ()) \n\
+(define-macro (define-library libname . body) \n\
+  `(define ,(symbol (object->string libname)) \n\
+     (with-let (sublet (unlet) \n\
+			 (cons 'import import) \n\
+			 (cons '*export* ()) \n\
+			 (cons 'export (define-macro (,(gensym) . names) \n\
+					 `(set! *export* (append ',names *export*))))) \n\
+       ,@body \n\
+       (apply inlet \n\
+	      (map (lambda (entry) \n\
+		     (if (or (member (car entry) '(*export* export import)) \n\
+			     (and (pair? *export*) \n\
+				  (not (member (car entry) *export*)))) \n\
+			 (values) \n\
+			 entry)) \n\
+		   (curlet)))))) \n\
+(unless (defined? 'r7rs-import-library-filename) \n\
+  (define (r7rs-import-library-filename libs) \n\
+    (when (pair? libs) \n\
+      (unless (eq? (caar libs) 'scheme) \n\
+        (let ((lib-filename (let loop ((lib (if (memq (caar libs) '(only except prefix rename)) \n\
+						(cadar libs) \n\
+						(car libs))) \n\
+				       (name \"\")) \n\
+			      (set! name (string-append name (symbol->string (car lib)))) \n\
+			      (if (null? (cdr lib)) \n\
+				  (string-append name \".scm\") \n\
+				  (begin \n\
+				    (set! name (string-append name \"/\")) \n\
+				    (loop (cdr lib) name)))))) \n\
+	  (unless (member lib-filename (*s7* 'file-names)) \n\
+	    (load lib-filename)))) \n\
+      (r7rs-import-library-filename (cdr libs))))) \n\
+(define-macro (import . libs) \n\
+  `(begin \n\
+     (r7rs-import-library-filename ',libs) \n\
+     (varlet (curlet) \n\
+       ,@(map (lambda (lib) \n\
+		(case (car lib) \n\
+		  ((only) \n\
+		   `((lambda (e names) \n\
+		       (apply inlet \n\
+			      (map (lambda (name) \n\
+				     (cons name (e name))) \n\
+				   names))) \n\
+		     (symbol->value (symbol (object->string (cadr ',lib)))) \n\
+		     (cddr ',lib))) \n\
+		  ((except) \n\
+		   `((lambda (e names) \n\
+		       (apply inlet \n\
+			      (map (lambda (entry) \n\
+				     (if (member (car entry) names) \n\
+					 (values) \n\
+					 entry)) \n\
+				   e))) \n\
+		     (symbol->value (symbol (object->string (cadr ',lib)))) \n\
+		     (cddr ',lib))) \n\
+		  ((prefix) \n\
+		   `((lambda (e prefx) \n\
+		       (apply inlet \n\
+			      (map (lambda (entry) \n\
+				     (cons (string->symbol \n\
+					    (string-append (symbol->string prefx) \n\
+							   (symbol->string (car entry)))) \n\
+					   (cdr entry))) \n\
+				   e))) \n\
+		     (symbol->value (symbol (object->string (cadr ',lib)))) \n\
+		     (caddr ',lib))) \n\
+		  ((rename) \n\
+		   `((lambda (e names) \n\
+		       (apply inlet \n\
+			      (map (lambda (entry) \n\
+				     (let ((info (assoc (car entry) names))) \n\
+				       (if info \n\
+					   (cons (cadr info) (cdr entry)) \n\
+					   entry))) \n\
+				   e))) \n\
+		     (symbol->value (symbol (object->string (cadr ',lib)))) \n\
+		     (cddr ',lib))) \n\
+		  (else \n\
+		   `(let ((sym (symbol (object->string ',lib)))) \n\
+		      (if (not (defined? sym)) \n\
+			  (format () \"~A not loaded~%\" sym) \n\
+			  (symbol->value sym)))))) \n\
+	      libs)))) \n\
+(define-macro (delay-force expr) \n\
+  `(make-promise #f (lambda () ,expr))) \n\
+(define-macro (r7rs-delay expr) \n\
+  (list 'delay-force (list 'make-promise #t (list 'lambda () expr)))) \n\
+(define (make-promise done? proc) \n\
+  (list (cons done? proc))) \n\
+(define (force promise) \n\
+  (if (caar promise) \n\
+      ((cdar promise)) \n\
+      (let ((promise* ((cdar promise)))) \n\
+        (if (not (caar promise)) \n\
+            (begin \n\
+              (set-car! (car promise) (caar promise*)) \n\
+              (set-cdr! (car promise) (cdar promise*)))) \n\
+        (force promise)))) \n\
+(define (jiffies-per-second) 1000000000) \n\
+(define (current-jiffy) \n\
+  (with-let *libc* \n\
+    (let ((res (clock_gettime CLOCK_REALTIME))) \n\
+      (+ (* 1000000000 (cadr res)) (caddr res))))) \n\
+(define (current-second) (* 1.0 ((*libc* 'time) (c-pointer 0 'time_t*)))) \n\
+(define get-environment-variable getenv) \n\
+(define get-environment-variables (*libc* 'getenvs)) \n\
+(define (r7rs-file-exists? arg) (= ((*libc* 'access) arg (*libc* 'F_OK)) 0)) \n\
+(define r7rs-delete-file (*libc* 'unlink)) \n\
+(define (os-type) (car ((*libc* 'uname)))) \n\
+(define (cpu-architecture) (cadr ((*libc* 'uname)))) \n\
+(define (machine-name) (caddr ((*libc* 'uname)))) \n\
+(define (os-version) (string-append (list-ref ((*libc* 'uname)) 3) \" \" (list-ref ((*libc* 'uname)) 4))) \n\
+(define (implementation-name) (copy \"s7\")) \n\
+(define (implementation-version) (substring (*s7* 'version) 3 7)) \n\
+(unless (defined? 'null-environment) \n\
+  (define (null-environment . args) (rootlet))) \n\
+(define (environment . args) (rootlet)) \n\
+(define (command-line) \n\
+  (let ((lst ())) \n\
+    (with-input-from-file \"/proc/self/cmdline\" \n\
+      (lambda () \n\
+	(do ((c (read-char) (read-char)) \n\
+	     (s \"\")) \n\
+	    ((eof-object? c) \n\
+	     (reverse lst)) \n\
+	  (if (char=? c #\\null) \n\
+	      (begin \n\
+		(set! lst (cons s lst)) \n\
+		(set! s \"\")) \n\
+	      (set! s (string-append s (string c))))))))) \n\
+(define-macro (define-record-type type make ? . fields) \n\
+  (let ((obj (gensym)) \n\
+	(typ (gensym)) \n\
+	(args (map (lambda (field) \n\
+		     (values (list 'quote (car field)) \n\
+			     (let ((par (memq (car field) (cdr make)))) \n\
+			       (and (pair? par) (car par))))) \n\
+		   fields))) \n\
+    `(begin \n\
+       (define (,? ,obj) \n\
+	 (and (let? ,obj) \n\
+	      (eq? (let-ref ,obj ',typ) ',type))) \n\
+       (define ,make \n\
+         (inlet ',typ ',type ,@args)) \n\
+       ,@(map \n\
+	  (lambda (field) \n\
+	    (when (pair? field) \n\
+	      (if (null? (cdr field)) \n\
+		  (values) \n\
+		  (if (null? (cddr field)) \n\
+		      `(define (,(cadr field) ,obj) \n\
+			 (let-ref ,obj ',(car field))) \n\
+		      `(begin \n\
+			 (define (,(cadr field) ,obj) \n\
+			   (let-ref ,obj ',(car field))) \n\
+			 (define (,(caddr field) ,obj val) \n\
+			   (let-set! ,obj ',(car field) val))))))) \n\
+	  fields) \n\
+       ',type))) \n\
+(define-record-type box-type (box value) box? (value unbox set-box!)) \n\
+";
 #endif
 
 s7_scheme *s7_init(void)
@@ -101381,7 +101809,7 @@ s7_scheme *s7_init(void)
 
 #if WITH_R7RS
   /* TODO: do this once if -> r7rs */
-  s7_load_c_string(sc, (const char *)r7rs_scm, r7rs_scm_len);
+  s7_load_c_string(sc, r7rs_scm, strlen(r7rs_scm));
 #endif
 
 #if S7_DEBUGGING
@@ -101832,7 +102260,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_: remaining ->v[] (ca 80 refs left, 153 total) opt_do
+ * q_: remaining ->v[] (129) opt_do finished
  *
  * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2))))
  *         opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
@@ -101854,12 +102282,12 @@ int main(int argc, char **argv)
  * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod? see thash comment above
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid
- *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level, r7rs load_c_string with r7rs.scm pre-included in s7.c
- *    make it compatible with let-temporarily [and *features*?], so xxd for repl.scm, maybe nrepl if not too onerous
- *    compressed r7rs is 410 lines, 14752 bytes -- can be reduced to 370/14489 (ca 1/250 size of s7.c)
- *      r7rs needs getenv(if not system_extras) getenvs clock-gettime time CLOCK_REALTIME access(file_exists if system_extras?) F_OK unlink uname 
- *      repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
- *      see r7rs-bits.h and WITH_R7RS above, still need to handle eq? -> eqv?
+ *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level
+ *    make it compatible with let-temporarily [and *features*?], maybe nrepl if not too onerous
+ *    r7rs needs getenv(if not system_extras) getenvs clock-gettime time CLOCK_REALTIME access(file_exists if system_extras?) F_OK unlink uname 
+ *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
+ *    r7rs.scm can be included as is in gcc, clang and tcc (no need to make an array of ints): 415 lines, see r7rs_scm above
+ *    still need to handle eq? -> eqv?
  *
  * [do_tree again -- instrumented...]
  *

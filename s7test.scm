@@ -7541,6 +7541,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (object->string (symbol (string #\a #\b #\return #\tab))) "(symbol \"ab\\r\\t\")")
 (test (object->string (symbol (string #\return #\tab #\a #\b))) "(symbol \"\\r\\tab\")")
 (test (object->string (symbol (string #\return #\tab #\a #\null))) "(symbol \"\\r\\ta\\x00;\")")
+(test (symbol? (string->symbol "#ab")) #t)
+(test (symbol? (string->symbol "'ab")) #t)
 
 (test (symbol->string (openlet (inlet 'symbol->string (lambda (s) "a symbol")))) "a symbol")
 (test (let () (apply define (list (symbol "#g")) (list 1)) (eval (list (symbol "#g")))) 1)
@@ -33487,7 +33489,7 @@ in s7:
 	  (set! x 'b)))) ; opt_set_p_p_f_with_setter
     (test (f4) 'b))
 
-;; opt_cond, opt_case amd sort are already covered
+;; opt_cond, opt_case and sort are already covered
 )
 
 ;;; --------------------------------------------------------------------------------
