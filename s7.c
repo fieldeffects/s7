@@ -1394,6 +1394,9 @@ struct s7_scheme {
              string_ci_geq_symbol, string_ci_gt_symbol, string_ci_leq_symbol, string_ci_lt_symbol, string_length_symbol,
              string_to_list_symbol, vector_length_symbol, vector_to_list_symbol;
 #endif
+#if WITH_R7RS
+  s7_pointer unlink_symbol, access_symbol, time_symbol, clock_gettime_symbol, getenvs_symbol, uname_symbol;
+#endif
 
   /* syntax symbols et al */
   s7_pointer allow_other_keys_keyword, and_symbol, anon_symbol, autoload_error_symbol, bad_result_symbol, baffled_symbol, begin_symbol, body_symbol, case_symbol,
@@ -38400,20 +38403,6 @@ static s7_pointer g_delete_file(s7_scheme *sc, s7_pointer args)
   return(make_integer(sc, unlink(string_value(name))));
 }
 
-/* -------------------------------- getenv -------------------------------- */
-static s7_pointer g_getenv(s7_scheme *sc, s7_pointer args) /* r7rs says #f if no such variable. this used to return "" in that case, 6-May-22 */
-{
-  #define H_getenv "(getenv var) returns the value of a let variable, or #f if none is found"
-  #define Q_getenv s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->not_symbol), sc->is_string_symbol)
-
-  char *result;
-  s7_pointer name = car(args);
-  if (!is_string(name))
-    return(sole_arg_method_or_bust(sc, name, sc->getenv_symbol, args, sc->type_names[T_STRING]));
-  result = getenv(string_value(name));
-  return((result) ? s7_make_string(sc, result) : sc->F);
-}
-
 /* -------------------------------- system -------------------------------- */
 static s7_pointer g_system(s7_scheme *sc, s7_pointer args)
 {
@@ -38467,7 +38456,6 @@ system captures the output as a string and returns it."
   return(make_integer(sc, system(string_value(name))));
 #endif
 }
-
 
 #if !MS_WINDOWS
 #include <dirent.h>
@@ -38537,6 +38525,97 @@ static s7_pointer g_file_mtime(s7_scheme *sc, s7_pointer args)
 }
 #endif /* !ms_windows */
 #endif /* with_system_extras */
+
+
+#if WITH_R7RS || WITH_SYSTEM_EXTRAS
+/* -------------------------------- getenv -------------------------------- */
+static s7_pointer g_getenv(s7_scheme *sc, s7_pointer args) /* r7rs says #f if no such variable. this used to return "" in that case, 6-May-22 */
+{
+  #define H_getenv "(getenv var) returns the value of a let variable, or #f if none is found"
+  #define Q_getenv s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_string_symbol, sc->not_symbol), sc->is_string_symbol)
+  char *result;
+  s7_pointer name = car(args);
+  if (!is_string(name))
+    return(sole_arg_method_or_bust(sc, name, sc->getenv_symbol, args, sc->type_names[T_STRING]));
+  result = getenv(string_value(name));
+  return((result) ? s7_make_string(sc, result) : sc->F);
+}
+#endif
+
+#if WITH_R7RS
+/* -------------------------------- getenvs -------------------------------- */
+extern char **environ;
+static s7_pointer g_getenvs(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer p = sc->nil;
+  for (int32_t i = 0; environ[i]; i++)
+    {
+      const char *eq;
+      s7_pointer name, value;
+      eq = strchr((const char *)environ[i], (int)'=');
+      name = s7_make_string_with_length(sc, environ[i], eq - environ[i]);
+      value = s7_make_string(sc, (char *)(eq + 1));
+      p = cons(sc, cons(sc, name, value), p);
+    }
+  return(p);
+}
+
+/* -------------------------------- clock_gettime -------------------------------- */
+static s7_pointer g_clock_gettime(s7_scheme *sc, s7_pointer args)
+{
+#if (!__APPLE__)
+  struct timespec t0;
+  s7_pointer clock_id = car(args); /* CLOCK_REALTIME probably */
+  if (!s7_is_integer(clock_id))
+    return(sole_arg_method_or_bust(sc, clock_id, sc->clock_gettime_symbol, args, sc->type_names[T_INTEGER]));
+  int res = clock_gettime(integer(clock_id), &t0);
+  return(list_3(sc, make_integer(sc, res), make_integer(sc, t0.tv_sec), make_integer(sc, t0.tv_nsec)));
+#else
+  return(minus_one);
+#endif
+}
+
+/* -------------------------------- time -------------------------------- */
+static s7_pointer g_time(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer arg = car(args);
+  time_t* time_val = (time_t*)s7_c_pointer_with_type(sc, arg, make_symbol(sc, "time_t*", 7), "time", 0); /* 0 = argnum */
+  return(make_integer(sc, (s7_int)time(time_val)));
+}
+
+/* -------------------------------- uname -------------------------------- */
+#include <sys/utsname.h>
+static s7_pointer g_uname(s7_scheme *sc, s7_pointer args)
+{
+  struct utsname buf;
+  uname(&buf);
+  return(s7_list(sc, 5, s7_make_string(sc, buf.sysname),
+		 s7_make_string(sc, buf.machine),
+		 s7_make_string(sc, buf.nodename),
+		 s7_make_string(sc, buf.version),
+		 s7_make_string(sc, buf.release)));
+}
+
+/* -------------------------------- unlink -------------------------------- */
+static s7_pointer g_unlink(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer arg = car(args);
+  if (!s7_is_string(arg))
+    sole_arg_wrong_type_error_nr(sc, sc->unlink_symbol, arg, sc->type_names[T_STRING]);
+  return(make_integer(sc, (s7_int)unlink((char*)string_value(arg))));
+}
+
+/* -------------------------------- access -------------------------------- */
+static s7_pointer g_access(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer path = car(args), mode = cadr(args);
+  if (!s7_is_string(path))
+    wrong_type_error_nr(sc, sc->access_symbol, 1, path, sc->type_names[T_STRING]);
+  if (!s7_is_integer(mode))
+    wrong_type_error_nr(sc, sc->access_symbol, 2, mode, sc->type_names[T_INTEGER]);
+  return(make_integer(sc, (s7_int)access((char *)string_value(path), (int)integer(mode))));
+}
+#endif
 
 
 /* -------------------------------- lists -------------------------------- */
@@ -69625,7 +69704,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 	    (is_t_integer(slot_value(q_arg1(o1).p))) &&
 	    (q_arg1(o1).p != let_dox_slot1(do_curlet(o))))
 	  {
-	    opt_info *o2 = o1->v[4].o1;                  /* set_p_i_f: x = make_integer(o->sc, o-v[6].fi(o-v[5].o1)); */
+	    opt_info *o2 = o1->v[4].o1;         /* set_p_i_f: x = make_integer(o->sc, o-v[6].fi(o-v[5].o1)); */
 	    s7_int (*fi)(opt_info *o) = q_call(o2).fi;
 	    s7_pointer ival = make_mutable_integer(sc, integer(slot_value(q_arg1(o1).p)));
 	    slot_set_value(q_arg1(o1).p, ival);
@@ -70157,7 +70236,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	    let_set_dox_slot1(let, slot);
 	    let_set_dox_slot2_unchecked(let, (is_symbol(caddr(end))) ? s7_t_slot(sc, caddr(end)) : sc->undefined); /* undefined_slot? */
 	    slot_set_value(slot, make_mutable_integer(sc, integer(slot_value(slot))));
-	    opc->v[4].i = body_index;
+	    /* do_body_start(opc).i = body_index; */ /* start point (sc->pc) for body, apparently never used */
 	    if (body_len == 1) /* opt_do_1 */
 	      {
 		const opt_info *o1 = sc->opts[body_index];
@@ -99659,7 +99738,7 @@ static void init_features(s7_scheme *sc)
 #if POINTER_32
   s7_provide(sc, "32-bit");
 #endif
-/* maybe WITH_WARNINGS */
+/* maybe WITH_WARNINGS or WITH_R7RS? */
 
 #ifdef __APPLE__
   s7_provide(sc, "osx");
@@ -100135,6 +100214,15 @@ then returns each var to its original value."
   sc->readable_keyword =            s7_make_keyword(sc, "readable");
   sc->display_keyword =             s7_make_keyword(sc, "display");
   sc->write_keyword =               s7_make_keyword(sc, "write");
+
+#if WITH_R7RS
+  sc->access_symbol = make_symbol(sc, "access", 6);
+  sc->unlink_symbol = make_symbol(sc, "unlink", 6);
+  sc->time_symbol = make_symbol(sc, "time", 4);
+  sc->clock_gettime_symbol = make_symbol(sc, "clock_gettime", 13);
+  sc->getenvs_symbol = make_symbol(sc, "getenvs", 7);
+  sc->uname_symbol = make_symbol(sc, "uname", 5);
+#endif
 }
 
 static void init_rootlet(s7_scheme *sc)
@@ -100389,14 +100477,15 @@ static void init_rootlet(s7_scheme *sc)
   sc->is_directory_symbol =          defun("directory?",	is_directory,		1, 0, false);
   sc->file_exists_symbol =           defun("file-exists?",	file_exists,		1, 0, false);
   sc->delete_file_symbol =           defun("delete-file",	delete_file,		1, 0, false);
-  sc->getenv_symbol =                defun("getenv",		getenv,			1, 0, false);
   sc->system_symbol =                defun("system",		system,			1, 1, false);
 #if !MS_WINDOWS
   sc->directory_to_list_symbol =     defun("directory->list",   directory_to_list,	1, 0, false);
   sc->file_mtime_symbol =            defun("file-mtime",	file_mtime,		1, 0, false);
 #endif
 #endif
-
+#if WITH_R7RS || WITH_SYSTEM_EXTRAS
+  sc->getenv_symbol =                defun("getenv",		getenv,			1, 0, false);
+#endif
   sc->real_part_symbol =             defun("real-part",	        real_part,		1, 0, false);
   sc->imag_part_symbol =             defun("imag-part",	        imag_part,		1, 0, false);
   sc->numerator_symbol =             defun("numerator",	        numerator,		1, 0, false);
@@ -101203,18 +101292,17 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
         (force promise)))) \n\
 (define (jiffies-per-second) 1000000000) \n\
 (define (current-jiffy) \n\
-  (with-let *libc* \n\
-    (let ((res (clock_gettime CLOCK_REALTIME))) \n\
-      (+ (* 1000000000 (cadr res)) (caddr res))))) \n\
-(define (current-second) (* 1.0 ((*libc* 'time) (c-pointer 0 'time_t*)))) \n\
+  (let ((res (clock_gettime CLOCK_REALTIME))) \n	\
+    (+ (* 1000000000 (cadr res)) (caddr res)))) \n\
+(define (current-second) (* 1.0 (time (c-pointer 0 'time_t*)))) \n\
 (define get-environment-variable getenv) \n\
-(define get-environment-variables (*libc* 'getenvs)) \n\
-(define (r7rs-file-exists? arg) (= ((*libc* 'access) arg (*libc* 'F_OK)) 0)) \n\
-(define r7rs-delete-file (*libc* 'unlink)) \n\
-(define (os-type) (car ((*libc* 'uname)))) \n\
-(define (cpu-architecture) (cadr ((*libc* 'uname)))) \n\
-(define (machine-name) (caddr ((*libc* 'uname)))) \n\
-(define (os-version) (string-append (list-ref ((*libc* 'uname)) 3) \" \" (list-ref ((*libc* 'uname)) 4))) \n\
+(define get-environment-variables getenvs) \n\
+(define (r7rs-file-exists? arg) (= (access arg F_OK) 0)) \n\
+(define r7rs-delete-file unlink) \n\
+(define (os-type) (car (uname))) \n\
+(define (cpu-architecture) (cadr (uname))) \n\
+(define (machine-name) (caddr (uname))) \n\
+(define (os-version) (string-append (list-ref (uname) 3) \" \" (list-ref (uname) 4))) \n\
 (define (implementation-name) (copy \"s7\")) \n\
 (define (implementation-version) (substring (*s7* 'version) 3 7)) \n\
 (unless (defined? 'null-environment) \n\
@@ -101264,6 +101352,30 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
        ',type))) \n\
 (define-record-type box-type (box value) box? (value unbox set-box!)) \n\
 ";
+
+static void r7rs_init(s7_scheme *sc)
+{
+  s7_pointer cur_env = sc->curlet; /* or rootlet? */
+#ifdef CLOCK_REALTIME
+  s7_define(sc, cur_env, make_symbol(sc, "CLOCK_REALTIME", 14), make_integer(sc, (s7_int)CLOCK_REALTIME));
+#endif
+#ifdef F_OK
+  s7_define(sc, cur_env, make_symbol(sc, "F_OK", 4), make_integer(sc, (s7_int)F_OK));
+#endif
+  /* TODO: add sigs */
+  s7_define(sc, cur_env, sc->getenvs_symbol, 
+            s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist", NULL, cur_env));
+  s7_define(sc, cur_env, sc->clock_gettime_symbol,
+            s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", NULL, cur_env));
+  s7_define(sc, cur_env, sc->uname_symbol,
+            s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname", NULL, cur_env));
+  s7_define(sc, cur_env, sc->unlink_symbol,
+            s7_make_typed_function_with_environment(sc, "unlink", g_unlink, 1, 0, false, "int unlink(char*)", NULL, cur_env));
+  s7_define(sc, cur_env, sc->access_symbol,
+            s7_make_typed_function_with_environment(sc, "access", g_access, 2, 0, false, "int access(char* int)", NULL, cur_env));
+  s7_define(sc, cur_env, sc->time_symbol,
+            s7_make_typed_function_with_environment(sc, "time", g_time, 1, 0, false, "int time(time_t*)", NULL, cur_env));
+}
 #endif
 
 s7_scheme *s7_init(void)
@@ -101808,7 +101920,7 @@ s7_scheme *s7_init(void)
 #endif
 
 #if WITH_R7RS
-  /* TODO: do this once if -> r7rs */
+  r7rs_init(sc);
   s7_load_c_string(sc, r7rs_scm, strlen(r7rs_scm));
 #endif
 
@@ -102282,12 +102394,9 @@ int main(int argc, char **argv)
  * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod? see thash comment above
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid
- *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level
+ *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level -- need r7rs tests?
  *    make it compatible with let-temporarily [and *features*?], maybe nrepl if not too onerous
- *    r7rs needs getenv(if not system_extras) getenvs clock-gettime time CLOCK_REALTIME access(file_exists if system_extras?) F_OK unlink uname 
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
- *    r7rs.scm can be included as is in gcc, clang and tcc (no need to make an array of ints): 415 lines, see r7rs_scm above
- *    still need to handle eq? -> eqv?
  *
  * [do_tree again -- instrumented...]
  *
