@@ -75341,7 +75341,8 @@ hi6: (string-app...
   (test (gcd (make-gcd-lm (make-gcd-lm 12))) 12))
 
 (test (gcd (expt 2 30) (expt 3 30)) 1)
-(test (gcd (expt 2 40) (expt 3 40)) 'error) ;  gcd second argument, 12157665459056929000.0, is a real but should be an integer or a ratio
+(test (gcd (expt 2 40) (expt 3 40)) (if with-bignums 1 'error))
+ ;  gcd second argument, 12157665459056929000.0, is a real but should be an integer or a ratio
 
 
 ;;; --------------------------------------------------------------------------------
