@@ -64978,12 +64978,30 @@ static bool opt_zero_mod(opt_info *o)
   return((x % q_arg2(o).i) == 0);
 }
 
-static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer expr, const s7_pointer arg_type)
+static bool just_ints(s7_scheme *sc, s7_pointer form)
+{
+  if (is_pair(form))
+    return((just_ints(sc, car(form))) &&
+	   (just_ints(sc, cdr(form))));
+  return((!is_number(form)) || (is_t_integer(form)));
+}
+
+static bool just_floats(s7_scheme *sc, s7_pointer form)
+{
+  if (is_pair(form))
+    return((just_floats(sc, car(form))) &&
+	   (just_floats(sc, cdr(form))));
+  return((!is_number(form)) || (is_t_real(form)));
+}
+
+static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer form, const s7_pointer arg_type)
 {
   opt_info *opc = alloc_opt_info(sc);
   const int32_t cur_index = sc->pc;
+  s7_pointer expr = car(form);
 
-  if ((arg_type == sc->is_integer_symbol) || (arg_type == sc->is_byte_symbol))
+  if (((arg_type == sc->is_integer_symbol) || (arg_type == sc->is_byte_symbol)) &&
+      (just_ints(sc, form)))
     {
       const s7_b_i_t bif = s7_b_i_function(s_func);
       if (bif)
@@ -65014,7 +65032,8 @@ static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer ex
 	      return_true(sc, expr);
 	    }}}
   else
-    if (arg_type == sc->is_float_symbol)
+    if ((arg_type == sc->is_float_symbol) &&
+	(just_floats(sc, form)))
       {
 	const s7_b_d_t bdf = s7_b_d_function(s_func);
 	if (bdf)
@@ -65023,7 +65042,6 @@ static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer ex
 	    if (is_symbol(cadr(expr)))
 	      {
 		q_arg1(opc).p = s7_t_slot(sc, cadr(expr));
-		/* fprintf(stderr, "%d: %s %s\n", __LINE__, display(expr), display(q_arg1(opc).p)); */
 		q_call(opc).fb = (bdf == is_positive_d) ? opt_b_d_s_is_positive : opt_b_d_s;
 		return_true(sc, expr);
 	      }
@@ -69637,8 +69655,8 @@ static s7_pointer opt_do_list_simple(opt_info *o)
   if (fp == opt_if_bp)
     while (is_pair(slot_value(slot)))
       {
-	if (o1->v[3].fb(q_arg2(o1).o1))
-	  o1->v[5].fp(o1->v[4].o1);
+	if (do_end(o1).fb(q_arg2(o1).o1))
+	  q_p_func1_call(o1);
 	slot_set_value(slot, cdr(slot_value(slot)));
       }
   else
@@ -69669,7 +69687,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
   if (f == opt_p_pip_ssf)                            /* tref.scm */
     {
       opt_info *o2 = o1;
-      o1 = o2->v[4].o1;
+      o1 = q_func1_arg(o2).o1;
       if (q_func(o2).p_pip_f == t_vector_set_p_pip_direct)
 	{
 	  s7_pointer vec = slot_value(q_arg1(o2).p);
@@ -69714,7 +69732,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 	    (is_t_integer(slot_value(q_arg1(o1).p))) &&
 	    (q_arg1(o1).p != let_dox_slot1(do_curlet(o))))
 	  {
-	    opt_info *o2 = o1->v[4].o1;         /* set_p_i_f: x = make_integer(o->sc, o-v[6].fi(o-v[5].o1)); */
+	    opt_info *o2 = q_func1_arg(o1).o1;           /* set_p_i_f: x = make_integer(o->sc, o-v[6].fi(o-v[5].o1)); */
 	    s7_int (*fi)(opt_info *o) = q_call(o2).fi;
 	    s7_pointer ival = make_mutable_integer(sc, integer(slot_value(q_arg1(o1).p)));
 	    slot_set_value(q_arg1(o1).p, ival);
@@ -70779,7 +70797,7 @@ static bool bool_optimize_nw_1(s7_scheme *sc, s7_pointer form)
       switch (len)
 	{
 	case 2:
-	  return_bool(sc, b_idp_ok(sc, s_func, expr, opt_arg_type(sc, cdr(expr))), expr);
+	  return_bool(sc, b_idp_ok(sc, s_func, form, opt_arg_type(sc, cdr(expr))), form);
 	case 3:
 	  {
 	    s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
@@ -85047,11 +85065,11 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
    */
 #if CYCLE_DEBUGGING
   char x;
-  if (!base) base = &x; 
-  else 
+  if (!base) base = &x;
+  else
     {
-      if (&x > base) base = &x; 
-      else 
+      if (&x > base) base = &x;
+      else
 	{
 	  if ((!min_char) || (&x < min_char))
 	    {
@@ -86687,9 +86705,9 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 	  const s7_int start = integer(slot_value(ctr_slot)), stop = integer(slot_value(end_slot));
 	  if (fp == opt_cond_1b)
 	    { /*  (do ((i 0 (+ i 1))) ((> i a)) (cond (i i))) ! */
-	      s7_pointer (*test_fp)(opt_info *o) = o->v[4].q_temp(o1).fp;
-	      opt_info *test_o1 = o->v[4].o1;
-	      opt_info *o2 = o->v[6].o1;
+	      s7_pointer (*test_fp)(opt_info *o) = q_func1_arg(o).q_temp(o1).fp; /* see opt_cond_1b test expr */
+	      opt_info *test_o1 = q_func1_arg(o).o1;
+	      opt_info *o2 = q_cond_val1(o).o1;
 	      for (s7_int i = start; i <= stop; i++)
 		{
 		  slot_set_value(ctr_slot, make_integer(sc, i));
@@ -86991,8 +87009,8 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 		if ((fi == opt_i_7pii_ssc) && (stepper == slot_value(q_arg2(o).p)) && (q_func(o).i_7pii_f == int_vector_set_i_7pii_direct))
 		  s7_fill(sc, set_plist_4(sc, slot_value(q_arg1(o).p), wrap_integer(sc, q_arg3(o).i), stepper, wrap_integer(sc, end)));  /* wrapped 16-Nov-23 */
 		else
-		  if ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (q_func1(o).fi == opt_i_pi_ss_ivref) && (q_arg2(o).p == o->v[4].q_arg2(o1).p))
-		    copy_to_same_type(sc, slot_value(q_arg1(o).p), slot_value(o->v[4].o1->v[1].p), integer(stepper), end, integer(stepper));
+		  if ((q_func(o).i_7pii_f == int_vector_set_i_7pii_direct) && (q_func1(o).fi == opt_i_pi_ss_ivref) && (q_arg2(o).p == q_func1_arg(o).q_arg2(o1).p))
+		    copy_to_same_type(sc, slot_value(q_arg1(o).p), slot_value(q_func1_arg(o).q_arg1(o1).p), integer(stepper), end, integer(stepper));
 		  else /* (do ((i 0 (+ i 1))) ((= i size) (byte-vector-ref v 0)) (byte-vector-set! v i 2)) */
 		    for (; integer(stepper) < end; integer(stepper)++)
 		      fi(o);
@@ -87163,13 +87181,16 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 		  for (int32_t i = 0; i < body_len; )
 		    LOOP_4(q_call(body[i]).fp(body[i]); i++);
 	      else
-		for (; integer(stepper) < end; integer(stepper)++)
-		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
-#if 0 /* thash */
- 21,111,130  		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
-519,996,302  => s7.c:opt_unless_p_1 (2,222,222x)
-327,777,752  => s7.c:opt_when_p_1 (1,111,111x)
-#endif
+		if (body_len == 1)
+		  {
+		    opt_info *o1 = body[0];
+		    for (; integer(stepper) < end; integer(stepper)++)
+		      q_call(o1).fp(o1);
+		  }
+		else
+		  /* TODO: opt_unless_p_1_nr? */
+		  for (; integer(stepper) < end; integer(stepper)++)
+		    for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
 	      clear_mutable_integer(stepper);
 	    }
 	  else
@@ -99125,7 +99146,7 @@ static void r7rs_init(s7_scheme *sc)
   s7_define(sc, cur_env, make_symbol(sc, "F_OK", 4), make_integer(sc, (s7_int)F_OK));
 #endif
   /* TODO: add sigs */
-  s7_define(sc, cur_env, sc->getenvs_symbol, 
+  s7_define(sc, cur_env, sc->getenvs_symbol,
             s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist", NULL, cur_env));
   s7_define(sc, cur_env, sc->clock_gettime_symbol,
             s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", NULL, cur_env));
@@ -102439,17 +102460,9 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * q_: remaining ->v[] (129) opt_do finished
- *
- * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2))))
- *         opt_b_d_s -- not a real but an integer! this runs ok w/o the debugger
- *   or use (if (negative? x) 1 2+i), and there's no error: 2+i.
- *        but (negative? 2+i): error: negative? argument, 2.0+1.0i, is a complex number but should be a real
- * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y))))
+ * t883 -> s7test:
+ * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
  *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
- * (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (+ 1 (if (positive? x) 1 3.0))))):
- *        opt_b_d_s_is_positive[64879]: not a real, but an integer (type: 11)
- *    b_7p version of negative? if arg is set!? try more of these cases
  *    type mixup above to t725, if loop_end large -> opt?
  *    maybe no b_i_s if func not restricted to int arg, or if only ints in expr (b_d_s -> b_D_s if float+int as above)
  *
@@ -102458,8 +102471,7 @@ int main(int argc, char **argv)
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
  *
- * overflow check in i_add_any? biggest opt-do-loop in s7test, readline_p_pp->opt? [try negative here], tmethod? see thash comment above
- *   why the (quote ...) in t725 output (not '...)
+ * overflow check in i_add_any? tmethod? why the (quote ...) in t725 output (not '...)
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid
  *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level -- need r7rs tests?
