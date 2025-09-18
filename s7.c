@@ -15584,6 +15584,12 @@ static void init_ctables(void)
   /* for (int32_t i = 127; i < 160; i++) slashify_table[i] = true; */ /* 6-Apr-24 for utf-8, but this has no effect on s7test?? */
   slashify_table[(uint8_t)'\\'] = true;
   slashify_table[(uint8_t)'"'] = true;
+#if WITH_R7RS
+  /* In R7RS mode, newlines should be escaped to ensure proper serialization */
+  slashify_table[(uint8_t)'\n'] = true;
+#else
+   slashify_table[(uint8_t)'\n'] = false;
+#endif
   slashify_table[(uint8_t)'\n'] = false;
 
   for (int32_t i = 0; i < CTABLE_SIZE; i++)
@@ -30183,7 +30189,7 @@ static void file_display(s7_scheme *sc, const char *str, s7_pointer port)
 	  port_position(port) = 0;
 	}
 #if WITH_WARNINGS
-      if (fputs(s, port_file(port)) == EOF)
+      if (fputs(str, port_file(port)) == EOF)
 	s7_warn(sc, 64, "write to %s: %s\n", port_filename(port), strerror(errno));
 #else
       fputs(str, port_file(port));
@@ -33935,6 +33941,7 @@ static void slashify_string_to_port(s7_scheme *sc, s7_pointer port, const char *
 	  case '\'':  port_write_character(port)(sc, '\'', port);  break;
 	  case '\t':  port_write_character(port)(sc, 't', port);   break;
 	  case '\r':  port_write_character(port)(sc, 'r', port);   break;
+          case '\n':  port_write_character(port)(sc, 'n', port);   break; /* added 17-Sep-25 for r7rs */
 	  case '\b':  port_write_character(port)(sc, 'b', port);   break;
 	  case '\f':  port_write_character(port)(sc, 'f', port);   break;
 	  case '\?':  port_write_character(port)(sc, '?', port);   break;
@@ -62480,7 +62487,17 @@ static s7_int opt_i_add_any_f(opt_info *o)
   for (s7_int i = 0; i < q_i_am_args(o).i; i++)
     {
       opt_info *o1 = q_i_am_arg(o, i).o1;
+#if WITH_WARNINGS
+      s7_int new_val, val = q_call(o1).fi(o1); /* this is not worth all this bother */
+      if (add_overflow(sum, val, &new_val))
+	{
+	  s7_warn(cur_sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", sum, val);
+	  return(sum);
+	}
+      sum = new_val;
+#else
       sum += q_call(o1).fi(o1);
+#endif
     }
   return(sum);
 }
@@ -62527,7 +62544,7 @@ static s7_int opt_i_mul4(opt_info *o)
   return(sum * q_i_am_func4_call(o));
 }
 
-static s7_int opt_i_multiply_any_f(opt_info *o)
+static s7_int opt_i_mul_any_f(opt_info *o)
 {
   s7_int sum = 1;
   for (s7_int i = 0; i < q_i_am_args(o).i; i++)
@@ -62564,7 +62581,7 @@ static bool i_add_any_ok(s7_scheme *sc, opt_info *opc, s7_pointer expr)
 	else
 	  if (cur_len == 4)
 	    q_call(opc).fi = (head == sc->add_symbol) ? opt_i_add4 : opt_i_mul4;
-	  else q_call(opc).fi = (head == sc->add_symbol) ? opt_i_add_any_f : opt_i_multiply_any_f;
+	  else q_call(opc).fi = (head == sc->add_symbol) ? opt_i_add_any_f : opt_i_mul_any_f;
       return_true(sc, expr);
     }
   sc->pc = start;
@@ -99145,20 +99162,24 @@ static void r7rs_init(s7_scheme *sc)
 #ifdef F_OK
   s7_define(sc, cur_env, make_symbol(sc, "F_OK", 4), make_integer(sc, (s7_int)F_OK));
 #endif
-  /* TODO: add sigs */
   s7_define(sc, cur_env, sc->getenvs_symbol,
-            s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist", NULL, cur_env));
+            s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist",
+						    s7_make_signature(sc, 1, sc->is_pair_symbol), cur_env));
   s7_define(sc, cur_env, sc->clock_gettime_symbol,
-            s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", NULL, cur_env));
+            s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", 
+						    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_integer_symbol), cur_env));
   s7_define(sc, cur_env, sc->uname_symbol,
-            s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname", NULL, cur_env));
+            s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname", 
+						    s7_make_signature(sc, 1, sc->is_pair_symbol), cur_env));
   s7_define(sc, cur_env, sc->unlink_symbol,
-            s7_make_typed_function_with_environment(sc, "unlink", g_unlink, 1, 0, false, "int unlink(char*)", NULL, cur_env));
+            s7_make_typed_function_with_environment(sc, "unlink", g_unlink, 1, 0, false, "int unlink(char*)",
+						    s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_string_symbol), cur_env));
   s7_define(sc, cur_env, sc->access_symbol,
-            s7_make_typed_function_with_environment(sc, "access", g_access, 2, 0, false, "int access(char* int)", NULL, cur_env));
+            s7_make_typed_function_with_environment(sc, "access", g_access, 2, 0, false, "int access(char* int)",
+						    s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_string_symbol, sc->is_integer_symbol), cur_env));
   s7_define(sc, cur_env, sc->time_symbol,
-            s7_make_typed_function_with_environment(sc, "time", g_time, 1, 0, false, "int time(time_t*)", NULL, cur_env));
-
+            s7_make_typed_function_with_environment(sc, "time", g_time, 1, 0, false, "int time(time_t*)",
+						    s7_make_signature(sc, 2, sc->is_integer_symbol, make_symbol(sc, "time_t*", 7)), cur_env));
   sc->r7rs_inited = true;
 }
 
@@ -101888,7 +101909,7 @@ s7_scheme *s7_init(void)
 
   {
     s7_pointer rs;
-    new_cell(sc, rs, T_RANDOM_STATE); /* s7_set_default_random_state might set sc->default_random_state, so this shouldn't be permanent */
+    new_cell(sc, rs, T_RANDOM_STATE);       /* s7_set_default_random_state might set sc->default_random_state, so this shouldn't be permanent */
     sc->default_random_state = rs;
 #if WITH_GMP
     mpz_set_ui(sc->mpz_1, (uint64_t)my_clock());
@@ -102406,21 +102427,21 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    110
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    987
+ * index              1016    967    988    987   998
  * tmock              1145   1042   1031   1033
  * tvect       3408   2464   1669   1457   1482
  * thook       7651   ----   2030   1731   1744
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
- * s7test             1831   1829   1849   1913
  * lt          2222   2172   2185   1892   1896
- * dup                3788   2239   2012   1989
+ * s7test             1831   1829   1849   1913  1925
+ * dup                3788   2239   2012   1989  2003 [bool_optimize]
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2679
+ * tload                     2404   2506   2679  2694
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2624
+ * tmat               3042   2578   2522   2624  2634
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
@@ -102432,13 +102453,13 @@ int main(int argc, char **argv)
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4478
- * tfft               7729   4476   4538   4585
+ * tfft               7729   4476   4538   4585  4576
  * tshoot             5447   5055   4833   4836
- * tstar              7121   5565   5237   5249
+ * tstar              7121   5565   5237   5249  5260 [starlet_set_1]
  * tnum               6013   5396   5402   5394
  * concordance 10.0   6095   5165   5345   5422
  * tlist       9219   7546   6240   5770   5793
- * tari        14.3   12.5   6662   6292   5997
+ * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
  * tset                      6260   6278   6284
@@ -102451,12 +102472,12 @@ int main(int argc, char **argv)
  * thash              11.7   9479   9283   9192
  * cb          12.9   11.0   9564   9657   9667
  * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.5
+ * tgen               11.4   12.1   12.4   12.5  12.6 [malloc?]
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.4
- * sg                        55.8   55.3   55.4
+ * calls              37.5   37.5   37.1   37.4  38.4 [unknown: mus_tap_dpd negate_p_p mus_rand_interp mus_table_lookup_dv -> 0]
+ * sg                        55.8   55.3   55.4  56.4 [same?]
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
@@ -102471,13 +102492,13 @@ int main(int argc, char **argv)
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
  *
- * overflow check in i_add_any? tmethod? why the (quote ...) in t725 output (not '...)
+ * tmethod? why the (quote ...) in t725 output (not '...)
  *
- * build-in a repl as in nrepl, so WITH_MAIN is less stupid
- *    similarly (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level -- need r7rs tests?
- *    make it compatible with let-temporarily [and *features*?], maybe nrepl if not too onerous
- *      r7rs s7test/doc scheme-version
+ * (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level -- need r7rs tests?
+ *    make it compatible with let-temporarily [and *features*?], r7rs s7test/doc scheme-version
  *      error: memv method is not defined in openlet? (inlet 'x (0 1 2) 'memq #<lambda args>) -- do we need reader-cond?
+ *      r7rs restricted to gnu/clang?
+ * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
  *
  * [do_tree again -- instrumented...]

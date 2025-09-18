@@ -153,6 +153,20 @@ gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 repl s7test.scm
 
 echo ' '
+echo '-------- with-warnings --------'
+echo ' '
+gcc s7.c -c -I. -DWITH_WARNINGS=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
+gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
+repl s7test.scm
+
+echo ' '
+echo '-------- with-r7rs (currently compilation only) --------'
+echo ' '
+gcc s7.c -c -I. -DWITH_R7RS=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
+gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
+# repl s7test.scm
+
+echo ' '
 echo '-------- have-overflow-checks --------'
 echo ' '
 gcc s7.c -c -I. -DHAVE_OVERFLOW_CHECKS=0 -g3 -Wall -ldl -lm -Wl,-export-dynamic

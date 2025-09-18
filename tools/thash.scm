@@ -91,7 +91,7 @@
 	   (z (random 100) (random 100)))
 	  ((= i calls) i)
 	(hash-table-set! counts z (+ (or (hash-table-ref counts z) 0) 1)))))
-
+  
   (let ((val (hash-ints 5000000)))
     (unless (= val 5000000)
       (format *stderr* "thash hash-ints: ~S?~%" val))))
@@ -111,10 +111,10 @@
     (do ((i 0 (+ i 1)))	
 	((= i size))
       (unless (= (hash-table-ref int-hash i) i)
-	  (display "oops")))
+	(display "oops")))
     (for-each (lambda (key&value)
 		(unless (= (car key&value) (cdr key&value))
-		    (display "oops"))) ;(format *stderr* "hash iter ~A~%" key&value)))
+		  (display "oops"))) ;(format *stderr* "hash iter ~A~%" key&value)))
 	      (make-iterator int-hash p))
     (set! int-hash #f)))
 
@@ -126,7 +126,7 @@
     (do ((i 0 (+ i 1)))	
 	((= i size))
       (unless (= (hash-table-ref int-hash i) i)
-	  (display "oops")))
+	(display "oops")))
     (set! int-hash #f)))
 
 (define (test3 size)
@@ -137,7 +137,7 @@
     (do ((i 0 (+ i 1)))	
 	((= i size))
       (unless (= (hash-table-ref flt-hash (* 2.0 i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! flt-hash #f)))
 
 (define (random-string)
@@ -155,7 +155,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= (hash-table-ref sym-hash (vector-ref symbols i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! sym-hash #f)))
 
 (define (test5 size)
@@ -166,7 +166,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= (hash-table-ref str-hash (vector-ref strings i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! str-hash #f)))
 
 (define (test6 size)
@@ -177,7 +177,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= (hash-table-ref sym-hash (vector-ref symbols i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! sym-hash #f)))
 
 (define (test7 size)
@@ -188,7 +188,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i 256)) 
       (unless (= (hash-table-ref chr-hash (integer->char i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! chr-hash #f)))
 
 (define (test8 size)
@@ -205,7 +205,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= i (hash-table-ref any-hash (vector-ref strings i)))
-	  (display "oops")))
+	(display "oops")))
     (set! any-hash #f)))
 
 (when (provided? 'pure-s7)
@@ -229,7 +229,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= i (hash-table-ref any-hash1 (vector-ref strings i)))
-	  (display "oops")))
+	(display "oops")))
     (vector-fill! strings #f)
     (set! any-hash1 #f)))
 
@@ -241,7 +241,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (unless (= (hash-table-ref cmp-hash (complex i i)) i)
-	  (display "oops")))
+	(display "oops")))
     (set! cmp-hash #f)))
 
 (define (test11 size)
@@ -288,7 +288,7 @@
     (do ((i 0 (+ i 1)))
 	((= i len) s)
       (string-set! s i (integer->char (+ 20 (random 100)))))))
-  
+
 (define (test14 size)
   (when (< size 1000000) ; random-string is not interesting in this context
     (do ((i 0 (+ i 1))) 
