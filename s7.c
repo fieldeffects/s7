@@ -6625,6 +6625,16 @@ static s7_pointer method_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer me
   return(find_and_apply_method(sc, obj, method, set_mlist_2(sc, x1, x2)));
 }
 
+static s7_pointer methods_or_bust_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method1, s7_pointer method2, s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
+{ /* this is for the memq/memv and assq/assv equivalence in r7rs */
+  s7_pointer func;
+  if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method1, num, obj, typ);
+  func = find_method_with_let(sc, obj, method1);
+  if (func == sc->undefined) func = find_method_with_let(sc, obj, method2);
+  if (func == sc->undefined) missing_method_error_nr(sc, method1, obj);
+  return(s7_apply_function(sc, func, set_mlist_2(sc, x1, x2)));
+}
+
 static s7_pointer method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
 				     s7_pointer x1, s7_pointer x2, s7_pointer x3, s7_pointer typ, int32_t num)
 {
@@ -40215,7 +40225,9 @@ static s7_pointer assv_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
   if (!is_pair(lst))
     {
       if (is_null(lst)) return(sc->F);
-      return(method_or_bust_pp(sc, lst, sc->assv_symbol, obj, lst, an_association_list_string, 2));
+      if (sc->scheme_version == sc->s7_symbol)
+	return(method_or_bust_pp(sc, lst, sc->assv_symbol, obj, lst, an_association_list_string, 2));
+      return(methods_or_bust_pp(sc, lst, sc->assv_symbol, sc->assq_symbol, obj, lst, an_association_list_string, 2));
     }
   if (is_simple(obj))
     return(s7_assq(sc, obj, lst));
@@ -40658,7 +40670,9 @@ static s7_pointer memv_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer lst)
   if (!is_pair(lst))
     {
       if (is_null(lst)) return(sc->F);
-      return(method_or_bust_pp(sc, lst, sc->memv_symbol, obj, lst, a_list_string, 2));
+      if (sc->scheme_version == sc->s7_symbol)
+	return(method_or_bust_pp(sc, lst, sc->memv_symbol, obj, lst, a_list_string, 2));
+      return(methods_or_bust_pp(sc, lst, sc->memv_symbol, sc->memq_symbol, obj, lst, a_list_string, 2));
     }
   if (is_simple(obj)) return(s7_memq(sc, obj, lst));
   if (is_number(obj)) return(memv_number(sc, obj, lst));
@@ -80924,9 +80938,11 @@ static bool op_let_temp_done1(s7_scheme *sc)
   while (is_pair(car(sc->args)))
     {
       const s7_pointer settee = caar(sc->args), p = cddr(sc->args);
+      /* fprintf(stderr, "args: %s\n", display(sc->args)); */
       sc->value = caar(p);
       set_car(p, cdar(p));
       set_car(sc->args, cdar(sc->args));
+      /* fprintf(stderr, "  args: %s\n", display(sc->args)); */
 
       if ((is_pair(settee)) && (car(settee) == sc->starlet_symbol) &&  /* (let-temporarily (((*s7* (symbol "print-length")) 43))...) */
 	  ((is_symbol_and_keyword(cadr(settee))) ||
@@ -80935,6 +80951,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	  s7_pointer sym = cadr(settee);
 	  if (is_pair(sym)) sym = cadr(sym); else sym = keyword_symbol(sym);
 	  starlet_set_1(sc, T_Sym(sym), sc->value);
+	  /* fprintf(stderr, "sym: %s, val: %s, args: %s\n", display(sym), display(sc->value), display(sc->args)); */
 	}
       else
 	{
@@ -99187,14 +99204,19 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
 {
   if (val == sc->r7rs_symbol)
     {
+      s7_pointer args = sc->args; /* TODO: gc protect? */
       /* need to check old and new curlet and whether we're coming from s7 or r5rs if envs match, and if either is rootlet, more headaches */
-      if (!sc->r7rs_inited) /* TODO: check multiple threads here */
+      /* if ((!sc->r7rs_inited) || (sc->curlet != sc->rootlet)) */ /* TODO: check multiple threads here, also if not rootlet before and not == now, call r7rs_init again (or don't set flag if local?) */
 	r7rs_init(sc);
       s7_load_c_string_with_environment(sc, r7rs_scm, strlen(r7rs_scm), sc->curlet);
+      sc->args = args;
     }
   if ((val == sc->r7rs_symbol) || (val == sc->r5rs_symbol))
     {
-      s7_eval_c_string(sc, "(begin (define eq? eqv?) (define memq memv) (define assq assv))");
+      /* s7_eval_c_string(sc, "(begin (define eq? eqv?) (define memq memv) (define assq assv))"); */ /* this changes sc->args which confuses others */
+      s7_define(sc, sc->curlet, sc->is_eq_symbol, global_value(sc->is_eqv_symbol));
+      s7_define(sc, sc->curlet, sc->memq_symbol, global_value(sc->memv_symbol));
+      s7_define(sc, sc->curlet, sc->assq_symbol, global_value(sc->assv_symbol));
       if (sc->curlet == sc->rootlet)
 	{
 	  set_initial_value(sc->is_eq_symbol, initial_value(sc->is_eqv_symbol));
@@ -99225,6 +99247,7 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
 
 static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
+  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(sym), display(val)); */
 #if 0
   /* this also needs to check curlet old and new */
   s7_pointer old_version = sc->scheme_version;
@@ -100252,6 +100275,9 @@ static void init_features(s7_scheme *sc)
 #if WITH_PURE_S7
   s7_provide(sc, "pure-s7");
 #endif
+#if WITH_R7RS
+  s7_provide(sc, "r7rs");
+#endif
 #if WITH_EXTRA_EXPONENT_MARKERS
   s7_provide(sc, "dfls-exponents");
 #endif
@@ -100288,7 +100314,9 @@ static void init_features(s7_scheme *sc)
 #if POINTER_32
   s7_provide(sc, "32-bit");
 #endif
-/* maybe WITH_WARNINGS or WITH_R7RS? */
+#if WITH_WARNINGS
+  s7_provide(sc, "warnings");
+#endif
 
 #ifdef __APPLE__
   s7_provide(sc, "osx");
@@ -102482,7 +102510,7 @@ int main(int argc, char **argv)
  * ----------------------------------------------
  *
  * t883 -> s7test:
- * (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
+ *    (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
  *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
  *    type mixup above to t725, if loop_end large -> opt?
  *    maybe no b_i_s if func not restricted to int arg, or if only ints in expr (b_d_s -> b_D_s if float+int as above)
@@ -102494,10 +102522,8 @@ int main(int argc, char **argv)
  *
  * tmethod? why the (quote ...) in t725 output (not '...)
  *
- * (*s7* scheme-version) s7 r5rs r7rs, latter 2 eq? et al to eqv? et al at reader level -- need r7rs tests?
- *    make it compatible with let-temporarily [and *features*?], r7rs s7test/doc scheme-version
- *      error: memv method is not defined in openlet? (inlet 'x (0 1 2) 'memq #<lambda args>) -- do we need reader-cond?
- *      r7rs restricted to gnu/clang?
+ * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884
+ *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
  *
