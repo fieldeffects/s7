@@ -19,9 +19,7 @@
 
 (define list-copy copy)
 (define vector-copy string->vector)
-(define r7rs-string-copy vector->string) ; the latter doesn't know its not a vector
-(define r7rs-vector-fill! fill!) ; or do these return the sequence, not the filler?
-(define r7rs-string-fill! fill!)
+(define r7rs-string-copy vector->string) ; the latter doesn't know its not a vector -- TODO: string-copy in r7rs is a godawful mess
 
 (define* (vector-copy! dest at src (start 0) end) ; end is exclusive
   (if (not at)
@@ -240,60 +238,62 @@
 |#
 
 (define-macro (let-values vars . body)
-  (if (and (pair? vars)
-	   (pair? (car vars))
-	   (null? (cdar vars)))
-      `((lambda ,(caar vars)
-	  ,@body)
-	,(cadar vars))
-      `(with-let (apply sublet (curlet)
-			(list ,@(map (lambda (v)
-				       `((lambda ,(car v)
-					   (values ,@(map (lambda (name)
-							    (values (symbol->keyword name) name))
-							  (let args->proper-list ((args (car v)))
-							    (cond ((symbol? args)
-								   (list args))
-								  ((not (pair? args))
-								   args)
-								  ((pair? (car args))
-								   (cons (caar args) (args->proper-list (cdr args))))
-								  (else
-								   (cons (car args) (args->proper-list (cdr args)))))))))
-					 ,(cadr v)))
-				     vars)))
-	 ,@body)))
+  (if (null? vars)
+      `(let () ,@body)
+      (if (and (pair? vars)
+	       (pair? (car vars))
+	       (null? (cdar vars)))
+	  `((lambda ,(caar vars)
+	      ,@body)
+	    ,(cadar vars))
+	  `(with-let (apply sublet (curlet)
+			    (list ,@(map (lambda (v)
+					   `((lambda ,(car v)
+					       (values ,@(map (lambda (name)
+								(values (symbol->keyword name) name))
+							      (let args->proper-list ((args (car v)))
+								(cond ((symbol? args)
+								       (list args))
+								      ((not (pair? args))
+								       args)
+								      ((pair? (car args))
+								       (cons (caar args) (args->proper-list (cdr args))))
+								      (else
+								       (cons (car args) (args->proper-list (cdr args)))))))))
+					     ,(cadr v)))
+					 vars)))
+	     ,@body))))
 
 (define-macro (let*-values vals . body)
-  (let ((args ())
-	(exprs ()))
-    (for-each
-     (lambda (arg+expr)
-       (set! args (cons (car arg+expr) args))
-       (set! exprs (cons (cadr arg+expr) exprs)))
-     vals)
-    (let ((form `((lambda ,(car args) ,@body) ,(car exprs))))
-      (if (not (null? (cdr args)))
-	  (for-each
-	   (lambda (arg expr)
-	     (set! form (list (list 'lambda arg form) expr)))
-	   (cdr args)
-	   (cdr exprs)))
-      form)))
+  (if (null? vals)
+      `(let () ,@body)
+      (let ((args ())
+	    (exprs ()))
+	(for-each
+	 (lambda (arg+expr)
+	   (set! args (cons (car arg+expr) args))
+	   (set! exprs (cons (cadr arg+expr) exprs)))
+	 vals)
+	(let ((form `((lambda ,(car args) ,@body) ,(car exprs))))
+	  (if (not (null? (cdr args)))
+	      (for-each
+	       (lambda (arg expr)
+		 (set! form (list (list 'lambda arg form) expr)))
+	       (cdr args)
+	       (cdr exprs)))
+	  form))))
 
-
-;; case-lambda
 (define-macro (case-lambda . choices)
   `(lambda args
-     (case (length args)
-       ,@(map (lambda (choice)
-		(if (or (symbol? (car choice))
-			(negative? (length (car choice))))
-		    `(else (apply (lambda ,(car choice) ,@(cdr choice)) args))
-		    `((,(length (car choice)))
-		      (apply (lambda ,(car choice) ,@(cdr choice)) args))))
-	      choices))))
-
+     (cond ,@(map (lambda (choice)
+		    (if (symbol? (car choice))
+			`(else (apply (lambda ,(car choice) ,@(cdr choice)) args))
+			(if (negative? (length (car choice)))
+			    `((>= (length args) ,(abs (length (car choice))))
+			      (apply (lambda ,(car choice) ,@(cdr choice)) args))
+			    `((= (length args) ,(length (car choice)))
+			      (apply (lambda ,(car choice) ,@(cdr choice)) args)))))
+		  choices))))
 
 ;; parameters
 ;;   s7 has no built-in parameter objects
@@ -433,22 +433,31 @@
 
 
 ;; delay and force: ugh
-;;   this implementation is based on the r7rs spec
+(define (make-promise obj)
+  (if (promise? obj)
+      obj
+      (list (cons #t (lambda () obj)) '+promise+)))
+
+(define (promise? obj) 
+  (and (pair? obj)
+       (pair? (cdr obj))
+       (eq? (cadr obj) '+promise+)))
+
+(define-macro (r7rs-delay expr)
+  `(list (cons #f (lambda () ,expr)) '+promise+))
+
 (define-macro (delay-force expr)
-  `(make-promise #f (lambda () ,expr)))
-(define-macro (r7rs-delay expr) ; "delay" is taken damn it
-  (list 'delay-force (list 'make-promise #t (list 'lambda () expr))))
-(define (make-promise done? proc)
-  (list (cons done? proc)))
+  `(make-promise ,expr))
+
 (define (force promise)
   (if (caar promise)
-      ((cdar promise))
+      (if (procedure? (cdar promise))
+	  ((cdar promise))
+	  (cdar promise))
       (let ((promise* ((cdar promise))))
-        (if (not (caar promise))
-            (begin
-              (set-car! (car promise) (caar promise*))
-              (set-cdr! (car promise) (cdar promise*))))
-        (force promise))))
+        (set-car! (car promise) #t)
+	(set-cdr! (car promise) promise*)
+	promise*)))
 
 
 ;; floor/ and truncate/ can't work as intended: they assume that multiple values
@@ -465,8 +474,6 @@
 
 (define get-environment-variable getenv)
 (define get-environment-variables (*libc* 'getenvs))
-(define (r7rs-file-exists? arg) (= ((*libc* 'access) arg (*libc* 'F_OK)) 0))
-(define r7rs-delete-file (*libc* 'unlink))
 
 (define (os-type) (car ((*libc* 'uname))))
 (define (cpu-architecture) (cadr ((*libc* 'uname))))

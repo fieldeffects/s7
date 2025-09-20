@@ -38425,9 +38425,16 @@ static s7_pointer g_delete_file(s7_scheme *sc, s7_pointer args)
 	{
 	  s7_int result = unlink((char *)block_data(b));
 	  liberate(sc, b);
+	  if ((result == -1) && (sc->scheme_version == sc->r7rs_symbol))
+	    file_error_nr(sc, "delete-file", strerror(errno), string_value(name));
 	  return(make_integer(sc, result));
 	}}
-  return(make_integer(sc, unlink(string_value(name))));
+  {
+    s7_int result = unlink(string_value(name));
+    if ((result == -1) && (sc->scheme_version == sc->r7rs_symbol))
+      file_error_nr(sc, "delete-file", strerror(errno), string_value(name));
+    return(make_integer(sc, result));
+  }
 }
 
 /* -------------------------------- system -------------------------------- */
@@ -98762,8 +98769,6 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define list-copy copy) \n\
 (define vector-copy string->vector) \n\
 (define r7rs-string-copy vector->string) \n\
-(define r7rs-vector-fill! fill!) \n\
-(define r7rs-string-fill! fill!) \n\
 (define* (vector-copy! dest at src (start 0) end) \n\
   (if (not at) \n\
       (copy dest) \n\
@@ -98913,55 +98918,60 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
   `(if (not (null? ',vars)) \n\
        (varlet (curlet) ((lambda ,vars (curlet)) ,expression)))) \n\
 (define-macro (let-values vars . body) \n\
-  (if (and (pair? vars) \n\
-	   (pair? (car vars)) \n\
-	   (null? (cdar vars))) \n\
-      `((lambda ,(caar vars) \n\
-	  ,@body) \n\
-	,(cadar vars)) \n\
-      `(with-let (apply sublet (curlet) \n\
-			(list ,@(map (lambda (v) \n\
-				       `((lambda ,(car v) \n\
-					   (values ,@(map (lambda (name) \n\
-							    (values (symbol->keyword name) name)) \n\
-							  (let args->proper-list ((args (car v))) \n\
-							    (cond ((symbol? args) \n\
-								   (list args)) \n\
-								  ((not (pair? args)) \n\
-								   args) \n\
-								  ((pair? (car args)) \n\
-								   (cons (caar args) (args->proper-list (cdr args)))) \n\
-								  (else \n\
-								   (cons (car args) (args->proper-list (cdr args))))))))) \n\
-					 ,(cadr v))) \n\
-				     vars))) \n\
-	 ,@body))) \n\
+  (if (null? vars) \n\
+      `(let () ,@body) \n\
+      (if (and (pair? vars) \n\
+	       (pair? (car vars)) \n\
+	       (null? (cdar vars))) \n\
+	  `((lambda ,(caar vars) \n\
+	      ,@body) \n\
+	    ,(cadar vars)) \n\
+	  `(with-let (apply sublet (curlet) \n\
+			    (list ,@(map (lambda (v) \n\
+					   `((lambda ,(car v) \n\
+					       (values ,@(map (lambda (name) \n\
+								(values (symbol->keyword name) name)) \n\
+							      (let args->proper-list ((args (car v))) \n\
+								(cond ((symbol? args) \n\
+								       (list args)) \n\
+								      ((not (pair? args)) \n\
+								       args) \n\
+								      ((pair? (car args)) \n\
+								       (cons (caar args) (args->proper-list (cdr args)))) \n\
+								      (else \n\
+								       (cons (car args) (args->proper-list (cdr args))))))))) \n\
+					     ,(cadr v))) \n\
+					 vars))) \n\
+	     ,@body)))) \n\
 (define-macro (let*-values vals . body) \n\
-  (let ((args ()) \n\
-	(exprs ())) \n\
-    (for-each \n\
-     (lambda (arg+expr) \n\
-       (set! args (cons (car arg+expr) args)) \n\
-       (set! exprs (cons (cadr arg+expr) exprs))) \n\
-     vals) \n\
-    (let ((form `((lambda ,(car args) ,@body) ,(car exprs)))) \n\
-      (if (not (null? (cdr args))) \n\
-	  (for-each \n\
-	   (lambda (arg expr) \n\
-	     (set! form (list (list 'lambda arg form) expr))) \n\
-	   (cdr args) \n\
-	   (cdr exprs))) \n\
-      form))) \n\
+  (if (null? vals) \n\
+      `(let () ,@body) \n\
+      (let ((args ()) \n\
+	    (exprs ())) \n\
+	(for-each \n\
+	 (lambda (arg+expr) \n\
+	   (set! args (cons (car arg+expr) args)) \n\
+	   (set! exprs (cons (cadr arg+expr) exprs))) \n\
+	 vals) \n\
+	(let ((form `((lambda ,(car args) ,@body) ,(car exprs)))) \n\
+	  (if (not (null? (cdr args))) \n\
+	      (for-each \n\
+	       (lambda (arg expr) \n\
+		 (set! form (list (list 'lambda arg form) expr))) \n\
+	       (cdr args) \n\
+	       (cdr exprs))) \n\
+	  form)))) \n\
 (define-macro (case-lambda . choices) \n\
   `(lambda args \n\
-     (case (length args) \n\
-       ,@(map (lambda (choice) \n\
-		(if (or (symbol? (car choice)) \n\
-			(negative? (length (car choice)))) \n\
-		    `(else (apply (lambda ,(car choice) ,@(cdr choice)) args)) \n\
-		    `((,(length (car choice))) \n\
-		      (apply (lambda ,(car choice) ,@(cdr choice)) args)))) \n\
-	      choices)))) \n\
+     (cond ,@(map (lambda (choice) \n\
+		    (if (symbol? (car choice)) \n\
+			`(else (apply (lambda ,(car choice) ,@(cdr choice)) args)) \n\
+			(if (negative? (length (car choice))) \n\
+			    `((>= (length args) ,(abs (length (car choice)))) \n\
+			      (apply (lambda ,(car choice) ,@(cdr choice)) args)) \n\
+			    `((= (length args) ,(length (car choice))) \n\
+			      (apply (lambda ,(car choice) ,@(cdr choice)) args))))) \n\
+		  choices)))) \n\
 (define* (make-parameter init converter) \n\
   (let* ((convert (or converter (lambda (x) x))) \n\
 	 (old-values ()) \n\
@@ -99084,21 +99094,27 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 			  (format () \"~A not loaded~%\" sym) \n\
 			  (symbol->value sym)))))) \n\
 	      libs)))) \n\
-(define-macro (delay-force expr) \n\
-  `(make-promise #f (lambda () ,expr))) \n\
+(define (make-promise obj) \n\
+  (if (promise? obj) \n\
+      obj \n\
+      (list (cons #t (lambda () obj)) '+promise+))) \n\
+(define (promise? obj) \n\
+  (and (pair? obj) \n\
+       (pair? (cdr obj)) \n\
+       (eq? (cadr obj) '+promise+))) \n\
 (define-macro (r7rs-delay expr) \n\
-  (list 'delay-force (list 'make-promise #t (list 'lambda () expr)))) \n\
-(define (make-promise done? proc) \n\
-  (list (cons done? proc))) \n\
+  `(list (cons #f (lambda () ,expr)) '+promise+)) \n\
+(define-macro (delay-force expr) \n\
+  `(make-promise ,expr)) \n\
 (define (force promise) \n\
   (if (caar promise) \n\
-      ((cdar promise)) \n\
+      (if (procedure? (cdar promise)) \n\
+	  ((cdar promise)) \n\
+	  (cdar promise)) \n\
       (let ((promise* ((cdar promise)))) \n\
-        (if (not (caar promise)) \n\
-            (begin \n\
-              (set-car! (car promise) (caar promise*)) \n\
-              (set-cdr! (car promise) (cdar promise*)))) \n\
-        (force promise)))) \n\
+        (set-car! (car promise) #t) \n\
+	(set-cdr! (car promise) promise*) \n\
+	promise*))) \n\
 (define (jiffies-per-second) 1000000000) \n\
 (define (current-jiffy) \n\
   (let ((res (clock_gettime CLOCK_REALTIME))) \n	\
@@ -99106,8 +99122,6 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define (current-second) (* 1.0 (time (c-pointer 0 'time_t*)))) \n\
 (define get-environment-variable getenv) \n\
 (define get-environment-variables getenvs) \n\
-(define (r7rs-file-exists? arg) (= (access arg F_OK) 0)) \n\
-(define r7rs-delete-file unlink) \n\
 (define (os-type) (car (uname))) \n\
 (define (cpu-architecture) (cadr (uname))) \n\
 (define (machine-name) (caddr (uname))) \n\
@@ -102522,7 +102536,10 @@ int main(int argc, char **argv)
  *
  * tmethod? why the (quote ...) in t725 output (not '...)
  *
- * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884
+ * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884, lint
+ *   r7rs-*: string-copy string-copy! make-hash-table delay: need s7/r7rs versions, are there any similar cases in r5rs?
+ *          promise.scm has tests, provide for local?
+ *          #;<> is supposed to return nothing(?), what is #;#;?
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc

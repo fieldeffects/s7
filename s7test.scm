@@ -18,7 +18,7 @@
 ;;;   N Higham, "Accuracy and Stability of Numerical Algorithms"
 ;;;   various mailing lists and websites (see individual cases below)
 
-(set! (*s7* 'scheme-version) 'r7rs)
+;(set! (*s7* 'scheme-version) 'r7rs)
 
 (unless (defined? 'full-s7test)         ; snd-test has a variable named full-test, and includes this file
   (define full-s7test #f))              ; this includes some time-consuming stuff
@@ -100036,7 +100036,7 @@ etc
        (() 1)
        ((x) x)
        ((x y) (* x y))
-       ((x y . z) (apply mult (* x y) z))))
+       ((x y . z) (apply * (cons x (cons y z))))))
     (test (mult) 1)
     (test (mult 1) 1)
     (test (mult 1 2) 2)
