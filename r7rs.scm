@@ -19,7 +19,7 @@
 
 (define list-copy copy)
 (define vector-copy string->vector)
-(define r7rs-string-copy vector->string) ; the latter doesn't know its not a vector -- TODO: string-copy in r7rs is a godawful mess
+(define r7rs-string-copy substring)
 
 (define* (vector-copy! dest at src (start 0) end) ; end is exclusive
   (if (not at)
@@ -39,14 +39,7 @@
 			 (k (- len 1) (- k 1)))
 			((< k start) dest)
 		      (set! (dest i) (src k)))))))))
-
-(define (r7rs-make-hash-table . args)
-  (if (null? args)
-      (#_make-hash-table)
-      (if (procedure? (car args))
-	  (#_make-hash-table (if (null? (cdr args)) (*s7* 'default-hash-table-length) (cadr args)) (car args))
-	  (apply #_make-hash-table args))))
-
+(define string-copy! vector-copy!)
 (define bytevector byte-vector)
 (define bytevector? byte-vector?)
 (define make-bytevector make-byte-vector)
@@ -54,7 +47,6 @@
 (define bytevector-set! byte-vector-set!)
 (define bytevector-copy! vector-copy!)
 (define (bytevector->list bv) (copy bv (make-list (length bv))))
-(define string-copy! vector-copy!)
 
 (define (boolean=? . args)
   (or (null? args)
@@ -217,7 +209,6 @@
 ;;                       (close-input-port f)
 ;;                       str))))
 ;;   (set! (port-string (current-input-file)) (string-append new-string old-string)))
-;; but this is alien to lisp, and even in C it's a horrible kludge -- why did the r7rs committee accept such crap?
 
 (set! *#readers* (cons (cons #\; (lambda (s) (read) (values))) *#readers*))
 ;; I prefer (define-expansion (comment . stuff) (values))
