@@ -5824,7 +5824,7 @@ state:
 version                       a string describing the current s7: e.g. "s7 10.0, 13-Jan-2022"
 major-version                 an integer (10 in the example above)
 minor-version                 an integer (0 in the example above)
-scheme-version                's7, eventually I'll add 'r5rs and 'r7rs
+scheme-version                's7, 'r7rs
 
 print-length                  number of elements to print of a non-string sequence
 max-string-length             maximum size arg to make-string and read-string
@@ -7200,9 +7200,12 @@ The define propagates backwards, but:
 
 <div class="indented">
 
-<p id="r7rs">The r7rs compatibility code is in r7rs.scm. I used to include it here, but
-as r7rs grew, this section got too large.  In general, all the conversion routines in
-r7rs are handled in s7 via generic functions, records are classes, and so on.
+<p id="r7rs">The r7rs compatibility code is in r7rs.scm, and also built into s7.
+<code>(set (*s7* 'scheme-version) 'r7rs)</code> to get r7rs rather than native s7.
+None of the error handling routines in r7rs are implemented; see the comment in r7rs.scm
+for some details.  floor/ and truncate/ can't work as intended: they assume that multiple values
+are not spliced.  The "division library" is a trivial, pointless micro-optimization.
+s7 has no built-in parameters.
 </p>
 
 <p>r7rs.scm has the command-line function that makes it easier (on Linux anyway) to

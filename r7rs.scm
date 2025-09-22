@@ -149,48 +149,29 @@
 (define-macro (features) '*features*) ; needs to be the local *features*
 
 
+;;; I think r7rs error handling is too complicated, involving "error objects" that the spec insists are newly allocated,
+;;; and (if you follow r7rs-tests.scm) are assumed to have a particular layout (they call  assq directly on the object).
+;;; s7 already has a way of handling errors taken from Guile 1.8, and all the s7 C code assumes that error handling. 
+;;;   The following might work, but s7 itself does not follow this code:
+(define (error msg . objs)
+  (apply error (cons 'error (cons msg objs)) msg objs))
 (define (with-exception-handler handler thunk)
   (catch #t thunk
-	 (lambda args
-	   (if (aritable? handler (length args))
-	       (apply handler args)
-	       (handler (cadr args))))))
-
-(define raise error)
-(define raise-continuable error) ; this should return the handler value? So with-exception-handler is supposed to add it to a local env??
-(define (error-object? obj) #f)
-(define (error-object-message . args) #f)
-(define (error-object-irritants . args) #f)
-
+	 (lambda (err-obj rest)
+	   (handler err-obj))))
+(define (raise obj) (error (cons 'error "" obj)))
+(define (raise-continuable err) (error err))
+(define (error-object? obj) (eq? (car obj) 'error))
+(define error-object-message cadr)
+(define error-object-irritants cddr)
 (define-macro (guard results . body)
-  `(let ((,(car results) (catch #t (lambda () ,@body) (lambda args (car args)))))
-     (cond ,@(cdr results))))
+  `(catch #t
+    (lambda () ,@body)
+    (lambda (err-obj rest)
+      (let ((,(car results) err-obj))
+	(cond ,@(cdr results))))))
 
-#|
-;;; maybe these are closer to what r7rs intends?
-(define (raise . args)
-  (apply throw #t args))
 
-(define-macro (guard results . body)
-  `(let ((,(car results)
-	  (catch #t
-	    (lambda ()
-	      ,@body)
-	    (lambda (type info)
-	      (if (pair? (*s7* 'catches))
-		  (lambda () (apply throw type info))
-		  (car info))))))
-     (cond ,@(cdr results)
-	   (else
-	    (if (procedure? ,(car results))
-		(,(car results))
-		,(car results))))))
-|#
-
-(define (read-error? obj) (eq? (car obj) 'read-error))
-(define (file-error? obj) (eq? (car obj) 'io-error))
-(define (error-message obj) (apply format #f (cadr obj)))
-(define error-irritants cdadr)
 (define write-shared write)
 (define write-simple write)
 

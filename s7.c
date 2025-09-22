@@ -98889,24 +98889,6 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define write-simple write) \n\
 (define (eof-object) #<eof>) \n\
 (define-macro (features) '*features*) \n\
-(define (with-exception-handler handler thunk) \n\
-  (catch #t thunk \n\
-	 (lambda args \n\
-	   (if (aritable? handler (length args)) \n\
-	       (apply handler args) \n\
-	       (handler (cadr args)))))) \n\
-(define raise error) \n\
-(define raise-continuable error) \n\
-(define (error-object? obj) #f) \n\
-(define (error-object-message . args) #f) \n\
-(define (error-object-irritants . args) #f) \n\
-(define-macro (guard results . body) \n\
-  `(let ((,(car results) (catch #t (lambda () ,@body) (lambda args (car args))))) \n\
-     (cond ,@(cdr results)))) \n\
-(define (read-error? obj) (eq? (car obj) 'read-error)) \n\
-(define (file-error? obj) (eq? (car obj) 'io-error)) \n\
-(define (error-message obj) (apply format #f (cadr obj))) \n\
-(define error-irritants cdadr) \n\
 (define write-shared write) \n\
 (define write-simple write) \n\
 (define interaction-environment curlet) \n\
@@ -102540,7 +102522,6 @@ int main(int argc, char **argv)
  *
  * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884, lint
  *   r7rs: string-copy needs to be protected/restored, as does delay, rtst->s7test
- *         problematic: guard (wrong return type)
  *         promise.scm has tests, provide for local?
  *         #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
  *
