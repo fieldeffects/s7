@@ -99929,7 +99929,8 @@ etc
 
 (when with-system-extras
 (let ()
-  (require r7rs.scm)
+  (load "r7rs.scm" (curlet)) ; don't clobber string-copy, delay, etc
+  ;; from many sources including Chibi's r7rs-tests.scm
 
    ;;; boolean=?
   (test (boolean=? #f #f) #t)
@@ -99939,8 +99940,7 @@ etc
   (test (boolean=? #f #f #t #f) #f)
   (test (boolean=? #f (values) #f) #f)
   (test (boolean=? 1 #t) #f)
-					;(test (boolean=?) 'error)
-					;(test (boolean=? #f) 'error)
+
   (for-each
    (lambda (arg)
      (if (boolean=? #f arg)
@@ -99987,13 +99987,13 @@ etc
 	    (list a b x y)))
 	'(x y x y))
 
-  (test (force (r7rs-delay (+ 1 2))) 3)
-  (test (let ((p (r7rs-delay (+ 1 2)))) (list (force p) (force p))) '(3 3))
+  (test (force (delay (+ 1 2))) 3)
+  (test (let ((p (delay (+ 1 2)))) (list (force p) (force p))) '(3 3))
   (let ()
     (define integers
       (letrec ((next
 		(lambda (n)
-		  (r7rs-delay (cons n (next (+ n 1)))))))
+		  (delay (cons n (next (+ n 1)))))))
 	(next 0)))
     (define head (lambda (stream) (car (force stream))))
     (define tail (lambda (stream) (cdr (force stream))))
@@ -100002,11 +100002,11 @@ etc
     (define (stream-filter p? s)
       (delay-force
        (if (null? (force s))
-	   (r7rs-delay '())
+	   (delay '())
 	   (let ((h (car (force s)))
 		 (t (cdr (force s))))
 	     (if (p? h)
-		 (r7rs-delay (cons h (stream-filter p? t)))
+		 (delay (cons h (stream-filter p? t)))
 		 (stream-filter p? t))))))
     (test (head (tail (tail (stream-filter odd? integers)))) 5))
 
@@ -100132,7 +100132,271 @@ etc
     (define (x y) (foo y))
     (define-record-type q (make-q foo) q? (foo foo))
     (test (x (make-q "1")) "1"))
+
+  (define (means ton)
+    (letrec*
+	((mean
+          (lambda (f g)
+            (f (/ (sum g ton) n))))
+	 (sum
+          (lambda (g ton)
+            (if (null? ton)
+		(+)
+		(if (number? ton)
+                    (g ton)
+                    (+ (sum g (car ton))
+                       (sum g (cdr ton)))))))
+	 (n (sum (lambda (x) 1) ton)))
+      (values (mean values values)
+              (mean exp log)
+              (mean / /))))
+  
+  (let*-values (((a b c) (means '(8 5 99 1 22))))
+    (test a 27)
+    (test c 1800/497))
+  
+  (let*-values (((root rem) (exact-integer-sqrt 32)))
+    (test (* root rem) 35))
+  
+  (test (let*-values (((root rem) (exact-integer-sqrt (expt 2 60))))  (list root rem)) '(1073741824 0))
+  (test (let*-values (((root rem) (exact-integer-sqrt (expt 2 61)))) (list root rem)) '(1518500249 3000631951))
+  
+  (test (let ((a 'a) (b 'b) (x 'x) (y 'y))
+	  (let*-values (((a b) (values x y))
+			((x y) (values a b)))
+	    (list a b x y)))
+	'(x y x y))
+  
+  (test (let-values () 'ok) 'ok)
+  (test (let ((x 1)) (let*-values () (define x 2) #f) x) 1)
+  
+  (test (force (delay (+ 1 2))) 3)
+  
+  (test (let ((p (delay (+ 1 2)))) (list (force p) (force p))) '(3 3))
+  (let ()
+    (define x 5)
+    (define count 0)
+    (define p
+      (delay (begin (set! count (+ count 1))
+                    (if (> count x)
+			count
+			(force p)))))
+    (test (force p) 6)
+    (test (begin (set! x 10) (force p)) 6))
+  
+  (test (promise? (delay (+ 2 2))) #t)
+  (test (promise? (make-promise (+ 2 2))) #t)
+  (test (let ((x (delay (+ 2 2)))) (force x) (promise? x)) #t)
+  (test (let ((x (make-promise (+ 2 2)))) (force x) (promise? x)) #t)
+  (test (force (make-promise (+ 2 2))) 4)
+  (test (force (make-promise (make-promise (+ 2 2)))) 4)
+  
+  (define any-arity
+    (case-lambda 
+     (() 'zero)
+     ((x) x)
+     ((x y) (cons x y))
+     ((x y z) (list x y z))
+     (args (cons 'many args))))
+  
+  (test (any-arity) 'zero)
+  (test (any-arity 1) 1)
+  (test (any-arity 1 2) '(1 . 2))
+  (test (any-arity 1 2 3) '(1 2 3))
+  (test (any-arity 1 2 3 4) '(many 1 2 3 4))
+  
+  (define rest-arity
+    (case-lambda 
+     (() '(zero))
+     ((x) (list 'one x))
+     ((x y) (list 'two x y))
+     ((x y . z) (list 'more x y z))))
+  
+  (test '(zero) (rest-arity))
+  (test '(one 1) (rest-arity 1))
+  (test '(two 1 2) (rest-arity 1 2))
+  (test '(more 1 2 (3)) (rest-arity 1 2 3))
+  
+  (define dead-clause
+    (case-lambda
+     ((x . y) 'many)
+     (() 'none)
+     (foo 'unreachable)))
+  
+  (test (dead-clause) 'none)
+  (test (dead-clause 1) 'many)
+  (test (dead-clause 1 2) 'many)
+  (test (dead-clause 1 2 3) 'many)
+  
+  (test (let () (define-values () (values)) 'ok) 'ok)
+  (test (let () (define-values (x) (values 1)) x) 1)
+  (test (let () (define-values x (values 1 2)) (apply + x)) 3)
+  (test (let () (define-values (x y) (values 1 2)) (+ x y)) 3)
+  (test (let () (define-values (x y z) (values 1 2 3)) (+ x y z)) 6)
+  (test (let () (define-values (x y . z) (values 1 2 3 4)) (+ x y (car z) (cadr z))) 10)
+  
+  (define-record-type <pare> (kons x y) pare? (x kar set-kar!) (y kdr))
+  
+  (test (pare? (kons 1 2)) #t)
+  (test (pare? (cons 1 2)) #f)
+  (test (kar (kons 1 2)) 1)
+  (test (kdr (kons 1 2)) 2)
+  (test (let ((k (kons 1 2))) (set-kar! k 3) (kar k)) 3)
+  
+  (test (string-copy "") "")
+  (test (string-copy "" 0) "")
+  (test (string-copy "" 0 0) "")
+  (test (string-copy "abc") "abc")
+  (test (string-copy "abc" 0) "abc")
+  (test (string-copy "abc" 1) "bc")
+  (test (string-copy "abc" 1 2) "b")
+  (test (string-copy "abc" 1 3) "bc")
+  
+  (test (let ((str (string-copy "abcde"))) (string-copy! str 1 "12345" 0 2) str) "a12de")
+  (test (let ((str (make-string 5 #\x))) (string-copy! str 0 "-----") str) "-----")
+  (test (let ((str (make-string 5 #\x))) (string-copy! str 0 "-----" 2) str) "---xx")
+  (test (let ((str (make-string 5 #\x))) (string-copy! str 2 "-----" 0 3) str) "xx---")
+  (test (let ((str (make-string 5 #\x))) (string-copy! str 2 "-----" 2 3) str) "xx-xx")
+  (test (let ((str (string-copy "abcde"))) (string-copy! str 1 str 0 2) str) "aabde")
+  (test (let ((str (string-copy "abcde"))) (string-copy! str 3 str 0 2) str) "abcab")
+  
+  (define compose (lambda (f g) (lambda args (f (apply g args)))))
+  (test (call-with-values (lambda () ((compose exact-integer-sqrt *) 12 75)) list) '(30 0))
+  
+  (test (string-map char-foldcase "AbdEgH") "abdegh")
+  (test (vector-map cadr #((a b) (d e) (g h))) #(b e h))
+  (test (vector-map (lambda (n) (expt n n)) #(1 2 3 4 5)) #(1 4 27 256 3125))
+  (test (vector-map + #(1 2 3) #(4 5 6 7)) #(5 7 9))
+  (test (let ((res (let ((count 0))
+                     (vector-map
+                      (lambda (ignored)
+			(set! count (+ count 1))
+			count)
+                      #(a b)))))
+	  (or (equal? res #(1 2))
+              (equal? res #(2 1)))) #t)
+  (test (let ((v (make-vector 5)))
+	  (for-each (lambda (i)
+                      (vector-set! v i (* i i)))
+                    '(0 1 2 3 4))
+	  v)
+	#(0 1 4 9 16))
+  (test (let ((v '()))
+	  (string-for-each
+	   (lambda (c)
+	     (set! v (cons (char->integer c) v)))
+	   "abcde")
+	  v)
+	'(101 100 99 98 97))
+  (test (let ((v (make-list 5)))
+	  (vector-for-each
+	   (lambda (i)
+	     (list-set! v i (* i i)))
+	   #(0 1 2 3 4))
+	  v)
+	'(0 1 4 9 16))
+  
+  (test (call-with-values (lambda () (values 4 5)) (lambda (a b) b)) 5)
+  (test (call-with-values * -) -1)
+  
+  (test (let ((path '())
+              (c #f))
+	  (let ((add (lambda (s)
+                       (set! path (cons s path)))))
+            (dynamic-wind
+		(lambda () (add 'connect))
+		(lambda ()
+		  (add (call-with-current-continuation
+			(lambda (c0)
+			  (set! c c0)
+			  'talk1))))
+		(lambda () (add 'disconnect)))
+            (if (< (length path) 4)
+		(c 'talk2)
+		(reverse path))))
+	'(connect talk1 disconnect connect talk2 disconnect))
+  
+  (test (textual-port? (open-input-string "abc")) #t)
+  (test (textual-port? (open-output-string)) #t)
+  (test (binary-port? (open-input-bytevector #u8(0 1 2))) #t)
+  (test (binary-port? (open-output-bytevector)) #t)
+  (test (input-port-open? (open-input-string "abc")) #t)
+  (test (output-port-open? (open-output-string)) #t)
+  
+  (test (let ((in (open-input-string "abc"))) (close-input-port in) (input-port-open? in)) #f)
+  (test (let ((out (open-output-string))) (close-output-port out) (output-port-open? out)) #f)
+  (test (let ((out (open-output-string))) (close-port out) (output-port-open? out)) #f)
+  (test (read-u8 (open-input-bytevector #u8(1 2 3))) 1)
+  (test (eof-object? (read-bytevector 3 (open-input-bytevector #u8()))) #t)
+  (test (u8-ready? (open-input-bytevector #u8(1))) #t)
+  (test (read-bytevector 3 (open-input-bytevector #u8(1))) #u8(1))
+  (test (read-bytevector 3 (open-input-bytevector #u8(1 2))) #u8(1 2))
+  (test (read-bytevector 3 (open-input-bytevector #u8(1 2 3))) #u8(1 2 3))
+  (test (read-bytevector 3 (open-input-bytevector #u8(1 2 3 4))) #u8(1 2 3))
+  (test (let ((bv (bytevector 1 2 3 4 5))) (eof-object? (read-bytevector! bv (open-input-bytevector #u8())))) #t)
+  
+  (test (let ((bv (bytevector 1 2 3 4 5)))
+	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 0 5)
+	  bv)
+	#u8(6 7 8 9 10))
+  
+  (test (let ((bv (bytevector 1 2 3 4 5)))
+	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 0 3)
+	  bv)
+	#u8(6 7 8 4 5))
+  
+  (test (let ((bv (bytevector 1 2 3 4 5)))
+	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 3 4)
+	  bv)
+	#u8(1 2 3 6 5))
+  
+  (test (let ((out (open-output-bytevector)))
+	  (write-u8 1 out)
+	  (write-u8 2 out)
+	  (write-u8 3 out)
+	  (get-output-bytevector out))
+	#u8(1 2 3))
+  
+  (test (let ((out (open-output-bytevector)))
+	  (write-bytevector #u8(1 2 3 4 5) out)
+	  (get-output-bytevector out))
+	#u8(1 2 3 4 5))
+  
+  (test (let ((out (open-output-bytevector)))
+	  (write-bytevector #u8(1 2 3 4 5) out 2)
+	  (get-output-bytevector out))
+	#u8(3 4 5))
+  
+  (test (let ((out (open-output-bytevector)))
+	  (write-bytevector #u8(1 2 3 4 5) out 2 4)
+	  (get-output-bytevector out))
+	#u8(3 4))
+  
+  (test (let ((out (open-output-bytevector)))
+	  (flush-output-port out)
+	  (get-output-bytevector out))
+	#u8())
+  
+  (let ((env (get-environment-variables)))
+    (define (env-pair? x)
+      (and (pair? x) (string? (car x)) (string? (cdr x))))
+    (define (all? pred ls)
+      (or (null? ls) (and (pred (car ls)) (all? pred (cdr ls)))))
+    (test (list? env) #t)
+    (test (all? env-pair? env) #t))
+  
+  (unless (provided? 'osx) (test (list? (command-line)) #t))
+  (test (real? (current-second)) #t)
+  (test (inexact? (current-second)) #t)
+  (unless (provided? 'osx) (test (exact? (current-jiffy)) #t))
+  (test (exact? (jiffies-per-second)) #t)
+  (test (list? (features)) #t)
+  (test (file-exists? ".") #t)
+  (test (file-exists? " no such file ") #f)
   ))
+
+(if (eq? string-copy substring)
+  (format *stderr* "loading r7rs.scm has clobbered string-copy\n"))
 
 
 ;;; -------------------------------- debug.scm --------------------------------
@@ -103475,8 +103739,10 @@ etc
   (let ()
     (let-temporarily (((*s7* 'scheme-version) 'r7rs))
       (test (eq? +nan.0 +nan.0) #f) 
-      (test (defined? 'vector-map) #t) ))
-  
+      (test (defined? 'vector-map) #t)
+      (test (eq? string-copy substring) #t)))
+    
+  (test (eq? eq? eqv?) #f)
   (test (*s7* 'scheme-version) 's7) 
   (test (eq? +nan.0 +nan.0) #t) 
   (test (defined? 'vector-map) #f) 
@@ -103510,7 +103776,11 @@ etc
   
   (test (*s7* 'scheme-version) 's7) 
   (test (eq? +nan.0 +nan.0) #t) 
-  (test (defined? 'vector-map) #t))
+  (test (defined? 'vector-map) #t)
+  (test (eq? string-copy substring) #f)
+  (test (eq? eq? eqv?) #f)
+  (test (eq? #_string-copy #_substring) #f)
+  (test (eq? #_eq? #_eqv?) #f))
 
 (test (integer? (*s7* 'stack-top)) #t)
 (test (integer? (*s7* 'stack-size)) #t)

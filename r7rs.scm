@@ -19,7 +19,7 @@
 
 (define list-copy copy)
 (define vector-copy string->vector)
-(define r7rs-string-copy substring)
+(define string-copy substring)
 
 (define* (vector-copy! dest at src (start 0) end) ; end is exclusive
   (if (not at)
@@ -100,21 +100,20 @@
 (define bytevector-copy vector-copy!)
 (define bytevector-append append)
 
-(define* (write-bytevector bv port start end)
-  (if (not port)
-      (write bv)
-      (if (not start)
-	  (write bv port)
-	  (write (subvector bv start (or end (length bv)))))))
+(define* (write-bytevector bv (port (current-output-port)) (start 0) end)
+  (let* ((v (subvector bv start (or end (length bv))))
+	 (len (length v)))
+    (do ((i 0 (+ i 1)))
+	((= i len))
+      (write-byte (v i) port))))
 
-(define* (read-bytevector! bv port (start 0) end)
-  (let ((lim (or end (length bv)))
-	(pt (or port (current-input-port))))
+(define* (read-bytevector! bv (port (current-input-port)) (start 0) end)
+  (let ((lim (or end (length bv))))
     (do ((i start (+ i 1))
-	 (c (read-byte pt) (read-byte pt)))
+	 (c (read-byte port) (read-byte port)))
 	((or (>= i lim)
 	     (eof-object? c))
-	 (if (= i start) #<eof> (- i start))) ; or i?
+	 (if (= i start) #<eof> (- i start)))
       (set! (bv i) c))))
 
 (define* (read-bytevector k port)
@@ -415,7 +414,7 @@
        (pair? (cdr obj))
        (eq? (cadr obj) '+promise+)))
 
-(define-macro (r7rs-delay expr)
+(define-macro (delay expr)
   `(list (cons #f (lambda () ,expr)) '+promise+))
 
 (define-macro (delay-force expr)

@@ -1403,7 +1403,8 @@ struct s7_scheme {
   s7_pointer unlink_symbol, access_symbol, time_symbol, clock_gettime_symbol, getenvs_symbol, uname_symbol;
 #endif
   bool r7rs_inited;
-  s7_pointer s7_symbol, r5rs_symbol, r7rs_symbol, global_is_eq, initial_is_eq, global_memq, initial_memq, global_assq, initial_assq;
+  s7_pointer s7_symbol, r5rs_symbol, r7rs_symbol, global_is_eq, initial_is_eq, global_memq, initial_memq, global_assq, initial_assq,
+             global_string_copy, initial_string_copy, global_delay, initial_delay, delay_symbol;
 
   /* syntax symbols et al */
   s7_pointer allow_other_keys_keyword, and_symbol, anon_symbol, autoload_error_symbol, bad_result_symbol, baffled_symbol, begin_symbol, body_symbol, case_symbol,
@@ -98848,12 +98849,12 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define bytevector-length length) \n\
 (define bytevector-copy vector-copy!) \n\
 (define bytevector-append append) \n\
-(define* (write-bytevector bv port start end) \n\
-  (if (not port) \n\
-      (write bv) \n\
-      (if (not start) \n\
-	  (write bv port) \n\
-	  (write (subvector bv start (or end (length bv))))))) \n\
+(define* (write-bytevector bv (port (current-output-port)) (start 0) end) \n\
+  (let* ((v (subvector bv start (or end (length bv)))) \n\
+	 (len (length v))) \n\
+    (do ((i 0 (+ i 1))) \n\
+	((= i len)) \n\
+      (write-byte (v i) port)))) \n\
 (define* (read-bytevector! bv port (start 0) end) \n\
   (let ((lim (or end (length bv))) \n\
 	(pt (or port (current-input-port)))) \n\
@@ -99086,7 +99087,7 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
   (and (pair? obj) \n\
        (pair? (cdr obj)) \n\
        (eq? (cadr obj) '+promise+))) \n\
-(define-macro (r7rs-delay expr) \n\
+(define-macro (delay expr) \n\
   `(list (cons #f (lambda () ,expr)) '+promise+)) \n\
 (define-macro (delay-force expr) \n\
   `(make-promise ,expr)) \n\
@@ -99112,8 +99113,7 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define (os-version) (string-append (list-ref (uname) 3) \" \" (list-ref (uname) 4))) \n\
 (define (implementation-name) (copy \"s7\")) \n\
 (define (implementation-version) (substring (*s7* 'version) 3 7)) \n\
-(unless (defined? 'null-environment) \n\
-  (define (null-environment . args) (rootlet))) \n\
+(unless (defined? 'null-environment) (define (null-environment . args) (rootlet))) \n\
 (define (environment . args) (rootlet)) \n\
 (define (command-line) \n\
   (let ((lst ())) \n\
@@ -99215,11 +99215,13 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
       s7_define(sc, sc->curlet, sc->is_eq_symbol, global_value(sc->is_eqv_symbol));
       s7_define(sc, sc->curlet, sc->memq_symbol, global_value(sc->memv_symbol));
       s7_define(sc, sc->curlet, sc->assq_symbol, global_value(sc->assv_symbol));
+      s7_define(sc, sc->curlet, sc->string_copy_symbol, global_value(sc->substring_symbol));
       if (sc->curlet == sc->rootlet)
 	{
 	  set_initial_value(sc->is_eq_symbol, initial_value(sc->is_eqv_symbol));
 	  set_initial_value(sc->memq_symbol, initial_value(sc->memv_symbol));
 	  set_initial_value(sc->assq_symbol, initial_value(sc->assv_symbol));
+	  set_initial_value(sc->string_copy_symbol, initial_value(sc->substring_symbol));
 	}}
   if (val == sc->s7_symbol)
     {
@@ -99228,9 +99230,13 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
 	  set_global_value(sc->is_eq_symbol, sc->global_is_eq);
 	  set_global_value(sc->memq_symbol, sc->global_memq);
 	  set_global_value(sc->assq_symbol, sc->global_assq);
+	  set_global_value(sc->string_copy_symbol, sc->global_string_copy);
+	  if (is_slot(global_slot(sc->delay_symbol))) set_global_value(sc->delay_symbol, sc->global_delay);
 	  set_initial_value(sc->is_eq_symbol, sc->initial_is_eq);
 	  set_initial_value(sc->memq_symbol, sc->initial_memq);
 	  set_initial_value(sc->assq_symbol, sc->initial_assq);
+	  set_initial_value(sc->string_copy_symbol, sc->initial_string_copy);
+	  set_initial_value(sc->delay_symbol, sc->initial_delay);
 	  /* and set all r7rs to undefined if curlet == rootlet */
 	}
       else
@@ -99238,6 +99244,8 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
 	  s7_define(sc, sc->curlet, sc->is_eq_symbol, sc->global_is_eq);
 	  s7_define(sc, sc->curlet, sc->memq_symbol, sc->global_memq);
 	  s7_define(sc, sc->curlet, sc->assq_symbol, sc->global_assq);
+	  s7_define(sc, sc->curlet, sc->string_copy_symbol, sc->global_string_copy);
+	  s7_define(sc, sc->curlet, sc->delay_symbol, sc->global_delay);
 	  /* and local reference to #_eq? ?? */
 	}}
 }
@@ -101434,15 +101442,18 @@ static void init_rootlet(s7_scheme *sc)
   sc->cond_expand_symbol = s7_define_expansion(sc, "cond-expand", g_cond_expand, 1, 0, true, H_cond_expand);
 #endif
 
-#if WITH_R7RS
   sc->r7rs_inited = false;
   sc->global_is_eq = global_value(sc->is_eq_symbol); /* for later restore ('r7rs -> 's7) */
   sc->global_memq = global_value(sc->memq_symbol);
   sc->global_assq = global_value(sc->assq_symbol);
+  sc->global_string_copy = global_value(sc->string_copy_symbol);
+  sc->delay_symbol = make_symbol(sc, "delay", 5); /* might be defined if in Snd */
+  sc->global_delay = (is_slot(global_slot(sc->delay_symbol))) ? global_value(sc->delay_symbol) : sc->undefined;
   sc->initial_is_eq = initial_value(sc->is_eq_symbol);
   sc->initial_memq = initial_value(sc->memq_symbol);
   sc->initial_assq = initial_value(sc->assq_symbol);
-#endif
+  sc->initial_string_copy = initial_value(sc->string_copy_symbol);
+  sc->initial_delay = (is_slot(global_slot(sc->delay_symbol))) ? initial_value(sc->delay_symbol) : sc->undefined;
 
   sc->profile_in_symbol = unsafe_defun("profile-in", profile_in, 2, 0, false); /* calls dynamic-unwind */
   sc->profile_out = NULL;
@@ -102520,15 +102531,14 @@ int main(int argc, char **argv)
  *
  * tmethod? why the (quote ...) in t725 output (not '...)
  *
- * (*s7* scheme-version) possible unnecessary load_string/inits, check #_ funcs via t884, lint
- *   r7rs: string-copy needs to be protected/restored, as does delay, rtst->s7test
- *         promise.scm has tests, provide for local?
- *         #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
+ * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), check #_ funcs via t884, lint
+ *   r7rs: #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
  *
  * [do_tree again -- instrumented...]
+ * +nan. is not a number
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
