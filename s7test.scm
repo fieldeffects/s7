@@ -4663,6 +4663,14 @@ void block_init(s7_scheme *sc)
 (test (symbol? '(t)) #f)
 (test (symbol? #t) #f)
 (test (symbol? 4) #f)
+(test (symbol? '4) #f)
+(test (symbol? '4+) #t)
+(test (symbol? '+nan.0) #f)
+(test (symbol? '+nan.00) #f)
+(test (symbol? '+nan.1) #f)
+(test (symbol? '+nan.) #t)
+(test (symbol? '+nan.+) #t)
+(test (symbol? '+nan) #t)
 (test (symbol? 'foo) #t)
 (test (symbol? (car '(a b))) #t)
 (test (symbol? 'nil) #t)
@@ -100016,6 +100024,8 @@ etc
     (test (f 12) "12")
     (test (parameterize ((radix 2)) (f 12)) "1100")
     (test (f 12) "12"))
+
+  (test ((case-lambda "this is a comment" (() 0) (else 1))) 0)
 
   (let ()
     (define plus

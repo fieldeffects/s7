@@ -190,7 +190,7 @@
 ;;                       str))))
 ;;   (set! (port-string (current-input-file)) (string-append new-string old-string)))
 
-(set! *#readers* (cons (cons #\; (lambda (s) (read) (values))) *#readers*))
+(set! *#readers* (cons (cons #\; (lambda (s) (if (string=? s ";") (read)) (values))) *#readers*))
 ;; I prefer (define-expansion (comment . stuff) (values))
 ;;   or (format #f "~^ this is a comment ")
 
@@ -264,7 +264,10 @@
 			      (apply (lambda ,(car choice) ,@(cdr choice)) args))
 			    `((= (length args) ,(length (car choice)))
 			      (apply (lambda ,(car choice) ,@(cdr choice)) args)))))
-		  choices))))
+		  (if (and (pair? choices) 
+			   (string? (car choices)))
+		      (cdr choices) ; ignore documentation string
+		      choices)))))
 
 ;; parameters
 ;;   s7 has no built-in parameter objects

@@ -16443,7 +16443,8 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		      s7_int payload = string_to_integer((char *)(p + 3), 10, &overflow);
 		      return(nan1_or_bust(sc, nan_with_payload(payload), p, q, radix, want_symbol, i));
 		    }
-		  if ((p[i] != '\0') && (!white_space[(uint8_t)(p[i])])) /* check for +nan.0i etc, '\0' is not white_space apparently */
+		  /* check for "+nan." or "nan.a" -> symbol but "+nan.0+i" is a number */
+		  if ((i == 3) || ((p[i] != '\0') && (!white_space[(uint8_t)(p[i])]))) /* check for +nan.0i etc, '\0' is not white_space apparently */
 		    return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
 		  return(make_nan_with_payload(sc, string_to_integer((char *)(p + 3), 10, &overflow)));
 		}}
@@ -93928,7 +93929,7 @@ static /* inline */ bool read_sharp_const(s7_scheme *sc) /* tread but inline mak
   sc->value = port_read_sharp(current_input_port(sc))(sc, current_input_port(sc));
   if (sc->value == sc->no_value)
     {
-      /* (set! *#readers* (cons (cons #\; (lambda (s) (read) (values))) *#readers*))
+      /* (set! *#readers* (cons (cons #\; (lambda (s) (if (string=? s ";") (read)) (values))) *#readers*))
        * (+ 1 #;(* 2 3) 4)
        * so we need to get the next token, act on it without any assumptions about read list
        */
@@ -94244,6 +94245,13 @@ static goto_t op_read_dot(s7_scheme *sc)
   const token_t c = token(sc);
   if (c != token_right_paren) /* '(1 . (2) 3) -> '(1 2 3), Guile says "missing close paren" */
     {
+      if ((S7_DEBUGGING) && (c == token_sharp_const)) /* t886 #; at end -> unbound variable */
+	{
+	  fprintf(stderr, "%s[%d]: # args: %s, value: %s, code: %s\n", __func__, __LINE__, display(sc->args), display(sc->value), display(sc->code));
+	  s7_show_stack(sc);
+	  sc->value = any_list_reverse_in_place(sc, sc->value, sc->args);
+	  return(goto_start);
+	}
       if (is_pair(sc->value))
 	{
 	  for (s7_pointer p = sc->value; is_pair(p); p = cdr(p))
@@ -96962,6 +96970,11 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	READ_LIST:
 	case OP_READ_LIST:       /* sc->args is sc->nil at first */
+	  if ((S7_DEBUGGING) && (sc->value == sc->no_value)) /* t886 '(#;a ...) case (quote+#; as first arg) */
+	    {
+	      fprintf(stderr, "%s[%d]: op_read_list value: %s, args: %s\n", __func__, __LINE__, display(sc->value), display(sc->args));
+	      goto READ_NEXT;
+	    }
 	  sc->args = cons(sc, sc->value, sc->args);
 
 	READ_NEXT:
@@ -97015,7 +97028,16 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->nil);
 		/* check_stack_size(sc); */
 		sc->value = read_expression(sc);
-		if (stack_top_op(sc) == OP_READ_LIST) goto POP_READ_LIST;
+		if (stack_top_op(sc) == OP_READ_LIST) 
+		  {
+		    if (sc->value == sc->no_value)
+		      {
+			unstack_with(sc, OP_READ_LIST); /* sc->stack_end -= 4 */
+			sc->args = stack_end_args(sc);
+			goto READ_NEXT;
+		      }
+		    goto POP_READ_LIST;
+		  }
 		continue;
 
 	      case ')':
@@ -97084,10 +97106,11 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  default:                continue;
 		  }
 	      break;
-
+#if 0
 	    case token_eof:
 	      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
 	      missing_close_paren_error_nr(sc);       /* can't happen, I believe */
+#endif
 	    case token_atom:         sc->value = port_read_name(current_input_port(sc))(sc, current_input_port(sc)); goto READ_LIST;
 	    case token_sharp_const:  if (read_sharp_const(sc)) goto READ_TOK; goto READ_LIST;
 	    case token_double_quote: read_double_quote(sc); goto READ_LIST;
@@ -98898,7 +98921,7 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
      ,@(map (lambda (file) \n\
 	      `(load ,file (outlet (curlet)))) \n\
 	    files))) \n\
-(set! *#readers* (cons (cons #\\; (lambda (s) (read) (values))) *#readers*)) \n\
+(set! *#readers* (cons (cons #\\; (lambda (s) (if (string=? s \";\") (read)) (values))) *#readers*)) \n\
 (define-macro (define-values vars expression) \n\
   `(if (not (null? ',vars)) \n\
        (varlet (curlet) ((lambda ,vars (curlet)) ,expression)))) \n\
@@ -98956,7 +98979,10 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 			      (apply (lambda ,(car choice) ,@(cdr choice)) args)) \n\
 			    `((= (length args) ,(length (car choice))) \n\
 			      (apply (lambda ,(car choice) ,@(cdr choice)) args))))) \n\
-		  choices)))) \n\
+		  (if (and (pair? choices) \n\
+			   (string? (car choices))) \n\
+		      (cdr choices) ; ignore documentation string \n\
+		      choices))))) \n\
 (define* (make-parameter init converter) \n\
   (let* ((convert (or converter (lambda (x) x))) \n\
 	 (old-values ()) \n\
@@ -102532,13 +102558,12 @@ int main(int argc, char **argv)
  * tmethod? why the (quote ...) in t725 output (not '...)
  *
  * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), check #_ funcs via t884, lint
- *   r7rs: #;<> is supposed to return nothing(?), what is #;#;? #;3 reads more than it should
+ *   r7rs: #;<> is supposed to return nothing(?) [2 cases remain: 94245 96970]
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
  *
  * [do_tree again -- instrumented...]
- * +nan. is not a number
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
