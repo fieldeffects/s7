@@ -1404,7 +1404,7 @@ struct s7_scheme {
 #endif
   bool r7rs_inited;
   s7_pointer s7_symbol, r5rs_symbol, r7rs_symbol, global_is_eq, initial_is_eq, global_memq, initial_memq, global_assq, initial_assq,
-             global_string_copy, initial_string_copy, global_delay, initial_delay, delay_symbol;
+             global_string_copy, initial_string_copy, global_delay, initial_delay, delay_symbol, saved_sharp_readers;
 
   /* syntax symbols et al */
   s7_pointer allow_other_keys_keyword, and_symbol, anon_symbol, autoload_error_symbol, bad_result_symbol, baffled_symbol, begin_symbol, body_symbol, case_symbol,
@@ -72851,7 +72851,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	stack_top4_args(sc) = cons(sc, car(arglist), stack_top4_args(sc));
       pop_stack_no_op(sc);         /* need GC protection in loop above, so do this afterwards */
-      return(car(arglist));              /* sc->value from OP_READ_LIST point of view */
+      return(car(arglist));        /* sc->value from OP_READ_LIST point of view */
 
     case OP_EVAL_DONE:    /* ((lambda (w) 1) (char-ready? (open-input-function (lambda (x) (values 1 2 3 4 5 6 7))))) */
       if (stack_top4_op(sc) == OP_NO_VALUES)
@@ -84808,10 +84808,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 		      }
 		    end_temp(sc->temp5);
 		    end_temp(sc->w);
-#if 0
-		    if (!do_is_safe(sc, cddr(expr), stepper, cp, combined_vars, has_set))
-		      do_return_false(expr);
-#endif
 		    if ((is_pair(cdddr(expr))) &&
 			(!do_is_safe(sc, cdddr(expr), stepper, cp, combined_vars, has_set)))
 		      do_return_false(expr);
@@ -94245,19 +94241,20 @@ static goto_t op_read_dot(s7_scheme *sc)
   const token_t c = token(sc);
   if (c != token_right_paren) /* '(1 . (2) 3) -> '(1 2 3), Guile says "missing close paren" */
     {
-      if ((S7_DEBUGGING) && (c == token_sharp_const)) /* t886 #; at end -> unbound variable */
+      if (c == token_sharp_const) /* #; as comment that disappears probably, see r7rs tests */
 	{
-	  fprintf(stderr, "%s[%d]: # args: %s, value: %s, code: %s\n", __func__, __LINE__, display(sc->args), display(sc->value), display(sc->code));
-	  s7_show_stack(sc);
-	  sc->value = any_list_reverse_in_place(sc, sc->value, sc->args);
-	  return(goto_start);
-	}
+	  s7_pointer val = cons(sc, car(sc->args), sc->value);
+	  if (read_sharp_const(sc))
+	    {
+	      sc->value = val;
+	      return(goto_start); /* TODO: this is a kludge! and '(a . #;c b) gets "stray dot" */
+	    }}
       if (is_pair(sc->value))
 	{
 	  for (s7_pointer p = sc->value; is_pair(p); p = cdr(p))
 	    sc->args = cons(sc, car(p), sc->args);
 	  sc->tok = c;
-	  return(goto_read_tok);
+	  return(goto_read_tok); /* TODO: where is this?? */
 	}
       back_up_stack(sc);
       read_error_nr(sc, "stray dot?");            /* (+ 1 . 2 3) or (list . ) */
@@ -96970,11 +96967,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	READ_LIST:
 	case OP_READ_LIST:       /* sc->args is sc->nil at first */
-	  if ((S7_DEBUGGING) && (sc->value == sc->no_value)) /* t886 '(#;a ...) case (quote+#; as first arg) */
-	    {
-	      fprintf(stderr, "%s[%d]: op_read_list value: %s, args: %s\n", __func__, __LINE__, display(sc->value), display(sc->args));
-	      goto READ_NEXT;
-	    }
 	  sc->args = cons(sc, sc->value, sc->args);
 
 	READ_NEXT:
@@ -97028,7 +97020,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->nil);
 		/* check_stack_size(sc); */
 		sc->value = read_expression(sc);
-		if (stack_top_op(sc) == OP_READ_LIST) 
+		/* fprintf(stderr, "%d: %s %s\n", __LINE__, display(sc->value), op_names[stack_top_op(sc)]); */
+		if (stack_top_op(sc) == OP_READ_LIST) /* not otiose -- at this point stack_top_op can be lots of other read ops */
 		  {
 		    if (sc->value == sc->no_value)
 		      {
@@ -97053,6 +97046,17 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		/* might need check_stack_size(sc) here */
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
 		sc->value = read_expression(sc);
+		/* fprintf(stderr, "%d: %s %s\n", __LINE__, display(sc->value), op_names[stack_top_op(sc)]); */
+		if (stack_top_op(sc) == OP_READ_LIST)
+		  {
+		    if (sc->value == sc->no_value) /* as above?? */
+		      {
+			unstack_with(sc, OP_READ_LIST);
+			sc->args = stack_end_args(sc);
+			goto READ_NEXT;
+		      }
+		    goto POP_READ_LIST;
+		  }
 		continue;
 
 	      case ';':
@@ -97106,7 +97110,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  default:                continue;
 		  }
 	      break;
-#if 0
+#if S7_DEBUGGING
 	    case token_eof:
 	      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
 	      missing_close_paren_error_nr(sc);       /* can't happen, I believe */
@@ -97125,6 +97129,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    {
 	    case goto_start: continue;
 	    case goto_pop_read_list: goto POP_READ_LIST;
+	    case goto_read_tok:
 	    default: goto READ_TOK;
 	    }
 	case OP_READ_QUOTE:          if (op_read_quote(sc)) continue;          goto POP_READ_LIST;
@@ -99224,7 +99229,7 @@ static void r7rs_init(s7_scheme *sc)
   sc->r7rs_inited = true;
 }
 
-static void change_scheme_version(s7_scheme *sc, s7_pointer val)
+static void change_scheme_version(s7_scheme *sc, s7_pointer val) /* val is (*s7* 'scheme-version) at this point */
 {
   if (val == sc->r7rs_symbol)
     {
@@ -99280,16 +99285,19 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val)
 static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(sym), display(val)); */
-#if 0
-  /* this also needs to check curlet old and new */
-  s7_pointer old_version = sc->scheme_version;
-  if (old_version == val) return(val);
-#endif
   if (!is_symbol(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_SYMBOL]);
   if (is_keyword(val)) val = keyword_symbol(val);
+
+  if (sc->scheme_version == sc->s7_symbol)
+    sc->saved_sharp_readers = slot_value(sc->sharp_readers); /* TODO: GC protect? */
+
   if ((val == sc->s7_symbol) || (val == sc->r5rs_symbol) || (val == sc->r7rs_symbol))
     sc->scheme_version = val;
   else error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'scheme-version) '~S): unknown scheme version", 57), val));
+
+  if (val == sc->s7_symbol)
+    slot_set_value(sc->sharp_readers, sc->saved_sharp_readers);
+
 #if WITH_R7RS
   change_scheme_version(sc, val);
 #endif
@@ -101536,6 +101544,7 @@ static void init_rootlet(s7_scheme *sc)
   {
     s7_pointer sym = s7_define_variable_with_documentation(sc, "*#readers*", sc->nil, "list of current reader macros");
     sc->sharp_readers = global_slot(sym);
+    sc->saved_sharp_readers = sc->nil;
     s7_set_setter(sc, sym, s7_make_safe_function(sc, "#<set-*#readers*>", g_sharp_readers_set, 2, 0, false, "*#readers* setter"));
   }
   sc->local_documentation_symbol = make_symbol(sc, "+documentation+", 15);
@@ -102558,7 +102567,6 @@ int main(int argc, char **argv)
  * tmethod? why the (quote ...) in t725 output (not '...)
  *
  * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), check #_ funcs via t884, lint
- *   r7rs: #;<> is supposed to return nothing(?) [2 cases remain: 94245 96970]
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc

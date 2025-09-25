@@ -100403,7 +100403,22 @@ etc
   (test (list? (features)) #t)
   (test (file-exists? ".") #t)
   (test (file-exists? " no such file ") #f)
+
+  (test (eval-string "(+ 1 #;3 123)") 124) ; eval-string to put off *#readers* use until after let is read the first time
+  (test (eval-string "(+ 1 #;abc 123)") 124)
+  (test (eval-string "'(a #;(1 2 3) b)") '(a b))
+  (test (eval-string "(+ 4 #;(1 #;2 3) 5)") 9)
+  (test (eval-string "'(a #;b . c)") '(a . c))
+;  (test (eval-string "'(#;a b c)") '(b c)) ; probably another read_expression needs to be checked for #<no-value> before op_read_list
+;  (test (eval-string "( #;+ * 2 3)") 6)
+;  (test (eval-string "(#;sqrt abs -16)") 16)
+  (test (eval-string "'(a . b #;c )") '(a . b))
+  (test (eval-string "'(a . (b d) #;c )") '(a b d))
+  (test (eval-string "'(a b #;c )") '(a b))
+; (test (eval-string "'(a . #;c b)") '(a . b)) ; read-error ("stray dot?
   ))
+
+(set! *#readers* ()) ; we loaded r7rs.scm, so we have to reset this by hand, we could also remove the first #\; entry
 
 (if (eq? string-copy substring)
   (format *stderr* "loading r7rs.scm has clobbered string-copy\n"))
@@ -103791,6 +103806,10 @@ etc
   (test (eq? eq? eqv?) #f)
   (test (eq? #_string-copy #_substring) #f)
   (test (eq? #_eq? #_eqv?) #f))
+
+(unless (null? *#readers*)
+  (format *stderr* "*#readers* is ~S~%" *#readers*)
+  (set! *#readers* ()))
 
 (test (integer? (*s7* 'stack-top)) #t)
 (test (integer? (*s7* 'stack-size)) #t)
