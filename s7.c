@@ -93929,6 +93929,7 @@ static /* inline */ bool read_sharp_const(s7_scheme *sc) /* tread but inline mak
        * (+ 1 #;(* 2 3) 4)
        * so we need to get the next token, act on it without any assumptions about read list
        */
+      /* fprintf(stderr, "%s[%d]: args: %s, value: %s\n", __func__, __LINE__, display(sc->args), display(sc->value)); */
       sc->tok = token(sc);
       return(true);
     }
@@ -94045,7 +94046,26 @@ static s7_pointer read_expression(s7_scheme *sc)
 	  return(sc->value);
 
 	case token_sharp_const:
+#if 1
+	  {
+	    s7_pointer val = port_read_sharp(current_input_port(sc))(sc, current_input_port(sc));
+	    if (val == sc->no_value)
+	      {
+#if 0
+		fprintf(stderr, "%s[%d]: port_read_sharp -> #<no-value>, args: %s, code: %s, op: %s\n",
+			__func__, __LINE__, display(sc->args), display(sc->code), op_names[stack_top_op(sc)]);
+		fprintf(stderr, "%s[%d]: tok: %d, val: %s\n", __func__, __LINE__, sc->tok, display(val));
+#endif
+		if (sc->tok == token_right_paren)
+		  return(val);
+		sc->tok = token(sc);
+		val = read_expression(sc);
+	      }
+	    return(val);
+	  }
+#else
 	  return(port_read_sharp(current_input_port(sc))(sc, current_input_port(sc)));
+#endif
 
 	case token_dot:                                        /* (catch #t (lambda () (+ 1 . . )) (lambda args 'hiho)) */
 	  back_up_stack(sc);
@@ -94238,23 +94258,27 @@ static bool op_read_apply_values(s7_scheme *sc)
 
 static goto_t op_read_dot(s7_scheme *sc)
 {
-  const token_t c = token(sc);
+  token_t c = token(sc);
   if (c != token_right_paren) /* '(1 . (2) 3) -> '(1 2 3), Guile says "missing close paren" */
     {
+      /* fprintf(stderr, "%s[%d]: tok: %d, args: %s, value: %s\n", __func__, __LINE__, c, display(sc->args), display(sc->value)); */
       if (c == token_sharp_const) /* #; as comment that disappears probably, see r7rs tests */
 	{
 	  s7_pointer val = cons(sc, car(sc->args), sc->value);
+#if 0
+	  fprintf(stderr, "%s[%d]: tok: %d, args: %s, value: %s, val: %s\n", __func__, __LINE__, c, display(sc->args), display(sc->value), display(val));
+#endif
 	  if (read_sharp_const(sc))
 	    {
 	      sc->value = val;
-	      return(goto_start); /* TODO: this is a kludge! and '(a . #;c b) gets "stray dot" */
+	      return(goto_start); /* TODO: this is a kludge! */
 	    }}
       if (is_pair(sc->value))
 	{
 	  for (s7_pointer p = sc->value; is_pair(p); p = cdr(p))
 	    sc->args = cons(sc, car(p), sc->args);
 	  sc->tok = c;
-	  return(goto_read_tok); /* TODO: where is this?? */
+	  return(goto_read_tok);
 	}
       back_up_stack(sc);
       read_error_nr(sc, "stray dot?");            /* (+ 1 . 2 3) or (list . ) */
@@ -97020,17 +97044,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->nil);
 		/* check_stack_size(sc); */
 		sc->value = read_expression(sc);
-		/* fprintf(stderr, "%d: %s %s\n", __LINE__, display(sc->value), op_names[stack_top_op(sc)]); */
 		if (stack_top_op(sc) == OP_READ_LIST) /* not otiose -- at this point stack_top_op can be lots of other read ops */
-		  {
-		    if (sc->value == sc->no_value)
-		      {
-			unstack_with(sc, OP_READ_LIST); /* sc->stack_end -= 4 */
-			sc->args = stack_end_args(sc);
-			goto READ_NEXT;
-		      }
-		    goto POP_READ_LIST;
-		  }
+		  goto POP_READ_LIST;
 		continue;
 
 	      case ')':
@@ -97046,17 +97061,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		/* might need check_stack_size(sc) here */
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
 		sc->value = read_expression(sc);
-		/* fprintf(stderr, "%d: %s %s\n", __LINE__, display(sc->value), op_names[stack_top_op(sc)]); */
-		if (stack_top_op(sc) == OP_READ_LIST)
-		  {
-		    if (sc->value == sc->no_value) /* as above?? */
-		      {
-			unstack_with(sc, OP_READ_LIST);
-			sc->args = stack_end_args(sc);
-			goto READ_NEXT;
-		      }
-		    goto POP_READ_LIST;
-		  }
+		if (stack_top_op(sc) == OP_READ_LIST) goto POP_READ_LIST;
 		continue;
 
 	      case ';':
@@ -97129,7 +97134,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    {
 	    case goto_start: continue;
 	    case goto_pop_read_list: goto POP_READ_LIST;
-	    case goto_read_tok:
+	    case goto_read_tok: /* from op_read_dot */
 	    default: goto READ_TOK;
 	    }
 	case OP_READ_QUOTE:          if (op_read_quote(sc)) continue;          goto POP_READ_LIST;
@@ -102564,14 +102569,13 @@ int main(int argc, char **argv)
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *     use wrappers
  *
- * tmethod? why the (quote ...) in t725 output (not '...)
- *
  * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), check #_ funcs via t884, lint
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
  *
  * [do_tree again -- instrumented...]
+ * see opt leftovers above
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

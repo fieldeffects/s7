@@ -53460,6 +53460,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
       (format port "(define r36 (cos #. #. #. `(string->symbol \"pi\")))~%")
       ))
+     ;(system (format #f "cp ~S save-~S~%" reader-file reader-file))
 
   (catch #t
     (lambda ()
@@ -100404,18 +100405,19 @@ etc
   (test (file-exists? ".") #t)
   (test (file-exists? " no such file ") #f)
 
+  ;; all of these go through read_expression[94051]: port_read_sharp -> #<no-value>
   (test (eval-string "(+ 1 #;3 123)") 124) ; eval-string to put off *#readers* use until after let is read the first time
   (test (eval-string "(+ 1 #;abc 123)") 124)
   (test (eval-string "'(a #;(1 2 3) b)") '(a b))
   (test (eval-string "(+ 4 #;(1 #;2 3) 5)") 9)
   (test (eval-string "'(a #;b . c)") '(a . c))
-;  (test (eval-string "'(#;a b c)") '(b c)) ; probably another read_expression needs to be checked for #<no-value> before op_read_list
-;  (test (eval-string "( #;+ * 2 3)") 6)
-;  (test (eval-string "(#;sqrt abs -16)") 16)
   (test (eval-string "'(a . b #;c )") '(a . b))
   (test (eval-string "'(a . (b d) #;c )") '(a b d))
   (test (eval-string "'(a b #;c )") '(a b))
-; (test (eval-string "'(a . #;c b)") '(a . b)) ; read-error ("stray dot?
+  (test (eval-string "'(a . #;c b)") '(a . b))
+  (test (eval-string "'(#;a b c)") '(b c))
+  (test (eval-string "( #;+ * 2 3)") 6)
+  (test (eval-string "(#;sqrt abs -16)") 16)
   ))
 
 (set! *#readers* ()) ; we loaded r7rs.scm, so we have to reset this by hand, we could also remove the first #\; entry
