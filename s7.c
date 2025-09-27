@@ -7952,6 +7952,7 @@ static s7_int gc(s7_scheme *sc)
   set_mark(sc->protected_setter_symbols);
   if ((is_symbol(sc->profile_prefix)) && (is_gensym(sc->profile_prefix))) set_mark(sc->profile_prefix);
   gc_mark(sc->symbol_printer);
+  gc_mark(sc->saved_sharp_readers);
 
   /* protect recent allocations using the free_heap cells above the current free_heap_top (if any).
    * cells above sc->free_heap_top might be malloc'd garbage (after heap reallocation), so we keep track of
@@ -61569,8 +61570,6 @@ static s7_pointer i_to_p_nr(opt_info *o) {q_temp(o).fi(o); return(NULL);}
 #define q_b_func4_call(o) q_func4(o).fb(q_func4_arg(o).o1) /* none?? */
 #define q_p_func4_call(o) q_func4(o).fp(q_func4_arg(o).o1)
 
-/* TODO: also q_func(o).call -> q_func_call(o) */
-
 
 /* -------------------------------- int opts -------------------------------- */
 
@@ -65938,7 +65937,8 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
   if (ppf)
     {
       opt_info *o1;
-      q_func1(opc).p_p_f = ppf; /* TODO: func! */
+      
+      q_func1(opc).p_p_f = ppf;
       if ((ppf == symbol_to_string_p_p) &&
 	  (is_optimized(expr)) &&
 	  (fn_proc(expr) == g_symbol_to_string_uncopied))
@@ -69767,7 +69767,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 		  ((setter == string_set_p_pip_direct)         && (getter == string_ref_p_pi_direct))         ||
 		  ((setter == byte_vector_set_p_pip_direct)    && (getter == byte_vector_ref_p_pi_direct)))
 		{
-		  copy_to_same_type(sc, slot_value(q_arg1(o1).p), slot_value(q_arg3(o1).p), integer(vp), end, integer(vp)); /* TODO: q_arg1 and q_arg3 */
+		  copy_to_same_type(sc, slot_value(q_arg1(o1).p), slot_value(q_arg3(o1).p), integer(vp), end, integer(vp));
 		  unstack_gc_protect(sc);
 		  set_curlet(sc, old_let);
 		  return(sc->T);
@@ -87238,7 +87238,6 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 		      q_call(o1).fp(o1);
 		  }
 		else
-		  /* TODO: opt_unless_p_1_nr? */
 		  for (; integer(stepper) < end; integer(stepper)++)
 		    for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
 	      clear_mutable_integer(stepper);
@@ -94265,13 +94264,10 @@ static goto_t op_read_dot(s7_scheme *sc)
       if (c == token_sharp_const) /* #; as comment that disappears probably, see r7rs tests */
 	{
 	  s7_pointer val = cons(sc, car(sc->args), sc->value);
-#if 0
-	  fprintf(stderr, "%s[%d]: tok: %d, args: %s, value: %s, val: %s\n", __func__, __LINE__, c, display(sc->args), display(sc->value), display(val));
-#endif
 	  if (read_sharp_const(sc))
 	    {
 	      sc->value = val;
-	      return(goto_start); /* TODO: this is a kludge! */
+	      return(goto_start);
 	    }}
       if (is_pair(sc->value))
 	{
@@ -99238,12 +99234,12 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val) /* val is (*s7*
 {
   if (val == sc->r7rs_symbol)
     {
-      s7_pointer args = sc->args; /* TODO: gc protect? */
-      /* need to check old and new curlet and whether we're coming from s7 or r5rs if envs match, and if either is rootlet, more headaches */
-      /* if ((!sc->r7rs_inited) || (sc->curlet != sc->rootlet)) */ /* TODO: check multiple threads here, also if not rootlet before and not == now, call r7rs_init again (or don't set flag if local?) */
-	r7rs_init(sc);
+      s7_pointer args = sc->args;
+      gc_protect_via_stack(sc, args);
+      r7rs_init(sc);
       s7_load_c_string_with_environment(sc, r7rs_scm, strlen(r7rs_scm), sc->curlet);
       sc->args = args;
+      unstack_gc_protect(sc);
     }
   if ((val == sc->r7rs_symbol) || (val == sc->r5rs_symbol))
     {
@@ -99292,9 +99288,8 @@ static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointe
   /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(sym), display(val)); */
   if (!is_symbol(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_SYMBOL]);
   if (is_keyword(val)) val = keyword_symbol(val);
-
   if (sc->scheme_version == sc->s7_symbol)
-    sc->saved_sharp_readers = slot_value(sc->sharp_readers); /* TODO: GC protect? */
+    sc->saved_sharp_readers = slot_value(sc->sharp_readers);
 
   if ((val == sc->s7_symbol) || (val == sc->r5rs_symbol) || (val == sc->r7rs_symbol))
     sc->scheme_version = val;
@@ -99302,7 +99297,6 @@ static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointe
 
   if (val == sc->s7_symbol)
     slot_set_value(sc->sharp_readers, sc->saved_sharp_readers);
-
 #if WITH_R7RS
   change_scheme_version(sc, val);
 #endif
@@ -102567,9 +102561,9 @@ int main(int argc, char **argv)
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
- *     use wrappers
  *
- * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), check #_ funcs via t884, lint
+ * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), lint
+ *   should the r5rs support be more elaborate (or even available?)
  *
  * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
  *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
