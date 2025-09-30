@@ -4303,6 +4303,7 @@ static char *pos_int_to_str_direct_1(s7_scheme *sc, s7_int num)
   #define lookup_checked(Sc, Sym) lookup(Sc, Sym)
 #endif
 static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let);
+static s7_pointer symbol_to_nonglobal_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let); /* forward decl for check_null_sym et al */
 
 
 /* ---------------- evaluator ops ---------------- */
@@ -5989,9 +5990,9 @@ static void print_debugging_state(s7_scheme *sc, s7_pointer obj, s7_pointer port
 
 static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, int32_t line, const char *func)
 {
-  if (!p)
+  if (!p) /* the result of lookup_1 */
     {
-      const s7_pointer slot = symbol_to_local_slot(sc, sym, sc->curlet);
+      const s7_pointer slot = symbol_to_nonglobal_slot(sc, sym, sc->curlet);
       char *str = describe_type_bits(sc, sym);
       fprintf(stderr, "%s%s[%d]: %s unbound%s\n", bold_text, func, line, symbol_name(sym), unbold_text);
       fprintf(stderr, "  symbol_id: %" ld64 ", let_id: %" ld64 ", %s", symbol_id(sym), let_id(sc->curlet), str);
@@ -11358,11 +11359,21 @@ s7_pointer s7_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value) {
 
 void s7_slot_set_real_value(s7_scheme *sc, s7_pointer slot, s7_double value) {set_real(slot_value(slot), value);}
 
-static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let) /* assumes e is a let */
-{
+static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let)
+{ /* assumes e is a let, only let is searched */
   if (T_Let(let) == sc->rootlet)
     return(global_slot(symbol));
   if (!is_global(symbol))  /* i.e. rootlet is not the desired let, and the symbol might have a local value */
+    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
+      if (slot_symbol(slot) == symbol)
+	return(slot);
+  return(sc->undefined);
+}
+
+static s7_pointer symbol_to_nonglobal_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let)
+{ /* assumes e is a let, all lets in chain up to but not rootlet are searched */
+  if (is_global(symbol)) return(sc->undefined);
+  for (; (let) && (let != sc->rootlet); let = let_outlet(let))
     for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
       if (slot_symbol(slot) == symbol)
 	return(slot);
@@ -11713,7 +11724,7 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 	set_full_type(mac_name, T_EXPANSION | T_SYMBOL | (full_type(mac_name) & T_UNHEAP));
 
       /* symbol? macro name has already been checked, find name in let, and define it */
-      mac_slot = symbol_to_local_slot(sc, mac_name, sc->curlet); /* returns global_slot(symbol) if sc->curlet == nil */
+      mac_slot = symbol_to_local_slot(sc, mac_name, sc->curlet);
 
       if (is_slot(mac_slot))
 	{
@@ -12024,10 +12035,12 @@ Only the let is searched if ignore-globals is #t."
 	    return(make_boolean(sc, is_slot(global_slot(sym)))); /* new_symbol and gensym initialize global_slot to #<undefined> */
 	  return(sc->F);
 	}
-      if (is_slot(symbol_to_local_slot(sc, sym, T_Let(let)))) return(sc->T);
+      /* fprintf(stderr, "%d: %s %s %s\n", __LINE__, display(symbol_to_local_slot(sc, sym, T_Let(let))), display(symbol_to_noglobal_slot(sc, sym, let)), display(let_outlet(let))); */
+      if (is_slot(symbol_to_nonglobal_slot(sc, sym, T_Let(let)))) return(sc->T);
+      /* fprintf(stderr, "%d: %d\n", __LINE__, is_slot(global_slot(sym))); */
       return((ignore_globals == sc->T) ? sc->F : make_boolean(sc, is_slot(global_slot(sym))));
     }
-  return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_bound_symbol(sc, sym)));
+  return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_bound_symbol(sc, sym))); /* is_bound_symbol is (s7_slot() != sc->undefined) */
 }
 
 static s7_pointer g_is_defined_in_unlet(s7_scheme *sc, s7_pointer args)
@@ -63037,6 +63050,7 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
   if (is_symbol(cadr(expr)))
     {
       const s7_d_pd_t func = s7_d_pd_function(s_func);
+      if ((S7_DEBUGGING) && (func)) fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(s_func), display(expr));
       if (func)
 	{
 	  s7_pointer arg2_slot;
@@ -63050,6 +63064,7 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      q_arg2(opc).p = arg2_slot;
 	      q_call(opc).fd = opt_d_pd_ss;
+	      if (S7_DEBUGGING) fprintf(stderr, "  got opt_d_pd_ss\n");
 	      return_true(sc, expr);
 	    }
 	  q_func2_arg(opc).o1 = sc->opts[sc->pc];
@@ -63057,6 +63072,7 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      q_call(opc).fd = opt_d_pd_sf;
 	      q_func2(opc).fd = q_func2_arg(opc).q_call(o1).fd;
+	      if (S7_DEBUGGING) fprintf(stderr, "  got opt_d_pd_sf\n");
 	      return_true(sc, expr);
 	    }
 	  sc->pc = start;
@@ -100317,6 +100333,9 @@ static void init_features(s7_scheme *sc)
 #if WITH_R7RS
   s7_provide(sc, "r7rs");
 #endif
+#if WITH_NOTCURSES
+  s7_provide(sc, "notcurses");
+#endif
 #if WITH_EXTRA_EXPONENT_MARKERS
   s7_provide(sc, "dfls-exponents");
 #endif
@@ -102547,12 +102566,12 @@ int main(int argc, char **argv)
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.4  38.4 [unknown: mus_tap_dpd negate_p_p mus_rand_interp mus_table_lookup_dv -> 0]
- * sg                        55.8   55.3   55.4  56.4 [same?]
+ * calls              37.5   37.5   37.1   37.4  38.4
+ * sg                        55.8   55.3   55.4  56.4
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * t883 -> s7test:
+ * t883: b_i_s troubles
  *    (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
  *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
  *    type mixup above to t725, if loop_end large -> opt?
@@ -102562,14 +102581,7 @@ int main(int argc, char **argv)
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *
- * (*s7* scheme-version) possible unnecessary load_string/inits (provide for local?), lint
- *   should the r5rs support be more elaborate (or even available?)
- *
- * build-in a repl as in nrepl, so WITH_MAIN is less stupid, maybe nrepl if not too onerous
- *    repl.scm is ca 4 times bigger, and will require libc -> s7.c for shell control etc
- *
  * [do_tree again -- instrumented...]
- * see opt leftovers above
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

@@ -398,7 +398,7 @@
 	      (ncplane_set_base_cell ncp c1)
 
 	      (unless header
-		(set! header-row 1) ; avoid first row -- output is meesed up by notcurses
+		(set! header-row 1) ; avoid first row -- output is messed up by notcurses
 		(set! row 1)
 		(set! header-cols nc-cols))
 

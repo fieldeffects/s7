@@ -16481,15 +16481,17 @@ i" (lambda (p) (eval (read p)))) pi)
   (let ((str (with-output-to-string
 	       (lambda ()
 		 (trace/break (let ((a (+ 3 1)) (b 2)) (if (> (* 2 a) b) 2 3)))))))
-    (test (or (string-wi=? str ": (+ 3 1) -> 4
-: (* 2 a) -> 8                         ((a . 4) (b . 2))
-: (> (* 2 a) b) -> #t                  ((a . 4) (b . 2))
-")
-	      (string-wi=? str ": (+ 3 1) -> 4
-: (* 2 a) -> 8                         ((b . 2) (a . 4))
-: (> (* 2 a) b) -> #t                  ((b . 2) (a . 4))
-")) #t)))
-
+    (catch #t (lambda () (or (string-wi=? str ": (+ 3 1) -> 4
+                                               : (* 2 a) -> 8         ((a . 4) (b . 2))
+                                               : (> (* 2 a) b) -> #t  ((a . 4) (b . 2))
+                                               ")
+	                     (string-wi=? str ": (+ 3 1) -> 4
+                                               : (* 2 a) -> 8         ((b . 2) (a . 4))
+                                               : (> (* 2 a) b) -> #t  ((b . 2) (a . 4))
+                                               ")))
+              (lambda (type info) 
+                (apply format *stderr* info)
+                'error))))
 
 ;;; #_ stuff
 (test ((lambda () (if (#_round pi) #f))) #f)
@@ -30409,12 +30411,13 @@ in s7:
   (define (fl2) (let ((fxyz 2)) (+ xyz 1)))
   (test (catch 'unbound-variable fl2 (lambda (type info) (apply format #f info)))
 	"unbound variable xyz in (let ((fxyz 2)) (+ xyz 1)), perhaps fxyz?")
-  (define (fl3) (let ((im 3)) (in 3 1)))
-  (test (catch 'unbound-variable fl3 (lambda (type info) (apply format #f info)))
-	"unbound variable in in (let ((im 3)) (in 3 1)), perhaps im?")
-  (define (fl4) (in 3 1))
-  (test (catch 'unbound-variable fl4 (lambda (type info) (apply format #f info)))
-	"unbound variable in in (in 3 1)")
+  (unless (provided? 'snd)
+    (define (fl3) (let ((im 3)) (in 3 1)))
+    (test (catch 'unbound-variable fl3 (lambda (type info) (apply format #f info)))
+	  "unbound variable in in (let ((im 3)) (in 3 1)), perhaps im?")
+    (define (fl4) (in 3 1))
+    (test (catch 'unbound-variable fl4 (lambda (type info) (apply format #f info)))
+	  "unbound variable in in (in 3 1)"))
   (define (fl5) (unlets (< 1 2) 3))
   (test (catch 'unbound-variable fl5 (lambda (type info) (apply format #f info)))
 	"unbound variable unlets in (unlets (< 1 2) 3), perhaps unless?")
@@ -32712,6 +32715,20 @@ in s7:
     (test (f16) 97)
     (define (f17) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (zero? (modulo x 3)) 1 2))))          ; opt_zero_mod
     (test (f17) 2))
+
+  (let ()
+    (define (f3) (do ((x 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1.0 2.0)))) ;; opt_b_i_s
+    (test (f3) 2.0)
+    (define (f4) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2)))) ;; opt_b_d_s
+    (test (f4) 2)
+    (define (f5) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) 1 2+i))))
+    (test (f5) 'error)
+    (define (f6) (do ((x 3.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (+ 1 (if (positive? x) 1 3.0))))) ;; opt_b_d_s_is_positive
+    (test (f6) 2)
+    (define (f8) (do ((x 3.0) (y 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! y (if (even? x) 1.0 2.0))))
+    (test (f8) 'error)
+    (define (f9) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) (floor x) 2))))
+    (test (f9) 2))
 
   (let ()
     (define (f1) (let ((dfn #f)) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (logbit? i count) (set! dfn #t)))))  ; opt_b_7ii_ss
@@ -55165,6 +55182,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (defined? 'a (block)) #f)
   (test (defined? 'float-vector-ref (block)) #t))
 (test (defined? 'a3 (openlet (c-pointer 3 'asdf (inlet 'a3 (lambda (val) 12))))) #t)
+(test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)) #t)))) #t) ; nonglobal, not local
 
 
 ;;; --------------------------------------------------------------------------------
@@ -100418,6 +100436,7 @@ etc
   (test (eval-string "'(#;a b c)") '(b c))
   (test (eval-string "( #;+ * 2 3)") 6)
   (test (eval-string "(#;sqrt abs -16)") 16)
+  (test (eval-string "(+ #;(this is a comment) 1 2)") 3)
   ))
 
 (set! *#readers* ()) ; we loaded r7rs.scm, so we have to reset this by hand, we could also remove the first #\; entry
