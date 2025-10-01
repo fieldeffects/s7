@@ -152,14 +152,14 @@
 ;;; and (if you follow r7rs-tests.scm) are assumed to have a particular layout (they call  assq directly on the object).
 ;;; s7 already has a way of handling errors taken from Guile 1.8, and all the s7 C code assumes that error handling. 
 ;;;   The following might work, but s7 itself does not follow this code:
-(define (error msg . objs)
+(define (r7rs-error msg . objs)
   (apply error (cons 'error (cons msg objs)) msg objs))
 (define (with-exception-handler handler thunk)
   (catch #t thunk
 	 (lambda (err-obj rest)
 	   (handler err-obj))))
-(define (raise obj) (error (cons 'error "" obj)))
-(define (raise-continuable err) (error err))
+(define (raise obj) (r7rs-error (cons 'error "" obj)))
+(define (raise-continuable err) (r7rs-error err))
 (define (error-object? obj) (eq? (car obj) 'error))
 (define error-object-message cadr)
 (define error-object-irritants cddr)

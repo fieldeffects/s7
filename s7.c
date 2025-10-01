@@ -3265,11 +3265,13 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
  *    callgrind says this is faster than a uint32_t!
  */
 #define symbol_info(p)                 (symbol_name_cell(p))->object.string.block
-#define symbol_type(p)                 (block_size(symbol_info(p)) & 0xff)                    /* boolean function bool type */
+#define symbol_type(p)                 (block_size(symbol_info(p)) & 0xff)                    /* boolean function bool type, block_size is an s7_int */
 #define symbol_set_type(p, Type)       block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff) | ((Type) & 0xff))
-#define symbol_clear_type(p)           block_size(symbol_info(p)) = 0
+#define symbol_clear_type(p)           block_size(symbol_info(p)) = T_FREE
 #define starlet_symbol_id(p)           ((uint8_t)((block_size(symbol_info(p)) >> 8) & 0xff))  /* *s7* id -- can be gensym, eval unopt section */
 #define starlet_symbol_set_id(p, F)    block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff00) | (((F) & 0xff) << 8))
+#define symbol_category(p)             ((uint8_t)((block_size(symbol_info(p)) >> 16) & 0xff))
+#define symbol_set_category(p, Type)   block_size(symbol_info(p)) = ((block_size(symbol_info(p)) & ~0xff0000) | (((Type) & 0xff) << 16))
 
 #define REPORT_ROOTLET_REDEF 0
 #if REPORT_ROOTLET_REDEF
@@ -20742,32 +20744,6 @@ static s7_double add_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(x1 
 static s7_double add_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(x1 + x2 + x3 + x4);}
 static s7_int add_i_ii(s7_int i1, s7_int i2) {return(i1 + i2);}
 static s7_int add_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 + i2 + i3);}
-
-static s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1)
-{
-  if (is_pair(arg1))
-    {
-      if (is_quote(sc, car(arg1)))
-	return((is_pair(cdr(arg1))) ? s7_type_of(sc, cadr(arg1)) : NULL);    /* arg1 = (quote) */
-
-      if ((is_h_optimized(arg1)) &&
-	  (is_safe_c_op(optimize_op(arg1))) &&
-	  (is_c_function(opt1_cfunc(arg1))))
-	{
-	  s7_pointer sig = c_function_signature(opt1_cfunc(arg1));
-	  if ((sig) &&
-	      (is_pair(sig)) &&
-	      (is_symbol(car(sig))))
-	    return(car(sig));
-	}
-      /* perhaps add closure sig if we can depend on it (immutable func etc) */
-    }
-  else
-    if (!is_symbol(arg1))
-      return(s7_type_of(sc, arg1));
-  return(NULL);
-}
-
 static s7_pointer g_random_i(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args);
@@ -27502,6 +27478,33 @@ static s7_pointer g_char_greater_2(s7_scheme *sc, s7_pointer args)
   if (!is_character(car(args))) return(method_or_bust(sc, car(args), sc->char_gt_symbol, args, sc->type_names[T_CHARACTER], 1));
   if (!is_character(cadr(args))) return(method_or_bust(sc, cadr(args), sc->char_gt_symbol, args, sc->type_names[T_CHARACTER], 2));
   return(make_boolean(sc, character(car(args)) > character(cadr(args))));
+}
+
+static s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1)
+{
+  if (is_symbol(arg1))
+    {
+      s7_pointer slot = s7_slot(sc, arg1);
+      if (is_slot(slot)) return(s7_type_of(sc, slot_value(slot)));
+    }
+  else
+    if (is_pair(arg1))
+      {
+	if (is_quote(sc, car(arg1)))
+	  return((is_pair(cdr(arg1))) ? s7_type_of(sc, cadr(arg1)) : NULL);    /* arg1 = (quote) */
+	/* fprintf(stderr, "%s[%d]: %d %d %d\n", __func__, __LINE__, is_h_optimized(arg1), is_safe_c_op(optimize_op(arg1)), is_c_function(opt1_cfunc(arg1))); */
+	if ((is_h_optimized(arg1)) &&
+	    (is_safe_c_op(optimize_op(arg1))) &&
+	    (is_c_function(opt1_cfunc(arg1))))
+	  {
+	    s7_pointer sig = c_function_signature(opt1_cfunc(arg1));
+	    if ((sig) && (is_pair(sig)) && (is_symbol(car(sig))))
+	      return(car(sig));
+	  }
+	/* perhaps add closure sig if we can depend on it (immutable func etc) */
+      }
+    else return(s7_type_of(sc, arg1));
+  return(NULL);
 }
 
 static bool returns_char(s7_scheme *sc, s7_pointer arg) {return(argument_type(sc, arg) == sc->is_char_symbol);}
@@ -48087,12 +48090,13 @@ s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function
 static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_function fnc,
 				       s7_int optional_args, const char *doc, s7_pointer signature, int32_t sym_to_type,
 				       void (*marker)(s7_pointer p, s7_int top),
-				       bool simple, s7_function bool_setter)
+				       bool simple, s7_function bool_setter, uint8_t category)
 {
   const s7_pointer func = s7_make_typed_function(sc, name, fnc, 1, optional_args, false, doc, signature); /* includes "safe" bit */
   const s7_pointer sym = T_Sym(c_function_symbol(func));
   s7_define(sc, sc->rootlet, sym, func);
-  if (sym_to_type != T_FREE) symbol_set_type(sym, sym_to_type);
+  /* if (sym_to_type != T_FREE) */ symbol_set_type(sym, sym_to_type);
+  symbol_set_category(sym, category);
   c_function_set_marker(func, marker);
   if (simple) c_function_set_has_simple_elements(func);
   {
@@ -59665,7 +59669,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	      if (head == sc->length_symbol)         return(fx_length_s);
 	      /* not read_char here... */
 	      typ = symbol_type(head);
-	      if (typ > 0)
+	      if (typ > T_FREE)
 		{
 		  set_opt3_byte(cdr(arg), typ);
 		  return(fx_is_type_s);
@@ -59897,7 +59901,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  if (is_unchanged_global(head)) /* (? (op arg)) where (op arg) might return a let with a ? method etc */
 	    {                                /* other possibility: fx_c_a */
 	      const uint8_t typ = symbol_type(head);
-	      if (typ > 0)                   /* h_safe_c here so the type checker isn't shadowed */
+	      if (typ > T_FREE)              /* h_safe_c here so the type checker isn't shadowed */
 		{
 		  set_opt3_sym(arg, cadadr(arg));
 		  set_opt3_byte(cdr(arg), typ);
@@ -63027,7 +63031,7 @@ static bool d_ip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
   const s7_d_ip_t pfunc = s7_d_ip_function(s_func);
   if ((pfunc) && (is_symbol(caddr(expr))))
     {
-      s7_pointer arg1_slot = opt_integer_symbol(sc, cadr(expr));
+      const s7_pointer arg1_slot = opt_integer_symbol(sc, cadr(expr));
       if (arg1_slot)
 	{
 	  q_func(opc).d_ip_f = pfunc;
@@ -63050,11 +63054,10 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
   if (is_symbol(cadr(expr)))
     {
       const s7_d_pd_t func = s7_d_pd_function(s_func);
-      if ((S7_DEBUGGING) && (func)) fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(s_func), display(expr));
       if (func)
 	{
-	  s7_pointer arg2_slot;
 	  const s7_pointer arg2 = caddr(expr);
+	  s7_pointer arg2_slot;
 	  const int32_t start = sc->pc;
 	  q_func(opc).d_pd_f = func;
 	  q_arg1(opc).p = s7_t_slot(sc, cadr(expr));
@@ -63064,7 +63067,6 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      q_arg2(opc).p = arg2_slot;
 	      q_call(opc).fd = opt_d_pd_ss;
-	      if (S7_DEBUGGING) fprintf(stderr, "  got opt_d_pd_ss\n");
 	      return_true(sc, expr);
 	    }
 	  q_func2_arg(opc).o1 = sc->opts[sc->pc];
@@ -63072,7 +63074,6 @@ static bool d_pd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      q_call(opc).fd = opt_d_pd_sf;
 	      q_func2(opc).fd = q_func2_arg(opc).q_call(o1).fd;
-	      if (S7_DEBUGGING) fprintf(stderr, "  got opt_d_pd_sf\n");
 	      return_true(sc, expr);
 	    }
 	  sc->pc = start;
@@ -68068,7 +68069,7 @@ static bool is_some_number(s7_scheme *sc, const s7_pointer tp)
 	 (tp == sc->is_rational_symbol));
 }
 
-static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer expr, opt_info *opc, int32_t start_pc)
+static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer cur_type, s7_pointer expr, opt_info *opc, int32_t start_pc)
 {
   const s7_pointer code = sc->code;
   /* if we're optimizing do, sc->code is (sometimes) ((vars...) (end...) expr) where expr is the do body, but it can also be for-each etc */
@@ -68103,9 +68104,17 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
 	{
 	  set_has_low_count(code);
 	  sc->pc = start_pc;
+	  if (is_pair(cddr(expr)))
+	    {
+	      s7_pointer expr_type = argument_type(sc, caddr(expr)); /* can be NULL */
+	      if ((expr_type) && (symbol_category(expr_type) != symbol_category(cur_type)))
+		{
+		  /* fprintf(stderr, "%s[%d]: %s != %s, %s\n", __func__, __LINE__, display(expr_type), display(cur_type), display(expr)); */
+		  return_false(sc, expr);
+		}
+	    }
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
-	      /* fprintf(stderr, "%d: %s %s\n", __LINE__, display(expr), display(target)); */
 	      q_call(opc).fp = opt_set_p_p_f;
 	      q_func1_arg(opc).o1 = sc->opts[start_pc];
 	      q_func1(opc).fp = q_call(sc->opts[start_pc]).fp;
@@ -68198,7 +68207,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		{
 		  q_func1_arg(opc).o1 = sc->opts[sc->pc];
 		  if (!int_optimize(sc, cddr(expr)))
-		    return(check_type_uncertainty(sc, target, expr, opc, start_pc));
+		    return(check_type_uncertainty(sc, target, stype, expr, opc, start_pc));
 		  if (!set_p_i_f_combinable(sc, opc))
 		    {
 		      q_call(opc).fp = opt_set_p_i_f;
@@ -68238,7 +68247,7 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 			}
 		      return_true(sc, expr);
 		    }
-		  return(check_type_uncertainty(sc, target, expr, opc, start_pc));
+		  return(check_type_uncertainty(sc, target, stype, expr, opc, start_pc));
 		}
 	      return_false(sc, expr);
 	    }
@@ -76656,8 +76665,8 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 		  if (op == OP_OR)
 		    {
 		      set_opt3_sym(cdr(expr), cadadr(expr));
-		      if ((is_symbol(caadr(expr))) && (symbol_type(caadr(expr)) > 0) && (is_defined_global(caadr(expr))) &&
-			  ((is_symbol(caaddr(expr))) && (symbol_type(caaddr(expr)) > 0) && (is_defined_global(caaddr(expr)))))
+		      if ((is_symbol(caadr(expr))) && (symbol_type(caadr(expr)) > T_FREE) && (is_defined_global(caadr(expr))) &&
+			  ((is_symbol(caaddr(expr))) && (symbol_type(caaddr(expr)) > T_FREE) && (is_defined_global(caaddr(expr)))))
 			{
 			  set_opt3_int(expr, symbol_type(caadr(expr)));
 			  set_opt2_int(cdr(expr), symbol_type(caaddr(expr)));
@@ -81424,7 +81433,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 	      (is_symbol(car(test))))
 	    {
 	      uint8_t typ = symbol_type(car(test));
-	      if (typ > 0)
+	      if (typ > T_FREE)
 		{
 		  pair_set_syntax_op(form, choose_if_optc(IF_IS_TYPE_S, one_branch, reversed, not_case));
 		  set_opt3_byte(code, typ);
@@ -100857,6 +100866,8 @@ static void init_rootlet(s7_scheme *sc)
   /* most of init_rootlet (the built-in  functions for example), could be shared by all s7 instances.
    *   currently, each s7_init call allocates room for them, then s7_free frees it -- kinda wasteful.
    */
+  enum {e_any, e_number, e_vector, e_hash_table, e_symbol, e_let, e_list, e_procedure, e_iterator, e_macro, e_c_pointer, e_port, e_string, e_c_object, e_boolean};
+  /* this symbol_category stuff is only half-implemented pending timing tests etc */
   init_syntax(sc);
 
   sc->owlet = init_owlet(sc);
@@ -100884,56 +100895,56 @@ static void init_rootlet(s7_scheme *sc)
   #define semisafe_defun(Scheme_Name, C_Name, Req, Opt, Rst) \
     s7_define_semisafe_typed_function(sc, Scheme_Name, g_ ## C_Name, Req, Opt, Rst, H_ ## C_Name, Q_ ## C_Name)
 
-  #define bool_defun(Scheme_Name, C_Name, Opt, SymId, Marker, Simple) \
-    define_bool_function(sc, Scheme_Name, g_ ## C_Name, Opt, H_ ## C_Name, Q_ ## C_Name, SymId, Marker, Simple, b_ ## C_Name ## _setter)
+  #define bool_defun(Scheme_Name, C_Name, Opt_Args, SymId, Marker, Simple, Category) \
+    define_bool_function(sc, Scheme_Name, g_ ## C_Name, Opt_Args, H_ ## C_Name, Q_ ## C_Name, SymId, Marker, Simple, b_ ## C_Name ## _setter, Category)
 
   /* we need the sc->is_* symbols first for the procedure signature lists */
   sc->is_boolean_symbol = make_symbol(sc, "boolean?", 8);
   sc->pl_bt = s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->T);
 
-  sc->is_symbol_symbol =          bool_defun("symbol?",	         is_symbol,	     0, T_SYMBOL,       mark_symbol_vector, true);
-  sc->is_syntax_symbol =          bool_defun("syntax?",	         is_syntax,	     0, T_SYNTAX,       just_mark_vector,   true);
-  sc->is_gensym_symbol =          bool_defun("gensym?",	         is_gensym,	     0, T_FREE,         mark_symbol_vector, true);
-  sc->is_keyword_symbol =         bool_defun("keyword?",         is_keyword,	     0, T_FREE,         just_mark_vector,   true);
-  sc->is_let_symbol =             bool_defun("let?",	         is_let,	     0, T_LET,          mark_vector_1,      false);
-  sc->is_openlet_symbol =         bool_defun("openlet?",         is_openlet,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_iterator_symbol =        bool_defun("iterator?",        is_iterator,	     0, T_ITERATOR,     mark_vector_1,      false);
-  sc->is_macro_symbol =           bool_defun("macro?",	         is_macro,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_c_pointer_symbol =       bool_defun("c-pointer?",       is_c_pointer,	     1, T_C_POINTER,    mark_vector_1,      false);
-  sc->is_input_port_symbol =      bool_defun("input-port?",      is_input_port,	     0, T_INPUT_PORT,   mark_vector_1,      true);
-  sc->is_output_port_symbol =     bool_defun("output-port?",     is_output_port,     0, T_OUTPUT_PORT,  mark_simple_vector, true);
-  sc->is_eof_object_symbol =      bool_defun("eof-object?",      is_eof_object,	     0, T_EOF,          just_mark_vector,   true);
-  sc->is_integer_symbol =         bool_defun("integer?",         is_integer,	     0, (WITH_GMP) ? T_FREE : T_INTEGER, mark_simple_vector, true);
-  sc->is_byte_symbol =            bool_defun("byte?",	         is_byte,	     0, T_FREE,         mark_simple_vector, true);
-  sc->is_number_symbol =          bool_defun("number?",	         is_number,	     0, T_FREE,         mark_simple_vector, true);
-  sc->is_real_symbol =            bool_defun("real?",	         is_real,	     0, T_FREE,         mark_simple_vector, true);
-  sc->is_float_symbol =           bool_defun("float?",           is_float,           0, T_FREE,         mark_simple_vector, true);
-  sc->is_complex_symbol =         bool_defun("complex?",         is_complex,	     0, T_FREE,         mark_simple_vector, true);
-  sc->is_rational_symbol =        bool_defun("rational?",        is_rational,	     0, T_FREE,         mark_simple_vector, true);
-  sc->is_random_state_symbol =    bool_defun("random-state?",    is_random_state,    0, T_RANDOM_STATE, mark_simple_vector, true);
-  sc->is_char_symbol =            bool_defun("char?",	         is_char,	     0, T_CHARACTER,    just_mark_vector,   true);
-  sc->is_string_symbol =          bool_defun("string?",	         is_string,	     0, T_STRING,       mark_simple_vector, true);
-  sc->is_list_symbol =            bool_defun("list?",	         is_list,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_pair_symbol =            bool_defun("pair?",	         is_pair,	     0, T_PAIR,         mark_vector_1,      false);
-  sc->is_vector_symbol =          bool_defun("vector?",	         is_vector,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_float_vector_symbol =    bool_defun("float-vector?",    is_float_vector,    0, T_FLOAT_VECTOR, mark_simple_vector, true);
-  sc->is_complex_vector_symbol =  bool_defun("complex-vector?",  is_complex_vector,  0, T_COMPLEX_VECTOR, mark_simple_vector, true);
-  sc->is_int_vector_symbol =      bool_defun("int-vector?",      is_int_vector,	     0, T_INT_VECTOR,   mark_simple_vector, true);
-  sc->is_byte_vector_symbol =     bool_defun("byte-vector?",     is_byte_vector,     0, T_BYTE_VECTOR,  mark_simple_vector, true);
-  sc->is_hash_table_symbol =      bool_defun("hash-table?",      is_hash_table,      0, T_HASH_TABLE,   mark_vector_1,      false);
-  sc->is_continuation_symbol =    bool_defun("continuation?",    is_continuation,    0, T_CONTINUATION, mark_vector_1,      false);
-  sc->is_procedure_symbol =       bool_defun("procedure?",       is_procedure,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_dilambda_symbol =        bool_defun("dilambda?",        is_dilambda,	     0, T_FREE,         mark_vector_1,      false);
-  /* set above */                 bool_defun("boolean?",         is_boolean,	     0, T_BOOLEAN,      just_mark_vector,   true);
-  sc->is_proper_list_symbol =     bool_defun("proper-list?",     is_proper_list,     0, T_FREE,         mark_vector_1,      false);
-  sc->is_sequence_symbol =        bool_defun("sequence?",        is_sequence,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_null_symbol =            bool_defun("null?",	         is_null,	     0, T_NIL,          just_mark_vector,   true);
-  sc->is_undefined_symbol =       bool_defun("undefined?",       is_undefined,       0, T_UNDEFINED,    just_mark_vector,   true);
-  sc->is_unspecified_symbol =     bool_defun("unspecified?",     is_unspecified,     0, T_UNSPECIFIED,  just_mark_vector,   true);
-  sc->is_c_object_symbol =        bool_defun("c-object?",        is_c_object,	     0, T_C_OBJECT,     mark_vector_1,      false);
-  sc->is_subvector_symbol =       bool_defun("subvector?",       is_subvector,	     0, T_FREE,         mark_vector_1,      false);
-  sc->is_weak_hash_table_symbol = bool_defun("weak-hash-table?", is_weak_hash_table, 0, T_FREE,         mark_vector_1,      false);
-  sc->is_goto_symbol =            bool_defun("goto?",	         is_goto,            0, T_GOTO,         mark_vector_1,      true);
+  sc->is_symbol_symbol =          bool_defun("symbol?",	         is_symbol,	     0, T_SYMBOL,       mark_symbol_vector, true,  e_symbol);
+  sc->is_syntax_symbol =          bool_defun("syntax?",	         is_syntax,	     0, T_SYNTAX,       just_mark_vector,   true,  e_any);
+  sc->is_gensym_symbol =          bool_defun("gensym?",	         is_gensym,	     0, T_FREE,         mark_symbol_vector, true,  e_symbol);
+  sc->is_keyword_symbol =         bool_defun("keyword?",         is_keyword,	     0, T_FREE,         just_mark_vector,   true,  e_symbol);
+  sc->is_let_symbol =             bool_defun("let?",	         is_let,	     0, T_LET,          mark_vector_1,      false, e_let);
+  sc->is_openlet_symbol =         bool_defun("openlet?",         is_openlet,	     0, T_FREE,         mark_vector_1,      false, e_let);
+  sc->is_iterator_symbol =        bool_defun("iterator?",        is_iterator,	     0, T_ITERATOR,     mark_vector_1,      false, e_iterator);
+  sc->is_macro_symbol =           bool_defun("macro?",	         is_macro,	     0, T_FREE,         mark_vector_1,      false, e_macro);
+  sc->is_c_pointer_symbol =       bool_defun("c-pointer?",       is_c_pointer,	     1, T_C_POINTER,    mark_vector_1,      false, e_c_pointer);
+  sc->is_input_port_symbol =      bool_defun("input-port?",      is_input_port,	     0, T_INPUT_PORT,   mark_vector_1,      true,  e_port);
+  sc->is_output_port_symbol =     bool_defun("output-port?",     is_output_port,     0, T_OUTPUT_PORT,  mark_simple_vector, true,  e_port);
+  sc->is_eof_object_symbol =      bool_defun("eof-object?",      is_eof_object,	     0, T_EOF,          just_mark_vector,   true,  e_any);
+  sc->is_integer_symbol =         bool_defun("integer?",         is_integer,	     0, (WITH_GMP) ? T_FREE : T_INTEGER, mark_simple_vector, true, e_number);
+  sc->is_byte_symbol =            bool_defun("byte?",	         is_byte,	     0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_number_symbol =          bool_defun("number?",	         is_number,	     0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_real_symbol =            bool_defun("real?",	         is_real,	     0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_float_symbol =           bool_defun("float?",           is_float,           0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_complex_symbol =         bool_defun("complex?",         is_complex,	     0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_rational_symbol =        bool_defun("rational?",        is_rational,	     0, T_FREE,         mark_simple_vector, true,  e_number);
+  sc->is_random_state_symbol =    bool_defun("random-state?",    is_random_state,    0, T_RANDOM_STATE, mark_simple_vector, true,  e_any);
+  sc->is_char_symbol =            bool_defun("char?",	         is_char,	     0, T_CHARACTER,    just_mark_vector,   true,  e_any);
+  sc->is_string_symbol =          bool_defun("string?",	         is_string,	     0, T_STRING,       mark_simple_vector, true,  e_string);
+  sc->is_list_symbol =            bool_defun("list?",	         is_list,	     0, T_FREE,         mark_vector_1,      false, e_list);
+  sc->is_pair_symbol =            bool_defun("pair?",	         is_pair,	     0, T_PAIR,         mark_vector_1,      false, e_list);
+  sc->is_proper_list_symbol =     bool_defun("proper-list?",     is_proper_list,     0, T_FREE,         mark_vector_1,      false, e_list);
+  sc->is_vector_symbol =          bool_defun("vector?",	         is_vector,	     0, T_FREE,         mark_vector_1,      false, e_vector);
+  sc->is_float_vector_symbol =    bool_defun("float-vector?",    is_float_vector,    0, T_FLOAT_VECTOR, mark_simple_vector, true,  e_vector);
+  sc->is_complex_vector_symbol =  bool_defun("complex-vector?",  is_complex_vector,  0, T_COMPLEX_VECTOR, mark_simple_vector, true, e_vector);
+  sc->is_int_vector_symbol =      bool_defun("int-vector?",      is_int_vector,	     0, T_INT_VECTOR,   mark_simple_vector, true,  e_vector);
+  sc->is_byte_vector_symbol =     bool_defun("byte-vector?",     is_byte_vector,     0, T_BYTE_VECTOR,  mark_simple_vector, true,  e_vector);
+  sc->is_subvector_symbol =       bool_defun("subvector?",       is_subvector,	     0, T_FREE,         mark_vector_1,      false, e_vector);
+  sc->is_hash_table_symbol =      bool_defun("hash-table?",      is_hash_table,      0, T_HASH_TABLE,   mark_vector_1,      false, e_hash_table);
+  sc->is_weak_hash_table_symbol = bool_defun("weak-hash-table?", is_weak_hash_table, 0, T_FREE,         mark_vector_1,      false, e_hash_table);
+  sc->is_continuation_symbol =    bool_defun("continuation?",    is_continuation,    0, T_CONTINUATION, mark_vector_1,      false, e_procedure);
+  sc->is_procedure_symbol =       bool_defun("procedure?",       is_procedure,	     0, T_FREE,         mark_vector_1,      false, e_procedure);
+  sc->is_dilambda_symbol =        bool_defun("dilambda?",        is_dilambda,	     0, T_FREE,         mark_vector_1,      false, e_procedure);
+  /* set above */                 bool_defun("boolean?",         is_boolean,	     0, T_BOOLEAN,      just_mark_vector,   true,  e_boolean);
+  sc->is_sequence_symbol =        bool_defun("sequence?",        is_sequence,	     0, T_FREE,         mark_vector_1,      false, e_vector);
+  sc->is_null_symbol =            bool_defun("null?",	         is_null,	     0, T_NIL,          just_mark_vector,   true,  e_any);
+  sc->is_undefined_symbol =       bool_defun("undefined?",       is_undefined,       0, T_UNDEFINED,    just_mark_vector,   true,  e_any);
+  sc->is_unspecified_symbol =     bool_defun("unspecified?",     is_unspecified,     0, T_UNSPECIFIED,  just_mark_vector,   true,  e_any);
+  sc->is_c_object_symbol =        bool_defun("c-object?",        is_c_object,	     0, T_C_OBJECT,     mark_vector_1,      false, e_c_object);
+  sc->is_goto_symbol =            bool_defun("goto?",	         is_goto,            0, T_GOTO,         mark_vector_1,      true,  e_procedure);
 
   /* these are for signatures */
   sc->not_symbol = defun("not",	not, 1, 0, false);
@@ -102528,7 +102539,7 @@ int main(int argc, char **argv)
  * dup                3788   2239   2012   1989  2003 [bool_optimize]
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2679  2694
+ * tload                     2404   2506   2679  2694  2675
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624  2634
@@ -102552,7 +102563,7 @@ int main(int argc, char **argv)
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
- * tset                      6260   6278   6284
+ * tset                      6260   6278   6284  7900? [eval+]
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
@@ -102566,16 +102577,13 @@ int main(int argc, char **argv)
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.4  38.4
+ * calls              37.5   37.5   37.1   37.4  38.3
  * sg                        55.8   55.3   55.4  56.4
- * tbig              175.8  148.1  145.5  145.2
+ * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
- * t883: b_i_s troubles
- *    (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
+ * t883: (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
  *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
- *    type mixup above to t725, if loop_end large -> opt?
- *    maybe no b_i_s if func not restricted to int arg, or if only ints in expr (b_d_s -> b_D_s if float+int as above)
  *
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?

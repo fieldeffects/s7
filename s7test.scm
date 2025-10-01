@@ -33018,18 +33018,18 @@ in s7:
     (test (f29) abs))
 
   (let ()
-    (define (f1) (do ((x 2.0) (y 2/3) (z 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (list x y z)))) ; opt_p_ppp_sss 
-    (test (f1) '((2.0 2/3 3) 2/3 3))
+    (define (f1) (do ((x ()) (y 2/3) (z 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (list y y z)))) ; opt_p_ppp_sss 
+    (test (f1) '(2/3 2/3 3))
     (define (f2) (do ((x 1) (y 3-i) (z 3+i) (i 0 (+ i 1))) ((= i 1) x) (set! x (* x y z)))) ; opt_p_ppp_sss_mul
     (test (f2) 10.0)
-    (define (f3) (do ((x 1) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list x y 3)))) ; opt_p_ppp_ssc
-    (test (f3) '((1 2 3) 2 3))
+    (define (f3) (do ((x ()) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list y y 3)))) ; opt_p_ppp_ssc
+    (test (f3) '(2 2 3))
     (define (f4) (do ((x ()) (i 0 (+ i 1))) ((= i 2) x) (set! x (list 1 2 3)))) ; opt_list_3c
     (test (f4) '(1 2 3))
-    (define (f5) (do ((x 1) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list x 3 y)))) ; opt_p_ppp_sfs!??
-    (test (f5) '((1 3 2) 3 2))
-    (define (f6) (do ((x 1) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list 1 x y)))) ; opt_p_ppp_fff!??
-    (test (f6) '(1 (1 1 2) 2))
+    (define (f5) (do ((x ()) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list y 3 y)))) ; opt_p_ppp_sfs!??
+    (test (f5) '(2 3 2))
+    (define (f6) (do ((x ()) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (list 1 y y)))) ; opt_p_ppp_fff!??
+    (test (f6) '(1 2 2))
     (define (f7) (do ((x (inlet 'a 1)) (y #f) (i 0 (+ i 1))) ((= i 2) x) (set! (x 'a) 32))) ; opt_p_ppc_slot_set
     (test (f7) (inlet 'a 32))
     (define (f8) (do ((x (inlet 'a 1)) (y 32) (i 0 (+ i 1))) ((= i 2) x) (set! (x 'a) y))) ; opt_p_pps_slot_set
@@ -33048,9 +33048,9 @@ in s7:
     (test (f14) "asdf")
     (define (f15) (do ((w 0) (x "asdf") (y 1) (z #\a) (i 0 (+ i 1))) ((= i 2) x) (set! y (char-position z x w)))) ; opt_p_call_sss
     (test (f15) "asdf")
-    (define (f16) (do ((w 0) (x "asdf") (y 1) (z #\a) (i 0 (+ i 1))) ((= i 2) x) (set! y (list z #\a x w)))) ; opt_p_call_4g
+    (define (f16) (do ((w 0) (x "asdf") (y ()) (z #\a) (i 0 (+ i 1))) ((= i 2) x) (set! y (list z #\a x w)))) ; opt_p_call_4g
     (test (f16) "asdf")
-    (define (f17) (do ((w 0) (x "asdf") (y 1) (z #\a) (i 0 (+ i 1))) ((= i 2) x) (set! y (list z #\a 2 x w)))) ; opt_p_call_any
+    (define (f17) (do ((w 0) (x "asdf") (y ()) (z #\a) (i 0 (+ i 1))) ((= i 2) x) (set! y (list z #\a 2 x w)))) ; opt_p_call_any
     (test (f17) "asdf")
     (define (f18) (let ((counts (hash-table))) (do ((i 0 (+ i 1)) (z 'a)) ((= i 3) counts) (hash-table-set! counts z (+ (or (hash-table-ref counts z) 0) 1)))))
     (test (f18) (hash-table 'a 3)) ; opt_p_ppp_hash_table_increment
