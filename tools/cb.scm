@@ -1,6 +1,5 @@
 (set! (*s7* 'heap-size) 1024000)
 
-(load "r7rs.scm")
 (define factor 1)
 
 (define (map-iota proc limit)

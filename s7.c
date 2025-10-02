@@ -47984,18 +47984,21 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
       return(let_to_function(sc, let));
     }
   let = car(args);
-  if (!is_let(let))
-    {
-      s7_pointer new_let = find_let(sc, let); /* ?? not sure this makes sense */
-      if (!is_let(new_let))
-	find_let_error_nr(sc, sc->_function__symbol, let, new_let, 1, args);
-      let = new_let;
-    }
   if (is_pair(cdr(args)))
     {
       sym = cadr(args);
       if (!is_symbol(sym))
 	wrong_type_error_nr(sc, sc->_function__symbol, 2, sym, sc->type_names[T_SYMBOL]);
+      if (((is_procedure(let)) || (is_any_macro(let))) && (sym == sc->value_symbol))
+	return(let);
+    }
+  if (!is_let(let))
+    {
+      s7_pointer new_let;
+      new_let = find_let(sc, let); /* ?? not sure this makes sense */
+      if (!is_let(new_let))
+	find_let_error_nr(sc, sc->_function__symbol, let, new_let, 1, args);
+      let = new_let;
     }
   if (let == sc->rootlet)
     return(sc->F);
@@ -48940,6 +48943,7 @@ static s7_pointer g_c_object_set(s7_scheme *sc, s7_pointer args) /* called in sc
 }
 
 void *s7_c_object_value(s7_pointer obj) {return(c_object_value(obj));}
+void s7_c_object_set_value(s7_pointer obj, void *value) {c_object_value(obj) = value;}
 
 void *s7_c_object_value_checked(s7_pointer obj, s7_int type)
 {
@@ -64983,7 +64987,6 @@ static bool d_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 	      s7_pointer arg1_slot;
 	      opt_info *opc = alloc_opt_info(sc);
 	      q_arg1(opc).p = s_slot;
-	      /* opc-v[4].gen = (void *)c_object_value(obj); */
 	      q_func(opc).d_7pi_f = func;
 	      arg1_slot = opt_integer_symbol(sc, cadr(expr));
 	      if (arg1_slot)
@@ -102523,7 +102526,7 @@ int main(int argc, char **argv)
 #endif
 
 /* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   25.4
+ *             19.0   21.0   23.0   25.0   25.8
  * ----------------------------------------------
  * tpeak        148    114    105    109    110
  * tref        1081    687    459    412    405
@@ -102539,7 +102542,7 @@ int main(int argc, char **argv)
  * dup                3788   2239   2012   1989  2003 [bool_optimize]
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2679  2694  2675
+ * tload                     2404   2506   2675
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624  2634
@@ -102554,7 +102557,7 @@ int main(int argc, char **argv)
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4478
- * tfft               7729   4476   4538   4585  4576
+ * tfft               7729   4476   4538   4576
  * tshoot             5447   5055   4833   4836
  * tstar              7121   5565   5237   5249  5260 [starlet_set_1]
  * tnum               6013   5396   5402   5394
@@ -102571,7 +102574,7 @@ int main(int argc, char **argv)
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
  * thash              11.7   9479   9283   9192
- * cb          12.9   11.0   9564   9657   9667
+ * cb          12.9   11.0   9564   9657   9662
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.5  12.6 [malloc?]
  * tall        15.9   15.6   15.6   15.1   15.1
@@ -102582,14 +102585,12 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
- * t883: (define (f11) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))): opt_p_ii_ss
- *        not an integer but an int-vector (debugger), but if run #i(2 2 2)!!
- *
  * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
  *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
  *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
  *
  * [do_tree again -- instrumented...]
+ * remember values4 in s7test
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

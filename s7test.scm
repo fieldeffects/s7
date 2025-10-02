@@ -32725,6 +32725,8 @@ in s7:
     (test (f5) 'error)
     (define (f6) (do ((x 3.0) (i 0 (+ i 1))) ((= i 3) x) (set! x (+ 1 (if (positive? x) 1 3.0))))) ;; opt_b_d_s_is_positive
     (test (f6) 2)
+    (define (f7) (do ((x 3) (y 2) (i 0 (+ i 1))) ((= i 2) x) (set! x (make-int-vector x y)))) ;; opt_p_ii_ss int
+    (test (f7) 'error)
     (define (f8) (do ((x 3.0) (y 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! y (if (even? x) 1.0 2.0))))
     (test (f8) 'error)
     (define (f9) (do ((x 3.0) (i 0 (+ i 1))) ((= i 2) x) (set! x (if (negative? x) (floor x) 2))))

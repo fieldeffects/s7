@@ -153,7 +153,7 @@
 ;;; s7 already has a way of handling errors taken from Guile 1.8, and all the s7 C code assumes that error handling. 
 ;;;   The following might work, but s7 itself does not follow this code:
 (define (r7rs-error msg . objs)
-  (apply error (cons 'error (cons msg objs)) msg objs))
+  (apply #_error (cons 'error (cons msg objs)) msg objs))
 (define (with-exception-handler handler thunk)
   (catch #t thunk
 	 (lambda (err-obj rest)
