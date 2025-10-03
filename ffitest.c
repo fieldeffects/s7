@@ -2494,19 +2494,32 @@ int main(int argc, char **argv)
 
   {
     g_block *g;
-    s7_pointer gp;
-
-    gp = g_make_block(sc, s7_list(sc, 1, TO_S7_INT(32)));
+    s7_pointer gp = g_make_block(sc, s7_list(sc, 1, TO_S7_INT(32)));
     gc_loc = s7_gc_protect(sc, gp);
     if (!s7_is_c_object(gp))
       {fprintf(stderr, "%d: g_block %s is not a c_object?\n", __LINE__, s1 = TO_STR(gp)); free(s1);}
     g = (g_block *)s7_c_object_value(gp);
+    if (g->size != 32)
+      {fprintf(stderr, "%d: g_block length: %" ld64 " %s\n", __LINE__, g->size, s1 = TO_STR(gp)); free(s1);}
     if (s7_c_object_type(gp) != g_block_type)
       {fprintf(stderr, "%d: g_block types: %" ld64 " %" ld64 "\n", __LINE__, g_block_type, s7_c_object_type(gp));}
     if (s7_c_object_value_checked(gp, g_block_type) != g)
       {fprintf(stderr, "%d: checked g_block types: %" ld64 " %" ld64 "\n", __LINE__, g_block_type, s7_c_object_type(gp));}
     if (s7_c_object_let(gp) != g_block_methods)
       fprintf(stderr, "%d: s7_c_object_let trouble\n", __LINE__);
+    {
+      g_block *g1;
+      s7_pointer gp1 = g_make_block(sc, s7_list(sc, 1, TO_S7_INT(2)));
+      s7_int gc1 = s7_gc_protect(sc, gp1);
+      g1 = (g_block *)s7_c_object_value(gp1);
+      g->data[0] = 1.0;
+      g1->data[0] = 2.0;
+      s7_c_object_set_value(gp, g1);
+      if (s7_c_object_value(gp) != s7_c_object_value(gp1))
+	fprintf(stderr, "%d: s7_c_object_set_value: %p %p\n", __LINE__, s7_c_object_value(gp), s7_c_object_value(gp1));
+      s7_c_object_set_value(gp, g); /* put it back the old way so GC won't try to hit data twice, normally you'd create the new g_block by itself */
+      s7_gc_unprotect_at(sc, gc1);
+    }
     s7_gc_unprotect_at(sc, gc_loc);
   }
 

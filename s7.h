@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.6"
-#define S7_DATE "3-Oct-2025"
+#define S7_DATE "6-Oct-2025"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 6
 
@@ -705,7 +705,7 @@ bool s7_is_c_object(s7_pointer p);
 s7_int s7_c_object_type(s7_pointer obj);
 void *s7_c_object_value(s7_pointer obj);
 void *s7_c_object_value_checked(s7_pointer obj, s7_int type);
-void s7_c_object_set_value(s7_pointer obj, void *value);
+void *s7_c_object_set_value(s7_pointer obj, void *value);
 s7_pointer s7_make_c_object(s7_scheme *sc, s7_int type, void *value);
 s7_pointer s7_make_c_object_with_let(s7_scheme *sc, s7_int type, void *value, s7_pointer let);
 s7_pointer s7_make_c_object_without_gc(s7_scheme *sc, s7_int type, void *value);

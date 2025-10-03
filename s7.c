@@ -680,7 +680,7 @@ typedef struct {
 } c_object_t;
 
 
-typedef s7_uint (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);        /* hash-table object->location mapper */
+typedef s7_uint (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);         /* hash-table object->location mapper */
 typedef hash_entry_t *(*hash_check_t)(s7_scheme *sc, s7_pointer table, s7_pointer key); /* hash-table object equality function */
 static hash_map_t default_hash_map[NUM_TYPES];
 
@@ -1713,7 +1713,7 @@ static inline char *permalloc(s7_scheme *sc, size_t len)
   #define ALLOC_MAX_STRING (512 * 8)    /* was 256 -- sets max size of block space lost at the end, but smaller = more direct malloc calls */
   size_t next_k;
 
-  len = (len + 7) & (~7);            /* 8-byte aligned -- more than half the time, len is already 8-byte aligned */
+  len = (len + 7) & (~7);               /* 8-byte aligned -- more than half the time, len is already 8-byte aligned */
   next_k = sc->alloc_string_k + len;
   if (next_k > ALLOC_STRING_SIZE)
     {
@@ -5176,13 +5176,16 @@ static bool has_odd_bits(s7_pointer obj)
   if (((full_typ & T_FULL_TRUE_IS_DONE) != 0) && (!is_pair(obj)) && (!is_symbol(obj)) && (!is_c_function(obj))) return(true);
   if (is_symbol(obj))
     {
+      if (((block_size(symbol_info(obj))) & ~0xffffff) != 0) /* boolean function bool type, *s7*_let field id, symbol_catetgory */
+	return(true);
       if ((uint8_t)(symbol_type(obj) & 0xff) >= NUM_TYPES)
 	return(true);
-      if ((symbol_type(obj) & ~0xffff) != 0) /* boolean function bool type and *s7*_let field id */
+      if (symbol_category(obj) > 14) /* e_boolean see init_rootlet */
+	return(true);
+      if (starlet_symbol_id(obj) >= sl_num_fields)
 	return(true);
     }
   if ((signed_type(obj) == 0) && ((full_typ & T_GC_MARK) != 0)) return(true);
-
   if (!in_heap(obj))
     {
       uint8_t typ = type_unchecked(obj);
@@ -6271,62 +6274,24 @@ static const char *make_type_name(s7_scheme *sc, const char *name, article_t art
 
 static const char *type_name_from_type(int32_t typ, article_t article)
 {
-  /* if the type enum never changed, this could just be an array lookup, but it doesn't matter -- this function isn't called much */
-  const bool not_articled = (article == no_article);
-  switch (typ)
-    {
-    case T_BACRO:           return((not_articled) ? "bacro"             : "a bacro");
-    case T_BACRO_STAR:      return((not_articled) ? "bacro*"            : "a bacro*");
-    case T_BIG_COMPLEX:     return((not_articled) ? "big-complex-number": "a big complex number");
-    case T_BIG_INTEGER:     return((not_articled) ? "big-integer"       : "a big integer");
-    case T_BIG_RATIO:       return((not_articled) ? "big-ratio"         : "a big ratio");
-    case T_BIG_REAL:        return((not_articled) ? "big-real"          : "a big real");
-    case T_BOOLEAN:         return("boolean");
-    case T_BYTE_VECTOR:     return((not_articled) ? "byte-vector"       : "a byte-vector");
-    case T_CATCH:           return((not_articled) ? "catch"             : "a catch");
-    case T_CHARACTER:       return((not_articled) ? "character"         : "a character");
-    case T_CLOSURE:         return((not_articled) ? "function"          : "a function");
-    case T_CLOSURE_STAR:    return((not_articled) ? "function*"         : "a function*");
-    case T_COMPLEX:         return((not_articled) ? "complex-number"    : "a complex number");
-    case T_COMPLEX_VECTOR:  return((not_articled) ? "complex-vector"    : "a complex-vector");
-    case T_CONTINUATION:    return((not_articled) ? "continuation"      : "a continuation");
-    case T_COUNTER:         return((not_articled) ? "internal-counter"  : "an internal counter");
-    case T_C_FUNCTION:      return((not_articled) ? "c-function"        : "a c-function");
-    case T_C_FUNCTION_STAR: return((not_articled) ? "c-function*"       : "a c-function*");
-    case T_C_MACRO:         return((not_articled) ? "c-macro"           : "a c-macro");
-    case T_C_OBJECT:        return((not_articled) ? "c-object"          : "a c_object");
-    case T_C_POINTER:       return((not_articled) ? "c-pointer"         : "a c-pointer");
-    case T_C_RST_NO_REQ_FUNCTION: return((not_articled) ? "c-function"  : "a c-function");
-    case T_DYNAMIC_WIND:    return((not_articled) ? "dynamic-wind"      : "a dynamic-wind");
-    case T_EOF:             return((not_articled) ? "#<eof>"            : "the end-of-file object");
-    case T_FLOAT_VECTOR:    return((not_articled) ? "float-vector"      : "a float-vector");
-    case T_FREE:            return((not_articled) ? "free-cell"         : "a free cell");
-    case T_GOTO:            return((not_articled) ? "goto"              : "a goto (from call-with-exit)");
-    case T_HASH_TABLE:      return((not_articled) ? "hash-table"        : "a hash-table");
-    case T_INPUT_PORT:      return((not_articled) ? "input-port"        : "an input port");
-    case T_INTEGER:         return((not_articled) ? "integer"           : "an integer");
-    case T_INT_VECTOR:      return((not_articled) ? "int-vector"        : "an int-vector");
-    case T_ITERATOR:        return((not_articled) ? "iterator"          : "an iterator");
-    case T_LET:             return((not_articled) ? "let"               : "a let");
-    case T_MACRO:           return((not_articled) ? "macro"             : "a macro");
-    case T_MACRO_STAR:      return((not_articled) ? "macro*"            : "a macro*");
-    case T_NIL:             return("nil");
-    case T_OUTPUT_PORT:     return((not_articled) ? "output-port"       : "an output port");
-    case T_PAIR:            return((not_articled) ? "pair"              : "a pair");
-    case T_RANDOM_STATE:    return((not_articled) ? "random-state"      : "a random-state");
-    case T_RATIO:           return((not_articled) ? "ratio"             : "a ratio");
-    case T_REAL:            return((not_articled) ? "real"              : "a real");
-    case T_SLOT:            return((not_articled) ? "slot"              : "a slot (variable binding)");
-    case T_STACK:           return((not_articled) ? "stack"             : "a stack");
-    case T_STRING:          return((not_articled) ? "string"            : "a string");
-    case T_SYMBOL:          return((not_articled) ? "symbol"            : "a symbol");
-    case T_SYNTAX:          return((not_articled) ? "syntax"            : "syntactic");
-    case T_UNDEFINED:       return((not_articled) ? "undefined"         : "an undefined object");
-    case T_UNSPECIFIED:     return((not_articled) ? "#<unspecified>"    : "the unspecified object");
-    case T_UNUSED:          return((not_articled) ? "#<unused>"         : "the unused object");
-    case T_VECTOR:          return((not_articled) ? "vector"            : "a vector");
-    }
-  return(NULL);
+  static const char *articled[] =
+    {"a free cell", "a pair", "nil", "the unused object", "an undefined object", "the unspecified object", "the end-of-file object",
+     "boolean", "a character", "syntactic", "a symbol", "an integer", "a ratio", "a real", "a complex number", "a big integer",
+     "a big ratio", "a big real", "a big complex number", "a string", "a c-object", "a vector", "an int-vector", "a float-vector",
+     "a byte-vector", "a complex-vector", "a catch", "a dynamic-wind", "a hash-table", "a let", "an iterator", "a stack",
+     "an internal-counter", "a slot (variable binding)", "a c-pointer", "an output-port", "an input-port", "a random-state",
+     "a continuation", "a goto (from call-with-exit)", "a function", "a function*", "a macro", "a macro*", "a bacro", "a bacro*",
+     "a c-macro", "a c-function*", "a c-function", "a c-function"};
+
+  static const char *unarticled[] =
+    {"free-cell", "pair", "nil", "#<unused>", "#<undefined>", "#<unspecified>", "#<eof>", "boolean", "character", "syntax", "symbol",
+     "integer", "ratio", "real", "complex-number", "big-integer", "big-ratio", "big-real", "big-complex-number", "string", "c-object",
+     "vector", "int-vector", "float-vector", "byte-vector", "complex-vector", "catch", "dynamic-wind", "hash-table", "let", "iterator",
+     "stack", "internal-counter", "slot", "c-pointer", "output-port", "input-port", "random-state", "continuation", "goto",
+     "function", "function*", "macro", "macro*", "bacro", "bacro*", "c-macro", "c-function*", "c-function", "c-function"};
+
+  if (typ >= NUM_TYPES) return(NULL);
+  return((article == no_article) ? unarticled[typ] : articled[typ]);
 }
 
 static s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
@@ -47994,8 +47959,7 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
     }
   if (!is_let(let))
     {
-      s7_pointer new_let;
-      new_let = find_let(sc, let); /* ?? not sure this makes sense */
+      s7_pointer new_let = find_let(sc, let); /* ?? not sure this makes sense */
       if (!is_let(new_let))
 	find_let_error_nr(sc, sc->_function__symbol, let, new_let, 1, args);
       let = new_let;
@@ -48943,7 +48907,7 @@ static s7_pointer g_c_object_set(s7_scheme *sc, s7_pointer args) /* called in sc
 }
 
 void *s7_c_object_value(s7_pointer obj) {return(c_object_value(obj));}
-void s7_c_object_set_value(s7_pointer obj, void *value) {c_object_value(obj) = value;}
+void *s7_c_object_set_value(s7_pointer obj, void *value) {c_object_value(obj) = value; return(value);}
 
 void *s7_c_object_value_checked(s7_pointer obj, s7_int type)
 {
@@ -100869,7 +100833,8 @@ static void init_rootlet(s7_scheme *sc)
   /* most of init_rootlet (the built-in  functions for example), could be shared by all s7 instances.
    *   currently, each s7_init call allocates room for them, then s7_free frees it -- kinda wasteful.
    */
-  enum {e_any, e_number, e_vector, e_hash_table, e_symbol, e_let, e_list, e_procedure, e_iterator, e_macro, e_c_pointer, e_port, e_string, e_c_object, e_boolean};
+  enum {e_any, e_number, e_vector, e_hash_table, e_symbol, e_let, e_list, e_procedure, e_iterator, e_macro,
+	e_c_pointer, e_port, e_string, e_c_object, e_boolean}; /* if this changes, see has_odd_bits symbol_category check */
   /* this symbol_category stuff is only half-implemented pending timing tests etc */
   init_syntax(sc);
 
@@ -102585,12 +102550,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
- * if safe func + s7_value -> sc->code clobbered error -- can we use this to warn user? this is misleading -- not itself a bug (apply_mv).
- *   in s7test we're using unsafe functions here even though they claim to be safe, why does the safe case work?
- *   bits for values/eval/eval_c/load_c + flag set if encountered, report if safe_proc (see unsafe-s7.c) but how to avoid check if s7_eval from scheme eval?
- *
  * [do_tree again -- instrumented...]
- * remember values4 in s7test
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
