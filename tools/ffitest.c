@@ -588,6 +588,14 @@ static s7_pointer big_add_1(s7_scheme *sc, s7_pointer args)
 }
 #endif
 
+static s7_pointer g_4_values(s7_scheme *sc, s7_pointer args)
+{
+  return(s7_values(sc, s7_list(sc, 4, s7_make_integer(sc, 0), 
+			       s7_make_integer(sc, 1), 
+			       s7_make_integer(sc, 2), 
+			       s7_make_integer(sc, 3))));
+}
+
 static const char *snd_names[8] = {
     "*clm-array-print-length*", "ws.scm",
     "*clm-channels*", "ws.scm",
@@ -1890,6 +1898,13 @@ int main(int argc, char **argv)
   p = s7_values(sc, s7_list(sc, 1, s7_f(sc)));
   if (s7_is_multiple_value(p))
     {fprintf(stderr, "%d: %s is a multiple-values object?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+
+  s7_define_function(sc, "values4", g_4_values, 0, 0, false, NULL);
+  p = s7_eval_c_string(sc, "(list (values4))");
+  if (!s7_is_pair(p))
+    {fprintf(stderr, "%d: s7_values4 not a pair? %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+  if (s7_integer(s7_list_ref(sc, p, 2)) != 2)
+    {fprintf(stderr, "%d: s7_values4[2]=%s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
 
   s7_define_semisafe_typed_function(sc, "open-plus", open_plus, 1, 0, true, plus_help, s7_make_circular_signature(sc, 1, 2, s7_make_symbol(sc, "number?"), s7_t(sc)));
   p = s7_sublet(sc, s7_rootlet(sc), s7_cons(sc, s7_cons(sc, s7_make_symbol(sc, "plus"), s7_name_to_value(sc, "plus")), s7_nil(sc)));

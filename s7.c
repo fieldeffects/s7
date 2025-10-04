@@ -4305,7 +4305,6 @@ static char *pos_int_to_str_direct_1(s7_scheme *sc, s7_int num)
   #define lookup_checked(Sc, Sym) lookup(Sc, Sym)
 #endif
 static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let);
-static s7_pointer symbol_to_nonglobal_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let); /* forward decl for check_null_sym et al */
 
 
 /* ---------------- evaluator ops ---------------- */
@@ -5997,7 +5996,7 @@ static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, in
 {
   if (!p) /* the result of lookup_1 */
     {
-      const s7_pointer slot = symbol_to_nonglobal_slot(sc, sym, sc->curlet);
+      const s7_pointer slot = symbol_to_local_slot(sc, sym, sc->curlet);
       char *str = describe_type_bits(sc, sym);
       fprintf(stderr, "%s%s[%d]: %s unbound%s\n", bold_text, func, line, symbol_name(sym), unbold_text);
       fprintf(stderr, "  symbol_id: %" ld64 ", let_id: %" ld64 ", %s", symbol_id(sym), let_id(sc->curlet), str);
@@ -6634,7 +6633,7 @@ s7_pointer s7_t(s7_scheme *sc) {return(sc->T);}
 
 
 /* () */
-s7_pointer s7_nil(s7_scheme *sc) {return(sc->nil);}     /* should this be "s7_null" ? */
+s7_pointer s7_nil(s7_scheme *sc) {return(sc->nil);}               /* should this be "s7_null" ? */
 bool s7_is_null(s7_scheme *sc, s7_pointer p) {return(is_null(p));}
 static bool is_null_b_p(s7_pointer p) {return(type(p) == T_NIL);} /* faster than b_7p because opt_b_p is faster */
 
@@ -6647,8 +6646,8 @@ static s7_pointer g_is_null(s7_scheme *sc, s7_pointer args)
 
 
 /* #<undefined> and #<unspecified> */
-s7_pointer s7_undefined(s7_scheme *sc)       {return(sc->undefined);}
-s7_pointer s7_unspecified(s7_scheme *sc)     {return(sc->unspecified);}
+s7_pointer s7_undefined(s7_scheme *sc)   {return(sc->undefined);}
+s7_pointer s7_unspecified(s7_scheme *sc) {return(sc->unspecified);}
 
 bool s7_is_unspecified(s7_scheme *sc, s7_pointer val) {return(is_unspecified(val));}
 
@@ -11337,16 +11336,6 @@ static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_poin
   return(sc->undefined);
 }
 
-static s7_pointer symbol_to_nonglobal_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let)
-{ /* assumes e is a let, all lets in chain up to but not rootlet are searched */
-  if (is_global(symbol)) return(sc->undefined);
-  for (; (let) && (let != sc->rootlet); let = let_outlet(let))
-    for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
-      if (slot_symbol(slot) == symbol)
-	return(slot);
-  return(sc->undefined);
-}
-
 s7_pointer s7_symbol_value(s7_scheme *sc, s7_pointer sym)
 {
   s7_pointer slot = s7_slot(sc, sym);
@@ -12002,10 +11991,9 @@ Only the let is searched if ignore-globals is #t."
 	    return(make_boolean(sc, is_slot(global_slot(sym)))); /* new_symbol and gensym initialize global_slot to #<undefined> */
 	  return(sc->F);
 	}
-      /* fprintf(stderr, "%d: %s %s %s\n", __LINE__, display(symbol_to_local_slot(sc, sym, T_Let(let))), display(symbol_to_noglobal_slot(sc, sym, let)), display(let_outlet(let))); */
-      if (is_slot(symbol_to_nonglobal_slot(sc, sym, T_Let(let)))) return(sc->T);
-      /* fprintf(stderr, "%d: %d\n", __LINE__, is_slot(global_slot(sym))); */
-      return((ignore_globals == sc->T) ? sc->F : make_boolean(sc, is_slot(global_slot(sym))));
+      if (ignore_globals == sc->T)
+	return(make_boolean(sc, is_slot(symbol_to_local_slot(sc, sym, T_Let(let)))));
+      return(make_boolean(sc, is_slot(lookup_slot_from(sym, T_Let(let)))));
     }
   return((is_defined_global(sym)) ? sc->T : make_boolean(sc, is_bound_symbol(sc, sym))); /* is_bound_symbol is (s7_slot() != sc->undefined) */
 }
@@ -102531,7 +102519,7 @@ int main(int argc, char **argv)
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
- * tset                      6260   6278   6284  7900? [eval+]
+ * tset                      6260   6278   6284
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
@@ -102550,6 +102538,8 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
+ * maybe assume unsafe function and export s7_function_set_safe(sc, func, on-or-off)?
+ * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
  *
  * old, maybe someday:

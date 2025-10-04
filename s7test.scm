@@ -55184,7 +55184,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (defined? 'a (block)) #f)
   (test (defined? 'float-vector-ref (block)) #t))
 (test (defined? 'a3 (openlet (c-pointer 3 'asdf (inlet 'a3 (lambda (val) 12))))) #t)
-(test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)) #t)))) #t) ; nonglobal, not local
+(test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)) #t)))) #f)
 
 
 ;;; --------------------------------------------------------------------------------
