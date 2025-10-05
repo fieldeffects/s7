@@ -4345,7 +4345,7 @@ void block_init(s7_scheme *sc)
   (test (c-pointer (bignum "1.4")) 'error))
 
 (let ((P (c-pointer 123))) (test (defined? 'abs P) #t))
-(let ((P (c-pointer 123))) (test (defined? 'abs P #t) #f)) ; ignore-globals=#t so rootlet abs is not seen
+(let ((P (c-pointer 123))) (test (defined? 'abs P #t) #f)) ; only-search-local-let=#t so rootlet abs is not seen
 
 (let ((ptr (c-pointer 1 'abc (inlet 'object->string
 				  (lambda (obj . args)
@@ -55185,6 +55185,8 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (defined? 'float-vector-ref (block)) #t))
 (test (defined? 'a3 (openlet (c-pointer 3 'asdf (inlet 'a3 (lambda (val) 12))))) #t)
 (test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)) #t)))) #f)
+(test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)) #f)))) #t)
+(test (let ((x #f)) (do () (#t (defined? 'x (lambda a (copy a)))))) #t)
 
 
 ;;; --------------------------------------------------------------------------------

@@ -11947,8 +11947,8 @@ static s7_pointer copy_closure(s7_scheme *sc, s7_pointer fnc)
 /* -------------------------------- defined? -------------------------------- */
 static s7_pointer g_is_defined(s7_scheme *sc, s7_pointer args)
 {
-  #define H_is_defined "(defined? symbol (let (curlet)) ignore-globals) returns #t if symbol has a binding (a value) in the let. \
-Only the let is searched if ignore-globals is #t."
+  #define H_is_defined "(defined? symbol (let (curlet)) only-search-local-let) returns #t if symbol has a binding (a value) in the let. \
+Only the let is searched if only-search-local-let is #t."
   #define Q_is_defined s7_make_signature(sc, 4, sc->is_boolean_symbol, sc->is_symbol_symbol, has_let_signature(sc), sc->is_boolean_symbol)
   /* if the symbol has a global slot and e is unset or rootlet, this returns #t */
 
@@ -12125,7 +12125,9 @@ static s7_pointer g_is_keyword(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- string->keyword -------------------------------- */
 s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
 {
+  /* TODO: if passed a keyword, just return it */
   const size_t slen = (size_t)safe_strlen(key);
+  /* if ((key[0] == ':') || (key[slen - 1] == ':')), what about ":" etc? */
   block_t *b = inline_mallocate(sc, slen + 2);
   char *name = (char *)block_data(b);
   name[0] = ':';
@@ -12143,6 +12145,7 @@ static s7_pointer g_string_to_keyword(s7_scheme *sc, s7_pointer args)
   #define H_string_to_keyword "(string->keyword str) prepends ':' to str and defines that as a keyword"
   #define Q_string_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_string_symbol)
 
+  /* TODO: (string->keyword ":hi") -> ::hi, (string->keyword ":") -> :: */
   const s7_pointer str = car(args);
   if (!is_string(str))
     return(sole_arg_method_or_bust(sc, str, sc->string_to_keyword_symbol, args, sc->type_names[T_STRING]));
@@ -12159,6 +12162,9 @@ static s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args)
   #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
   #define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
 
+  /* TODO: but (keyword->symbol ::hi) -> :hi, (eq? (keyword->symbol :hi) (keyword->symbol hi:)) #t, but (eq? (keyword->symbol :hi) (keyword->symbol ::hi)) #f 
+   *   perhaps (while (keyword? (set! key (keyword->symbol key)))) -> key
+   */
   s7_pointer sym = car(args);
   if (!is_symbol_and_keyword(sym))
     return(method_or_bust_p(sc, sym, sc->keyword_to_symbol_symbol, wrap_string(sc, "a keyword", 9)));
@@ -12178,6 +12184,7 @@ static s7_pointer g_symbol_to_keyword(s7_scheme *sc, s7_pointer args)
 
   if (!is_symbol(car(args)))
     return(sole_arg_method_or_bust(sc, car(args), sc->symbol_to_keyword_symbol, args, sc->type_names[T_SYMBOL]));
+  /* TODO: currently (symbol->keyword :hi) -> ::hi, so: if (is_keyword(car(args))) return(car(args)); */
   return(symbol_to_keyword(sc, car(args)));
 }
 
@@ -68066,8 +68073,7 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
 		{
 		  /* fprintf(stderr, "%s[%d]: %s != %s, %s\n", __func__, __LINE__, display(expr_type), display(cur_type), display(expr)); */
 		  return_false(sc, expr);
-		}
-	    }
+		}}
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
 	      q_call(opc).fp = opt_set_p_p_f;
@@ -102541,6 +102547,8 @@ int main(int argc, char **argv)
  * maybe assume unsafe function and export s7_function_set_safe(sc, func, on-or-off)?
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
+ * s7_load_c_string unsafe? s7_call?
+ * symbol<->keyword changes?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
