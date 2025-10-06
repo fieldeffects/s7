@@ -12125,9 +12125,7 @@ static s7_pointer g_is_keyword(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- string->keyword -------------------------------- */
 s7_pointer s7_make_keyword(s7_scheme *sc, const char *key)
 {
-  /* TODO: if passed a keyword, just return it */
   const size_t slen = (size_t)safe_strlen(key);
-  /* if ((key[0] == ':') || (key[slen - 1] == ':')), what about ":" etc? */
   block_t *b = inline_mallocate(sc, slen + 2);
   char *name = (char *)block_data(b);
   name[0] = ':';
@@ -12145,7 +12143,6 @@ static s7_pointer g_string_to_keyword(s7_scheme *sc, s7_pointer args)
   #define H_string_to_keyword "(string->keyword str) prepends ':' to str and defines that as a keyword"
   #define Q_string_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_string_symbol)
 
-  /* TODO: (string->keyword ":hi") -> ::hi, (string->keyword ":") -> :: */
   const s7_pointer str = car(args);
   if (!is_string(str))
     return(sole_arg_method_or_bust(sc, str, sc->string_to_keyword_symbol, args, sc->type_names[T_STRING]));
@@ -12161,14 +12158,11 @@ static s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args)
 {
   #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
   #define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
-
-  /* TODO: but (keyword->symbol ::hi) -> :hi, (eq? (keyword->symbol :hi) (keyword->symbol hi:)) #t, but (eq? (keyword->symbol :hi) (keyword->symbol ::hi)) #f 
-   *   perhaps (while (keyword? (set! key (keyword->symbol key)))) -> key
-   */
   s7_pointer sym = car(args);
   if (!is_symbol_and_keyword(sym))
     return(method_or_bust_p(sc, sym, sc->keyword_to_symbol_symbol, wrap_string(sc, "a keyword", 9)));
-  return(keyword_symbol(sym));
+  do {sym = keyword_symbol(sym);} while (is_keyword(sym)); /* loop for: (keyword->symbol ::hi) -> 'hi */
+  return(sym);
 }
 
 s7_pointer s7_keyword_to_symbol(s7_scheme *sc, s7_pointer key) {return(keyword_symbol(key));}
@@ -12181,11 +12175,11 @@ static s7_pointer g_symbol_to_keyword(s7_scheme *sc, s7_pointer args)
 {
   #define H_symbol_to_keyword "(symbol->keyword sym) returns a keyword with the same name as sym, but with a colon prepended"
   #define Q_symbol_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_symbol_symbol)
-
-  if (!is_symbol(car(args)))
-    return(sole_arg_method_or_bust(sc, car(args), sc->symbol_to_keyword_symbol, args, sc->type_names[T_SYMBOL]));
-  /* TODO: currently (symbol->keyword :hi) -> ::hi, so: if (is_keyword(car(args))) return(car(args)); */
-  return(symbol_to_keyword(sc, car(args)));
+  s7_pointer sym = car(args);
+  if (!is_symbol(sym))
+    return(sole_arg_method_or_bust(sc, sym, sc->symbol_to_keyword_symbol, args, sc->type_names[T_SYMBOL]));
+  if (is_keyword(sym)) return(sym);
+  return(symbol_to_keyword(sc, sym));
 }
 
 
@@ -102548,7 +102542,6 @@ int main(int argc, char **argv)
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
  * s7_load_c_string unsafe? s7_call?
- * symbol<->keyword changes?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

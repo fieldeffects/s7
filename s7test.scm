@@ -45262,14 +45262,12 @@ who says the continuation has to restart the map from the top?
   (test (equal? :3 3) #f)
   (test (equal? (keyword->symbol :3) 3) #f)
   (test (equal? (symbol->value (keyword->symbol :3)) 3) #f) ; 3 as a symbol has value #<undefined>
-
-  (test (keyword? (keyword->symbol :n:)) #t)
-  (test (keyword? (keyword->symbol (keyword->symbol :n:))) #f)
-  (test (symbol->keyword n:) :n:)
-  (test (keyword? (keyword->symbol ::a)) #t)
-  (test (keyword? (keyword->symbol a::)) #t)
-  (test (symbol->keyword a:) :a:)
-  (test (symbol->keyword :a) ::a)
+  (test (keyword? (keyword->symbol :n:)) #f)
+  (test (symbol->keyword n:) n:)
+  (test (keyword? (keyword->symbol ::a)) #f)
+  (test (keyword? (keyword->symbol a::)) #f)
+  (test (symbol->keyword a:) a:)
+  (test (symbol->keyword :a) :a)
 
 #|
   (let ()
@@ -45286,8 +45284,8 @@ who says the continuation has to restart the map from the top?
   (test (keyword? '::) #t)
   (test (keyword? ::a) #t)
   (test (eq? ::a ::a) #t)
-  (test (eq? (keyword->symbol ::a) :a) #t)
-  (test (eq? (symbol->keyword :a) ::a) #t) ; ?? -- :a is already a keyword
+  (test (eq? (keyword->symbol ::a) 'a) #t)
+  (test (eq? (symbol->keyword :a) :a) #t)
   (test (symbol->string :asdf) ":asdf") ; keyword->string
   (test (symbol->string ::a) "::a")
   (test ((lambda* (:a 32) ::a) 0) 'error) ; :a is a constant
@@ -45317,8 +45315,8 @@ who says the continuation has to restart the map from the top?
 (test (symbol->keyword 'quote) :quote)
 (test (symbol->keyword if) 'error)
 (test (symbol->keyword quote) 'error)
-(test (symbol->keyword :a) ::a)
-(test (keyword->symbol ::a) :a)
+(test (symbol->keyword :a) :a)
+(test (keyword->symbol ::a) 'a)
 (test (symbol->keyword (symbol "(a)")) (symbol ":(a)"))
 (test (keyword->symbol :0) (symbol "0"))
 (test (symbol->keyword (symbol "-1")) :-1)
@@ -45384,21 +45382,21 @@ who says the continuation has to restart the map from the top?
 (test (symbol->keyword 'hi 'ho) 'error)
 
 ;;; troubles (: :: etc -- these need to be cleaned up somehow)
-(test (keyword->symbol :asd:) 'asd:)
-(test (keyword->symbol (keyword->symbol :asd:)) 'asd)
+(test (keyword->symbol :asd:) 'asd)
+(test (keyword->symbol :asd:) 'asd)
 (test (procedure? (let ((+signature+ '(:all 3 #<eof>))) (lambda (a) a))) #t) ; ?? this should be an error somewhere
 (test (keyword? ::) #t)
 (test (keyword? ':) #f)
 (test (keyword->symbol ':) 'error)
 (test (keyword? :::) #t)
-(test (keyword->symbol :::) '::)
+(test (keyword->symbol :::) ':)
 (test ((lambda* ((: 3)) (+ : 1)) :: 4) 5)
 (test ((lambda* ((:: 3)) (+ :: 1)) ::: 4) 'error)
 (test (let ((: 3)) :) 3)
 (test (let ((:: 3)) ::) 'error)
 (test (let ((::: 3)) :::) 'error)
 (test ((inlet ': 3) ':) 3)
-(test (keyword? (keyword->symbol ::asdf)) #t)
+(test (keyword? (keyword->symbol ::asdf)) #f)
 (test (keyword? (symbol->keyword ':)) #t)
 (test (keyword? (symbol->keyword '::)) #t)
 (test (apply let (list (list (symbol "") 3)) (symbol "")) 'error) ; null symbol name
