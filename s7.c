@@ -12161,7 +12161,7 @@ static s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args)
   s7_pointer sym = car(args);
   if (!is_symbol_and_keyword(sym))
     return(method_or_bust_p(sc, sym, sc->keyword_to_symbol_symbol, wrap_string(sc, "a keyword", 9)));
-  do {sym = keyword_symbol(sym);} while (is_keyword(sym)); /* loop for: (keyword->symbol ::hi) -> 'hi */
+  do {sym = keyword_symbol(sym);} while (is_keyword(sym)); /* loop for: (keyword->symbol ::hi) -> 'hi, : is not a keyword */
   return(sym);
 }
 
@@ -27095,9 +27095,10 @@ static s7_pointer g_char_downcase(s7_scheme *sc, s7_pointer args)
 {
   #define H_char_downcase "(char-downcase c) converts the character c to lower case"
   #define Q_char_downcase sc->pcl_c
-  if (!is_character(car(args)))
-    return(sole_arg_method_or_bust(sc, car(args), sc->char_downcase_symbol, args, sc->type_names[T_CHARACTER]));
-  return(chars[lowers[character(car(args))]]);
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->char_downcase_symbol, args, sc->type_names[T_CHARACTER]));
+  return(chars[lowers[character(c)]]);
 }
 
 
@@ -27106,9 +27107,10 @@ static s7_pointer g_is_char_alphabetic(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_char_alphabetic "(char-alphabetic? c) returns #t if the character c is alphabetic"
   #define Q_is_char_alphabetic sc->pl_bc
-  if (!is_character(car(args)))
-    return(sole_arg_method_or_bust(sc, car(args), sc->is_char_alphabetic_symbol, args, sc->type_names[T_CHARACTER]));
-  return(make_boolean(sc, is_char_alphabetic(car(args))));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->is_char_alphabetic_symbol, args, sc->type_names[T_CHARACTER]));
+  return(make_boolean(sc, is_char_alphabetic(c)));
   /* isalpha returns #t for (integer->char 226) and others in that range */
 }
 
@@ -27132,10 +27134,10 @@ static s7_pointer g_is_char_numeric(s7_scheme *sc, s7_pointer args)
   #define H_is_char_numeric "(char-numeric? c) returns #t if the character c is a digit"
   #define Q_is_char_numeric sc->pl_bc
 
-  s7_pointer arg = car(args);
-  if (!is_character(arg))
-    return(sole_arg_method_or_bust(sc, arg, sc->is_char_numeric_symbol, args, sc->type_names[T_CHARACTER]));
-  return(make_boolean(sc, is_char_numeric(arg)));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->is_char_numeric_symbol, args, sc->type_names[T_CHARACTER]));
+  return(make_boolean(sc, is_char_numeric(c)));
 }
 
 static bool is_char_numeric_b_7p(s7_scheme *sc, s7_pointer c)
@@ -27159,10 +27161,10 @@ static s7_pointer g_is_char_whitespace(s7_scheme *sc, s7_pointer args)
   #define H_is_char_whitespace "(char-whitespace? c) returns #t if the character c is non-printing character"
   #define Q_is_char_whitespace sc->pl_bc
 
-  s7_pointer arg = car(args);
-  if (!is_character(arg))
-    return(sole_arg_method_or_bust(sc, arg, sc->is_char_whitespace_symbol, args, sc->type_names[T_CHARACTER]));
-  return(make_boolean(sc, is_char_whitespace(arg)));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->is_char_whitespace_symbol, args, sc->type_names[T_CHARACTER]));
+  return(make_boolean(sc, is_char_whitespace(c)));
 }
 
 static bool is_char_whitespace_b_7p(s7_scheme *sc, s7_pointer c)
@@ -27188,10 +27190,10 @@ static s7_pointer g_is_char_upper_case(s7_scheme *sc, s7_pointer args)
   #define H_is_char_upper_case "(char-upper-case? c) returns #t if the character c is in upper case"
   #define Q_is_char_upper_case sc->pl_bc
 
-  s7_pointer arg = car(args);
-  if (!is_character(arg))
-    return(sole_arg_method_or_bust(sc, arg, sc->is_char_upper_case_symbol, args, sc->type_names[T_CHARACTER]));
-  return(make_boolean(sc, is_char_uppercase(arg)));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->is_char_upper_case_symbol, args, sc->type_names[T_CHARACTER]));
+  return(make_boolean(sc, is_char_uppercase(c)));
 }
 
 static bool is_char_upper_case_b_7p(s7_scheme *sc, s7_pointer c)
@@ -27206,10 +27208,10 @@ static s7_pointer g_is_char_lower_case(s7_scheme *sc, s7_pointer args)
   #define H_is_char_lower_case "(char-lower-case? c) returns #t if the character c is in lower case"
   #define Q_is_char_lower_case sc->pl_bc
 
-  s7_pointer arg = car(args);
-  if (!is_character(arg))
-    return(sole_arg_method_or_bust(sc, arg, sc->is_char_lower_case_symbol, args, sc->type_names[T_CHARACTER]));
-  return(make_boolean(sc, is_char_lowercase(arg)));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(sole_arg_method_or_bust(sc, c, sc->is_char_lower_case_symbol, args, sc->type_names[T_CHARACTER]));
+  return(make_boolean(sc, is_char_lowercase(c)));
 }
 
 static bool is_char_lower_case_b_7p(s7_scheme *sc, s7_pointer c)
@@ -27270,14 +27272,14 @@ static s7_pointer char_with_error_check(s7_scheme *sc, s7_pointer args_left, s7_
 
 static s7_pointer g_char_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s7_pointer sym)
 {
-  s7_pointer chr = car(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, sym, args, sc->type_names[T_CHARACTER], 1));
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); c = car(chrs), chrs = cdr(chrs))
     {
       if (!is_character(car(chrs)))
-	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
-      if (charcmp(character(chr), character(car(chrs))) != val)
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, c, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(character(c), character(car(chrs))) != val)
 	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
@@ -27285,14 +27287,14 @@ static s7_pointer g_char_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s7_poi
 
 static s7_pointer g_char_cmp_not(s7_scheme *sc, s7_pointer args, int32_t val, s7_pointer sym)
 {
-  s7_pointer chr = car(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, sym, args, sc->type_names[T_CHARACTER], 1));
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); c = car(chrs), chrs = cdr(chrs))
     {
       if (!is_character(car(chrs)))
-	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
-      if (charcmp(character(chr), character(car(chrs))) == val)
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, c, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(character(c), character(car(chrs))) == val)
 	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
@@ -27303,14 +27305,14 @@ static s7_pointer g_chars_are_equal(s7_scheme *sc, s7_pointer args)
   #define H_chars_are_equal "(char=? char ...) returns #t if all the character arguments are equal"
   #define Q_chars_are_equal sc->pcl_bc
 
-  const s7_pointer chr = car(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, sc->char_eq_symbol, args, sc->type_names[T_CHARACTER], 1));
+  const s7_pointer c = car(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, sc->char_eq_symbol, args, sc->type_names[T_CHARACTER], 1));
   for (s7_pointer chrs = cdr(args); is_pair(chrs); chrs = cdr(chrs))
     {
       if (!is_character(car(chrs)))
-	return(method_or_bust(sc, car(chrs), sc->char_eq_symbol, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
-      if (car(chrs) != chr)
+	return(method_or_bust(sc, car(chrs), sc->char_eq_symbol, set_ulist_1(sc, c, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (car(chrs) != c)
 	return(char_with_error_check(sc, chrs, args, sc->char_eq_symbol));
     }
   return(sc->T);
@@ -27487,15 +27489,15 @@ static s7_pointer char_greater_chooser(s7_scheme *sc, s7_pointer func, int32_t a
 #if !WITH_PURE_S7
 static s7_pointer g_char_cmp_ci(s7_scheme *sc, s7_pointer args, int32_t val, s7_pointer sym)
 {
-  s7_pointer chr = car(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, sym, args, sc->type_names[T_CHARACTER], 1));
 
-  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); c = car(chrs), chrs = cdr(chrs))
     {
       if (!is_character(car(chrs)))
-	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
-      if (charcmp(upper_character(chr), upper_character(car(chrs))) != val)
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, c, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(upper_character(c), upper_character(car(chrs))) != val)
 	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
@@ -27503,14 +27505,14 @@ static s7_pointer g_char_cmp_ci(s7_scheme *sc, s7_pointer args, int32_t val, s7_
 
 static s7_pointer g_char_cmp_ci_not(s7_scheme *sc, s7_pointer args, int32_t val, s7_pointer sym)
 {
-  s7_pointer chr = car(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, sym, args, sc->type_names[T_CHARACTER], 1));
-  for (s7_pointer chrs = cdr(args); is_pair(chrs); chr = car(chrs), chrs = cdr(chrs))
+  s7_pointer c = car(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, sym, args, sc->type_names[T_CHARACTER], 1));
+  for (s7_pointer chrs = cdr(args); is_pair(chrs); c = car(chrs), chrs = cdr(chrs))
     {
       if (!is_character(car(chrs)))
-	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, chr, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
-      if (charcmp(upper_character(chr), upper_character(car(chrs))) == val)
+	return(method_or_bust(sc, car(chrs), sym, set_ulist_1(sc, c, chrs), sc->type_names[T_CHARACTER], position_of(chrs, args)));
+      if (charcmp(upper_character(c), upper_character(car(chrs))) == val)
 	return(char_with_error_check(sc, chrs, args, sym));
     }
   return(sc->T);
@@ -28999,7 +29001,7 @@ static bool string_ci_eq_b_7pp(s7_scheme *sc, s7_pointer str1, s7_pointer str2)
 static s7_pointer g_string_fill_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 {
   const s7_pointer str = car(args);
-  s7_pointer chr;
+  s7_pointer c;
   s7_int start = 0, end;
 
   if (!is_string(str))
@@ -29007,20 +29009,20 @@ static s7_pointer g_string_fill_1(s7_scheme *sc, s7_pointer caller, s7_pointer a
   if (is_immutable_string(str))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, caller, str));
 
-  chr = cadr(args);
-  if (!is_character(chr))
-    return(method_or_bust(sc, chr, caller, args, sc->type_names[T_CHARACTER], 2));
+  c = cadr(args);
+  if (!is_character(c))
+    return(method_or_bust(sc, c, caller, args, sc->type_names[T_CHARACTER], 2));
 
   end = string_length(str);
   if (!is_null(cddr(args)))
     {
       s7_pointer p = start_and_end(sc, caller, args, 3, cddr(args), &start, &end);
       if (p != sc->unused) return(p);
-      if (start == end) return(chr); /* this is what Guile does, and r7rs says end is "exclusive" in these situations, so (string-fill! str #\a 3 3) is a no-op */
+      if (start == end) return(c); /* this is what Guile does, and r7rs says end is "exclusive" in these situations, so (string-fill! str #\a 3 3) is a no-op */
     }
-  if (end == 0) return(chr);
-  local_memset((void *)(string_value(str) + start), (int32_t)character(chr), end - start); /* not memclr even if chr=#\null! */ /* unaligned */
-  return(chr);
+  if (end == 0) return(c);
+  local_memset((void *)(string_value(str) + start), (int32_t)character(c), end - start); /* not memclr even if c=#\null! */ /* unaligned */
+  return(c);
 }
 
 #if !WITH_PURE_S7
@@ -29047,12 +29049,12 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
   /* get length for new string and check arg types */
   for (len = 0, chrs = args; is_pair(chrs); len++, chrs = cdr(chrs))
     {
-      const s7_pointer chr = car(chrs);
-      if (!is_character(chr))
+      const s7_pointer c = car(chrs);
+      if (!is_character(c))
 	{
-	  if (has_active_methods(sc, chr))
+	  if (has_active_methods(sc, c))
 	    {
-	      const s7_pointer func = find_method_with_let(sc, chr, sym);
+	      const s7_pointer func = find_method_with_let(sc, c, sym);
 	      if (func != sc->undefined)
 		{
 		  s7_pointer ok_chrs;
@@ -29065,7 +29067,7 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
 		    str[i] = character(car(ok_chrs));
 		  return(g_string_append_1(sc, set_plist_2(sc, newstr, s7_apply_function(sc, func, chrs)), sym));
 		}}
-	  wrong_type_error_nr(sc, sym, len + 1, chr, sc->type_names[T_CHARACTER]);
+	  wrong_type_error_nr(sc, sym, len + 1, c, sc->type_names[T_CHARACTER]);
 	}}
   if (len > sc->max_string_length)
     error_nr(sc, sc->out_of_range_symbol,
@@ -29119,12 +29121,12 @@ static s7_pointer g_list_to_string(s7_scheme *sc, s7_pointer args)
   #define H_list_to_string "(list->string lst) appends all the list's characters into one string; (apply string lst)"
   #define Q_list_to_string s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_proper_list_symbol)
 
-  if (is_null(car(args)))
+  s7_pointer lst = car(args);
+  if (is_null(lst))
     return(nil_string);
-  if (!s7_is_proper_list(sc, car(args)))
-    return(method_or_bust_p(sc, car(args), sc->list_to_string_symbol,
-			    wrap_string(sc, "a (proper, non-circular) list of characters", 43)));
-  return(g_string_1(sc, car(args), sc->list_to_string_symbol));
+  if (!s7_is_proper_list(sc, lst))
+    return(method_or_bust_p(sc, lst, sc->list_to_string_symbol, wrap_string(sc, "a (proper, non-circular) list of characters", 43)));
+  return(g_string_1(sc, lst, sc->list_to_string_symbol));
 }
 #endif
 
@@ -42465,9 +42467,10 @@ static s7_pointer g_subvector_vector(s7_scheme *sc, s7_pointer args)
   #define H_subvector_vector "(subvector-vector obj) returns the vector underlying the subvector obj"
   #define Q_subvector_vector s7_make_signature(sc, 2, sc->is_vector_symbol, sc->is_subvector_symbol)
 
-  if (s7_is_subvector(car(args)))
-    return(subvector_vector(car(args)));
-  return(sole_arg_method_or_bust(sc, car(args), sc->subvector_vector_symbol, args, sc->type_names[T_VECTOR]));
+  s7_pointer obj = car(args);
+  if (s7_is_subvector(obj))
+    return(subvector_vector(obj));
+  return(sole_arg_method_or_bust(sc, obj, sc->subvector_vector_symbol, args, sc->type_names[T_VECTOR]));
 }
 
 static s7_pointer subvector(s7_scheme *sc, s7_pointer vect, s7_int skip_dims, s7_int index)
@@ -45579,9 +45582,10 @@ static s7_pointer g_hash_table_entries(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_entries "(hash-table-entries obj) returns the number of entries in the hash-table obj"
   #define Q_hash_table_entries s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_hash_table_symbol)
 
-  if (!is_hash_table(car(args)))
-    return(sole_arg_method_or_bust(sc, car(args), sc->hash_table_entries_symbol, args, sc->type_names[T_HASH_TABLE]));
-  return(make_integer(sc, hash_table_entries(car(args))));
+  s7_pointer obj = car(args);
+  if (!is_hash_table(obj))
+    return(sole_arg_method_or_bust(sc, obj, sc->hash_table_entries_symbol, args, sc->type_names[T_HASH_TABLE]));
+  return(make_integer(sc, hash_table_entries(obj)));
 }
 
 static s7_int hash_table_entries_i_7p(s7_scheme *sc, s7_pointer table)
@@ -48012,6 +48016,31 @@ static s7_pointer g_funclet(s7_scheme *sc, s7_pointer args)
  * all c_func* are semipermanent, but they might be local: (let () (load "libm.scm" (curlet)) ...)
  */
 
+#if S7_DEBUGGING /* s7_define_function with as many arguments as possible */
+typedef enum {s7_unsafe, s7_safe, s7_semisafe} s7_function_type_t; /* for s7.h */
+
+s7_pointer s7_defunc(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
+		     s7_function f,
+		     s7_int required_args, s7_int optional_args, bool rest_arg,
+		     const char *doc,                 /* NULL for no doc */
+		     s7_pointer signature,            /* NULL for no sig */
+		     s7_pointer let,                  /* NULL for sc->(shadow_)rootlet -- need to test this */
+		     s7_function_type_t type)
+{
+  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
+  s7_pointer sym = T_Sym(c_function_symbol(func));
+  if (type == s7_safe)
+    set_type_bit(func, T_SAFE_PROCEDURE);
+  else
+    if (type == s7_semisafe)
+      set_is_semisafe(func);
+  if (signature) c_function_set_signature(func, T_Pair(signature));
+  s7_define(sc, (let) ? T_Let(let) : sc->rootlet, sym, func);
+  return(func);
+}
+#endif
+/* TODO: use s7_defunc for all the cases below */
+
 s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc,
 			      s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
@@ -48039,7 +48068,7 @@ s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function
   s7_pointer func = s7_make_typed_function(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature); /* includes "safe" bit */
   s7_pointer sym = T_Sym(c_function_symbol(func));
   s7_define(sc, sc->rootlet, sym, func);
-  c_function_set_marker(func, NULL);
+  /* c_function_set_marker(func, NULL); */ /* this is already done in s7_make_function called by s7_make_typed_function */
   return(sym);
 }
 
@@ -52827,12 +52856,14 @@ static s7_pointer g_append(s7_scheme *sc, s7_pointer args)
   #define H_append "(append ...) returns its argument sequences appended into one sequence"
   #define Q_append s7_make_circular_signature(sc, 0, 1, sc->T)
 
-  if (is_null(args)) return(sc->nil);         /* (append) -> () */
-  if (is_null(cdr(args))) return(car(args));  /* (append <anything>) -> <anything> */
+  s7_pointer obj;
+  if (is_null(args)) return(sc->nil);   /* (append) -> () */
+  obj = car(args);
+  if (is_null(cdr(args))) return(obj);  /* (append <anything>) -> <anything> */
   sc->value = args;
-  args = copy_proper_list(sc, args);          /* copied since other args might invoke methods */
+  args = copy_proper_list(sc, args);    /* copied since other args might invoke methods */
   sc->value = args;
-  switch (type(car(args)))
+  switch (type(obj))
     {
     case T_NIL:        return(g_list_append(sc, cdr(args)));
     case T_PAIR:       return(g_list_append(sc, args));
@@ -52841,11 +52872,13 @@ static s7_pointer g_append(s7_scheme *sc, s7_pointer args)
     case T_HASH_TABLE: return(hash_table_append(sc, args));
     case T_LET:        return(let_append(sc, args));
     case T_VECTOR: case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
-      return(vector_append(sc, args, type(car(args)), sc->append_symbol));
-    case T_C_OBJECT:   if_c_object_method_exists_return_value(sc, car(args), sc->append_symbol, args); break;
-    default: if_method_exists_return_value(sc, car(args), sc->append_symbol, args);
+      return(vector_append(sc, args, type(obj), sc->append_symbol));
+    case T_C_OBJECT:
+      if_c_object_method_exists_return_value(sc, obj, sc->append_symbol, args); break;
+    default:
+      if_method_exists_return_value(sc, obj, sc->append_symbol, args);
     }
-  wrong_type_error_nr(sc, sc->append_symbol, 1, car(args), a_sequence_string); /* (append 1 0) */
+  wrong_type_error_nr(sc, sc->append_symbol, 1, obj, a_sequence_string); /* (append 1 0) */
   return(NULL);
 }
 
@@ -102538,10 +102571,9 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
- * maybe assume unsafe function and export s7_function_set_safe(sc, func, on-or-off)?
+ * see if s7_defunc handles all the usual cases
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
- * s7_load_c_string unsafe? s7_call?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

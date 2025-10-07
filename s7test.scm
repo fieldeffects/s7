@@ -45280,8 +45280,10 @@ who says the continuation has to restart the map from the top?
 |#
 
   (test (keyword? '3) #f)
+  (test (symbol? ':) #t)
   (test (keyword? ':) #f)
   (test (keyword? '::) #t)
+  (test (symbol? '::) #t)
   (test (keyword? ::a) #t)
   (test (eq? ::a ::a) #t)
   (test (eq? (keyword->symbol ::a) 'a) #t)
