@@ -1,10 +1,10 @@
 #ifndef S7_H
 #define S7_H
 
-#define S7_VERSION "11.6"
-#define S7_DATE "8-Oct-2025"
+#define S7_VERSION "11.7"
+#define S7_DATE "9-Oct-2025"
 #define S7_MAJOR_VERSION 11
-#define S7_MINOR_VERSION 6
+#define S7_MINOR_VERSION 7
 
 #include <stdint.h>           /* for int64_t */
 
@@ -639,6 +639,15 @@ s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc,
    *   for C-level functions (as well as optional/rest arguments).
    */
 
+typedef enum {s7_unsafe, s7_semisafe, s7_safe} s7_safety_t;
+s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
+		    s7_function f,
+		    s7_int required_args, s7_int optional_args, bool rest_arg,
+		    const char *doc,                 /* NULL for no doc */
+		    s7_pointer signature,            /* NULL for no sig */
+		    s7_pointer let,                  /* NULL for no definition in let */
+		    s7_safety_t type);
+
 s7_pointer s7_apply_function(s7_scheme *sc, s7_pointer fnc, s7_pointer args);
 s7_pointer s7_apply_function_star(s7_scheme *sc, s7_pointer fnc, s7_pointer args);
 
@@ -956,6 +965,7 @@ bool s7_is_bignum(s7_pointer obj);
  *
  *        s7 changes
  *
+ * 7-Oct:     s7_safety_t and s7_defun.
  * 2-Oct:     s7_c_object_set_value.
  * 7-June:    *s7* 'hash-table-missing-key-value and 'iterator-at-end-value.
  *            replace s7_closure* with s7_lambda*.

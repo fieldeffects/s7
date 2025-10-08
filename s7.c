@@ -47725,107 +47725,17 @@ static s7_pointer hash_table_reverse(s7_scheme *sc, s7_pointer old_table)
 
 
 /* -------------------------------- functions -------------------------------- */
-bool s7_is_function(s7_pointer p) {return(is_c_function(p));}
 
-static s7_pointer fallback_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr) {return(func);}
-
-static void s7_function_set_class(s7_scheme *sc, s7_pointer func, s7_pointer base_f)
-{
-  c_function_class(func) = c_function_class(base_f);
-  c_function_set_base(func, base_f);
-}
-
-static c_proc_t *alloc_semipermanent_function(s7_scheme *sc)
-{
-  #define ALLOC_FUNCTION_SIZE 256
-  if (sc->alloc_function_k == ALLOC_FUNCTION_SIZE)
-    {
-      sc->alloc_function_cells = (c_proc_t *)Malloc(ALLOC_FUNCTION_SIZE * sizeof(c_proc_t));
-      add_saved_pointer(sc, sc->alloc_function_cells);
-      sc->alloc_function_k = 0;
-    }
-#if S7_DEBUGGING
-  sc->c_functions_allocated++;  /* this probably is the same as sc->f_class (c_function_class) */
+#if !DISABLE_DEPRECATED
+s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
+s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
+s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
 #endif
-  return(&(sc->alloc_function_cells[sc->alloc_function_k++]));
-}
+s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
+s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer clo)   {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
+s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
 
-static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f, s7_int req, s7_int opt, bool rst, const char *doc) /* called only in s7_make_function */
-{
-  const s7_pointer func = (s7_pointer)alloc_pointer(sc);
-  set_full_type(func, ((req == 0) && (rst)) ? T_C_RST_NO_REQ_FUNCTION : T_C_FUNCTION);
-
-  c_function_data(func) = alloc_semipermanent_function(sc);
-  c_function_call(func) = f;               /* f is T_App but needs cast */
-  c_function_set_base(func, func);
-  c_function_set_setter(func, sc->F);
-  if (name)
-    {
-      c_function_name(func) = name;        /* (procedure-name proc) => (format #f "~A" proc) */
-      c_function_name_length(func) = safe_strlen(name);
-      c_function_set_symbol(func, make_symbol(sc, name, c_function_name_length(func))); /* T_C_FUNCTION_STAR may set later to args */
-    }
-  else
-    {
-      c_function_name(func) = NULL;
-      c_function_name_length(func) = 0;
-      c_function_set_symbol(func, sc->anon_symbol);
-    }
-  c_function_documentation(func) = (doc) ? make_semipermanent_c_string(sc, doc) : NULL;
-  c_function_set_signature(func, sc->F);
-  c_function_min_args(func) = req;
-  c_function_optional_args(func) = opt;    /* T_C_FUNCTION_STAR type may be set later, so T_Fst not usable here */
-  c_function_max_args(func) = (rst) ? MAX_ARITY : req + opt;
-  c_function_class(func) = ++sc->f_class;
-  c_function_chooser(func) = fallback_chooser;
-  c_function_opt_data(func) = NULL;
-  c_function_marker(func) = NULL;
-  c_function_set_let(func, sc->rootlet);
-  /* this is not the same as the let in (let (...) (lambda ...)) and can't be used that way.  The first problem is that in "f" (the s7_function above),
-   *   there is no way to tell which "func" (the current c_function object) caused it to be invoked.  The call is of the form (c_function_call(func))(sc, ...).
-   *   Since this usage is very unusual, I don't want to glom up every c_function call with a wrapper that sets/restores the c_function_let.
-   *   The next is that it's easy to call s7_eval_c_string(sc, "(let (...) (lambda ...))" creating a real closure where the let is handled throughout s7.
-   *   The third is that if you're using this style to create generators, use a c-object or iterator to hold the state; the "func" currently is allocated
-   *   in semipermanent memory (see below), so (as throughout c_functions), the assumption is that these are not garbage collected.  c_function_let is
-   *   for *function* (find_let) primarily.  Maybe if let is not rootlet (see below), pass heap memory?  But then we need to free the function data.
-   *   Also if the let is local, it needs to be GC protected by the caller.
-   */
-  return(func);
-}
-
-s7_pointer s7_make_function(s7_scheme *sc, const char *name, s7_function f,
-			    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  s7_pointer func = make_c_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  unheap(func);
-  return(func);
-}
-
-s7_pointer s7_make_safe_function(s7_scheme *sc, const char *name, s7_function f,
-				 s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  set_type_bit(func, T_SAFE_PROCEDURE);
-  return(func);
-}
-
-s7_pointer s7_make_typed_function(s7_scheme *sc, const char *name, s7_function f,
-				  s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
-{
-  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  set_type_bit(func, T_SAFE_PROCEDURE);
-  if (signature) c_function_set_signature(func, signature);
-  return(func);
-}
-
-s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *name, s7_function f,
-						   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc,
-						   s7_pointer signature, s7_pointer let)
-{
-  s7_pointer func = s7_make_typed_function(sc, name, f, required_args, optional_args, rest_arg, doc, signature);
-  c_function_set_let(func, let);
-  return(func);
-}
+bool s7_is_function(s7_pointer p) {return(is_c_function(p));}
 
 
 /* -------------------------------- procedure? -------------------------------- */
@@ -47837,15 +47747,6 @@ static s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args)
   #define Q_is_procedure sc->pl_bt
   return(make_boolean(sc, is_procedure(car(args))));
 }
-
-#if !DISABLE_DEPRECATED
-s7_pointer s7_closure_body(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
-s7_pointer s7_closure_let(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
-s7_pointer s7_closure_args(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
-#endif
-s7_pointer s7_lambda_body(s7_scheme *sc, s7_pointer clo)  {return((has_closure_let(clo)) ? closure_body(clo) : sc->nil);}
-s7_pointer s7_lambda_let(s7_scheme *sc, s7_pointer clo)   {return((has_closure_let(clo)) ? closure_let(clo)  : sc->rootlet);}
-s7_pointer s7_lambda_parameters(s7_scheme *sc, s7_pointer clo) {return((has_closure_let(clo)) ? closure_pars(clo) : sc->nil);}
 
 
 /* -------------------------------- procedure-arglist -------------------------------- */
@@ -48011,65 +47912,172 @@ static s7_pointer g_funclet(s7_scheme *sc, s7_pointer args)
 }
 
 
-/* -------------------------------- s7_define_function and friends --------------------------------
+/* -------------------------------- s7_make_function, s7_define_function and friends --------------------------------
  *
  * all c_func* are semipermanent, but they might be local: (let () (load "libm.scm" (curlet)) ...)
  */
 
-#if S7_DEBUGGING /* s7_define_function with as many arguments as possible */
-typedef enum {s7_unsafe, s7_safe, s7_semisafe} s7_function_type_t; /* for s7.h */
+static c_proc_t *alloc_semipermanent_function(s7_scheme *sc)
+{
+  #define ALLOC_FUNCTION_SIZE 256
+  if (sc->alloc_function_k == ALLOC_FUNCTION_SIZE)
+    {
+      sc->alloc_function_cells = (c_proc_t *)Malloc(ALLOC_FUNCTION_SIZE * sizeof(c_proc_t));
+      add_saved_pointer(sc, sc->alloc_function_cells);
+      sc->alloc_function_k = 0;
+    }
+#if S7_DEBUGGING
+  sc->c_functions_allocated++;  /* this probably is the same as sc->f_class (c_function_class) */
+#endif
+  return(&(sc->alloc_function_cells[sc->alloc_function_k++]));
+}
 
-s7_pointer s7_defunc(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
-		     s7_function f,
-		     s7_int required_args, s7_int optional_args, bool rest_arg,
-		     const char *doc,                 /* NULL for no doc */
-		     s7_pointer signature,            /* NULL for no sig */
-		     s7_pointer let,                  /* NULL for sc->(shadow_)rootlet -- need to test this */
-		     s7_function_type_t type)
+static s7_pointer fallback_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr) {return(func);}
+
+static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f,
+				  s7_int req, s7_int opt, bool rst,
+				  const char *doc,       /* NULL for no documentation */
+				  s7_pointer signature,  /* NULL for no sig */
+				  s7_pointer let)
+{
+  const s7_pointer func = (s7_pointer)alloc_pointer(sc);
+  set_full_type(func, ((req == 0) && (rst)) ? T_C_RST_NO_REQ_FUNCTION : T_C_FUNCTION);
+
+  c_function_data(func) = alloc_semipermanent_function(sc);
+  c_function_call(func) = f;               /* f is T_App but needs cast */
+  c_function_set_base(func, func);
+  c_function_set_setter(func, sc->F);
+  if (name)
+    {
+      c_function_name(func) = name;        /* (procedure-name proc) => (format #f "~A" proc) */
+      c_function_name_length(func) = safe_strlen(name);
+      c_function_set_symbol(func, make_symbol(sc, name, c_function_name_length(func))); /* T_C_FUNCTION_STAR may set later to args */
+    }
+  else
+    {
+      c_function_name(func) = NULL;
+      c_function_name_length(func) = 0;
+      c_function_set_symbol(func, sc->anon_symbol);
+    }
+  c_function_documentation(func) = (doc) ? make_semipermanent_c_string(sc, doc) : NULL;
+  c_function_set_signature(func, (signature) ? T_Pair(signature) : sc->F); /* s7_make_signature returns a semipermanent list */
+  c_function_min_args(func) = req;
+  c_function_optional_args(func) = opt;    /* T_C_FUNCTION_STAR type may be set later, so T_Fst not usable here */
+  c_function_max_args(func) = (rst) ? MAX_ARITY : req + opt;
+  c_function_class(func) = ++sc->f_class;
+  c_function_chooser(func) = fallback_chooser;
+  c_function_opt_data(func) = NULL;
+  c_function_marker(func) = NULL;
+  c_function_set_let(func, (let) ? let : sc->rootlet);
+  /* this is not the same as the let in (let (...) (lambda ...)) and can't be used that way.  In "f" (the s7_function above),
+   *   there is no way to tell which "func" (the current c_function object) caused it to be invoked.  The call is of the form (c_function_call(func))(sc, ...).
+   *   Since this usage is very unusual, I don't want to glom up every c_function call with a wrapper that sets/restores the c_function_let.
+   *   If you're using this style to create generators, use a c-object or iterator to hold the state; the "func" currently is allocated
+   *   in semipermanent memory (see below), so (as throughout c_functions), the assumption is that these are not garbage collected.  c_function_let is
+   *   for *function* (find_let) primarily.
+   */
+  unheap(func); /* else init_rootlet[101030]: not a c-function */
+  return(func);
+}
+
+s7_pointer s7_make_function(s7_scheme *sc, const char *name, s7_function f,
+			    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
+{
+  return(make_c_function(sc, name, f, required_args, optional_args, rest_arg, doc, NULL, NULL));
+}
+
+s7_pointer s7_make_safe_function(s7_scheme *sc, const char *name, s7_function f,
+				 s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
   s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
+  set_type_bit(func, T_SAFE_PROCEDURE);
+  return(func);
+}
+
+s7_pointer s7_make_typed_function(s7_scheme *sc, const char *name, s7_function f,
+				  s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
+{
+  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
+  set_type_bit(func, T_SAFE_PROCEDURE);
+  if (signature) c_function_set_signature(func, signature);
+  return(func);
+}
+
+s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *name, s7_function f,
+						   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc,
+						   s7_pointer signature, s7_pointer let)
+{
+  s7_pointer func = s7_make_typed_function(sc, name, f, required_args, optional_args, rest_arg, doc, signature);
+  c_function_set_let(func, let);
+  return(func);
+}
+
+
+/* TODO: s7_make_function (etc) and function_star cases */
+/* TODO: doc/test (ffitest) s7_defun
+ *       setter is currently not exported: c_function_set_setter
+ *       constant is s7_define_constant_with_environment:
+ *         set_immutable(sym);
+ *         set_possibly_constant(sym);
+ *         set_immutable(global_slot(sym));
+ *         set_immutable_slot(local_slot(sym));
+ */
+
+s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
+		    s7_function f,
+		    s7_int required_args, s7_int optional_args, bool rest_arg,
+		    const char *doc,                 /* NULL for no doc */
+		    s7_pointer signature,            /* NULL for no sig */
+		    s7_pointer let,                  /* NULL for no definition in let */
+		    s7_safety_t type)
+{
+  const s7_pointer func = make_c_function(sc, name, f, required_args, optional_args, rest_arg, doc, signature, let);
   if (type == s7_safe)
     set_type_bit(func, T_SAFE_PROCEDURE);
   else
     if (type == s7_semisafe)
       set_is_semisafe(func);
-  if (signature) c_function_set_signature(func, T_Pair(signature));
-  s7_define(sc, (let) ? T_Let(let) : sc->rootlet, sym, func);
+  if ((name) && (let))
+    s7_define(sc, T_Let(let), c_function_symbol(func), func);
   return(func);
 }
-#endif
-/* TODO: use s7_defunc for all the cases below */
 
 s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc,
 			      s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  s7_define(sc, sc->rootlet, sym, func);
-  return(sym);
+  s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, NULL, sc->rootlet, s7_unsafe);
+  return(c_function_symbol(func)); /* truly ancient backwards compatibility */
 }
 
 s7_pointer s7_define_safe_function(s7_scheme *sc, const char *name, s7_function fnc,
 				   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
-  /* returns (string->symbol name), not the c_proc_t func */
-  s7_pointer func = s7_make_safe_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  s7_define(sc, sc->rootlet, sym, func);
-  return(sym);
+  s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, NULL, sc->rootlet, s7_safe);
+  return(c_function_symbol(func));
 }
 
 s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include sig */
 				    s7_int required_args, s7_int optional_args, bool rest_arg,
 				    const char *doc, s7_pointer signature)
 {
-  /* returns (string->symbol name), not the c_proc_t func */
-  s7_pointer func = s7_make_typed_function(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature); /* includes "safe" bit */
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  s7_define(sc, sc->rootlet, sym, func);
-  /* c_function_set_marker(func, NULL); */ /* this is already done in s7_make_function called by s7_make_typed_function */
-  return(sym);
+  s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_safe);
+  return(c_function_symbol(func));  
+}
+
+s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
+					   s7_int required_args, s7_int optional_args, bool rest_arg,
+					   const char *doc, s7_pointer signature)
+{
+  s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_unsafe);
+  return(c_function_symbol(func));  
+}
+
+s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
+					     s7_int required_args, s7_int optional_args, bool rest_arg,
+					     const char *doc, s7_pointer signature)
+{
+  s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_semisafe);
+  return(c_function_symbol(func));  
 }
 
 static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_function fnc,
@@ -48080,7 +48088,7 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
   const s7_pointer func = s7_make_typed_function(sc, name, fnc, 1, optional_args, false, doc, signature); /* includes "safe" bit */
   const s7_pointer sym = T_Sym(c_function_symbol(func));
   s7_define(sc, sc->rootlet, sym, func);
-  /* if (sym_to_type != T_FREE) */ symbol_set_type(sym, sym_to_type);
+  symbol_set_type(sym, sym_to_type);
   symbol_set_category(sym, category);
   c_function_set_marker(func, marker);
   if (simple) c_function_set_has_simple_elements(func);
@@ -48091,30 +48099,6 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
     c_function_set_setter(bfunc, func);
     set_is_bool_function(bfunc);
   }
-  return(sym);
-}
-
-s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
-					   s7_int required_args, s7_int optional_args, bool rest_arg,
-					   const char *doc, s7_pointer signature)
-{
-  /* returns (string->symbol name), not the c_proc_t func */
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  if (signature) c_function_set_signature(func, signature);
-  s7_define(sc, sc->rootlet, sym, func);
-  return(sym);
-}
-
-s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
-					     s7_int required_args, s7_int optional_args, bool rest_arg,
-					     const char *doc, s7_pointer signature)
-{
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
-  if (signature) c_function_set_signature(func, signature);
-  set_is_semisafe(func);
-  s7_define(sc, sc->rootlet, sym, func);
   return(sym);
 }
 
@@ -73201,6 +73185,12 @@ static s7_pointer g_qq_append(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- choosers -------------------------------- */
+static void s7_function_set_class(s7_scheme *sc, s7_pointer func, s7_pointer base_f)
+{
+  c_function_class(func) = c_function_class(base_f);
+  c_function_set_base(func, base_f);
+}
+
 static s7_pointer make_function_with_class(s7_scheme *sc, s7_pointer cls, const char *name, s7_function f,
 					   int32_t required_args, int32_t optional_args, bool rest_arg)
 {
@@ -102574,6 +102564,13 @@ int main(int argc, char **argv)
  * see if s7_defunc handles all the usual cases
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
+ * see tests7 6684 lines -- string->keyword oddity (or s7test assuming : business?)
+ *  string->keyword -> string: "•ZY1`\b\\:" -> (symbol ":•ZY1`\b\\:") -> "•ZY1`\b\\"
+ *  also pure-s7 is like !with-r7rs. number->string gmp.  pure-s7: 103833: (eq? +nan.0 +nan.0) got #t but expected #f
+ *  56148: (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123))) got #f but expected #t
+ *  11547: (vector-ref (make-vector 1 arg) 0) got #<goto::goto> but expected #<goto goto> (etc)
+ *  25724: (object->string -1610702600646419273/8418020736531566172) got "-1610702600646419273/8418020736531566172" but expected "#<bignum: 20057446674355970889/10028723337177985444>"
+ *  tcc is using -nan.0: 16994: (object->string h) got "(hash-table -nan.0 1)" but expected "(hash-table +nan.0 1)"
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
