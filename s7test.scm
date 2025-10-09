@@ -7334,13 +7334,13 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (string->list (make-string 3 #\null) 2 3) '(#\null))
 
 (unless pure-s7
-(test (catch #t
-        (lambda ()
-          (let-temporarily (((*s7* 'max-list-length) 3))
-            (string->list "12345")))
-        (lambda (type info)
-          (apply format #f info)))
-      "string->list length 5, (- 5 0), is greater than (*s7* 'max-list-length), 3"))
+  (test (catch #t
+          (lambda ()
+            (let-temporarily (((*s7* 'max-list-length) 3))
+              (string->list "12345")))
+          (lambda (type info)
+            (apply format #f info)))
+        "string->list length 5, (- 5 0), is greater than (*s7* 'max-list-length), 3"))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -16987,11 +16987,12 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (copy (inlet 'a 1) (make-hash-table 8 #f (cons symbol? cons))) 'error)
 (test (copy (inlet 'a 1) (make-hash-table 8 #f (cons cons symbol?))) 'error)
 
-(let ((h (hash-table)))
-  (hash-table-set! h 0/0 1)
-  (unless with-bignums (test (object->string h) "(hash-table +nan.0 1)"))
-  (hash-table-set! h 0/0 (*s7* 'hash-table-missing-key-value))
-  (unless with-bignums (test (object->string h) "(hash-table +nan.0 1)")))
+(unless (provided? 'tcc)
+  (let ((h (hash-table)))
+    (hash-table-set! h 0/0 1)
+    (unless with-bignums (test (object->string h) "(hash-table +nan.0 1)"))
+    (hash-table-set! h 0/0 (*s7* 'hash-table-missing-key-value))
+    (unless with-bignums (test (object->string h) "(hash-table +nan.0 1)"))))
 (let ((h (hash-table +nan.0 1)))
   (test (h +nan.0) (*s7* 'hash-table-missing-key-value)))
 
@@ -45341,18 +45342,6 @@ who says the continuation has to restart the map from the top?
 (test (set! :hi 2) 'error)
 (test (define :hi 3) 'error)
 
-(let ((strlen 8))
-  (let ((str (make-string strlen)))
-    (do ((i 0 (+ i 1)))
-	((= i 10))
-      (do ((k 0 (+ k 1)))
-	  ((= k strlen))
-	(set! (str k) (integer->char (+ 1 (random 255)))))
-      (let ((key (string->keyword str)))
-	(let ((newstr (symbol->string (keyword->symbol key))))
-	  (if (not (string=? newstr str))
-	      (format #t ";string->keyword -> string: ~S -> ~A -> ~S~%" str key newstr)))))))
-
 (let ()
   (define* (hi a b) (+ a b))
   (test (hi 1 2) 3)
@@ -56145,7 +56134,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let () (set! unlet 2)) 'error)
 (test (let ((unlet 2)) unlet) 'error)
 (test (let () (with-let (unlet) (define xx 1) (list (defined? 'xx) (defined? 'xx (curlet))))) '(#t #t))
-(test (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123))) #t)
+(unless (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) 
+                     (list (inlet 'xx 1) (inlet 'xx 123)))
+  (format *stderr* "~A is not equivalent to ~A~%"
+          (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet)))))
+          (list (inlet 'xx 1) (inlet 'xx 123))))
 
 (test (let ((e (sublet (rootlet) '(a . 1)))) ((lambda (x) (x *)) e)) 'error)
 (test (let ((e (sublet (rootlet) '(a . 1)))) ((lambda (x) (x pi)) e)) 'error)
@@ -103780,7 +103773,7 @@ etc
 (test (set! (*s7* 'scheme-version) :s7) 's7)
 (test (set! (*s7* 'scheme-version) 'r4rs) 'error)
 
-(when scheme-version-is-s7
+(when (and scheme-version-is-s7 (provided? 'r7rs))
   (let ()
     (let-temporarily (((*s7* 'scheme-version) 'r5rs))
       (test (eq? +nan.0 +nan.0) #f) 

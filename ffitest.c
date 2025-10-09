@@ -298,6 +298,16 @@ static s7_pointer open_plus(s7_scheme *sc, s7_pointer args)
   return(s7_f(sc));
 }
 
+static s7_pointer g_incr_x(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer let = s7_car(args), incr = s7_cadr(args);
+  s7_pointer old_curlet = s7_set_curlet(sc, let);
+  s7_pointer x = s7_slot(sc, s7_make_symbol(sc, "x"));
+  s7_set_curlet(sc, old_curlet);
+  s7_slot_set_value(sc, x, s7_make_integer(sc, s7_integer(s7_slot_value(x)) + s7_integer(incr)));
+  return(s7_slot_value(x));
+}
+
 static s7_pointer g_car(s7_scheme *sc, s7_pointer args) {return(s7_car(s7_car(args)));}
 
 
@@ -1743,6 +1753,26 @@ int main(int argc, char **argv)
 					    s7_list(sc, 2, s7_make_symbol(sc, "blue:"), s7_make_integer(sc, 2))));
     if (val != 66)
       fprintf(stderr, "%d: plus: %" ld64 "\n", __LINE__, val);
+  }
+
+  {
+    s7_pointer let = s7_inlet(sc, s7_list(sc, 1, s7_cons(sc, s7_make_symbol(sc, "x"), s7_make_integer(sc, 123))));
+    s7_pointer sig = s7_make_signature(sc, 3, s7_make_symbol(sc, "integer?"), s7_make_symbol(sc, "let?"), s7_make_symbol(sc, "integer?"));
+    s7_pointer incr_x = s7_defun(sc, "incr-x", g_incr_x, 2, 0, false, "incr-x doc", sig, let, s7_safe);
+    p = g_incr_x(sc, s7_cons(sc, let, s7_cons(sc, s7_make_integer(sc, 32), s7_nil(sc))));
+    if (s7_integer(p) != 123 + 32)
+      {fprintf(stderr, "%d: x is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    p = s7_eval_c_string_with_environment(sc, "(incr-x (curlet) 32)", let);
+    if (s7_integer(p) != 123 + 32 + 32)
+      {fprintf(stderr, "%d: x is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    p = s7_let_ref(sc, let, s7_make_symbol(sc, "incr-x"));
+    if (p != incr_x)
+      {fprintf(stderr, "%d: incr-x is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    if (strcmp(s7_documentation(sc, incr_x), "incr-x doc") != 0)
+      fprintf(stderr, "%d: doc: %s\n", __LINE__, s7_documentation(sc, incr_x));
+    p = s7_signature(sc, incr_x);
+    if ((!s7_is_pair(p)) || (s7_list_length(sc, p) != 3))
+      {fprintf(stderr, "%d: incr-x signature is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
   }
 
   s7_define_function_star(sc, "plus1", plus1, "a b c", "an example of define* from C");

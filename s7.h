@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.7"
-#define S7_DATE "9-Oct-2025"
+#define S7_DATE "10-Oct-2025"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 7
 
@@ -920,7 +920,6 @@ s7_p_ppp_t s7_p_ppp_function(s7_pointer f);
 
 /* -------------------------------------------------------------------------------- */
 
-/* maybe remove these? */
 s7_pointer s7_slot(s7_scheme *sc, s7_pointer symbol);
 s7_pointer s7_slot_value(s7_pointer slot);
 s7_pointer s7_slot_set_value(s7_scheme *sc, s7_pointer slot, s7_pointer value);

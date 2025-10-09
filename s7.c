@@ -47934,14 +47934,21 @@ static c_proc_t *alloc_semipermanent_function(s7_scheme *sc)
 
 static s7_pointer fallback_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr) {return(func);}
 
-static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f,
-				  s7_int req, s7_int opt, bool rst,
-				  const char *doc,       /* NULL for no documentation */
-				  s7_pointer signature,  /* NULL for no sig */
-				  s7_pointer let)
+/* TODO: doc s7_defun
+ * PERHAPS: setter is currently not exported: c_function_set_setter
+ * PERHAPS: s7_safety_t s7_function_safety(sc, func)
+ */
+
+s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
+		    s7_function f,
+		    s7_int required_args, s7_int optional_args, bool rest_arg,
+		    const char *doc,                 /* NULL for no doc */
+		    s7_pointer signature,            /* NULL for no sig */
+		    s7_pointer let,                  /* NULL for no definition in let */
+		    s7_safety_t type)
 {
   const s7_pointer func = (s7_pointer)alloc_pointer(sc);
-  set_full_type(func, ((req == 0) && (rst)) ? T_C_RST_NO_REQ_FUNCTION : T_C_FUNCTION);
+  set_full_type(func, ((required_args == 0) && (rest_arg)) ? T_C_RST_NO_REQ_FUNCTION : T_C_FUNCTION);
 
   c_function_data(func) = alloc_semipermanent_function(sc);
   c_function_call(func) = f;               /* f is T_App but needs cast */
@@ -47961,9 +47968,9 @@ static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f
     }
   c_function_documentation(func) = (doc) ? make_semipermanent_c_string(sc, doc) : NULL;
   c_function_set_signature(func, (signature) ? T_Pair(signature) : sc->F); /* s7_make_signature returns a semipermanent list */
-  c_function_min_args(func) = req;
-  c_function_optional_args(func) = opt;    /* T_C_FUNCTION_STAR type may be set later, so T_Fst not usable here */
-  c_function_max_args(func) = (rst) ? MAX_ARITY : req + opt;
+  c_function_min_args(func) = required_args;
+  c_function_optional_args(func) = optional_args;    /* T_C_FUNCTION_STAR type may be set later, so T_Fst not usable here */
+  c_function_max_args(func) = (rest_arg) ? MAX_ARITY : required_args + optional_args;
   c_function_class(func) = ++sc->f_class;
   c_function_chooser(func) = fallback_chooser;
   c_function_opt_data(func) = NULL;
@@ -47977,61 +47984,6 @@ static s7_pointer make_c_function(s7_scheme *sc, const char *name, s7_function f
    *   for *function* (find_let) primarily.
    */
   unheap(func); /* else init_rootlet[101030]: not a c-function */
-  return(func);
-}
-
-s7_pointer s7_make_function(s7_scheme *sc, const char *name, s7_function f,
-			    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  return(make_c_function(sc, name, f, required_args, optional_args, rest_arg, doc, NULL, NULL));
-}
-
-s7_pointer s7_make_safe_function(s7_scheme *sc, const char *name, s7_function f,
-				 s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
-{
-  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  set_type_bit(func, T_SAFE_PROCEDURE);
-  return(func);
-}
-
-s7_pointer s7_make_typed_function(s7_scheme *sc, const char *name, s7_function f,
-				  s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
-{
-  s7_pointer func = s7_make_function(sc, name, f, required_args, optional_args, rest_arg, doc);
-  set_type_bit(func, T_SAFE_PROCEDURE);
-  if (signature) c_function_set_signature(func, signature);
-  return(func);
-}
-
-s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *name, s7_function f,
-						   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc,
-						   s7_pointer signature, s7_pointer let)
-{
-  s7_pointer func = s7_make_typed_function(sc, name, f, required_args, optional_args, rest_arg, doc, signature);
-  c_function_set_let(func, let);
-  return(func);
-}
-
-
-/* TODO: s7_make_function (etc) and function_star cases */
-/* TODO: doc/test (ffitest) s7_defun
- *       setter is currently not exported: c_function_set_setter
- *       constant is s7_define_constant_with_environment:
- *         set_immutable(sym);
- *         set_possibly_constant(sym);
- *         set_immutable(global_slot(sym));
- *         set_immutable_slot(local_slot(sym));
- */
-
-s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
-		    s7_function f,
-		    s7_int required_args, s7_int optional_args, bool rest_arg,
-		    const char *doc,                 /* NULL for no doc */
-		    s7_pointer signature,            /* NULL for no sig */
-		    s7_pointer let,                  /* NULL for no definition in let */
-		    s7_safety_t type)
-{
-  const s7_pointer func = make_c_function(sc, name, f, required_args, optional_args, rest_arg, doc, signature, let);
   if (type == s7_safe)
     set_type_bit(func, T_SAFE_PROCEDURE);
   else
@@ -48042,38 +47994,59 @@ s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymou
   return(func);
 }
 
-s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc,
-			      s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
+/* these s7_make_* and s7_define_* cases preceded s7_defun by many years, so this section is for convenience and backwards compatibility */
+
+s7_pointer s7_make_function(s7_scheme *sc, const char *name, s7_function f, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
+{
+  return(s7_defun(sc, name, f, required_args, optional_args, rest_arg, doc, NULL, NULL, s7_unsafe));
+}
+
+s7_pointer s7_make_safe_function(s7_scheme *sc, const char *name, s7_function f, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
+{
+  return(s7_defun(sc, name, f, required_args, optional_args, rest_arg, doc, NULL, NULL, s7_safe));
+}
+
+s7_pointer s7_make_typed_function(s7_scheme *sc, const char *name, s7_function f, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
+{
+  return(s7_defun(sc, name, f, required_args, optional_args, rest_arg, doc, signature, NULL, s7_safe));
+}
+
+s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *name, s7_function f,
+						   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc,
+						   s7_pointer signature, s7_pointer let)
+{
+  s7_pointer func = s7_defun(sc, name, f, required_args, optional_args, rest_arg, doc, signature, NULL, s7_safe);
+  c_function_set_let(func, (let) ? let : sc->rootlet); /* not passed above so that 'name' is not defined in the let */
+  return(func);
+}
+
+s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, NULL, sc->rootlet, s7_unsafe);
   return(c_function_symbol(func)); /* truly ancient backwards compatibility */
 }
 
-s7_pointer s7_define_safe_function(s7_scheme *sc, const char *name, s7_function fnc,
-				   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
+s7_pointer s7_define_safe_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, NULL, sc->rootlet, s7_safe);
   return(c_function_symbol(func));
 }
 
-s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include sig */
-				    s7_int required_args, s7_int optional_args, bool rest_arg,
-				    const char *doc, s7_pointer signature)
+s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc, /* same as above, but include signature */
+				    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_safe);
   return(c_function_symbol(func));  
 }
 
-s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
-					   s7_int required_args, s7_int optional_args, bool rest_arg,
+s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg,
 					   const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_unsafe);
   return(c_function_symbol(func));  
 }
 
-s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
-					     s7_int required_args, s7_int optional_args, bool rest_arg,
+s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg,
 					     const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_semisafe);
@@ -48085,15 +48058,14 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
 				       void (*marker)(s7_pointer p, s7_int top),
 				       bool simple, s7_function bool_setter, uint8_t category)
 {
-  const s7_pointer func = s7_make_typed_function(sc, name, fnc, 1, optional_args, false, doc, signature); /* includes "safe" bit */
+  const s7_pointer func = s7_defun(sc, name, fnc, 1, optional_args, false, doc, signature, sc->rootlet, s7_safe); /* 1 = required_args */
   const s7_pointer sym = T_Sym(c_function_symbol(func));
-  s7_define(sc, sc->rootlet, sym, func);
   symbol_set_type(sym, sym_to_type);
   symbol_set_category(sym, category);
   c_function_set_marker(func, marker);
   if (simple) c_function_set_has_simple_elements(func);
   {
-    s7_pointer bfunc = s7_make_safe_function(sc, name, bool_setter, 2, 0, false, NULL);
+    s7_pointer bfunc = s7_defun(sc, name, bool_setter, 2, 0, false, NULL, NULL, NULL, s7_safe);
     c_function_set_bool_setter(func, bfunc);
     c_function_set_has_bool_setter(func);
     c_function_set_setter(bfunc, func);
@@ -68097,7 +68069,7 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
 
 static s7_pointer opt_starlet_set(opt_info *o)
 {
-  s7_pointer val = q_func(o).fp(q_arg2(o).o1);
+  s7_pointer val = q_func(o).fp(q_func1_arg(o).o1);
   return(starlet_set_1(o->sc, q_arg1(o).p, val));
 }
 
@@ -68290,11 +68262,11 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 			  q_arg2(opc).p = caddr(expr);
 			  return_true(sc, expr);
 			}
-		      q_arg2(opc).o1 = sc->opts[sc->pc];
+		      q_func1_arg(opc).o1 = sc->opts[sc->pc];
 		      if (cell_optimize(sc, cddr(expr)))
 			{
 			  q_call(opc).fp = opt_starlet_set;
-			  q_func(opc).fp = q_arg2(opc).q_call(o1).fp; /* TODO: fix this! */
+			  q_func(opc).fp = q_func1_arg(opc).q_call(o1).fp;
 			  return_true(sc, expr);
 			}}}}
 	  return_false(sc, expr);
@@ -102518,10 +102490,10 @@ int main(int argc, char **argv)
  * dup                3788   2239   2012   1989  2003 [bool_optimize]
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
- * tload                     2404   2506   2675
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624  2634
+ * tload                     2404   2506   2675
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
@@ -102561,16 +102533,14 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2 145.3
  * ----------------------------------------------
  *
- * see if s7_defunc handles all the usual cases
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
  * [do_tree again -- instrumented...]
- * see tests7 6684 lines -- string->keyword oddity (or s7test assuming : business?)
- *  string->keyword -> string: "•ZY1`\b\\:" -> (symbol ":•ZY1`\b\\:") -> "•ZY1`\b\\"
- *  also pure-s7 is like !with-r7rs. number->string gmp.  pure-s7: 103833: (eq? +nan.0 +nan.0) got #t but expected #f
+ * restart t725 [10/11 ok]
+ * see v-tests7-results 6684 lines
+ *  also pure-s7 is like !with-r7rs. number->string gmp.
  *  56148: (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123))) got #f but expected #t
  *  11547: (vector-ref (make-vector 1 arg) 0) got #<goto::goto> but expected #<goto goto> (etc)
  *  25724: (object->string -1610702600646419273/8418020736531566172) got "-1610702600646419273/8418020736531566172" but expected "#<bignum: 20057446674355970889/10028723337177985444>"
- *  tcc is using -nan.0: 16994: (object->string h) got "(hash-table -nan.0 1)" but expected "(hash-table +nan.0 1)"
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

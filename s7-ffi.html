@@ -2525,50 +2525,66 @@ s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value)
 s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
 s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer envir, const char *name, s7_pointer value);
 
+s7_pointer s7_defun(s7_scheme *sc, const char *name, s7_function fnc, 
+                    s7_int required_args, s7_int optional_args, bool rest_arg,
+		    const char *doc, s7_pointer signature, s7_pointer let, s7_safety_t type);
+
 s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc,
                               s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+
 s7_pointer s7_define_safe_function(s7_scheme *sc, const char *name, s7_function fnc,
                                    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+
 s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
 				    s7_int required_args, s7_int optional_args, bool rest_arg,
 				    const char *doc, s7_pointer signature);
+
 s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
 					   s7_int required_args, s7_int optional_args, bool rest_arg,
 					   const char *doc, s7_pointer signature);
+
 s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc,
 					     s7_int required_args, s7_int optional_args, bool rest_arg,
 					     const char *doc, s7_pointer signature);
 
 void s7_define_function_star(s7_scheme *sc, const char *name, s7_function fnc,
                              const char *arglist, const char *doc);
+
 void s7_define_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc,
                                   const char *arglist, const char *doc);
+
 void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function fnc,
                                    const char *arglist, const char *doc, s7_pointer signature);
 
 s7_pointer s7_define_macro(s7_scheme *sc, const char *name, s7_function fnc,
                            s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+
 s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc, 
 	                       s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
 
 /* s7_make* functions return a function */
 s7_pointer s7_make_function(s7_scheme *sc, const char *name, s7_function fnc,
                             s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+
 s7_pointer s7_make_safe_function(s7_scheme *sc, const char *name, s7_function fnc,
                                  s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
+
 s7_pointer s7_make_typed_function(s7_scheme *sc, const char *name, s7_function f,
 				  s7_int required_args, s7_int optional_args, bool rest_arg,
                                   const char *doc, s7_pointer signature);
+
 s7_pointer s7_make_typed_function_with_environment(s7_scheme *sc, const char *name, s7_function f,
 				  s7_int required_args, s7_int optional_args, bool rest_arg,
                                   const char *doc, s7_pointer signature, s7_pointer envir);
 
 s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fnc,
                                  const char *arglist, const char *doc);
+
 s7_pointer s7_make_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc,
                                  const char *arglist, const char *doc);
 
 bool s7_is_dilambda(s7_pointer obj);
+
 s7_pointer s7_dilambda(s7_scheme *sc,
 		       const char *name,
 		       s7_pointer (*getter)(s7_scheme *sc, s7_pointer args),
@@ -2576,6 +2592,7 @@ s7_pointer s7_dilambda(s7_scheme *sc,
 		       s7_pointer (*setter)(s7_scheme *sc, s7_pointer args),
 		       s7_int set_req_args, s7_int set_opt_args,
 		       const char *documentation);
+
 s7_pointer s7_typed_dilambda(s7_scheme *sc,
 		       const char *name,
 		       s7_pointer (*getter)(s7_scheme *sc, s7_pointer args),
@@ -2584,6 +2601,7 @@ s7_pointer s7_typed_dilambda(s7_scheme *sc,
 		       s7_int set_req_args, s7_int set_opt_args,
 		       const char *documentation,
  		       s7_pointer get_sig, s7_pointer set_sig);
+
 s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer envir,
 		       const char *name,
 		       s7_pointer (*getter)(s7_scheme *sc, s7_pointer args),
