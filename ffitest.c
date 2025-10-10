@@ -1759,6 +1759,7 @@ int main(int argc, char **argv)
     s7_pointer let = s7_inlet(sc, s7_list(sc, 1, s7_cons(sc, s7_make_symbol(sc, "x"), s7_make_integer(sc, 123))));
     s7_pointer sig = s7_make_signature(sc, 3, s7_make_symbol(sc, "integer?"), s7_make_symbol(sc, "let?"), s7_make_symbol(sc, "integer?"));
     s7_pointer incr_x = s7_defun(sc, "incr-x", g_incr_x, 2, 0, false, "incr-x doc", sig, let, s7_safe);
+    s7_int gc1 = s7_gc_protect(sc, let); /* sig and incr_x are already GC protected */
     p = g_incr_x(sc, s7_cons(sc, let, s7_cons(sc, s7_make_integer(sc, 32), s7_nil(sc))));
     if (s7_integer(p) != 123 + 32)
       {fprintf(stderr, "%d: x is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
@@ -1773,6 +1774,7 @@ int main(int argc, char **argv)
     p = s7_signature(sc, incr_x);
     if ((!s7_is_pair(p)) || (s7_list_length(sc, p) != 3))
       {fprintf(stderr, "%d: incr-x signature is %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    s7_gc_unprotect_at(sc, gc1);
   }
 
   s7_define_function_star(sc, "plus1", plus1, "a b c", "an example of define* from C");

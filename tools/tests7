@@ -68,7 +68,7 @@ g++ -o repl repl.c -g3 -Wall s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dy
 repl s7test.scm
 
 echo ' '
-echo '-------- with-gmp precision --------'
+echo '-------- with-gmp precision=512 --------'
 echo ' '
 gcc s7.c -c -I. -g3 -DWITH_GMP=1 -DDEFAULT_BIGNUM_PRECISION=512 -Wall -ldl -lm -Wl,-export-dynamic
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dynamic
@@ -170,14 +170,14 @@ gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 gcc -o nrepl s7.c -O2 -I. -Wl,-export-dynamic -lm -ldl -DWITH_MAIN -DWITH_NOTCURSES -lnotcurses-core
 
 echo ' '
-echo '-------- have-overflow-checks --------'
+echo '-------- have-overflow-checks=0 --------'
 echo ' '
 gcc s7.c -c -I. -DHAVE_OVERFLOW_CHECKS=0 -g3 -Wall -ldl -lm -Wl,-export-dynamic
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 repl s7test.scm
 
 echo ' '
-echo '-------- disable-autoload and system-extras --------'
+echo '-------- disable-autoload=1 and system-extras=0 --------'
 echo ' '
 gcc s7.c -c -I. -DDISABLE_AUTOLOAD=1 -DWITH_SYSTEM_EXTRAS=0 -g3 -Wall -ldl -lm -Wl,-export-dynamic
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic

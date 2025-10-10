@@ -893,10 +893,10 @@ typedef struct s7_cell {
       } setv;
     } vector;
 
-    struct {                        /* stacks (internal) struct must match vector above for length/objects */
-      s7_int length;
+    struct {                        /* stacks (internal) struct must match vector above for length/objects/block */
+      s7_int length;                /* unused via stk, but punned to vector so not actually unused */
       s7_pointer *objects;
-      block_t *block;
+      block_t *block;               /* same as length */
       s7_int top, flags;
     } stk;
 
@@ -47934,11 +47934,6 @@ static c_proc_t *alloc_semipermanent_function(s7_scheme *sc)
 
 static s7_pointer fallback_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr) {return(func);}
 
-/* TODO: doc s7_defun
- * PERHAPS: setter is currently not exported: c_function_set_setter
- * PERHAPS: s7_safety_t s7_function_safety(sc, func)
- */
-
 s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymous func, return value not symbol */
 		    s7_function f,
 		    s7_int required_args, s7_int optional_args, bool rest_arg,
@@ -69253,7 +69248,7 @@ static bool opt_cell_case(s7_scheme *sc, s7_pointer expr)
 static s7_pointer opt_let_temporarily(opt_info *o)
 {
   opt_info *new_o1 = q_let_temp_new_value(o).o1;
-  s7_int i, len;
+  s7_int len;
   s7_pointer result;
   s7_scheme *sc = o->sc;
 
@@ -69265,6 +69260,7 @@ static s7_pointer opt_let_temporarily(opt_info *o)
   slot_set_value(q_arg1(o).p, q_call(new_o1).fp(new_o1)); /* set new value */
   len = q_arg2(o).i - 1;
   {
+    s7_int i;
     opt_info *o1;
     for (i = 0; i < len; i++)
       {
@@ -77293,7 +77289,6 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  /* in the name binders, we first have to check that "func" actually is the same thing as the caller's func */
 	case OP_LET: case OP_LET_STAR: case OP_LETREC: case OP_LETREC_STAR:
 	  {
-	    bool follow = false;
 	    s7_pointer let_name, vars = cadr(form), body = cddr(form);
 	    if (is_symbol(vars))
 	      {
@@ -77306,36 +77301,37 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		  add_symbol_to_small_symbol_set(sc, func);
 	      }
 	    else let_name = func;
-
-	    for (s7_pointer sp = NULL; is_pair(vars); vars = cdr(vars))
-	      {
-		const s7_pointer let_var = car(vars);
-		s7_pointer var_name;
-		if ((!is_pair(let_var)) ||
-		    (!is_pair(cdr(let_var))))
-		  return(unsafe_body);
-		var_name = car(let_var);
-		if ((!is_symbol(var_name)) ||
-		    (var_name == let_name) || /* let var shadows caller */
-		    (var_name == func))
-		  return(unsafe_body);
-		add_symbol_to_small_symbol_set(sc, var_name);
-
-		if (is_pair(cadr(let_var)))
-		  {
-		    result = min_body(result, form_is_safe(sc, let_name, cadr(let_var), false));
-		    if (result == unsafe_body) return(unsafe_body);
-		  }
-		follow = (!follow);
-		if (follow)
-		  {
-		    if (!sp)
-		      sp = vars;
-		    else
-		      {
-			sp = cdr(sp);
-			if (vars == sp) return(unsafe_body);
-		      }}}
+	    {
+	      bool follow = false;
+	      for (s7_pointer sp = NULL; is_pair(vars); vars = cdr(vars))
+		{
+		  const s7_pointer let_var = car(vars);
+		  s7_pointer var_name;
+		  if ((!is_pair(let_var)) ||
+		      (!is_pair(cdr(let_var))))
+		    return(unsafe_body);
+		  var_name = car(let_var);
+		  if ((!is_symbol(var_name)) ||
+		      (var_name == let_name) || /* let var shadows caller */
+		      (var_name == func))
+		    return(unsafe_body);
+		  add_symbol_to_small_symbol_set(sc, var_name);
+		  
+		  if (is_pair(cadr(let_var)))
+		    {
+		      result = min_body(result, form_is_safe(sc, let_name, cadr(let_var), false));
+		      if (result == unsafe_body) return(unsafe_body);
+		    }
+		  follow = (!follow);
+		  if (follow)
+		    {
+		      if (!sp)
+			sp = vars;
+		      else
+			{
+			  sp = cdr(sp);
+			  if (vars == sp) return(unsafe_body);
+			}}}}
 	    return(min_body(result, body_is_safe(sc, let_name, body, (let_name != func) || at_end)));
 	  }
 
@@ -94020,16 +94016,10 @@ static s7_pointer read_expression(s7_scheme *sc)
 	  return(sc->value);
 
 	case token_sharp_const:
-#if 1
 	  {
 	    s7_pointer val = port_read_sharp(current_input_port(sc))(sc, current_input_port(sc));
 	    if (val == sc->no_value)
 	      {
-#if 0
-		fprintf(stderr, "%s[%d]: port_read_sharp -> #<no-value>, args: %s, code: %s, op: %s\n",
-			__func__, __LINE__, display(sc->args), display(sc->code), op_names[stack_top_op(sc)]);
-		fprintf(stderr, "%s[%d]: tok: %d, val: %s\n", __func__, __LINE__, sc->tok, display(val));
-#endif
 		if (sc->tok == token_right_paren)
 		  return(val);
 		sc->tok = token(sc);
@@ -94037,9 +94027,6 @@ static s7_pointer read_expression(s7_scheme *sc)
 	      }
 	    return(val);
 	  }
-#else
-	  return(port_read_sharp(current_input_port(sc))(sc, current_input_port(sc)));
-#endif
 
 	case token_dot:                                        /* (catch #t (lambda () (+ 1 . . )) (lambda args 'hiho)) */
 	  back_up_stack(sc);
@@ -101350,7 +101337,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->dynamic_unwind_symbol =        semisafe_defun("dynamic-unwind", dynamic_unwind,   2, 1, false);
   sc->catch_symbol =                 semisafe_defun("catch",	catch,			3, 0, false);
   sc->throw_symbol =                 semisafe_defun("throw",	throw,			1, 0, true); /* was unsafe 29-Mar-25 (also error) */
-  sc->error_symbol =                 semisafe_defun("error",	error,			1, 0, true); /* was 0,0 -- 1-Aug-22 */
+  sc->error_symbol =                 semisafe_defun("error",	error,			1, 0, true);
   /* unsafe example: catch if macro as error handler, (define-macro (m . args) `(apply ,(car args) ',(cadr args))) (catch #t (lambda () (error abs -1)) m) */
   sc->stacktrace_symbol =            defun("stacktrace",	stacktrace,		0, 5, false);
 
@@ -102534,13 +102521,7 @@ int main(int argc, char **argv)
  * ----------------------------------------------
  *
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
- * [do_tree again -- instrumented...]
- * restart t725 [10/11 ok]
- * see v-tests7-results 6684 lines
- *  also pure-s7 is like !with-r7rs. number->string gmp.
- *  56148: (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) (list (inlet 'xx 1) (inlet 'xx 123))) got #f but expected #t
- *  11547: (vector-ref (make-vector 1 arg) 0) got #<goto::goto> but expected #<goto goto> (etc)
- *  25724: (object->string -1610702600646419273/8418020736531566172) got "-1610702600646419273/8418020736531566172" but expected "#<bignum: 20057446674355970889/10028723337177985444>"
+ * doc s7_defun, maybe s7_defun_star
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

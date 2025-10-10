@@ -2529,6 +2529,7 @@ s7_pointer s7_defun(s7_scheme *sc, const char *name, s7_function fnc,
                     s7_int required_args, s7_int optional_args, bool rest_arg,
 		    const char *doc, s7_pointer signature, s7_pointer let, s7_safety_t type);
 
+/* the rest of these s7_define|make_*_function are simply calling s7_defun */
 s7_pointer s7_define_function(s7_scheme *sc, const char *name, s7_function fnc,
                               s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc);
 
