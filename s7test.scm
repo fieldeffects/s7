@@ -50885,6 +50885,30 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (list? (f2)) #t)   ; same
   )
 
+(let ((x 0.0))
+  (test (setter 'x) #f)
+  (let ((x 1))
+    (set! (setter 'x) integer?)
+    (test (set! x 2) 2)
+    (test (set! x 3.14) 'error)
+    (test x 2))
+  (test x 0.0)
+  (set! x 2/3)
+  (test x 2/3)
+  (test (setter 'x) #f)
+  (let ((x 3))
+    (set! (setter 'x) (lambda (s v e)
+			(if (setter s (outlet e))
+			    3.14
+			    1+i)))
+    (set! x 32)
+    (test x 1+i)
+    (let ((x 4))
+      (test (set! x 12) 12)
+      (test x 12)))
+  (set! x 32)
+  (test x 32))
+
 ;; -------- set! + setter + values --------
 
 (define a2 0)

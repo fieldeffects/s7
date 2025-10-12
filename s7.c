@@ -10467,14 +10467,14 @@ s7_pointer s7_sublet(s7_scheme *sc, s7_pointer let, s7_pointer bindings) {return
 
 static s7_pointer g_sublet(s7_scheme *sc, s7_pointer args)
 {
-  #define H_sublet "(sublet lt ...) makes a new let (an environment) within the environment 'lt', initializing it with the bindings"
+  #define H_sublet "(sublet let ...) makes a new let (an environment) within the environment 'let', initializing it with the bindings"
   #define Q_sublet Q_varlet
 
   s7_pointer let = car(args);
   if (!is_let(let))
     {
       s7_pointer new_let = find_let(sc, let);
-      if ((!is_let(new_let)) || (new_let == sc->rootlet))
+      if ((!is_let(new_let)) || (new_let == sc->rootlet))  /* not rootlet because find_let -> rootlet means c_object|pointer did not have a let?? */
 	find_let_error_nr(sc, sc->sublet_symbol, let, new_let, 1, args);
       let = new_let;
     }
@@ -27759,7 +27759,10 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
   const s7_pointer temp_str = car(sc->string_wrappers);
 #if S7_DEBUGGING
   if ((full_type(temp_str) & (~T_GC_MARK)) != (T_STRING | T_UNHEAP | T_SAFE_PROCEDURE))
-    fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str));
+    {
+      fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str));
+      if (sc->stop_at_error) abort();
+    }
   sc->string_wrapper_allocs++;
 #endif
   sc->string_wrappers = cdr(sc->string_wrappers);
@@ -32471,7 +32474,7 @@ s7_pointer s7_eval_c_string_with_environment(s7_scheme *sc, const char *str, s7_
   return(result);
 }
 
-s7_pointer s7_eval_c_string(s7_scheme *sc, const char *str) {return(s7_eval_c_string_with_environment(sc, str, sc->nil));}
+s7_pointer s7_eval_c_string(s7_scheme *sc, const char *str) {return(s7_eval_c_string_with_environment(sc, str, sc->rootlet));} /* was sc->nil, 11-Oct-25 */
 
 static s7_pointer g_eval_string(s7_scheme *sc, s7_pointer args)
 {
@@ -55969,7 +55972,16 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let)
     {
       push_stack_direct(sc, OP_EVAL_DONE);
       sc->code = code;
-      set_curlet(sc, (is_let(let)) ? let : sc->rootlet);
+#if DISABLE_DEPRECATED
+      if (!is_let(let))
+	{
+	  s7_warn(sc, 256, "%s's second argument is not a let: %s\n", __func__, display(let));
+	  abort();
+	}
+      set_curlet(sc, let);
+#else
+      set_curlet(sc, (is_let(let)) ? let : sc->rootlet); /* ?? this means anything other than a let is rootlet */
+#endif
       eval(sc, OP_EVAL);
     }
   restore_jump_info(sc);
@@ -55988,7 +56000,16 @@ s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer let,
       sc->s7_call_file = file;
       sc->s7_call_line = line;
     }
+#if DISABLE_DEPRECATED
+  if (!is_let(let))
+    {
+      s7_warn(sc, 256, "%s's second argument is not a let: %s\n", __func__, display(let));
+      abort();
+    }
+  result = s7_eval(sc, code, let);
+#else
   result = s7_eval(sc, code, (let == sc->nil) ? sc->rootlet : let);
+#endif
   if (caller)
     {
       sc->s7_call_name = NULL;
@@ -56044,22 +56065,22 @@ pass (rootlet):\n\
 s7_pointer s7_call(s7_scheme *sc, s7_pointer func, s7_pointer args)
 {
   if (is_c_function(func))
-    return(c_function_call(func)(sc, args));         /* no check for wrong-number-of-args -- is that reasonable? maybe use apply_c_function(sc, func, args) */
+    return(c_function_call(func)(sc, args));  /* no check for wrong-number-of-args -- is that reasonable? maybe use apply_c_function(sc, func, args) */
   {
     declare_jump_info();
     TRACK(sc);
     set_current_code(sc, history_cons(sc, func, args));
     if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "%s: %s %s\n", __func__, display_truncated(func), display_truncated(args)));
 
-    sc->temp4 = T_App(func);                           /* this is feeble GC protection */
-    sc->temp2 = T_Lst(args);                           /* only use of temp2 */
+    sc->temp4 = T_App(func);                  /* this is feeble GC protection */
+    sc->temp2 = T_Lst(args);                  /* only use of temp2 */
     store_jump_info(sc);
     set_jump_info(sc, s7_call_set_jump);
     if (jump_loc != no_jump)
       {
 	if (jump_loc != error_jump)
 	  eval(sc, sc->cur_op);
-	if ((jump_loc == catch_jump) &&                /* we're returning (back to eval) from an error in catch */
+	if ((jump_loc == catch_jump) &&       /* we're returning (back to eval) from an error in catch */
 	    (sc->stack_end == sc->stack_start))
 	  push_stack_op(sc, OP_ERROR_QUIT);
       }
@@ -56067,7 +56088,7 @@ s7_pointer s7_call(s7_scheme *sc, s7_pointer func, s7_pointer args)
       {
 	if (sc->safety > no_safety)
 	  check_list_validity(sc, __func__, args);
-	push_stack_direct(sc, OP_EVAL_DONE); /* this saves the current evaluation and will eventually finish this (possibly) nested call */
+	push_stack_direct(sc, OP_EVAL_DONE);  /* this saves the current evaluation and will eventually finish this (possibly) nested call */
 	sc->code = func;
 	sc->args = (needs_copied_args(func)) ? copy_proper_list(sc, args) : args;
 	eval(sc, OP_APPLY);
