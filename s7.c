@@ -5090,11 +5090,21 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	     type_name(sc, obj, no_article), typ,
 	     optimize_op_unchecked(obj), (optimize_op_unchecked(obj) < NUM_OPS) ? op_names[optimize_op_unchecked(obj)] : "", full_typ,
 	     str);
+    /* snprintf returns the number of bytes that would have been written: (display (c-pointer 123123123 (symbol (make-string 130 #\a)))) */
     return(buf);
   }
 }
 
-/* snprintf returns the number of bytes that would have been written: (display (c-pointer 123123123 (symbol (make-string 130 #\a)))) */
+void s7_decode_type(s7_pointer p, s7_uint new_type) /* just pass any valid s7_pointer! This is for GC debugging (in gdb primarily). */
+{
+  s7_uint old_type = p->tf.u64_type;
+  char *str;
+  p->tf.u64_type = new_type;
+  str = describe_type_bits(cur_sc, p);
+  p->tf.u64_type = old_type;
+  fprintf(stderr, "%s\n", str);
+  free(str);
+}
 
 static bool never_unheaped[NUM_TYPES];
 static void init_never_unheaped(void)
@@ -30316,7 +30326,7 @@ static int32_t terminated_string_read_white_space(s7_scheme *sc, s7_pointer port
 
 
 /* -------- name readers -------- */
-#define BASE_10 10
+#define base_10 10
 
 static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer port, bool atom_case)
 {
@@ -30346,7 +30356,7 @@ static s7_pointer file_read_name_or_sharp(s7_scheme *sc, s7_pointer port, bool a
       sc->strbuf[i - 1] = '\0';
     }
   if (atom_case)
-    return(make_atom(sc, sc->strbuf, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
+    return(make_atom(sc, sc->strbuf, base_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
   return(make_sharp_constant(sc, sc->strbuf, WITH_OVERFLOW_ERROR, port, true));
 }
 
@@ -30381,7 +30391,7 @@ static s7_pointer string_read_name_no_free(s7_scheme *sc, s7_pointer port)
 	resize_strbuf(sc, k + 1);
       memcpy((void *)(sc->strbuf), (void *)orig_str, k);
       sc->strbuf[k] = '\0';
-      return(make_atom(sc, sc->strbuf, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
+      return(make_atom(sc, sc->strbuf, base_10, SYMBOL_OK, WITH_OVERFLOW_ERROR));
     }
   {
     s7_pointer result = sc->singletons[(uint8_t)(sc->strbuf[0])];
@@ -30446,7 +30456,7 @@ static s7_pointer string_read_name(s7_scheme *sc, s7_pointer port)
 	return(inline_make_symbol(sc, (const char *)orig_str, k));
       endc = *str;
       *str = 0; /* temp end for make_atom */
-      result = make_atom(sc, (char *)orig_str, BASE_10, SYMBOL_OK, WITH_OVERFLOW_ERROR);
+      result = make_atom(sc, (char *)orig_str, base_10, SYMBOL_OK, WITH_OVERFLOW_ERROR);
       *str = endc;
       return(result);
     }
@@ -36415,7 +36425,7 @@ static void number_to_port(s7_scheme *sc, s7_pointer num, s7_pointer port, use_w
 static void big_number_to_port(s7_scheme *sc, s7_pointer num, s7_pointer port, use_write_t use_write, shared_info_t *unused_ci)
 {
   s7_int nlen = 0;
-  block_t *str = big_number_to_string_with_radix(sc, num, BASE_10, 0, &nlen, use_write);
+  block_t *str = big_number_to_string_with_radix(sc, num, base_10, 0, &nlen, use_write);
   port_write_string(port)(sc, (char *)block_data(str), nlen, port);
   liberate(sc, str);
 }
@@ -67775,12 +67785,12 @@ static bool p_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 	  sc->pc = start;
 	}
 
-      #define P_IMPLICIT_CALL_O1 4
-      if (len < (num_vunions - P_IMPLICIT_CALL_O1))  /* mimic p_call_any_ok */
+      #define p_implicit_call_o1 4
+      if (len < (num_vunions - p_implicit_call_o1))  /* mimic p_call_any_ok */
 	{
 	  s7_pointer p = expr;
 	  q_arg1(opc).i = len;
-	  for (int32_t pctr = (P_IMPLICIT_CALL_O1 - 1); is_pair(p); pctr++, p = cdr(p))
+	  for (int32_t pctr = (p_implicit_call_o1 - 1); is_pair(p); pctr++, p = cdr(p))
 	    {
 	      q_p_call_arg(opc, pctr).o1 = sc->opts[sc->pc];
 	      if (!cell_optimize(sc, p))
@@ -85094,10 +85104,6 @@ static bool do_vector_has_definer(s7_pointer vec)
   return(false);
 }
 
-#if CYCLE_DEBUGGING
-  static char *base = NULL, *min_char = NULL;
-#endif
-
 static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 {
   /* we can't be very fancy here because quote gloms up everything: (cond '(define x 0) ...) etc, and the tree here can
@@ -85105,23 +85111,6 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
    * but what about ((f...)...) where (f...) returns a macro that defines something? Or (for-each or ...) where for-each and or might be
    * obfuscated and the args might contain a definer?
    */
-#if CYCLE_DEBUGGING
-  char x;
-  if (!base) base = &x;
-  else
-    {
-      if (&x > base) base = &x;
-      else
-	{
-	  if ((!min_char) || (&x < min_char))
-	    {
-	      min_char = &x;
-	      if ((base - min_char) > 10000)
-		{
-		  fprintf(stderr, "infinite recursion? %s\n", display(tree));
-		  abort();
-		}}}}
-#endif
   s7_int i = 0;
   for (s7_pointer p = tree; is_pair(p); p = cdr(p), i++)
     {
@@ -85142,6 +85131,10 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
       else
 	if (is_pair(pp))
 	  {
+	    /* in some context (from t725 with (*s7* 'safety) set to 1)
+	     *   (do ((i 0 (+ i 1))) ((= i 1)) (with-immutable (i) (values (copy (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)) '((1) (vector 1))))))
+	     * can get into an infinite loop 6 calls deep in do_tree_has_definer.  So set safety to 2!  I don't think I promise to catch circular function bodies.
+	     */
 	    if (do_tree_has_definer(sc, pp))
 	      return(true);
 	  }
@@ -95087,7 +95080,6 @@ static bool op_unknown_na(s7_scheme *sc) /* we assume in eval that this always r
     default: break;
     }
   /* closure happens if wrong-number-of-args passed -- probably no need for op_s_na */
-  /* PERHAPS: vector */
   return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
 }
 
@@ -95302,19 +95294,19 @@ static bool closure_star_is_fine_1(s7_scheme *sc, s7_pointer code, uint16_t type
 }
 
 /* closure_is_fine: */
-#define FINE_UNSAFE_CLOSURE      (T_CLOSURE)
-#define FINE_SAFE_CLOSURE        (T_CLOSURE      | T_SAFE_CLOSURE)
+#define fine_unsafe_closure      (T_CLOSURE)
+#define fine_safe_closure        (T_CLOSURE      | T_SAFE_CLOSURE)
 
 /* closure_star_is_fine: */
-#define FINE_UNSAFE_CLOSURE_STAR (T_CLOSURE_STAR)
-#define FINE_SAFE_CLOSURE_STAR   (T_CLOSURE_STAR | T_SAFE_CLOSURE)
+#define fine_unsafe_closure_star (T_CLOSURE_STAR)
+#define fine_safe_closure_star   (T_CLOSURE_STAR | T_SAFE_CLOSURE)
 
 /* closure_is_ok: */
-#define OK_UNSAFE_CLOSURE_P      (T_CLOSURE                       | T_ONE_FORM)
-#define OK_SAFE_CLOSURE_P        (T_CLOSURE      | T_SAFE_CLOSURE | T_ONE_FORM)
-#define OK_UNSAFE_CLOSURE_M      (T_CLOSURE                       | T_MULTIFORM)
-#define OK_SAFE_CLOSURE_M        (T_CLOSURE      | T_SAFE_CLOSURE | T_MULTIFORM)
-#define OK_SAFE_CLOSURE_A        (T_CLOSURE      | T_SAFE_CLOSURE | T_ONE_FORM_FX_ARG)
+#define ok_unsafe_closure_p      (T_CLOSURE                       | T_ONE_FORM)
+#define ok_safe_closure_p        (T_CLOSURE      | T_SAFE_CLOSURE | T_ONE_FORM)
+#define ok_unsafe_closure_m      (T_CLOSURE                       | T_MULTIFORM)
+#define ok_safe_closure_m        (T_CLOSURE      | T_SAFE_CLOSURE | T_MULTIFORM)
+#define ok_safe_closure_a        (T_CLOSURE      | T_SAFE_CLOSURE | T_ONE_FORM_FX_ARG)
 /* since T_HAS_METHODS is on if there might be methods, this can protect us from that case */
 
 static no_return void eval_apply_error_nr(s7_scheme *sc)
@@ -95739,37 +95731,37 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_SAFE_C_STAR_NA: op_safe_c_star_na(sc); continue;
 
 
-	case OP_THUNK: if (!closure_is_ok(sc, sc->code, FINE_UNSAFE_CLOSURE, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_THUNK: if (!closure_is_ok(sc, sc->code, fine_unsafe_closure, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
 	case HOP_THUNK: op_thunk(sc); goto EVAL;
 
-	case OP_THUNK_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_THUNK_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
 	case HOP_THUNK_O: op_thunk_o(sc); goto EVAL;
 
-	case OP_SAFE_THUNK: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_SAFE_THUNK: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
 	case HOP_SAFE_THUNK: op_safe_thunk(sc); goto EVAL;
 
-	case OP_THUNK_ANY: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 1)) break; /* symbol as arglist */
+	case OP_THUNK_ANY: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 1)) break; /* symbol as arglist */
 	case HOP_THUNK_ANY: op_thunk_any(sc); goto BEGIN;
 
-	case OP_SAFE_THUNK_ANY: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 1)) break; /* symbol as arglist */
+	case OP_SAFE_THUNK_ANY: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 1)) break; /* symbol as arglist */
 	case HOP_SAFE_THUNK_ANY: op_safe_thunk_any(sc); goto EVAL;
 
-	case OP_SAFE_THUNK_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_SAFE_THUNK_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
 	case HOP_SAFE_THUNK_A: sc->value = op_safe_thunk_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_S: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_CLOSURE_S: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_CLOSURE_S: op_closure_s(sc); goto EVAL;
 
-	case OP_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_CLOSURE_S_O: op_closure_s_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_S: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_S: op_safe_closure_s(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, ok_safe_closure_p, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_S_O: op_safe_closure_s_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_S_A: sc->value = op_safe_closure_s_a(sc, sc->code); continue;
 
 	case OP_SAFE_CLOSURE_S_TO_S: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto EVAL; continue;}
@@ -95781,179 +95773,179 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_CLOSURE_A_TO_SC: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_A_TO_SC: sc->value = fx_proc(sc->code)(sc, sc->code); continue;
 
-	case OP_CLOSURE_P: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 1))  {op_unknown_np(sc); goto EVAL;}
+	case OP_CLOSURE_P: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 1))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_CLOSURE_P: op_closure_p(sc); goto EVAL;
 	case OP_CLOSURE_P_1: op_closure_p_1(sc); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_P:   if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 1))  {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_P:   if (!closure_is_fine(sc, sc->code, fine_safe_closure, 1))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_P:  op_safe_closure_p(sc);   goto EVAL;
 	case OP_SAFE_CLOSURE_P_1: op_safe_closure_p_1(sc); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_P_A:   if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 1))  {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_P_A:   if (!closure_is_fine(sc, sc->code, fine_safe_closure, 1))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_P_A:  op_safe_closure_p_a(sc);   goto EVAL;
 	case OP_SAFE_CLOSURE_P_A_1: op_safe_closure_p_a_1(sc); continue;
 
-	case OP_CLOSURE_A: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_M, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_CLOSURE_A: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_m, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_CLOSURE_A: inline_op_closure_a(sc); push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(sc->code))); sc->code = car(sc->code); goto EVAL;
 
-	case OP_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_CLOSURE_A_O: inline_op_closure_a(sc); sc->code = car(sc->code); goto EVAL;
 
-	case OP_SAFE_CLOSURE_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_M, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_m, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_A: op_safe_closure_a(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, ok_safe_closure_p, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_A_O: op_safe_closure_a_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_A_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_A_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_A_A: sc->value = op_safe_closure_a_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 2)) {op_unknown_np(sc); goto EVAL;}
+	case OP_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 2)) {op_unknown_np(sc); goto EVAL;}
 	case HOP_CLOSURE_AP: op_closure_ap(sc); goto EVAL;
 	case OP_CLOSURE_AP_1: op_closure_ap_1(sc); goto BEGIN;
 
-	case OP_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 2)) {op_unknown_np(sc); goto EVAL;}
+	case OP_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 2)) {op_unknown_np(sc); goto EVAL;}
 	case HOP_CLOSURE_PA: op_closure_pa(sc); goto EVAL;
 	case OP_CLOSURE_PA_1: op_closure_pa_1(sc); goto BEGIN;
 
-	case OP_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 2))  {op_unknown_np(sc); goto EVAL;}
+	case OP_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 2))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_CLOSURE_PP: op_closure_pp(sc); goto EVAL;
 	case OP_CLOSURE_PP_1: op_closure_pp_1(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 2)) {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 2)) {op_unknown_np(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_AP: op_safe_closure_ap(sc); goto EVAL;
 	case OP_SAFE_CLOSURE_AP_1: op_safe_closure_ap_1(sc); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 2)) {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 2)) {op_unknown_np(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_PA: op_safe_closure_pa(sc); goto EVAL;
 	case OP_SAFE_CLOSURE_PA_1: op_safe_closure_pa_1(sc); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 2))  {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 2))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_PP: op_safe_closure_pp(sc); goto EVAL;
 	case OP_SAFE_CLOSURE_PP_1: op_safe_closure_pp_1(sc); goto EVAL;
 
-	case OP_ANY_CLOSURE_3P:   if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_np(sc); goto EVAL;}
+	case OP_ANY_CLOSURE_3P:   if (!closure_is_fine(sc, sc->code, fine_safe_closure, 3)) {op_unknown_np(sc); goto EVAL;}
 	case HOP_ANY_CLOSURE_3P:  op_any_closure_3p(sc); goto EVAL;
 	case OP_ANY_CLOSURE_3P_1: if (!op_any_closure_3p_1(sc)) goto EVAL; goto BEGIN;
 	case OP_ANY_CLOSURE_3P_2: if (!op_any_closure_3p_2(sc)) goto EVAL; goto BEGIN;
 	case OP_ANY_CLOSURE_3P_3: op_any_closure_3p_3(sc); goto BEGIN;
 
-	case OP_ANY_CLOSURE_4P:   if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 4))  {op_unknown_np(sc); goto EVAL;}
+	case OP_ANY_CLOSURE_4P:   if (!closure_is_fine(sc, sc->code, fine_safe_closure, 4))  {op_unknown_np(sc); goto EVAL;}
 	case HOP_ANY_CLOSURE_4P:  op_any_closure_4p(sc); goto EVAL;
 	case OP_ANY_CLOSURE_4P_1: if (!op_any_closure_4p_1(sc)) goto EVAL; goto BEGIN;
 	case OP_ANY_CLOSURE_4P_2: if (!op_any_closure_4p_2(sc)) goto EVAL; goto BEGIN;
 	case OP_ANY_CLOSURE_4P_3: if (!op_any_closure_4p_3(sc)) goto EVAL; goto BEGIN;
 	case OP_ANY_CLOSURE_4P_4: op_any_closure_4p_4(sc); goto BEGIN;
 
-	case OP_CLOSURE_FA: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 2)) break;
+	case OP_CLOSURE_FA: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 2)) break;
 	case HOP_CLOSURE_FA: op_closure_fa(sc); goto EVAL;
 
-	case OP_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_M, 2)) {op_unknown_gg(sc); goto EVAL;} /* op_unknown_gg always returns true */
+	case OP_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_m, 2)) {op_unknown_gg(sc); goto EVAL;} /* op_unknown_gg always returns true */
 	case HOP_CLOSURE_SS: op_closure_ss(sc); goto EVAL;
 
-	case OP_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_CLOSURE_SS_O: op_closure_ss_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_M, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, ok_safe_closure_m, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SS: op_safe_closure_ss(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, ok_safe_closure_p, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SS_O: op_safe_closure_ss_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SS_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SS_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SS_A: sc->value = op_safe_closure_ss_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_3S: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_3S: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_3S: op_closure_3s(sc); goto EVAL; /* "fine" here means changing func (as arg) does not constantly call op_unknown_ns */
 
-	case OP_CLOSURE_3S_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 3)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_3S_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 3)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_3S_O: op_closure_3s_o(sc); goto EVAL;
 
-	case OP_CLOSURE_4S: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 4)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_4S: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 4)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_4S: op_closure_4s(sc); goto EVAL;
 
-	case OP_CLOSURE_4S_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 4)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_4S_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 4)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_4S_O: op_closure_4s_o(sc); goto EVAL;
 
-	case OP_CLOSURE_5S: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 5)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_5S: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 5)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_5S: op_closure_5s(sc); goto EVAL;
 
-	case OP_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_M, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_m, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_CLOSURE_SC: op_closure_sc(sc); goto EVAL;
 
-	case OP_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_CLOSURE_SC_O: op_closure_sc_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_M, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, ok_safe_closure_m, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SC: op_safe_closure_sc(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, ok_safe_closure_p, 2)) {op_unknown_gg(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SC_O: op_safe_closure_sc_o(sc); goto EVAL;
 
-	case OP_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_M, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_m, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_CLOSURE_AA: op_closure_aa(sc); goto EVAL;
 
-	case OP_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, OK_UNSAFE_CLOSURE_P, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, ok_unsafe_closure_p, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_CLOSURE_AA_O: inline_op_closure_aa_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_M, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, ok_safe_closure_m, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_AA: op_safe_closure_aa(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_P, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, ok_safe_closure_p, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_AA_O: op_safe_closure_aa_o(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_AA_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AA_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_AA_A: sc->value = fx_safe_closure_aa_a(sc, sc->code); continue;
 
-	case OP_SAFE_CLOSURE_SSA: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;} /* op_unknown_na always return true */
+	case OP_SAFE_CLOSURE_SSA: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 3)) {op_unknown_na(sc); goto EVAL;} /* op_unknown_na always return true */
 	case HOP_SAFE_CLOSURE_SSA: op_safe_closure_ssa(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_SAA: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SAA: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_SAA: op_safe_closure_saa(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_AGG: if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AGG: if (!closure_is_fine(sc, sc->code, fine_safe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_AGG: op_safe_closure_agg(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_3A: if (!closure_is_ok(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_3A: if (!closure_is_ok(sc, sc->code, fine_safe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_3A: op_safe_closure_3a(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, fine_safe_closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_NS: op_safe_closure_ns(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_NA:  if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_NA:  if (!closure_is_fine(sc, sc->code, fine_safe_closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_NA: op_safe_closure_na(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_3S:  if (!closure_is_fine(sc, sc->code, FINE_SAFE_CLOSURE, 3)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_3S:  if (!closure_is_fine(sc, sc->code, fine_safe_closure, 3)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_3S: op_safe_closure_3s(sc); goto EVAL;
 
-	case OP_SAFE_CLOSURE_3S_A: if (!closure_is_ok(sc, sc->code, OK_SAFE_CLOSURE_A, 3)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_3S_A: if (!closure_is_ok(sc, sc->code, ok_safe_closure_a, 3)) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_3S_A: sc->value = op_safe_closure_3s_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
+	case OP_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
 	case HOP_CLOSURE_NS: op_closure_ns(sc); goto EVAL;
 
-	case OP_CLOSURE_ASS:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_ASS:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_ASS: op_closure_ass(sc); goto EVAL;
 
-	case OP_CLOSURE_AAS:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_AAS:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_AAS: op_closure_aas(sc); goto EVAL;
 
-	case OP_CLOSURE_SAA:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_SAA:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_SAA: op_closure_saa(sc); goto EVAL;
 
-	case OP_CLOSURE_ASA:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_ASA:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_ASA: op_closure_asa(sc); goto EVAL;
 
-	case OP_CLOSURE_SAS:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_SAS:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_SAS: op_closure_sas(sc); goto EVAL;
 
-	case OP_CLOSURE_3A:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_3A:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_3A: op_closure_3a(sc); goto EVAL;
 
- 	case OP_CLOSURE_4A:  if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, 4)) {op_unknown_na(sc); goto EVAL;}
+ 	case OP_CLOSURE_4A:  if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, 4)) {op_unknown_na(sc); goto EVAL;}
  	case HOP_CLOSURE_4A: op_closure_4a(sc); goto EVAL;
 
-	case OP_CLOSURE_NA: if (!closure_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
+	case OP_CLOSURE_NA: if (!closure_is_fine(sc, sc->code, fine_unsafe_closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_NA: op_closure_na(sc); goto EVAL;
 
 	case OP_ANY_CLOSURE_NP: if (!closure_np_is_ok(sc, sc->code)) {op_unknown_np(sc); goto EVAL;}
@@ -95973,47 +95965,47 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_ANY_CLOSURE_A_SYM: op_any_closure_a_sym(sc); goto BEGIN;
 
 
-	case OP_SAFE_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_STAR_A: op_safe_closure_star_a(sc, sc->code); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_A1: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_STAR_A1: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_STAR_A1: op_safe_closure_star_a1(sc, sc->code); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_STAR_KA: op_safe_closure_star_ka(sc, sc->code); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_AA: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_STAR_AA: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_STAR_AA: op_safe_closure_star_aa(sc, sc->code); goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_AA_O: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_STAR_AA_O: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_STAR_AA_O: op_safe_closure_star_aa(sc, sc->code); sc->code = car(sc->code); goto EVAL;
 
-	case OP_SAFE_CLOSURE_STAR_3A: if (!closure_star_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE_STAR, 3)) {op_unknown_na(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_STAR_3A: if (!closure_star_is_fine(sc, sc->code, fine_unsafe_closure_star, 3)) {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_STAR_3A: if (op_safe_closure_star_3a(sc, sc->code)) goto EVAL; goto BEGIN;
 
 	case OP_SAFE_CLOSURE_STAR_NA:
-	  if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
+	  if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
 	    {op_unknown_na(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_STAR_NA: if (op_safe_closure_star_na(sc, sc->code)) goto EVAL; goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_NA_0: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_STAR_NA_0: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_STAR_NA_0: if (op_safe_closure_star_na_0(sc, sc->code)) goto EVAL; goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_NA_1: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_STAR_NA_1: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_SAFE_CLOSURE_STAR_NA_1: if (op_safe_closure_star_na_1(sc, sc->code)) goto EVAL; goto BEGIN;
 
-	case OP_SAFE_CLOSURE_STAR_NA_2: if (!closure_star_is_fine(sc, sc->code, FINE_SAFE_CLOSURE_STAR, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_STAR_NA_2: if (!closure_star_is_fine(sc, sc->code, fine_safe_closure_star, 2)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_SAFE_CLOSURE_STAR_NA_2: if (op_safe_closure_star_na_2(sc, sc->code)) goto EVAL; goto BEGIN;
 
 
-	case OP_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE_STAR, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, fine_unsafe_closure_star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
 	case HOP_CLOSURE_STAR_A: op_closure_star_a(sc, sc->code); goto BEGIN;
 
-	case OP_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE_STAR, 1)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, fine_unsafe_closure_star, 1)) {op_unknown_aa(sc); goto EVAL;}
 	case HOP_CLOSURE_STAR_KA: op_closure_star_ka(sc, sc->code); goto BEGIN;
 
 	case OP_CLOSURE_STAR_NA:
-	  if (!closure_star_is_fine(sc, sc->code, FINE_UNSAFE_CLOSURE_STAR, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
+	  if (!closure_star_is_fine(sc, sc->code, fine_unsafe_closure_star, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
 	    {op_unknown_na(sc); goto EVAL;}
 	case HOP_CLOSURE_STAR_NA: if (op_closure_star_na(sc, sc->code)) goto EVAL; goto BEGIN;
 
@@ -99177,8 +99169,6 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 
 static void r7rs_init(s7_scheme *sc)
 {
-  s7_pointer cur_env = sc->curlet; /* or rootlet? */
-
   sc->access_symbol = make_symbol(sc, "access", 6);
   sc->unlink_symbol = make_symbol(sc, "unlink", 6);
   sc->time_symbol = make_symbol(sc, "time", 4);
@@ -99187,29 +99177,29 @@ static void r7rs_init(s7_scheme *sc)
   sc->uname_symbol = make_symbol(sc, "uname", 5);
 
 #ifdef CLOCK_REALTIME
-  s7_define(sc, cur_env, make_symbol(sc, "CLOCK_REALTIME", 14), make_integer(sc, (s7_int)CLOCK_REALTIME));
+  s7_define(sc, sc->curlet, make_symbol(sc, "CLOCK_REALTIME", 14), make_integer(sc, (s7_int)CLOCK_REALTIME));
 #endif
 #ifdef F_OK
-  s7_define(sc, cur_env, make_symbol(sc, "F_OK", 4), make_integer(sc, (s7_int)F_OK));
+  s7_define(sc, sc->curlet, make_symbol(sc, "F_OK", 4), make_integer(sc, (s7_int)F_OK));
 #endif
-  s7_define(sc, cur_env, sc->getenvs_symbol,
+  s7_define(sc, sc->curlet, sc->getenvs_symbol,
             s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist",
-						    s7_make_signature(sc, 1, sc->is_pair_symbol), cur_env));
-  s7_define(sc, cur_env, sc->clock_gettime_symbol,
+						    s7_make_signature(sc, 1, sc->is_pair_symbol), sc->curlet));
+  s7_define(sc, sc->curlet, sc->clock_gettime_symbol,
             s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", 
-						    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_integer_symbol), cur_env));
-  s7_define(sc, cur_env, sc->uname_symbol,
+						    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_integer_symbol), sc->curlet));
+  s7_define(sc, sc->curlet, sc->uname_symbol,
             s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname", 
-						    s7_make_signature(sc, 1, sc->is_pair_symbol), cur_env));
-  s7_define(sc, cur_env, sc->unlink_symbol,
+						    s7_make_signature(sc, 1, sc->is_pair_symbol), sc->curlet));
+  s7_define(sc, sc->curlet, sc->unlink_symbol,
             s7_make_typed_function_with_environment(sc, "unlink", g_unlink, 1, 0, false, "int unlink(char*)",
-						    s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_string_symbol), cur_env));
-  s7_define(sc, cur_env, sc->access_symbol,
+						    s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_string_symbol), sc->curlet));
+  s7_define(sc, sc->curlet, sc->access_symbol,
             s7_make_typed_function_with_environment(sc, "access", g_access, 2, 0, false, "int access(char* int)",
-						    s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_string_symbol, sc->is_integer_symbol), cur_env));
-  s7_define(sc, cur_env, sc->time_symbol,
+						    s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_string_symbol, sc->is_integer_symbol), sc->curlet));
+  s7_define(sc, sc->curlet, sc->time_symbol,
             s7_make_typed_function_with_environment(sc, "time", g_time, 1, 0, false, "int time(time_t*)",
-						    s7_make_signature(sc, 2, sc->is_integer_symbol, make_symbol(sc, "time_t*", 7)), cur_env));
+						    s7_make_signature(sc, 2, sc->is_integer_symbol, make_symbol(sc, "time_t*", 7)), sc->curlet));
   sc->r7rs_inited = true;
 }
 
@@ -102482,9 +102472,9 @@ int main(int argc, char **argv)
 #endif
 
 /* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   25.8
+ *             19.0   21.0   23.0   25.0   25.9
  * ----------------------------------------------
- * tpeak        148    114    105    109    110
+ * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    987   998
@@ -102494,20 +102484,20 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1913  1925
+ * s7test             1831   1829   1849   1913  1921
  * dup                3788   2239   2012   1989  2003 [bool_optimize]
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
  * tmat               3042   2578   2522   2624  2634
- * tload                     2404   2506   2675
+ * tload                     2404   2506   2675  2703 [s7_defun]
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3186
- * tobj               3970   3577   3434   3453
- * teq                4045   3486   3556   3564
+ * tobj               3970   3577   3434   3453  3460 [s7_defun]
+ * teq                4045   3486   3556   3556
  * tmac               4373   4193   4024   3948
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
@@ -102522,7 +102512,7 @@ int main(int argc, char **argv)
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
- * tset                      6260   6278   6284
+ * tset                      6260   6278   6284  6305
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
@@ -102537,12 +102527,13 @@ int main(int argc, char **argv)
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
  * calls              37.5   37.5   37.1   37.4  38.3
- * sg                        55.8   55.3   55.4  56.4
- * tbig              175.8  148.1  145.5  145.2 145.3
+ * sg                        55.8   55.3   55.4  56.3
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
- * doc s7_defun, maybe s7_defun_star
+ * doc s7_defun, maybe add s7_defun_star
+ * see caps
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
