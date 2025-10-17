@@ -149,6 +149,7 @@
 #ifndef SYMBOL_TABLE_SIZE
   #define SYMBOL_TABLE_SIZE 32749
 #endif
+#define Symbol_Table_Size SYMBOL_TABLE_SIZE
 /* names are hashed into the symbol table (a vector) and collisions are chained as lists.
  *   4129: tlet +530 [symbol_p_pp], thash +565 [make_symbol], max-bin: (3 5),  tlet: (258 3)
  *  16381: tlet +80  [symbol_p_pp], thash +80  [make_symbol], max-bin: (2 25), tlet: (85 1)
@@ -500,7 +501,7 @@ enum {T_FREE = 0,
       T_STACK, T_COUNTER, T_SLOT, T_C_POINTER, T_OUTPUT_PORT, T_INPUT_PORT, T_RANDOM_STATE, T_CONTINUATION, T_GOTO,
       T_CLOSURE, T_CLOSURE_STAR, T_MACRO, T_MACRO_STAR, T_BACRO, T_BACRO_STAR,
       T_C_MACRO, T_C_FUNCTION_STAR, T_C_FUNCTION, T_C_RST_NO_REQ_FUNCTION,
-      NUM_TYPES};
+      Num_Types};
 /* T_UNUSED, T_STACK, T_SLOT, T_DYNAMIC_WIND, T_CATCH, and T_COUNTER are internal */
 
 static const char *s7_type_names[] =
@@ -622,12 +623,12 @@ typedef struct {
   void (*output_function)(s7_scheme *sc, uint8_t c, s7_pointer port);
 } port_t;
 
-typedef enum {o_d_v, o_d_vd, o_d_vdd, o_d_vid, o_d_id, o_d_7pi, o_d_7pii, o_d_7piid,
-	      o_d_ip, o_d_pd, o_d_7p, o_d_7pid, o_d, o_d_d, o_d_dd, o_d_7dd, o_d_ddd, o_d_dddd,
-	      o_i_i, o_i_7i, o_i_ii, o_i_7ii, o_i_iii, o_i_7pi, o_i_7pii, o_i_7piii, o_d_p,
-	      o_b_p, o_b_7p, o_b_pp, o_b_7pp, o_b_pp_unchecked, o_b_pi, o_b_ii, o_b_7ii, o_b_dd,
-	      o_p, o_p_p, o_p_ii, o_p_d, o_p_dd, o_i_7d, o_i_7p, o_d_7d, o_p_pp, o_p_ppp, o_p_pi, o_p_pi_unchecked,
-	      o_p_ppi, o_p_i, o_p_pii, o_p_pip, o_p_pip_unchecked, o_p_piip, o_b_i, o_b_d} opt_func_t;
+typedef enum {Oft_d_v, Oft_d_vd, Oft_d_vdd, Oft_d_vid, Oft_d_id, Oft_d_7pi, Oft_d_7pii, Oft_d_7piid,
+	      Oft_d_ip, Oft_d_pd, Oft_d_7p, Oft_d_7pid, Oft_d, Oft_d_d, Oft_d_dd, Oft_d_7dd, Oft_d_ddd, Oft_d_dddd,
+	      Oft_i_i, Oft_i_7i, Oft_i_ii, Oft_i_7ii, Oft_i_iii, Oft_i_7pi, Oft_i_7pii, Oft_i_7piii, Oft_d_p,
+	      Oft_b_p, Oft_b_7p, Oft_b_pp, Oft_b_7pp, Oft_b_pp_unchecked, Oft_b_pi, Oft_b_ii, Oft_b_7ii, Oft_b_dd,
+	      Oft_p, Oft_p_p, Oft_p_ii, Oft_p_d, Oft_p_dd, Oft_i_7d, Oft_i_7p, Oft_d_7d, Oft_p_pp, Oft_p_ppp, Oft_p_pi, Oft_p_pi_unchecked,
+	      Oft_p_ppi, Oft_p_i, Oft_p_pii, Oft_p_pip, Oft_p_pip_unchecked, Oft_p_piip, Oft_b_i, Oft_b_d} opt_func_t;
 
 typedef struct opt_funcs_t {
   opt_func_t typ;
@@ -685,7 +686,7 @@ typedef struct {
 
 typedef s7_uint (*hash_map_t)(s7_scheme *sc, s7_pointer table, s7_pointer key);         /* hash-table object->location mapper */
 typedef hash_entry_t *(*hash_check_t)(s7_scheme *sc, s7_pointer table, s7_pointer key); /* hash-table object equality function */
-static hash_map_t default_hash_map[NUM_TYPES];
+static hash_map_t default_hash_map[Num_Types];
 
 typedef s7_int (*s7_i_7pi_t)(s7_scheme *sc, s7_pointer p, s7_int i1);
 typedef s7_int (*s7_i_7pii_t)(s7_scheme *sc, s7_pointer p, s7_int i1, s7_int i2);
@@ -1299,7 +1300,7 @@ struct s7_scheme {
 
   c_object_t **c_object_types;
   int32_t c_object_types_size, num_c_object_types;
-  s7_pointer type_to_typers[NUM_TYPES];
+  s7_pointer type_to_typers[Num_Types];
 
   s7_int big_symbol_tag;
   uint32_t small_symbol_tag;
@@ -1497,7 +1498,7 @@ struct s7_scheme {
   void **saved_pointers;
   s7_int saved_pointers_loc, saved_pointers_size;
 
-  s7_pointer type_names[NUM_TYPES];
+  s7_pointer type_names[Num_Types];
   s7_int overall_start_time;
 };     /* store all s7_scheme bools in one int? ca 60 bytes saved out of 11440? */
 
@@ -1589,7 +1590,8 @@ static void add_saved_pointer(s7_scheme *sc, void *p)
   sc->saved_pointers[sc->saved_pointers_loc++] = p;
 }
 
-static const int32_t intlen_bits[256] =
+#define Intlen_Bits_Size 256
+static const int32_t intlen_bits[Intlen_Bits_Size] =
   {0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
    6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
    7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
@@ -1748,7 +1750,7 @@ static Inline block_t *inline_mallocate(s7_scheme *sc, size_t bytes)
 	index = 3;
       else
 	{
-	  if (bytes <= 256)
+	  if (bytes <= Intlen_Bits_Size)
 	    index = intlen_bits[bytes - 1];
 	  else index = (bytes <= 65536) ? (8 + intlen_bits[(bytes - 1) >> 8]) : Top_Block_List;   /* expansion to (1 << 17) made no difference */
 	}
@@ -1846,18 +1848,18 @@ static s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_b
   something_applicable_string, too_many_indices_string, intermediate_too_large_string,
   format_string_1, format_string_2, format_string_3, format_string_4, keyword_value_missing_string;
 
-static bool t_number_p[NUM_TYPES], t_small_real_p[NUM_TYPES], t_rational_p[NUM_TYPES], t_real_p[NUM_TYPES], t_big_number_p[NUM_TYPES];
-static bool t_simple_p[NUM_TYPES], t_structure_p[NUM_TYPES], t_immutable_p[NUM_TYPES];
-static bool t_any_macro_p[NUM_TYPES], t_any_closure_p[NUM_TYPES], t_has_closure_let[NUM_TYPES];
-static bool t_mappable_p[NUM_TYPES], t_sequence_p[NUM_TYPES], t_vector_p[NUM_TYPES];
-static bool t_procedure_p[NUM_TYPES], t_applicable_p[NUM_TYPES], t_macro_setter_p[NUM_TYPES];
+static bool t_number_p[Num_Types], t_small_real_p[Num_Types], t_rational_p[Num_Types], t_real_p[Num_Types], t_big_number_p[Num_Types];
+static bool t_simple_p[Num_Types], t_structure_p[Num_Types], t_immutable_p[Num_Types];
+static bool t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_let[Num_Types];
+static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types];
+static bool t_procedure_p[Num_Types], t_applicable_p[Num_Types], t_macro_setter_p[Num_Types];
 #if S7_DEBUGGING
-static bool t_ext_p[NUM_TYPES], t_exs_p[NUM_TYPES];    /* make sure internal types don't leak out */
+static bool t_ext_p[Num_Types], t_exs_p[Num_Types];    /* make sure internal types don't leak out */
 #endif
 
 static void init_types(void)
 {
-  for (int32_t i = 0; i < NUM_TYPES; i++)
+  for (int32_t i = 0; i < Num_Types; i++)
     {
       t_any_closure_p[i] = false;
       t_any_macro_p[i] = false;
@@ -1945,7 +1947,7 @@ static void init_types(void)
     const int32_t procs[7] = {T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_CLOSURE, T_CLOSURE_STAR, T_GOTO, T_CONTINUATION};
     for (int32_t i = 0; i < 7; i++) t_procedure_p[procs[i]] = true;
   }
-  for (int32_t i = T_CLOSURE; i < NUM_TYPES; i++) t_macro_setter_p[i] = true;
+  for (int32_t i = T_CLOSURE; i < Num_Types; i++) t_macro_setter_p[i] = true;
   t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
 
   t_any_macro_p[T_C_MACRO] = true;
@@ -2029,7 +2031,7 @@ static void init_types(void)
   static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
   #define type_unchecked(p) ((p)->tf.type_field)
 #if WITH_GCC
-  #define type(p) ({uint8_t _t_; _t_ = (p)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= NUM_TYPES))) print_gc_info(cur_sc, p, __func__, __LINE__); _t_;})
+  #define type(p) ({uint8_t _t_; _t_ = (p)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= Num_Types))) print_gc_info(cur_sc, p, __func__, __LINE__); _t_;})
 #else
   #define type(p) (p)->tf.type_field
 #endif
@@ -3887,7 +3889,7 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
   if (((typ) & Type_Mask) == T_FREE)
     fprintf(stderr, "%d: set free, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(typ));
   else
-    if (((typ) & Type_Mask) >= NUM_TYPES)
+    if (((typ) & Type_Mask) >= Num_Types)
       fprintf(stderr, "%d: set invalid type, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(typ));
     else
       {
@@ -3945,11 +3947,12 @@ static s7_pointer make_permanent_integer(s7_int i)
 #endif
 #endif
 /* if NUM_SMALL_INTS 256, tvect: +240 trclo +200 tfft +170 trec +300 etc -- mostly gc + various adds */
+#define Num_Small_Ints NUM_SMALL_INTS
 
 static bool t_number_separator_p[Num_Chars];
 static s7_cell *small_ints = NULL;
 #define small_int(Val) &small_ints[Val]
-#define is_small_int(n) ((n & ~(NUM_SMALL_INTS - 1)) == 0)   /* ((n >= 0) && (n < NUM_SMALL_INTS)) is slower */
+#define is_small_int(n) ((n & ~(Num_Small_Ints - 1)) == 0)   /* ((n >= 0) && (n < Num_Small_Ints)) is slower */
 
 static s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not_set, max_arity, real_infinity, real_minus_infinity;
 static s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, mostfix, leastfix;
@@ -3957,8 +3960,8 @@ static s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, m
 static void init_small_ints(void)
 {
   s7_cell *cells;
-  small_ints = (s7_cell *)Malloc(NUM_SMALL_INTS * sizeof(s7_cell)); /* was calloc 14-Apr-22, used a pointless intermediate s7_pointer array until 22-May-25 */
-  for (int32_t i = 0; i < NUM_SMALL_INTS; i++)
+  small_ints = (s7_cell *)Malloc(Num_Small_Ints * sizeof(s7_cell)); /* was calloc 14-Apr-22, used a pointless intermediate s7_pointer array until 22-May-25 */
+  for (int32_t i = 0; i < Num_Small_Ints; i++)
     {
       s7_pointer p;
       p = &small_ints[i];
@@ -4521,13 +4524,13 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq, OP_RECUR_COND_A_A_A_A_opA_L2Aq,
       OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq, OP_RECUR_AND_A_OR_A_L2A_L2A,
 
-      NUM_OPS};
+      Num_Ops};
 
 #define is_tc_op(Op) ((Op >= OP_TC_AND_A_OR_A_LA) && (Op <= OP_TC_CASE_L3A))
 
 typedef enum {Combine_p, Combine_pp, Combine_cp, Combine_sp, Combine_pc, Combine_ps} combine_op_t;
 
-static const char *op_names[NUM_OPS] =
+static const char *op_names[Num_Ops] =
      {"unopt", "gc_protect",
 
       "safe_c_nc", "h_safe_c_nc", "safe_c_s", "h_safe_c_s",
@@ -4831,7 +4834,7 @@ bool s7_is_valid(s7_scheme *sc, s7_pointer arg)
       old_segv = signal(SIGSEGV, segv);
 #endif
       if ((type_unchecked(arg) > T_FREE) &&
-	  (type_unchecked(arg) < NUM_TYPES))
+	  (type_unchecked(arg) < Num_Types))
 	{
 	  if (!in_heap(arg))
 	    result = true;
@@ -5085,15 +5088,16 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 
 	  ((full_typ & Unused_Bits) != 0) ?      " unused bits set?" : "",
 
-	  ((is_symbol(obj)) && (((uint8_t)(symbol_type(obj) & 0xff) >= NUM_TYPES) || ((symbol_type(obj) & ~0xffff) != 0))) ? " bad-symbol-type" : "",
+	  ((is_symbol(obj)) && (((uint8_t)(symbol_type(obj) & 0xff) >= Num_Types) || ((symbol_type(obj) & ~0xffff) != 0))) ? " bad-symbol-type" : "",
 	  (((is_any_macro(obj)) || (is_syntax(obj))) && ((full_typ & T_Dont_Eval_Args) == 0)) ? " dont-eval-args not set" : "",
 	  /* for is_applicable, e.g. goto is not a safe procedure -- maybe check goto/continuation...? */
 	  NULL);
   {
-    char *buf = (char *)Malloc(1024);
-    snprintf(buf, 1024, "%s? (type: %d), opt_op: %d %s, full_type: #x%" PRIx64 "%s",
+    #define Bits_Bufsize 1024
+    char *buf = (char *)Malloc(Bits_Bufsize);
+    snprintf(buf, Bits_Bufsize, "%s? (type: %d), opt_op: %d %s, full_type: #x%" PRIx64 "%s",
 	     type_name(sc, obj, No_Article), typ,
-	     optimize_op_unchecked(obj), (optimize_op_unchecked(obj) < NUM_OPS) ? op_names[optimize_op_unchecked(obj)] : "", full_typ,
+	     optimize_op_unchecked(obj), (optimize_op_unchecked(obj) < Num_Ops) ? op_names[optimize_op_unchecked(obj)] : "", full_typ,
 	     str);
     /* snprintf returns the number of bytes that would have been written: (display (c-pointer 123123123 (symbol (make-string 130 #\a)))) */
     return(buf);
@@ -5112,7 +5116,7 @@ void s7_decode_type(s7_pointer p, s7_uint new_type) /* just pass any valid s7_po
   free(str);
 }
 
-static bool never_unheaped[NUM_TYPES];
+static bool never_unheaped[Num_Types];
 static void init_never_unheaped(void)
 {
   #define Heaped_Size 20
@@ -5120,7 +5124,7 @@ static void init_never_unheaped(void)
     T_BACRO, T_BACRO_STAR, T_CATCH, T_CLOSURE, T_CLOSURE_STAR, T_CONTINUATION, T_COUNTER, T_C_OBJECT, T_C_POINTER, T_DYNAMIC_WIND,
     T_FREE, T_GOTO, T_HASH_TABLE, T_ITERATOR, T_MACRO, T_MACRO_STAR, T_RANDOM_STATE, T_SLOT, T_STACK, T_VECTOR};
   /* T_UNUSED, like T_NIL, is never in the heap, but can be unheaped slot value */
-  for (int32_t i = 0; i < NUM_TYPES; i++) never_unheaped[i] = false;
+  for (int32_t i = 0; i < Num_Types; i++) never_unheaped[i] = false;
   for (int32_t i = 0; i < Heaped_Size; i++) never_unheaped[heaped[i]] = true;
 }
 
@@ -5193,7 +5197,7 @@ static bool has_odd_bits(s7_pointer obj)
     {
       if (((block_size(symbol_info(obj))) & ~0xffffff) != 0) /* boolean function bool type, *s7*_let field id, symbol_catetgory */
 	return(true);
-      if ((uint8_t)(symbol_type(obj) & 0xff) >= NUM_TYPES)
+      if ((uint8_t)(symbol_type(obj) & 0xff) >= Num_Types)
 	return(true);
       if (symbol_category(obj) > 14) /* e_boolean see init_rootlet */
 	return(true);
@@ -5232,7 +5236,7 @@ void s7_show_let(s7_scheme *sc) /* debugging convenience */
 
 static const char *checked_type_name(s7_scheme *sc, int32_t typ)
 {
-  if ((typ >= 0) && (typ < NUM_TYPES))
+  if ((typ >= 0) && (typ < Num_Types))
     {
       s7_pointer p = sc->type_names[typ];
       if (is_string(p)) return(string_value(p));
@@ -5251,8 +5255,9 @@ static void set_local_1(s7_scheme *sc, s7_pointer symbol, const char *func, int3
 
 static char *object_raw_type_to_string(s7_pointer p)
 {
-  char *buf = (char *)Malloc(128);
-  snprintf(buf, 128, "type: %d", type_unchecked(p));
+  #define Raw_Bufsize 128
+  char *buf = (char *)Malloc(Raw_Bufsize);
+  snprintf(buf, Raw_Bufsize, "type: %d", type_unchecked(p));
   return(buf);
 }
 
@@ -5266,9 +5271,10 @@ static void complain(s7_scheme *sc, const char *complaint, s7_pointer p, const c
 
 static char *show_debugger_bits(s7_pointer p)
 {
-  char *bits_str = (char *)Malloc(512);
+  #define Show_Bufsize 512
+  char *bits_str = (char *)Malloc(Show_Bufsize);
   const s7_int bits = p->debugger_bits;
-  snprintf(bits_str, 512, " %s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+  snprintf(bits_str, Show_Bufsize, " %s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
 	   ((bits & Opt1_Set) != 0) ? " opt1_set" : "",
 	   ((bits & Opt1_Fast) != 0) ? " opt1_fast" : "",
 	   ((bits & Opt1_Cfunc) != 0) ? " opt1_cfunc" : "",
@@ -5536,14 +5542,15 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
       {
 	const s7_int free_type = full_type(obj);
 	char *bits;
-	char fline[128];
+	#define Info_Bufsize 128
+	char fline[Info_Bufsize];
 	full_type(obj) = obj->alloc_type; /* not set_full_type here!  it clobbers existing alloc/free info */
 	sc->printing_gc_info = true;
 	bits = describe_type_bits(sc, obj); /* this func called in type macro */
 	sc->printing_gc_info = false;
 	full_type(obj) = free_type;
 	if (obj->explicit_free_line > 0)
-	  snprintf(fline, 128, ", freed at %d, ", obj->explicit_free_line);
+	  snprintf(fline, Info_Bufsize, ", freed at %d, ", obj->explicit_free_line);
 	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d], uses: %d%s",
 		Bold_Text, obj, func, line, s7_type_names[obj->alloc_type & 0xff], obj->alloc_type, obj->alloc_type,
 		bits, obj->alloc_func, obj->alloc_line,
@@ -5562,7 +5569,7 @@ static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
       if (cur_sc->stop_at_error) abort();
     }
   else
-    if (type_unchecked(p) >= NUM_TYPES)
+    if (type_unchecked(p) >= Num_Types)
       {
 	fprintf(stderr, "%s%s[%d]: attempt to use messed up cell (type: %d)%s\n", Bold_Text, func, line, type_unchecked(p), Unbold_Text);
 	if (cur_sc->stop_at_error) abort();
@@ -5650,7 +5657,7 @@ static s7_pointer check_ref_exs(s7_pointer p, const char *func, int32_t line)
 static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, int32_t line)
 {
   s7_int op = (s7_int)(intptr_t)p;
-  if ((op < 0) || (op >= NUM_OPS))
+  if ((op < 0) || (op >= Num_Ops))
     {
       fprintf(stderr, "%s%s[%d]: opcode_t: %" ld64 " == %p?%s\n", Bold_Text, func, line, op, p, Unbold_Text);
       if (sc->stop_at_error) abort();
@@ -6305,7 +6312,7 @@ static const char *type_name_from_type(int32_t typ, article_t article)
      "stack", "internal-counter", "slot", "c-pointer", "output-port", "input-port", "random-state", "continuation", "goto",
      "function", "function*", "macro", "macro*", "bacro", "bacro*", "c-macro", "c-function*", "c-function", "c-function"};
 
-  if (typ >= NUM_TYPES) return(NULL);
+  if (typ >= Num_Types) return(NULL);
   return((article == No_Article) ? unarticled[typ] : articled[typ]);
 }
 
@@ -6388,7 +6395,7 @@ static s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only b
 	return(symbol_name_cell(func));
     }
   typ = type(obj);
-  if (typ < NUM_TYPES)
+  if (typ < Num_Types)
     {
       if (typ == T_C_OBJECT) return(c_object_scheme_name(sc, obj));
       return(sc->type_names[typ]);
@@ -6398,7 +6405,7 @@ static s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only b
 
 static s7_pointer type_name_string(s7_scheme *sc, s7_pointer arg)
 {
-  if (type(arg) < NUM_TYPES)
+  if (type(arg) < Num_Types)
     {
       s7_pointer p = sc->type_names[type(arg)]; /* these use Indefinite_Article */
       if (is_string(p)) return(p);
@@ -6956,7 +6963,7 @@ s7_pointer s7_gc_unprotect_via_location(s7_scheme *sc, s7_int loc)
 
 
 /* these 3 are needed by sweep */
-static void (*mark_function[NUM_TYPES])(s7_pointer p);
+static void (*mark_function[Num_Types])(s7_pointer p);
 void s7_mark(s7_pointer p) {if (!is_marked(p)) (*mark_function[type_unchecked(p)])(p);}
 static void mark_noop(s7_pointer unused_p) {}
 
@@ -7831,6 +7838,7 @@ static __attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_in
 #else
 static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
 #endif
+#define s7_Warn_Bufsize 256
 
 #if S7_DEBUGGING
 static s7_int gc(s7_scheme *sc, const char *func, int32_t line)
@@ -8029,14 +8037,14 @@ static s7_int gc(s7_scheme *sc)
   if (show_gc_stats(sc))
     {
 #if !MS_WINDOWS
-      s7_warn(sc, 256, "gc freed %" ld64 "/%" ld64 " (free: %" p64 "), time: %f\n",
+      s7_warn(sc, s7_Warn_Bufsize, "gc freed %" ld64 "/%" ld64 " (free: %" p64 "), time: %f\n",
 	      sc->gc_freed, sc->heap_size, (intptr_t)(sc->free_heap_top - sc->free_heap), (double)(sc->gc_end - sc->gc_start) / ticks_per_second());
 #else
-      s7_warn(sc, 256, "gc freed %" ld64 "/%" ld64 "\n", sc->gc_freed, sc->heap_size);
+      s7_warn(sc, s7_Warn_Bufsize, "gc freed %" ld64 "/%" ld64 "\n", sc->gc_freed, sc->heap_size);
 #endif
     }
   if (show_protected_objects_stats(sc))
-    s7_warn(sc, 256, "gc-protected-objects: %" ld64 " in use of %" ld64 "\n",
+    s7_warn(sc, s7_Warn_Bufsize, "gc-protected-objects: %" ld64 " in use of %" ld64 "\n",
 	    sc->protected_objects_size - 1 - sc->protected_objects_free_list_loc,
 	    sc->protected_objects_size);
   sc->previous_free_heap_top = sc->free_heap_top;
@@ -8095,7 +8103,7 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
       const s7_int new_heap_size = 32 * (s7_int)floor(sc->max_heap_size / 32.0);
       if (new_heap_size > old_size)
 	{
-	  s7_warn(sc, 256, "heap size requested is greater than (*s7* 'max-heap-size); trying %" ld64 "\n", new_heap_size);
+	  s7_warn(sc, s7_Warn_Bufsize, "heap size requested is greater than (*s7* 'max-heap-size); trying %" ld64 "\n", new_heap_size);
 	  sc->heap_size = new_heap_size;
 	  if ((S7_DEBUGGING) && (sc->heap_size >= sc->max_heap_size))
 	    fprintf(stderr, "%s[%d]: heap_size: %" ld64 ", max: %" ld64 "\n", __func__, __LINE__, sc->heap_size, sc->max_heap_size);
@@ -8115,7 +8123,7 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
 #if POINTER_32
   if (((2 * sc->heap_size * sizeof(s7_cell *)) + ((sc->heap_size - old_size) * sizeof(s7_cell))) >= SIZE_MAX)
     { /* can this happen in 64-bit land?  SIZE_MAX is unsigned int in 32-bit, unsigned long in 64 bit = UINTPTR_MAX = 18446744073709551615UL */
-      s7_warn(sc, 256, "heap size requested, %" ld64 " => %" ld64 " bytes, is greater than size_t: %" ld64 "\n",
+      s7_warn(sc, s7_Warn_Bufsize, "heap size requested, %" ld64 " => %" ld64 " bytes, is greater than size_t: %" ld64 "\n",
 	      sc->heap_size,
 	      (2 * sc->heap_size * sizeof(s7_cell *)) + ((sc->heap_size - old_size) * sizeof(s7_cell)),
 	      (s7_int)SIZE_MAX);
@@ -8130,7 +8138,7 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
       sc->heap = cp;
     else /* can this happen? */
       {
-	s7_warn(sc, 256, "heap reallocation failed! tried to get %" ld64 " bytes (will retry with a smaller amount)\n",
+	s7_warn(sc, s7_Warn_Bufsize, "heap reallocation failed! tried to get %" ld64 " bytes (will retry with a smaller amount)\n",
 		(s7_int)(sc->heap_size * sizeof(s7_cell *)));
 	sc->heap_size = old_size + 64000;
 	if ((S7_DEBUGGING) && (sc->heap_size >= sc->max_heap_size))
@@ -8551,7 +8559,7 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
     }
   if (sc->stack_end != end)
     fprintf(stderr, "%s[%d]: stack changed in push_stack\n", func, line);
-  if (op >= NUM_OPS)
+  if (op >= Num_Ops)
     {
       fprintf(stderr, "%s%s[%d]: push_stack invalid opcode: %" p64 " %s\n", Bold_Text, func, line, sc->cur_op, Unbold_Text);
       if (sc->stop_at_error) abort();
@@ -8760,7 +8768,7 @@ static void resize_stack(s7_scheme *sc)
 {
   const uint32_t new_size = resize_stack_unchecked(sc);
   if (show_stack_stats(sc))
-    s7_warn(sc, 128, "stack grows to %u\n", new_size);
+    s7_warn(sc, s7_Warn_Bufsize, "stack grows to %u\n", new_size);
   if (new_size > sc->max_stack_size)
     error_nr(sc, make_symbol(sc, "stack-too-big", 13),
 	     set_elist_3(sc, wrap_string(sc, "stack has grown past (*s7* 'max-stack-size): ~D > ~D", 52),
@@ -8990,7 +8998,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
 static Inline s7_pointer inline_make_symbol(s7_scheme *sc, const char *name, s7_int len) /* inline out: ca 40=2% in tload */
 { /* name here might not be null-terminated or aligned */
   const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  const uint32_t location = hash % SYMBOL_TABLE_SIZE;
+  const uint32_t location = hash % Symbol_Table_Size;
 
   if (len <= 8)
     {
@@ -9025,7 +9033,7 @@ s7_pointer s7_symbol_table_find_name(s7_scheme *sc, const char *name)
 {
   s7_int len = safe_strlen(name);
   s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  s7_pointer result = symbol_table_find_by_name(sc, name, hash, hash % SYMBOL_TABLE_SIZE, len);
+  s7_pointer result = symbol_table_find_by_name(sc, name, hash, hash % Symbol_Table_Size, len);
   return((is_null(result)) ? NULL : result);
 }
 
@@ -9047,7 +9055,7 @@ static s7_pointer g_symbol_table(s7_scheme *sc, s7_pointer unused_args)
    *    at the time it is called.
    * can be called in gdb: p display(s7_eval_c_string(sc, "(for-each (lambda (x) (when (gensym? x) (format *stderr* \"~A \" x))) (symbol-table))"))
    */
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
+  for (int32_t i = 0; i < Symbol_Table_Size; i++)
     for (s7_pointer symlist = entries[i]; is_pair(symlist); symlist = cdr(symlist))
       syms++;
   if (syms > sc->max_vector_length)
@@ -9058,7 +9066,7 @@ static s7_pointer g_symbol_table(s7_scheme *sc, s7_pointer unused_args)
     const s7_pointer vec = make_simple_vector(sc, syms);
     s7_pointer *els = vector_elements(vec);
     set_is_symbol_table(vec);
-    for (int32_t i = 0, j = 0; i < SYMBOL_TABLE_SIZE; i++)
+    for (int32_t i = 0, j = 0; i < Symbol_Table_Size; i++)
       for (s7_pointer symlist = entries[i]; is_pair(symlist); symlist = cdr(symlist))
 	els[j++] = car(symlist);
     return(vec);
@@ -9068,7 +9076,7 @@ static s7_pointer g_symbol_table(s7_scheme *sc, s7_pointer unused_args)
 bool s7_for_each_symbol_name(s7_scheme *sc, bool (*symbol_func)(const char *symbol_name, void *data), void *data)
 {
   /* this includes the special constants #<unspecified> and so on for simplicity -- are there any others? */
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
+  for (int32_t i = 0; i < Symbol_Table_Size; i++)
     for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
       if (symbol_func(symbol_name(car(syms)), data))
 	return(true);
@@ -9080,7 +9088,7 @@ bool s7_for_each_symbol_name(s7_scheme *sc, bool (*symbol_func)(const char *symb
 
 bool s7_for_each_symbol(s7_scheme *sc, bool (*symbol_func)(const char *symbol_name, void *data), void *data)
 {
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
+  for (int32_t i = 0; i < Symbol_Table_Size; i++)
     for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
       if (symbol_func(symbol_name(car(syms)), data))
 	return(true);
@@ -9092,7 +9100,7 @@ bool s7_for_each_symbol(s7_scheme *sc, bool (*symbol_func)(const char *symbol_na
 static void remove_gensym_from_symbol_table(s7_scheme *sc, s7_pointer sym)
 {
   /* sym is a free cell at this point (we're called after the GC), but the name_cell is still intact */
-  const uint32_t location = string_hash(symbol_name_cell(sym)) % SYMBOL_TABLE_SIZE;
+  const uint32_t location = string_hash(symbol_name_cell(sym)) % Symbol_Table_Size;
   s7_pointer symbols = vector_element(sc->symbol_table, location);
   if (car(symbols) == sym)
     vector_element(sc->symbol_table, location) = cdr(symbols);
@@ -9115,7 +9123,7 @@ s7_pointer s7_gensym(s7_scheme *sc, const char *prefix)
   {
     s7_int slen = catstrs(name, len, "{", (prefix) ? prefix : "", "}-", pos_int_to_str_direct(sc, sc->gensym_counter++), (char *)NULL);
     s7_uint hash = raw_string_hash((const uint8_t *)name, slen);
-    int32_t location = hash % SYMBOL_TABLE_SIZE;
+    int32_t location = hash % Symbol_Table_Size;
     s7_pointer x = new_symbol(sc, name, slen, hash, location);  /* not T_Gensym -- might be called from outside so should not be GC'd(?) */
     liberate(sc, b);
     return(x);
@@ -9180,7 +9188,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
 	  nlen = len + plen + 2;
 	  name[nlen] = '\0';
 	  hash = raw_string_hash((const uint8_t *)name, nlen);
-	  location = hash % SYMBOL_TABLE_SIZE;
+	  location = hash % Symbol_Table_Size;
 	  if (is_null(symbol_table_find_by_name(sc, name, hash, location, nlen))) break;
 	  if (sc->safety > No_Safety)
 	    s7_warn(sc, nlen + 25, "%s collides with gensym?\n", name);
@@ -9398,11 +9406,12 @@ static s7_pointer g_symbol(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer symbol_p_pp(s7_scheme *sc, s7_pointer str1, s7_pointer str2)
 {
-  char buf[256];
+  #define Sym_Bufsize 256
+  char buf[Sym_Bufsize];
   s7_int len;
   if ((!is_string(str1)) || (!is_string(str2))) return(g_symbol(sc, set_plist_2(sc, str1, str2)));
   len = string_length(str1) + string_length(str2);
-  if ((len == 0) || (len >= 256)) return(g_symbol(sc, set_plist_2(sc, str1, str2)));
+  if ((len == 0) || (len >= Sym_Bufsize)) return(g_symbol(sc, set_plist_2(sc, str1, str2)));
   memcpy((void *)buf, (void *)string_value(str1), string_length(str1));
   memcpy((void *)(buf + string_length(str1)), (void *)string_value(str2), string_length(str2));
   return(mark_as_symbol_from_symbol(inline_make_symbol(sc, buf, len)));
@@ -9521,7 +9530,7 @@ static void clear_small_symbol_set_1(s7_scheme *sc, int status, const char *func
   if (sc->small_symbol_tag == 0) /* see comment below */
     {
       s7_pointer *els = vector_elements(sc->symbol_table);
-      for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
+      for (int32_t i = 0; i < Symbol_Table_Size; i++) /* clear old small_symbol_tags */
 	for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms))
 	  set_small_symbol_tag(car(syms), 0);
       sc->small_symbol_tag = 1;
@@ -9547,7 +9556,7 @@ static /* inline */ void clear_small_symbol_set(s7_scheme *sc)
   if (sc->small_symbol_tag == 0) /* or 2^32 - 1, but that's much slower than checking for 0 -- unsigned wrap around is defined in C */
     {
       s7_pointer *els = vector_elements(sc->symbol_table);
-      for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++) /* clear old small_symbol_tags */
+      for (int32_t i = 0; i < Symbol_Table_Size; i++) /* clear old small_symbol_tags */
 	for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms))
 	  set_small_symbol_tag(car(syms), 0);
       sc->small_symbol_tag = 1;
@@ -13709,10 +13718,11 @@ static block_t *mpfr_to_string(s7_scheme *sc, mpfr_t val, int32_t radix)
     if (i < len - 1)
       str[i + 1] = '\0';
     {
-      block_t *btmp = mallocate(sc, len + 64);
+      #define Btmp_Bufsize (len + 64)
+      block_t *btmp = mallocate(sc, Btmp_Bufsize);
       if (str[0] == '-')
-	snprintf((char *)block_data(btmp), len + 64, "-%c.%s%c%d", str[1], (char *)(str + 2), (radix <= 10) ? 'E' : '@', ep - 1);
-      else snprintf((char *)block_data(btmp), len + 64, "%c.%s%c%d", str[0], (char *)(str + 1), (radix <= 10) ? 'E' : '@', ep - 1);
+	snprintf((char *)block_data(btmp), Btmp_Bufsize, "-%c.%s%c%d", str[1], (char *)(str + 2), (radix <= 10) ? 'E' : '@', ep - 1);
+      else snprintf((char *)block_data(btmp), Btmp_Bufsize, "%c.%s%c%d", str[0], (char *)(str + 1), (radix <= 10) ? 'E' : '@', ep - 1);
       liberate(sc, b);
       return(btmp);
     }}
@@ -14988,7 +14998,7 @@ static int32_t dtoa_filter_special(double fp, char *dest, bool neg)
     {
       s7_int payload = nan_payload(fp);
       int32_t len;
-      len = (int32_t)snprintf(dest, 22, "nan.%" ld64, payload);
+      len = (int32_t)snprintf(dest, 22, "nan.%" ld64, payload); /* dest size = 23, below */
       return((neg) ? len : len + 1);
     }
   dest[0] = 'i'; dest[1] = 'n'; dest[2] = 'f'; dest[3] = '.'; dest[4] = '0';
@@ -15371,7 +15381,8 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	if (i == 0)
 	  d[i++] = '0';
 	d[i] = '\0';
-	b = inline_mallocate(sc, 256);
+	#define Str_Len 256
+	b = inline_mallocate(sc, Str_Len);
         p = (char *)block_data(b);
 	/* much faster than catstrs because we know the string lengths */
 	{
@@ -15386,7 +15397,7 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	  /* len = ((sign) ? 1 : 0) + 1 + nsize + i; */
 	  len = pt + i - p;
 	}
-	str_len = 256;
+	str_len = Str_Len;
       }
       break;
 
@@ -15397,7 +15408,8 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	block_t *n = number_to_string_with_radix(sc, wrap_real(sc, real_part(obj)), radix, 0, precision, float_choice, &real_len); /* include floatify */
 	block_t *d = number_to_string_with_radix(sc, wrap_real(sc, imag_part(obj)), radix, 0, precision, float_choice, &imag_len);
 	const char *dp = (const char *)block_data(d);
-	b = inline_mallocate(sc, 512);
+	#define Another_Str_Len 512
+	b = inline_mallocate(sc, Another_Str_Len);
 	p = (char *)block_data(b);
 	pt = p;
 	memcpy(pt, (void *)block_data(n), real_len);
@@ -15407,7 +15419,7 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	pt[imag_len] = 'i';
 	pt[imag_len + 1] = '\0';
 	len = pt + imag_len + 1 - p;
-	str_len = 512;
+	str_len = Another_Str_Len;
 	liberate(sc, n);
 	liberate(sc, d);
       }
@@ -16461,8 +16473,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
     case 'i':
       return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
 
-    case '0':        /* these two are always digits */
-    case '1':
+    case '0': case '1':    /* these two are always digits */
       break;
 
     default:
@@ -20017,7 +20028,7 @@ static inline s7_pointer add_if_overflow_to_real_or_big_integer(s7_scheme *sc, s
     }
 #else
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", x, y);
       return(make_real(sc, (long_double)x + (long_double)y));
     }
 #endif
@@ -20044,7 +20055,8 @@ static s7_pointer integer_ratio_add_if_overflow_to_real_or_rational(s7_scheme *s
     }
 #else
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer + ratio overflow: (+ %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
+      if (WITH_WARNINGS)
+	s7_warn(sc, s7_Warn_Bufsize, "integer + ratio overflow: (+ %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
       return(make_real(sc, (long_double)integer(x) + fraction(y)));
     }
 #endif
@@ -20145,7 +20157,7 @@ static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 		  }
 #else
 		  {
- 		    if (WITH_WARNINGS) s7_warn(sc, 128, "ratio + ratio overflow: (/ (+ %" ld64 " %" ld64 ") %" ld64 ")\n", n1, n2, d1);
+ 		    if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "ratio + ratio overflow: (/ (+ %" ld64 " %" ld64 ") %" ld64 ")\n", n1, n2, d1);
 		    return(make_real(sc, ((long_double)n1 + (long_double)n2) / (long_double)d1));
 		  }
 #endif
@@ -20171,7 +20183,8 @@ static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 		}
 #else
 	        {
- 		  if (WITH_WARNINGS) s7_warn(sc, 128, "ratio + ratio overflow: (+ %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
+ 		  if (WITH_WARNINGS)
+		    s7_warn(sc, s7_Warn_Bufsize, "ratio + ratio overflow: (+ %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
 	          return(make_real(sc, ((long_double)n1 / (long_double)d1) + ((long_double)n2 / (long_double)d2)));
 		}
 #endif
@@ -20448,7 +20461,7 @@ static inline s7_pointer add_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x
   s7_int val;
   if (add_overflow(x, y, &val))
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", x, y);
       return(wrap_real(sc, (long_double)x + (long_double)y));
     }
   return(wrap_integer(sc, val));
@@ -20537,7 +20550,8 @@ static s7_pointer add_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointe
       mpz_add(sc->mpz_1, sc->mpz_1, sc->mpz_2);
       return(mpz_to_integer(sc, sc->mpz_1));
 #else
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
+      if (WITH_WARNINGS)
+	s7_warn(sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
       return(make_real(sc, (long_double)integer(x) + (long_double)integer(y) + (long_double)integer(z)));
 #endif
 #else
@@ -20565,7 +20579,8 @@ static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s
       if ((!add_overflow(integer(x), integer(y), &val)) &&
 	  (!add_overflow(val, integer(z), &val)))
 	return(wrap_integer(sc, val));
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
+      if (WITH_WARNINGS)
+	s7_warn(sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
       return(wrap_real(sc, (long_double)integer(x) + (long_double)integer(y) + (long_double)integer(z)));
 #else
       return(wrap_integer(sc, integer(x) + integer(y) + integer(z)));
@@ -20803,7 +20818,7 @@ static inline s7_pointer subtract_if_overflow_to_real_or_big_integer(s7_scheme *
     }
 #else
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer subtract overflow: (- %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer subtract overflow: (- %" ld64 " %" ld64 ")\n", x, y);
       return(make_real(sc, (long_double)x - (long_double)y));
     }
 #endif
@@ -20842,7 +20857,8 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	      }
 #else
 	      {
-		if (WITH_WARNINGS) s7_warn(sc, 128, "integer - ratio overflow: (- %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
+		if (WITH_WARNINGS)
+		  s7_warn(sc, s7_Warn_Bufsize, "integer - ratio overflow: (- %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
 		return(make_real(sc, (long_double)integer(x) - fraction(y)));
 	      }
 #endif
@@ -20904,7 +20920,8 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	      }
 #else
 	      {
-		if (WITH_WARNINGS) s7_warn(sc, 128, "ratio - integer overflow: (- %" ld64 "/%" ld64 " %" ld64 ")\n", numerator(x), denominator(x), integer(y));
+		if (WITH_WARNINGS)
+		  s7_warn(sc, s7_Warn_Bufsize, "ratio - integer overflow: (- %" ld64 "/%" ld64 " %" ld64 ")\n", numerator(x), denominator(x), integer(y));
 		return(make_real(sc, fraction(x) - (long_double)integer(y)));
 	      }
 #endif
@@ -20931,7 +20948,8 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 		  }
 #else
 		  {
-		    if (WITH_WARNINGS) s7_warn(sc, 128, "ratio - ratio overflow: (- %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
+		    if (WITH_WARNINGS)
+		      s7_warn(sc, s7_Warn_Bufsize, "ratio - ratio overflow: (- %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
 		    return(make_real(sc, ((long_double)n1 - (long_double)n2) / (long_double)d1));
 		  }
 #endif
@@ -20957,7 +20975,8 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 		}
 #else
 	        {
-		  if (WITH_WARNINGS) s7_warn(sc, 128, "ratio - ratio overflow: (- %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
+		  if (WITH_WARNINGS)
+		    s7_warn(sc, s7_Warn_Bufsize, "ratio - ratio overflow: (- %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
 		  return(make_real(sc, ((long_double)n1 / (long_double)d1) - ((long_double)n2 / (long_double)d2)));
 		}
 #endif
@@ -21253,7 +21272,7 @@ static s7_pointer subtract_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, 
   s7_int val;
   if (subtract_overflow(x, y, &val))
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer subtract overflow: (- %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer subtract overflow: (- %" ld64 " %" ld64 ")\n", x, y);
       return(wrap_real(sc, (long_double)x - (long_double)y));
     }
   return(wrap_integer(sc, val));
@@ -21466,7 +21485,7 @@ static inline s7_pointer multiply_if_overflow_to_real_or_big_integer(s7_scheme *
     }
 #else
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer multiply overflow: (* %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer multiply overflow: (* %" ld64 " %" ld64 ")\n", x, y);
       return(make_real(sc, (s7_double)x * (s7_double)y));
     }
 #endif
@@ -21491,7 +21510,8 @@ static s7_pointer integer_ratio_multiply_if_overflow_to_real_or_ratio(s7_scheme 
     }
 #else
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer * ratio overflow: (* %" ld64 " %" ld64 "/%" ld64 ")\n", x, numerator(y), denominator(y));
+      if (WITH_WARNINGS)
+	s7_warn(sc, s7_Warn_Bufsize, "integer * ratio overflow: (* %" ld64 " %" ld64 "/%" ld64 ")\n", x, numerator(y), denominator(y));
       return(make_real(sc, (s7_double)x * (s7_double)fraction(y)));
     }
 #endif
@@ -21566,7 +21586,8 @@ static s7_pointer multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 		}
 #else
 	        {
-		  if (WITH_WARNINGS) s7_warn(sc, 128, "ratio * ratio overflow: (* %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
+		  if (WITH_WARNINGS)
+		    s7_warn(sc, s7_Warn_Bufsize, "ratio * ratio overflow: (* %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", n1, d1, n2, d2);
 		  return(make_real(sc, (s7_double)fraction(x) * (s7_double)fraction(y)));
 		}
 #endif
@@ -21861,7 +21882,7 @@ static inline s7_pointer multiply_if_overflow_to_real_wrapped(s7_scheme *sc, s7_
   s7_int val;
   if (multiply_overflow(x, y, &val))
     {
-      if (WITH_WARNINGS) s7_warn(sc, 128, "integer multiply overflow: (* %" ld64 " %" ld64 ")\n", x, y);
+      if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer multiply overflow: (* %" ld64 " %" ld64 ")\n", x, y);
       return(wrap_real(sc, (s7_double)x * (s7_double)y));
     }
     return(wrap_integer(sc, val));
@@ -22210,7 +22231,8 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	      }
 #else
               {
-		if (WITH_WARNINGS) s7_warn(sc, 128, "integer / ratio overflow: (/ %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
+		if (WITH_WARNINGS)
+		  s7_warn(sc, s7_Warn_Bufsize, "integer / ratio overflow: (/ %" ld64 " %" ld64 "/%" ld64 ")\n", integer(x), numerator(y), denominator(y));
   	        return(make_real(sc, integer(x) * inverted_fraction(y)));
 	      }
 #endif
@@ -22291,7 +22313,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 #else
               {
 		if (WITH_WARNINGS)
-		  s7_warn(sc, 128, "ratio / integer overflow: (/ %" ld64 "/%" ld64 " %" ld64 ")\n", numerator(x), denominator(x), integer(y));
+		  s7_warn(sc, s7_Warn_Bufsize, "ratio / integer overflow: (/ %" ld64 "/%" ld64 " %" ld64 ")\n", numerator(x), denominator(x), integer(y));
 	        return(make_real(sc, (long_double)numerator(x) / ((long_double)denominator(x) * (long_double)integer(y))));
 	      }
 #endif
@@ -22318,7 +22340,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 #else
 		s7_double r1, r2;
 		if (WITH_WARNINGS)
-		  s7_warn(sc, 128, "ratio / ratio overflow: (/ %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", numerator(x), denominator(x), numerator(y), denominator(y));
+		  s7_warn(sc, s7_Warn_Bufsize, "ratio / ratio overflow: (/ %" ld64 "/%" ld64 " %" ld64 "/%" ld64 ")\n", numerator(x), denominator(x), numerator(y), denominator(y));
 		r1 = fraction(x);
 		r2 = inverted_fraction(y);
 		return(make_real(sc, r1 * r2));
@@ -22770,7 +22792,8 @@ static s7_pointer g_divide_by_2(s7_scheme *sc, s7_pointer args)
 	      }
 #else
 	      {
-		if (WITH_WARNINGS) s7_warn(sc, 128, "ratio / 2 overflow: (/ %" ld64 "/%" ld64 " 2)\n", numerator(num), denominator(num));
+		if (WITH_WARNINGS)
+		  s7_warn(sc, s7_Warn_Bufsize, "ratio / 2 overflow: (/ %" ld64 "/%" ld64 " 2)\n", numerator(num), denominator(num));
 	        return(make_real(sc, ((long_double)numerator(num) * 0.5) / (long_double)denominator(num)));
 	      }
 #endif
@@ -26017,7 +26040,7 @@ static int32_t integer_length(s7_int a)
       if (a == s7_Int64_Min) return(63);
       a = -a;
     }
-  if (a < 256LL) return(intlen_bits[a]); /* in gmp, sbcl and clisp (integer-length 0) is 0 */
+  if (a < Intlen_Bits_Size) return(intlen_bits[a]); /* in gmp, sbcl and clisp (integer-length 0) is 0 */
   if (a < 65536LL) return(8 + intlen_bits[a >> 8]);
   if (a < 16777216LL) return(16 + intlen_bits[a >> 16]);
   if (a < 4294967296LL) return(24 + intlen_bits[a >> 24]);
@@ -27032,10 +27055,10 @@ static s7_pointer integer_to_char_p_i(s7_scheme *sc, s7_int ind)
 }
 
 
-static uint8_t uppers[256], lowers[256];
+static uint8_t uppers[Num_Chars], lowers[Num_Chars];
 static void init_uppers(void)
 {
-  for (int32_t i = 0; i < 256; i++)
+  for (int32_t i = 0; i < Num_Chars; i++)
     {
       uppers[i] = (uint8_t)toupper(i);
       lowers[i] = (uint8_t)tolower(i);
@@ -30547,8 +30570,8 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
 	{
 	  if (current_output_port(sc) != sc->F)
 	    {
-	      char tmp[256];
-	      int32_t len = snprintf(tmp, 256, "(%s \"%s\") read %ld bytes of an expected %" ld64 "?", caller, name, (long)bytes, size);
+	      char tmp[s7_Warn_Bufsize];
+	      int32_t len = snprintf(tmp, s7_Warn_Bufsize, "(%s \"%s\") read %ld bytes of an expected %" ld64 "?", caller, name, (long)bytes, size);
 	      port_write_string(current_output_port(sc))(sc, tmp, clamp_length(len, 256), current_output_port(sc));
 	    }
 	  size = bytes;
@@ -31734,12 +31757,12 @@ static block_t *search_load_path(s7_scheme *sc, const char *name)
   if (is_pair(lst))
     {
 #if MS_WINDOWS || defined(__linux__)
-      #define S7_Filename_Max 4096 /* so we can handle 4095 chars (need trailing null) -- this limit could be added to *s7* */
+      #define s7_Filename_Max 4096 /* so we can handle 4095 chars (need trailing null) -- this limit could be added to *s7* */
 #else
-      #define S7_Filename_Max 1024
+      #define s7_Filename_Max 1024
 #endif
       /* linux: PATH_MAX: 4096, windows: MAX_PATH: unlimited?, Mac: 1016?, BSD: MAX_PATH_LENGTH: 1024 */
-      block_t *b = mallocate(sc, S7_Filename_Max);
+      block_t *b = mallocate(sc, s7_Filename_Max);
       char *filename = (char *)block_data(b);
       const s7_int name_len = safe_strlen(name);
       for (s7_pointer dir_names = lst; is_pair(dir_names); dir_names = cdr(dir_names))
@@ -31747,13 +31770,13 @@ static block_t *search_load_path(s7_scheme *sc, const char *name)
 	  const char *new_dir = string_value(car(dir_names));
 	  if (new_dir)
 	    {
-	      if ((WITH_WARNINGS) && (string_length(car(dir_names)) + name_len >= S7_Filename_Max))
-		s7_warn(sc, 256, "load: file + directory name too long: %" ld64 " + %" ld64 " > %d\n",
-			name_len, string_length(car(dir_names)), S7_Filename_Max);
+	      if ((WITH_WARNINGS) && (string_length(car(dir_names)) + name_len >= s7_Filename_Max))
+		s7_warn(sc, s7_Warn_Bufsize, "load: file + directory name too long: %" ld64 " + %" ld64 " > %d\n",
+			name_len, string_length(car(dir_names)), s7_Filename_Max);
 	      filename[0] = '\0';
 	      if (new_dir[strlen(new_dir) - 1] == '/')
-		catstrs(filename, S7_Filename_Max, new_dir, name, (char *)NULL);
-	      else catstrs(filename, S7_Filename_Max, new_dir, "/", name, (char *)NULL);
+		catstrs(filename, s7_Filename_Max, new_dir, name, (char *)NULL);
+	      else catstrs(filename, s7_Filename_Max, new_dir, "/", name, (char *)NULL);
 #ifdef _MSC_VER
 	      if (_access(filename, 0) != -1)
 		return(b);
@@ -31802,7 +31825,7 @@ static block_t *full_filename(s7_scheme *sc, const char *filename)
       else /* can this happen in glibc? */
 	{
 	  if (sc->safety > No_Safety)
-	    s7_warn(sc, 256, "getcwd: %s\n", strerror(errno));
+	    s7_warn(sc, s7_Warn_Bufsize, "getcwd: %s\n", strerror(errno));
           memcpy((void *)new_name, (const void *)filename, filename_len);
           new_name[filename_len] = '\0';
 	}}
@@ -31960,7 +31983,7 @@ s7_pointer s7_load_with_environment(s7_scheme *sc, const char *filename, s7_poin
     {
       s7_pointer obj_let = find_let(sc, let);
       if (!is_let(obj_let))
-	s7_warn(sc, 128, "third argument to s7_load_with_environment is not a let or an object that has a let");
+	s7_warn(sc, s7_Warn_Bufsize, "third argument to s7_load_with_environment is not a let or an object that has a let");
       else let = obj_let;
     }
 #if WITH_C_LOADER
@@ -32148,7 +32171,7 @@ void s7_autoload_set_names(s7_scheme *sc, const char **names, s7_int size)
     for (int32_t i = 0, k = 2; k < (size * 2); i += 2, k += 2)
       if ((names[i]) && (names[k]) && (strcmp(names[i], names[k]) > 0))
 	{
-	  s7_warn(sc, 256, "%s: names[%d]: %s is out of order\n", __func__, k, names[k]);
+	  s7_warn(sc, s7_Warn_Bufsize, "%s: names[%d]: %s is out of order\n", __func__, k, names[k]);
 	  break;
 	}
   if (!sc->autoload_names)
@@ -32216,7 +32239,7 @@ s7_pointer s7_autoload(s7_scheme *sc, s7_pointer symbol, s7_pointer file_or_func
     {
       s7_pointer p = s7_hash_table_ref(sc, sc->autoload_table, symbol);
       if ((p != missing_key_value(sc)) && (p != file_or_function))
-	s7_warn(sc, 256, "'%s autoload value changed\n", symbol_name(symbol));
+	s7_warn(sc, s7_Warn_Bufsize, "'%s autoload value changed\n", symbol_name(symbol));
     }
   s7_hash_table_set(sc, sc->autoload_table, symbol, file_or_function);
   return(file_or_function);
@@ -32347,7 +32370,7 @@ The symbols refer to the argument to \"provide\".  (require lint.scm)"
 	       if (is_closure(func))   /* func should be a function of one argument, the current (calling) environment */
 		 s7_call(sc, func, set_ulist_1(sc, sc->curlet, sc->nil));
 	   }
-	 else s7_warn(sc, 256, "require: can't load %s because (*s7* 'autoloading?) is #f\n", symbol_name(sym));
+	 else s7_warn(sc, s7_Warn_Bufsize, "require: can't load %s because (*s7* 'autoloading?) is #f\n", symbol_name(sym));
 	}}
   if (stack_top_op(sc) == OP_GC_PROTECT) unstack_gc_protect(sc); /* op_error_quit if load failed in scheme in Snd */
   return(sc->T);
@@ -32412,7 +32435,7 @@ static s7_pointer c_provide(s7_scheme *sc, s7_pointer sym)
     features = global_slot(sc->features_symbol);
   else features = symbol_to_local_slot(sc, sc->features_symbol, sc->curlet); /* if sc->curlet is nil, this returns the global slot, else local slot */
   if ((is_slot(features)) && (is_immutable_slot(features)))
-    s7_warn(sc, 256, "provide: *features* is immutable!\n");
+    s7_warn(sc, s7_Warn_Bufsize, "provide: *features* is immutable!\n");
   else
     {
       const s7_pointer lst = slot_value(s7_t_slot(sc, sc->features_symbol)); /* in either case, we want the current *features* list */
@@ -33997,10 +34020,11 @@ static void output_port_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, 
 	  else
 	    if (is_file_port(obj))
 	      {
-		char str[256];
+		#define Cat_Bufsize 256
+		char str[Cat_Bufsize];
 		int32_t nlen;
 		str[0] = '\0';
-		nlen = (int32_t)catstrs(str, 256, "(open-output-file \"", port_filename(obj), "\" \"a\")", (char *)NULL);
+		nlen = (int32_t)catstrs(str, Cat_Bufsize, "(open-output-file \"", port_filename(obj), "\" \"a\")", (char *)NULL);
 		port_write_string(port)(sc, str, nlen, port);
 	      }
 	    else port_write_string(port)(sc, "#<output-function-port>", 23, port);
@@ -34034,10 +34058,11 @@ static void input_port_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, u
 	  else
 	    if (is_file_port(obj))
 	      {
-		char str[256];
+		#define P_Bufsize 256
+		char str[P_Bufsize];
 		int32_t nlen;
 		str[0] = '\0';
-		nlen = (int32_t)catstrs(str, 256, "(open-input-file \"", port_filename(obj), "\")", (char *)NULL);
+		nlen = (int32_t)catstrs(str, P_Bufsize, "(open-input-file \"", port_filename(obj), "\")", (char *)NULL);
 		port_write_string(port)(sc, str, nlen, port);
 	      }
 	    else
@@ -34227,11 +34252,13 @@ static int32_t multivector_to_port(s7_scheme *sc, s7_pointer vec, s7_pointer por
   return(multivector_to_port_1(sc, vec, port, out_len, flat_ref, dimension, dimensions, &last, use_write, ci));
 }
 
+#define Out_Bufsize 128
+
 static void make_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port)
 {
   const s7_int vlen = vector_length(vect);
   int32_t plen;
-  char buf[128];
+  char buf[Out_Bufsize];
   const char *vtyp = "";
 
   if (is_float_vector(vect))
@@ -34268,7 +34295,7 @@ static void make_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port)
 
 static void write_vector_dimensions(s7_scheme *sc, s7_pointer vect, s7_pointer port)
 {
-  char buf[128];
+  char buf[Out_Bufsize];
   s7_int dim, plen;
   port_write_string(port)(sc, " '(", 3, port);
   for (dim = 0; dim < vector_ndims(vect) - 1; dim++)
@@ -34286,7 +34313,8 @@ static void vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port, use_
 {
   s7_int i, len = vector_length(vect), plen;
   bool too_long = false;
-  char buf[2048]; /* 128 is too small -- this is the list of indices with a few minor flourishes */
+  #define Vp_Bufsize 2048
+  char buf[Vp_Bufsize]; /* 128 is too small -- this is the list of indices with a few minor flourishes */
 
   if (len == 0)
     {
@@ -34397,7 +34425,7 @@ static void vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port, use_
 			char *indices = (char *)block_data(b);
 			buf[0] = '\0';
 			multivector_indices_to_string(sc, i, vect, indices, str_len, dimension); /* writes to indices */
-			plen = catstrs(buf, 2048, "  (set! (<", pos_int_to_str_direct(sc, vref), ">", indices, ") ", (char *)NULL);
+			plen = catstrs(buf, Vp_Bufsize, "  (set! (<", pos_int_to_str_direct(sc, vref), ">", indices, ") ", (char *)NULL);
 			port_write_string(ci->cycle_port)(sc, buf, plen, ci->cycle_port);
 			liberate(sc, b);
 		      }
@@ -34496,7 +34524,7 @@ static s7_int print_vector_length(s7_scheme *sc, s7_pointer vect, s7_pointer por
   else if (is_byte_vector(vect)) vtype = "u";
   if (len == 0)
     {
-      char buf[128];
+      char buf[Out_Bufsize];
       s7_int plen;
       if (vector_rank(vect) > 1)
 	plen = (s7_int)catstrs_direct(buf, "#", vtype, pos_int_to_str_direct(sc, vector_ndims(vect)), "d()", (const char *)(const char *)NULL);
@@ -34511,7 +34539,7 @@ static s7_int print_vector_length(s7_scheme *sc, s7_pointer vect, s7_pointer por
 
   if (vector_rank(vect) > 1)
     {
-      char buf[128];
+      char buf[Out_Bufsize];
       s7_int plen = (s7_int)catstrs_direct(buf, "#", vtype, pos_int_to_str_direct(sc, vector_ndims(vect)), "d(...)", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
     }
@@ -34532,7 +34560,7 @@ static void int_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port, 
 {
   s7_int plen;
   bool too_long;
-  char buf[128];
+  char buf[Out_Bufsize];
   const char *str;
   const s7_int len = print_vector_length(sc, vect, port, use_write);
   if (len < 0) return; /* actually -1, see above -- this means there's nothing more to print */
@@ -34816,7 +34844,7 @@ static void byte_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port,
       port_write_string(port)(sc, str, plen, port);
       for (s7_int i = 1; i < len; i++)
 	{
-	  char buf[128];
+	  char buf[Out_Bufsize];
 	  plen = catstrs_direct(buf, " ", integer_to_string_no_length(sc, byte_vector(vect, i)), (const char *)NULL);
 	  port_write_string(port)(sc, buf, plen, port);
 	}
@@ -34826,7 +34854,7 @@ static void byte_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port,
     }
   else
     {
-      char buf[128];
+      char buf[Out_Bufsize];
       s7_int plen = catstrs_direct(buf, "#u", pos_int_to_str_direct(sc, vector_ndims(vect)), "d", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
       multivector_to_port(sc, vect, port, len, 0, 0, vector_ndims(vect), p_Display, NULL);
@@ -34850,7 +34878,7 @@ static void string_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_w
       if (string_length(obj) > 1000) /* was 10000 28-Feb-18 */
 	{
 	  size_t size;
-	  char buf[128];
+	  char buf[Out_Bufsize];
 	  buf[0] = string_value(obj)[0];
 	  buf[1] = '\0';
 	  size = strspn((const char *)(string_value(obj) + 1), buf); /* if all #\null, this won't work */
@@ -34967,7 +34995,7 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
 	  if (href < 0) href = -href;
 	  if ((ci->defined[href]) || (port == ci->cycle_port))
 	    {
-	      char buf[128];
+	      char buf[Out_Bufsize];
 	      int32_t plen = (int32_t)catstrs_direct(buf, "<", pos_int_to_str_direct(sc, href), ">", (const char *)NULL);
 	      port_write_string(port)(sc, buf, plen, port);
 	      return;
@@ -35030,7 +35058,7 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
 	{
 	  int32_t plen;
 	  s7_pointer p, local_port;
-	  char buf[128], lst_name[128];
+	  char buf[Out_Bufsize], lst_name[Out_Bufsize];
 	  bool lst_local = false;
 	  int32_t lst_ref = peek_shared_ref(ci, lst);
 	  if (lst_ref == 0)
@@ -35377,7 +35405,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 	  if (href < 0) href = -href;
 	  if ((ci->defined[href]) || (port == ci->cycle_port))
 	    {
-	      char buf[128];
+	      char buf[Out_Bufsize];
 	      int32_t plen = catstrs_direct(buf, "<", pos_int_to_str_direct(sc, href), ">", (const char *)NULL);
 	      port_write_string(port)(sc, buf, plen, port);
 	      return;
@@ -35427,7 +35455,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 	  {
 	    const s7_pointer key = car(key_val);
 	    const s7_pointer val = cdr(key_val);
-	    char buf[128];
+	    char buf[Out_Bufsize];
 	    int32_t eref = peek_shared_ref(ci, val);
 	    int32_t kref = peek_shared_ref(ci, key);
 	    int32_t plen = catstrs_direct(buf, "  (set! (<", pos_int_to_str_direct(sc, href), "> ", (const char *)NULL);
@@ -35490,7 +35518,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 	{
 	  if (!letd)
 	    {
-	      char buf[128];
+	      char buf[Out_Bufsize];
 	      int32_t plen = catstrs_direct(buf, ") <", pos_int_to_str_direct(sc, href), ">", (const char *)NULL);
 	      port_write_string(port)(sc, buf, plen, port);
 	    }
@@ -35552,7 +35580,7 @@ static void slot_list_to_port_with_cycle(s7_scheme *sc, s7_pointer obj, s7_point
       symbol_to_port(sc, sym, port, (bindings) ? p_Display : p_Key, NULL);
       if (has_structure(val))
 	{
-	  char buf[128];
+	  char buf[Out_Bufsize];
 	  int32_t symref;
 	  int32_t len = catstrs_direct(buf, "  (set! (<", pos_int_to_str_direct(sc, -peek_shared_ref(ci, obj)), "> ", (const char *)NULL);
 	  port_write_string(port)(sc, " #f", 3, port);
@@ -35580,7 +35608,7 @@ static void slot_list_to_port_with_cycle(s7_scheme *sc, s7_pointer obj, s7_point
       if (bindings) port_write_character(port)(sc, ')', port);
       if (is_immutable(obj))
 	{
-	  char buf[128];
+	  char buf[Out_Bufsize];
 	  int32_t len = catstrs_direct(buf, "  (immutable! <", pos_int_to_str_direct(sc, -peek_shared_ref(ci, obj)), ">) ", (const char *)NULL);
 	  port_write_string(ci->cycle_port)(sc, buf, len, ci->cycle_port);
 	}}
@@ -35678,14 +35706,14 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 	  if (lref < 0) lref = -lref;
 	  if ((ci->defined[lref]) || (port == ci->cycle_port))
 	    {
-	      char buf[128];
+	      char buf[Out_Bufsize];
 	      int32_t len = (int32_t)catstrs_direct(buf, "<", pos_int_to_str_direct(sc, lref), ">", (const char *)NULL);
 	      port_write_string(ci->cycle_port)(sc, buf, len, ci->cycle_port);
 	      return;
 	    }
 	  if (let_outlet(obj) != sc->rootlet)
 	    {
-	      char buf[128];
+	      char buf[Out_Bufsize];
 	      int32_t len = (int32_t)catstrs_direct(buf, "  (set! (outlet <", pos_int_to_str_direct(sc, lref), ">) ", (const char *)NULL);
 	      port_write_string(ci->cycle_port)(sc, buf, len, ci->cycle_port);
 	      let_to_port(sc, let_outlet(obj), ci->cycle_port, use_write, ci);
@@ -35737,7 +35765,7 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 		  port_write_string(port)(sc, "(sublet ", 8, port);
 		  if ((ci) && ((ref = peek_shared_ref(ci, let_outlet(obj))) < 0))
 		    {
-		      char buf[128];
+		      char buf[Out_Bufsize];
 		      int32_t len = (int32_t)catstrs_direct(buf, "<", pos_int_to_str_direct(sc, -ref), ">", (const char *)NULL);
 		      port_write_string(port)(sc, buf, len, port);
 		    }
@@ -36183,7 +36211,7 @@ static void iterator_to_port(s7_scheme *sc, s7_pointer iter, s7_pointer port, us
 	      if (!is_cyclic_set(iter))
 		{
 		  int32_t nlen;
-		  char buf[128];
+		  char buf[Out_Bufsize];
 		  if (iter_ref < 0) iter_ref = -iter_ref;
 
 		  if (ci->init_port == sc->F)
@@ -36613,7 +36641,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
 	      if (href < 0) href = -href;
 	      if ((ci->defined[href]) || (port == ci->cycle_port))
 		{
-		  char buf[128];
+		  char buf[Out_Bufsize];
 		  int32_t nlen = catstrs_direct(buf, "<", pos_int_to_str_direct(sc, href), ">", (const char *)NULL);
 		  port_write_string(port)(sc, buf, nlen, port);
 		  return;
@@ -36625,7 +36653,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
 		  s7_pointer val = car(p);
 		  if (has_structure(val))
 		    {
-		      char buf[128];
+		      char buf[Out_Bufsize];
 		      int32_t symref;
 		      int32_t len = (int32_t)catstrs_direct(buf, "  (set! (<", pos_int_to_str_direct(sc, href), "> ", pos_int_to_str_direct_1(sc, i), ") ", (const char *)NULL);
 		      port_write_string(port)(sc, " #f", 3, port);
@@ -36662,11 +36690,11 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
 	}
       else
 	{
-	  char buf[128];
+	  char buf[Out_Bufsize];
 	  int32_t nlen;
 	  port_write_string(port)(sc, "#<", 2, port);
 	  c_object_name_to_port(sc, obj, port);
-	  nlen = snprintf(buf, 128, " %p>", obj);
+	  nlen = snprintf(buf, Out_Bufsize, " %p>", obj);
 	  port_write_string(port)(sc, buf, clamp_length(nlen, 128), port);
 	}}
 }
@@ -36782,7 +36810,7 @@ static void object_to_port_with_circle_check_1(s7_scheme *sc, s7_pointer obj, s7
 static s7_pointer cyclic_out(s7_scheme *sc, s7_pointer obj, s7_pointer port, shared_info_t *ci)
 {
   int32_t ref, len;
-  char buf[128];
+  char buf[Out_Bufsize];
 
   ci->cycle_port = s7_open_output_string(sc);
   ci->cycle_loc = gc_protect_1(sc, ci->cycle_port);
@@ -36912,7 +36940,7 @@ char *s7_object_to_c_string(s7_scheme *sc, s7_pointer obj)
   Track(sc);
   if ((sc->safety > No_Safety) &&
       (!s7_is_valid(sc, obj)))
-    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
+    s7_warn(sc, s7_Warn_Bufsize, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
 
   strport = open_format_port(sc);
   object_out(sc, T_Pos(obj), strport, p_Write);
@@ -36944,7 +36972,7 @@ s7_pointer s7_object_to_string(s7_scheme *sc, s7_pointer obj, bool use_write) /*
 {
   if ((sc->safety > No_Safety) &&
       (!s7_is_valid(sc, obj)))
-    s7_warn(sc, 256, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
+    s7_warn(sc, s7_Warn_Bufsize, "the second argument to %s (the object): %p, is not an s7 object\n", __func__, obj);
   {
     s7_pointer result;
     const s7_pointer strport = open_format_port(sc);
@@ -38735,7 +38763,7 @@ s7_pointer s7_make_circular_signature(s7_scheme *sc, s7_int cycle_point, s7_int 
   va_end(ap);
   if (end) set_cdr_unchecked(end, back);
   if (i < len)
-    s7_warn(sc, 256, "s7_make_circular_signature got too few entries: %s\n", display(result));
+    s7_warn(sc, s7_Warn_Bufsize, "s7_make_circular_signature got too few entries: %s\n", display(result));
   return(result);
 }
 
@@ -40977,8 +41005,8 @@ static void check_list_validity(s7_scheme *sc, const char *caller, s7_pointer ls
     if (!s7_is_valid(sc, car(p)))
       {
 	if (i < 11)
-	  s7_warn(sc, 256, "the %s argument to %s: %p, is not an s7 object\n", ordinal[i], caller, car(p));
-	else s7_warn(sc, 256, "%s: argument number %d is not an s7 object: %p\n", caller, i, car(p));
+	  s7_warn(sc, s7_Warn_Bufsize, "the %s argument to %s: %p, is not an s7 object\n", ordinal[i], caller, car(p));
+	else s7_warn(sc, s7_Warn_Bufsize, "%s: argument number %d is not an s7 object: %p\n", caller, i, car(p));
       }
 }
 
@@ -45754,15 +45782,15 @@ static s7_pointer g_set_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
 /* built in hash loc tables for eq? eqv? equal? equivalent? = string=? string-ci=? char=? char-ci=? (default=equal?) */
 #define hash_loc(Sc, Table, Key) (*(hash_table_mapper(Table)[type(Key)]))(Sc, Table, Key)
 
-static hash_map_t eq_hash_map[NUM_TYPES];
-static hash_map_t string_eq_hash_map[NUM_TYPES];
-static hash_map_t char_eq_hash_map[NUM_TYPES];
-static hash_map_t closure_hash_map[NUM_TYPES];
-static hash_map_t equivalent_hash_map[NUM_TYPES];
-static hash_map_t c_function_hash_map[NUM_TYPES];
+static hash_map_t eq_hash_map[Num_Types];
+static hash_map_t string_eq_hash_map[Num_Types];
+static hash_map_t char_eq_hash_map[Num_Types];
+static hash_map_t closure_hash_map[Num_Types];
+static hash_map_t equivalent_hash_map[Num_Types];
+static hash_map_t c_function_hash_map[Num_Types];
 #if !WITH_PURE_S7
-static hash_map_t string_ci_eq_hash_map[NUM_TYPES];
-static hash_map_t char_ci_eq_hash_map[NUM_TYPES];
+static hash_map_t string_ci_eq_hash_map[Num_Types];
+static hash_map_t char_ci_eq_hash_map[Num_Types];
 #endif
 /* also default_hash_map */
 
@@ -45804,11 +45832,11 @@ static s7_pointer g_hash_code(s7_scheme *sc, s7_pointer args)
 }
 
 
-static bool (*equals[NUM_TYPES])(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci);
-static bool (*equivalents[NUM_TYPES])(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci);
+static bool (*equals[Num_Types])(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci);
+static bool (*equivalents[Num_Types])(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci);
 
-static hash_entry_t *(*default_hash_checks[NUM_TYPES])(s7_scheme *sc, s7_pointer table, s7_pointer key);
-static hash_entry_t *(*equal_hash_checks[NUM_TYPES])(s7_scheme *sc, s7_pointer table, s7_pointer key);
+static hash_entry_t *(*default_hash_checks[Num_Types])(s7_scheme *sc, s7_pointer table, s7_pointer key);
+static hash_entry_t *(*equal_hash_checks[Num_Types])(s7_scheme *sc, s7_pointer table, s7_pointer key);
 
 
 /* ---------------- hash empty ---------------- */
@@ -47020,7 +47048,7 @@ static s7_pointer g_is_weak_hash_table(s7_scheme *sc, s7_pointer args)
 
 static void init_hash_maps(void)
 {
-  for (int32_t i = 0; i < NUM_TYPES; i++)
+  for (int32_t i = 0; i < Num_Types; i++)
     {
       default_hash_map[i] = hash_map_nil;
       string_eq_hash_map[i] = hash_map_nil;
@@ -47051,7 +47079,7 @@ static void init_hash_maps(void)
   default_hash_map[T_C_POINTER] =     hash_map_c_pointer;
   default_hash_map[T_UNDEFINED] =     hash_map_undefined;
   default_hash_map[T_ITERATOR] =      hash_map_iterator;
-  for (int32_t i = T_OUTPUT_PORT; i < NUM_TYPES; i++)
+  for (int32_t i = T_OUTPUT_PORT; i < Num_Types; i++)
     default_hash_map[i] = hash_map_eq;
 
   default_hash_map[T_INTEGER] =       hash_map_int;
@@ -47072,7 +47100,7 @@ static void init_hash_maps(void)
   char_ci_eq_hash_map[T_CHARACTER] =  hash_map_ci_char;
 #endif
 
-  for (int32_t i = 0; i < NUM_TYPES; i++)
+  for (int32_t i = 0; i < Num_Types; i++)
     equivalent_hash_map[i] = default_hash_map[i];
 
   equal_hash_checks[T_SYNTAX] =       hash_equal_syntax;
@@ -48108,7 +48136,7 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
   n_args = s7_list_length(sc, local_args);
   if (n_args < 0)
     {
-      s7_warn(sc, 256, "%s rest argument is not supported in C-side define*: %s\n", name, arglist);
+      s7_warn(sc, s7_Warn_Bufsize, "%s rest argument is not supported in C-side define*: %s\n", name, arglist);
       n_args = -n_args;
     }
   {
@@ -48135,9 +48163,9 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
 	    if (arg == sc->allow_other_keys_keyword)
 	      {
 		if (is_not_null(cdr(p)))
-		  s7_warn(sc, 256, "%s :allow-other-keys should be the last parameter: %s\n", name, arglist);
+		  s7_warn(sc, s7_Warn_Bufsize, "%s :allow-other-keys should be the last parameter: %s\n", name, arglist);
 		if (p == local_args)
-		  s7_warn(sc, 256, "%s :allow-other-keys can't be the only parameter: %s\n", name, arglist);
+		  s7_warn(sc, s7_Warn_Bufsize, "%s :allow-other-keys can't be the only parameter: %s\n", name, arglist);
 		c_function_set_allow_other_keys(func); /* local_args is local, so it can't carry the bit */
 		n_args--;
 		c_function_optional_args(func) = n_args;
@@ -48158,7 +48186,7 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
 	      else
 		{
 		  if (arg == sc->rest_keyword)
-		    s7_warn(sc, 256, "%s :rest is not supported in C-side define*: %s\n", name, arglist);
+		    s7_warn(sc, s7_Warn_Bufsize, "%s :rest is not supported in C-side define*: %s\n", name, arglist);
 		  names[i] = arg;
 		  defaults[i] = sc->F;
 		}}}
@@ -50991,7 +51019,7 @@ static bool c_macro_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info
 
 static void init_equals(void)
 {
-  for (int32_t i = 0; i < NUM_TYPES; i++) {equals[i] = eq_equal; equivalents[i] = eq_equal;}
+  for (int32_t i = 0; i < Num_Types; i++) {equals[i] = eq_equal; equivalents[i] = eq_equal;}
   equals[T_BACRO] =             closure_equal;
   equals[T_BACRO_STAR] =        closure_equal;
 #if WITH_GMP
@@ -52938,7 +52966,7 @@ static s7_pointer iterator_to_list(s7_scheme *sc, s7_pointer obj)
 	  results++;
 	  if (results > 10000)
 	    {
-	      s7_warn(sc, 256, "iterator is creating a very long list!\n");
+	      s7_warn(sc, s7_Warn_Bufsize, "iterator is creating a very long list!\n");
 	      results = s7_Int32_Min;
 	    }}
       if (val != sc->no_value)
@@ -53099,7 +53127,7 @@ static s7_pointer vector_to_let(s7_scheme *sc, s7_pointer vec)
   if ((is_t_vector(vec)) && (is_symbol_table(vec))) /* (object->let (symbol-table)) */
     {
       s7_int max_len = 0, zeros = 0, ones = 0, twos = 0, biggies = 0;
-      for (s7_int i = 0; i < SYMBOL_TABLE_SIZE; i++)
+      for (s7_int i = 0; i < Symbol_Table_Size; i++)
 	{
 	  s7_int entries;
 	  s7_pointer syms = vector_element(sc->symbol_table, i);
@@ -53368,11 +53396,13 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
 	  s7_varlet(sc, let, sc->file_symbol, make_integer(sc, fileno(port_file(port))));
 	  if (fstat(fileno(port_file(port)), &sb) != -1)
 	    {
-	      char c1[64], c2[64], str[512];
+	      #define Time_Bufsize 64
+	      #define Str_Bufsize 512
+	      char c1[Time_Bufsize], c2[Time_Bufsize], str[Str_Bufsize];
 	      int32_t bytes;
-	      strftime(c1, 64, "%a %d-%b-%Y %H:%M", localtime(&sb.st_atime));
-	      strftime(c2, 64, "%a %d-%b-%Y %H:%M", localtime(&sb.st_mtime));
-	      bytes = snprintf(str, 512, "mode: #o%u, links: %ld, owner uid: %d gid: %d, size: %ld bytes, last file access: %s, last file modification: %s",
+	      strftime(c1, Time_Bufsize, "%a %d-%b-%Y %H:%M", localtime(&sb.st_atime));
+	      strftime(c2, Time_Bufsize, "%a %d-%b-%Y %H:%M", localtime(&sb.st_mtime));
+	      bytes = snprintf(str, Str_Bufsize, "mode: #o%u, links: %ld, owner uid: %d gid: %d, size: %ld bytes, last file access: %s, last file modification: %s",
 			       sb.st_mode,
 			       (long)sb.st_nlink,
 			       (int)sb.st_uid, (int)sb.st_gid,
@@ -53395,11 +53425,12 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
        */
       {
 	const char *data = (const char *)port_data(port);
-	char data_str[24], str[24];
+	#define S_Bufsize 24
+	char data_str[24], str[S_Bufsize];
 	int32_t i, bytes, lim = (size > 16) ? 16 : size;
 	for (i = 0; i < lim; i++) data_str[i] = data[i];
 	data_str[i] = '\0';
-	bytes = snprintf(str, 24, "%s%s", data_str, (size > 16) ? "..." : "");
+	bytes = snprintf(str, S_Bufsize, "%s%s", data_str, (size > 16) ? "..." : "");
 	s7_varlet(sc, let, sc->data_symbol, make_string_with_length(sc, str, bytes));
       }}
   if (is_function_port(port))
@@ -54792,11 +54823,11 @@ static bool catch_load_close_function(s7_scheme *sc, s7_int catch_loc, s7_pointe
 }
 
 typedef bool (*catch_function_t)(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info);
-static catch_function_t catchers[NUM_OPS];
+static catch_function_t catchers[Num_Ops];
 
 static void init_catchers(void)
 {
-  for (int32_t i = 0; i < NUM_OPS; i++) catchers[i] = NULL;
+  for (int32_t i = 0; i < Num_Ops; i++) catchers[i] = NULL;
   catchers[OP_BARRIER] =            catch_barrier_function;
   catchers[OP_CATCH] =              catch_1_function;
   catchers[OP_CATCH_1] =            catch_1_function;
@@ -55973,9 +56004,9 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let)
   if (sc->safety > No_Safety)
     {
       if (!s7_is_valid(sc, code))
-	s7_warn(sc, 256, "the second argument to %s (the code to be evaluated): %p, is not an s7 object\n", __func__, code);
+	s7_warn(sc, s7_Warn_Bufsize, "the second argument to %s (the code to be evaluated): %p, is not an s7 object\n", __func__, code);
       if (!s7_is_valid(sc, let))
-	s7_warn(sc, 256, "the third argument to %s (the environment): %p, is not an s7 object\n", __func__, let);
+	s7_warn(sc, s7_Warn_Bufsize, "the third argument to %s (the environment): %p, is not an s7 object\n", __func__, let);
     }
   store_jump_info(sc);
   set_jump_info(sc, Eval_Set_Jump);
@@ -55991,7 +56022,7 @@ s7_pointer s7_eval(s7_scheme *sc, s7_pointer code, s7_pointer let)
 #if DISABLE_DEPRECATED
       if (!is_let(let))
 	{
-	  s7_warn(sc, 256, "%s's second argument is not a let: %s\n", __func__, display(let));
+	  s7_warn(sc, s7_Warn_Bufsize, "%s's second argument is not a let: %s\n", __func__, display(let));
 	  abort();
 	}
       set_curlet(sc, let);
@@ -56019,7 +56050,7 @@ s7_pointer s7_eval_with_location(s7_scheme *sc, s7_pointer code, s7_pointer let,
 #if DISABLE_DEPRECATED
   if (!is_let(let))
     {
-      s7_warn(sc, 256, "%s's second argument is not a let: %s\n", __func__, display(let));
+      s7_warn(sc, s7_Warn_Bufsize, "%s's second argument is not a let: %s\n", __func__, display(let));
       abort();
     }
   result = s7_eval(sc, code, let);
@@ -56291,7 +56322,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
     }
   s7_quit(sc);
   if (show_gc_stats(sc))
-    s7_warn(sc, 256, "gc calls %" ld64 " total time: %f\n", sc->gc_calls, (double)(sc->gc_total_time) / ticks_per_second());
+    s7_warn(sc, s7_Warn_Bufsize, "gc calls %" ld64 " total time: %f\n", sc->gc_calls, (double)(sc->gc_total_time) / ticks_per_second());
 
   if (is_null(args)) exit(EXIT_SUCCESS); /* allow atexit functions etc */
   {
@@ -57203,7 +57234,7 @@ static inline s7_pointer fx_sqr_1(s7_scheme *sc, s7_pointer x)
 	s7_int val;
 	if (multiply_overflow(integer(x), integer(x), &val))
 	  {
-	    if (WITH_WARNINGS) s7_warn(sc, 128, "integer sqr overflow: (* %" ld64 " %" ld64 ")\n", integer(x), integer(x));
+	    if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer sqr overflow: (* %" ld64 " %" ld64 ")\n", integer(x), integer(x));
 	    return(make_real(sc, (long_double)integer(x) * (long_double)integer(x)));
 	  }
 	return(make_integer(sc, val));
@@ -57895,7 +57926,8 @@ static s7_pointer fx_add_mul_opssq_s(s7_scheme *sc, s7_pointer arg)
       if ((multiply_overflow(integer(a), integer(b), &val)) ||
 	  (add_overflow(val, integer(c), &val)))
 	{
-	  if (WITH_WARNINGS) s7_warn(sc, 128, "integer multiply/add overflow: (+ (* %" ld64 " %" ld64 ") %" ld64 ")\n", integer(a), integer(b), integer(c));
+	  if (WITH_WARNINGS) s7_warn(sc, s7_Warn_Bufsize, "integer multiply/add overflow: (+ (* %" ld64 " %" ld64 ") %" ld64 ")\n",
+				     integer(a), integer(b), integer(c));
 	  return(make_real(sc, ((long_double)integer(a) * (long_double)integer(b)) + (long_double)integer(c)));
 	}
       return(make_integer(sc, val));
@@ -61181,12 +61213,13 @@ static void add_opt_func(s7_scheme *sc, s7_pointer base_func, opt_func_t typ, vo
   opt_funcs_t *op;
 #if S7_DEBUGGING
   static const char *o_names[] =
-    {"o_d_v", "o_d_vd", "o_d_vdd", "o_d_vid", "o_d_id", "o_d_7pi", "o_d_7pii", "o_d_7piid",
-     "o_d_ip", "o_d_pd", "o_d_7p", "o_d_7pid", "o_d", "o_d_d", "o_d_dd", "o_d_7dd", "o_d_ddd", "o_d_dddd",
-     "o_i_i", "o_i_7i", "o_i_ii", "o_i_7ii", "o_i_iii", "o_i_7pi", "o_i_7pii", "o_i_7_piii", "o_d_p",
-     "o_b_p", "o_b_7p", "o_b_pp", "o_b_7pp", "o_b_pp_unchecked", "o_b_pi", "o_b_ii", "o_b_7ii", "o_b_dd",
-     "o_p", "o_p_p", "o_p_ii", "o_p_d", "o_p_dd", "o_i_7d", "o_i_7p", "o_d_7d", "o_p_pp", "o_p_ppp", "o_p_pi", "o_p_pi_unchecked",
-     "o_p_ppi", "o_p_i", "o_p_pii", "o_p_pip", "o_p_pip_unchecked", "o_p_piip", "o_b_i", "o_b_d"};
+    {"Oft_d_v", "Oft_d_vd", "Oft_d_vdd", "Oft_d_vid", "Oft_d_id", "Oft_d_7pi", "Oft_d_7pii", "Oft_d_7piid",
+     "Oft_d_ip", "Oft_d_pd", "Oft_d_7p", "Oft_d_7pid", "Oft_d", "Oft_d_d", "Oft_d_dd", "Oft_d_7dd", "Oft_d_ddd", "Oft_d_dddd",
+     "Oft_i_i", "Oft_i_7i", "Oft_i_ii", "Oft_i_7ii", "Oft_i_iii", "Oft_i_7pi", "Oft_i_7pii", "Oft_i_7_piii", "Oft_d_p",
+     "Oft_b_p", "Oft_b_7p", "Oft_b_pp", "Oft_b_7pp", "Oft_b_pp_unchecked", "Oft_b_pi", "Oft_b_ii", "Oft_b_7ii", "Oft_b_dd",
+     "Oft_p", "Oft_p_p", "Oft_p_ii", "Oft_p_d", "Oft_p_dd", "Oft_i_7d", "Oft_i_7p", "Oft_d_7d", "Oft_p_pp", "Oft_p_ppp", "Oft_p_pi", "Oft_p_pi_unchecked",
+     "Oft_p_ppi", "Oft_p_i", "Oft_p_pii", "Oft_p_pip", "Oft_p_pip_unchecked", "Oft_p_piip", "Oft_b_i", "Oft_b_d"};
+
   if (!is_c_function(base_func))
     {
       fprintf(stderr, "%s[%d]: %s is not a c_function\n", __func__, __LINE__, display(base_func));
@@ -61221,175 +61254,175 @@ static void *opt_func(s7_pointer base_func, opt_func_t typ)
 }
 
 /* clm2xen.c */
-void s7_set_d_function(s7_scheme *sc, s7_pointer f, s7_d_t df) {add_opt_func(sc, f, o_d, (void *)df);} /* mus_srate, mus_float_equal_fudge_factor clm2xen.c */
-s7_d_t s7_d_function(s7_pointer f) {return((s7_d_t)opt_func(f, o_d));}
+void s7_set_d_function(s7_scheme *sc, s7_pointer f, s7_d_t df) {add_opt_func(sc, f, Oft_d, (void *)df);} /* mus_srate, mus_float_equal_fudge_factor clm2xen.c */
+s7_d_t s7_d_function(s7_pointer f) {return((s7_d_t)opt_func(f, Oft_d));}
 
-void s7_set_d_d_function(s7_scheme *sc, s7_pointer f, s7_d_d_t df) {add_opt_func(sc, f, o_d_d, (void *)df);}
-s7_d_d_t s7_d_d_function(s7_pointer f) {return((s7_d_d_t)opt_func(f, o_d_d));}
+void s7_set_d_d_function(s7_scheme *sc, s7_pointer f, s7_d_d_t df) {add_opt_func(sc, f, Oft_d_d, (void *)df);}
+s7_d_d_t s7_d_d_function(s7_pointer f) {return((s7_d_d_t)opt_func(f, Oft_d_d));}
 
-void s7_set_d_dd_function(s7_scheme *sc, s7_pointer f, s7_d_dd_t df) {add_opt_func(sc, f, o_d_dd, (void *)df);}
-s7_d_dd_t s7_d_dd_function(s7_pointer f) {return((s7_d_dd_t)opt_func(f, o_d_dd));}
+void s7_set_d_dd_function(s7_scheme *sc, s7_pointer f, s7_d_dd_t df) {add_opt_func(sc, f, Oft_d_dd, (void *)df);}
+s7_d_dd_t s7_d_dd_function(s7_pointer f) {return((s7_d_dd_t)opt_func(f, Oft_d_dd));}
 
-void s7_set_d_v_function(s7_scheme *sc, s7_pointer f, s7_d_v_t df) {add_opt_func(sc, f, o_d_v, (void *)df);}
-s7_d_v_t s7_d_v_function(s7_pointer f) {return((s7_d_v_t)opt_func(f, o_d_v));}
+void s7_set_d_v_function(s7_scheme *sc, s7_pointer f, s7_d_v_t df) {add_opt_func(sc, f, Oft_d_v, (void *)df);}
+s7_d_v_t s7_d_v_function(s7_pointer f) {return((s7_d_v_t)opt_func(f, Oft_d_v));}
 
-void s7_set_d_vd_function(s7_scheme *sc, s7_pointer f, s7_d_vd_t df) {add_opt_func(sc, f, o_d_vd, (void *)df);}
-s7_d_vd_t s7_d_vd_function(s7_pointer f) {return((s7_d_vd_t)opt_func(f, o_d_vd));}
+void s7_set_d_vd_function(s7_scheme *sc, s7_pointer f, s7_d_vd_t df) {add_opt_func(sc, f, Oft_d_vd, (void *)df);}
+s7_d_vd_t s7_d_vd_function(s7_pointer f) {return((s7_d_vd_t)opt_func(f, Oft_d_vd));}
 
-void s7_set_d_vdd_function(s7_scheme *sc, s7_pointer f, s7_d_vdd_t df) {add_opt_func(sc, f, o_d_vdd, (void *)df);}
-s7_d_vdd_t s7_d_vdd_function(s7_pointer f) {return((s7_d_vdd_t)opt_func(f, o_d_vdd));}
+void s7_set_d_vdd_function(s7_scheme *sc, s7_pointer f, s7_d_vdd_t df) {add_opt_func(sc, f, Oft_d_vdd, (void *)df);}
+s7_d_vdd_t s7_d_vdd_function(s7_pointer f) {return((s7_d_vdd_t)opt_func(f, Oft_d_vdd));}
 
-void s7_set_d_vid_function(s7_scheme *sc, s7_pointer f, s7_d_vid_t df) {add_opt_func(sc, f, o_d_vid, (void *)df);}
-s7_d_vid_t s7_d_vid_function(s7_pointer f) {return((s7_d_vid_t)opt_func(f, o_d_vid));}
+void s7_set_d_vid_function(s7_scheme *sc, s7_pointer f, s7_d_vid_t df) {add_opt_func(sc, f, Oft_d_vid, (void *)df);}
+s7_d_vid_t s7_d_vid_function(s7_pointer f) {return((s7_d_vid_t)opt_func(f, Oft_d_vid));}
 
-void s7_set_d_id_function(s7_scheme *sc, s7_pointer f, s7_d_id_t df) {add_opt_func(sc, f, o_d_id, (void *)df);}
-s7_d_id_t s7_d_id_function(s7_pointer f) {return((s7_d_id_t)opt_func(f, o_d_id));}
+void s7_set_d_id_function(s7_scheme *sc, s7_pointer f, s7_d_id_t df) {add_opt_func(sc, f, Oft_d_id, (void *)df);}
+s7_d_id_t s7_d_id_function(s7_pointer f) {return((s7_d_id_t)opt_func(f, Oft_d_id));}
 
-void s7_set_d_7pid_function(s7_scheme *sc, s7_pointer f, s7_d_7pid_t df) {add_opt_func(sc, f, o_d_7pid, (void *)df);}
-s7_d_7pid_t s7_d_7pid_function(s7_pointer f) {return((s7_d_7pid_t)opt_func(f, o_d_7pid));}
+void s7_set_d_7pid_function(s7_scheme *sc, s7_pointer f, s7_d_7pid_t df) {add_opt_func(sc, f, Oft_d_7pid, (void *)df);}
+s7_d_7pid_t s7_d_7pid_function(s7_pointer f) {return((s7_d_7pid_t)opt_func(f, Oft_d_7pid));}
 
-void s7_set_d_ip_function(s7_scheme *sc, s7_pointer f, s7_d_ip_t df) {add_opt_func(sc, f, o_d_ip, (void *)df);}
-s7_d_ip_t s7_d_ip_function(s7_pointer f) {return((s7_d_ip_t)opt_func(f, o_d_ip));}
+void s7_set_d_ip_function(s7_scheme *sc, s7_pointer f, s7_d_ip_t df) {add_opt_func(sc, f, Oft_d_ip, (void *)df);}
+s7_d_ip_t s7_d_ip_function(s7_pointer f) {return((s7_d_ip_t)opt_func(f, Oft_d_ip));}
 
-void s7_set_d_pd_function(s7_scheme *sc, s7_pointer f, s7_d_pd_t df) {add_opt_func(sc, f, o_d_pd, (void *)df);}
-s7_d_pd_t s7_d_pd_function(s7_pointer f) {return((s7_d_pd_t)opt_func(f, o_d_pd));}
+void s7_set_d_pd_function(s7_scheme *sc, s7_pointer f, s7_d_pd_t df) {add_opt_func(sc, f, Oft_d_pd, (void *)df);}
+s7_d_pd_t s7_d_pd_function(s7_pointer f) {return((s7_d_pd_t)opt_func(f, Oft_d_pd));}
 
-void s7_set_d_p_function(s7_scheme *sc, s7_pointer f, s7_d_p_t df) {add_opt_func(sc, f, o_d_p, (void *)df);}
-s7_d_p_t s7_d_p_function(s7_pointer f) {return((s7_d_p_t)opt_func(f, o_d_p));}
+void s7_set_d_p_function(s7_scheme *sc, s7_pointer f, s7_d_p_t df) {add_opt_func(sc, f, Oft_d_p, (void *)df);}
+s7_d_p_t s7_d_p_function(s7_pointer f) {return((s7_d_p_t)opt_func(f, Oft_d_p));}
 
-static void s7_set_d_7p_function(s7_scheme *sc, s7_pointer f, s7_d_7p_t df) {add_opt_func(sc, f, o_d_7p, (void *)df);}
-static s7_d_7p_t s7_d_7p_function(s7_pointer f) {return((s7_d_7p_t)opt_func(f, o_d_7p));}
+static void s7_set_d_7p_function(s7_scheme *sc, s7_pointer f, s7_d_7p_t df) {add_opt_func(sc, f, Oft_d_7p, (void *)df);}
+static s7_d_7p_t s7_d_7p_function(s7_pointer f) {return((s7_d_7p_t)opt_func(f, Oft_d_7p));}
 
-void s7_set_b_p_function(s7_scheme *sc, s7_pointer f, s7_b_p_t df) {add_opt_func(sc, f, o_b_p, (void *)df);}
-s7_b_p_t s7_b_p_function(s7_pointer f) {return((s7_b_p_t)opt_func(f, o_b_p));}
+void s7_set_b_p_function(s7_scheme *sc, s7_pointer f, s7_b_p_t df) {add_opt_func(sc, f, Oft_b_p, (void *)df);}
+s7_b_p_t s7_b_p_function(s7_pointer f) {return((s7_b_p_t)opt_func(f, Oft_b_p));}
 
-void s7_set_d_7pi_function(s7_scheme *sc, s7_pointer f, s7_d_7pi_t df) {add_opt_func(sc, f, o_d_7pi, (void *)df);}
-s7_d_7pi_t s7_d_7pi_function(s7_pointer f) {return((s7_d_7pi_t)opt_func(f, o_d_7pi));}
+void s7_set_d_7pi_function(s7_scheme *sc, s7_pointer f, s7_d_7pi_t df) {add_opt_func(sc, f, Oft_d_7pi, (void *)df);}
+s7_d_7pi_t s7_d_7pi_function(s7_pointer f) {return((s7_d_7pi_t)opt_func(f, Oft_d_7pi));}
 
-static void s7_set_d_7pii_function(s7_scheme *sc, s7_pointer f, s7_d_7pii_t df) {add_opt_func(sc, f, o_d_7pii, (void *)df);}
-static s7_d_7pii_t s7_d_7pii_function(s7_pointer f) {return((s7_d_7pii_t)opt_func(f, o_d_7pii));}
+static void s7_set_d_7pii_function(s7_scheme *sc, s7_pointer f, s7_d_7pii_t df) {add_opt_func(sc, f, Oft_d_7pii, (void *)df);}
+static s7_d_7pii_t s7_d_7pii_function(s7_pointer f) {return((s7_d_7pii_t)opt_func(f, Oft_d_7pii));}
 
-void s7_set_i_7p_function(s7_scheme *sc, s7_pointer f, s7_i_7p_t df) {add_opt_func(sc, f, o_i_7p, (void *)df);}
-s7_i_7p_t s7_i_7p_function(s7_pointer f) {return((s7_i_7p_t)opt_func(f, o_i_7p));}
+void s7_set_i_7p_function(s7_scheme *sc, s7_pointer f, s7_i_7p_t df) {add_opt_func(sc, f, Oft_i_7p, (void *)df);}
+s7_i_7p_t s7_i_7p_function(s7_pointer f) {return((s7_i_7p_t)opt_func(f, Oft_i_7p));}
 
 /* cload.scm */
-void s7_set_d_ddd_function(s7_scheme *sc, s7_pointer f, s7_d_ddd_t df) {add_opt_func(sc, f, o_d_ddd, (void *)df);}
-s7_d_ddd_t s7_d_ddd_function(s7_pointer f) {return((s7_d_ddd_t)opt_func(f, o_d_ddd));}
+void s7_set_d_ddd_function(s7_scheme *sc, s7_pointer f, s7_d_ddd_t df) {add_opt_func(sc, f, Oft_d_ddd, (void *)df);}
+s7_d_ddd_t s7_d_ddd_function(s7_pointer f) {return((s7_d_ddd_t)opt_func(f, Oft_d_ddd));}
 
-void s7_set_d_dddd_function(s7_scheme *sc, s7_pointer f, s7_d_dddd_t df) {add_opt_func(sc, f, o_d_dddd, (void *)df);}
-s7_d_dddd_t s7_d_dddd_function(s7_pointer f) {return((s7_d_dddd_t)opt_func(f, o_d_dddd));}
+void s7_set_d_dddd_function(s7_scheme *sc, s7_pointer f, s7_d_dddd_t df) {add_opt_func(sc, f, Oft_d_dddd, (void *)df);}
+s7_d_dddd_t s7_d_dddd_function(s7_pointer f) {return((s7_d_dddd_t)opt_func(f, Oft_d_dddd));}
 
-void s7_set_i_i_function(s7_scheme *sc, s7_pointer f, s7_i_i_t df) {add_opt_func(sc, f, o_i_i, (void *)df);}
-s7_i_i_t s7_i_i_function(s7_pointer f) {return((s7_i_i_t)opt_func(f, o_i_i));}
+void s7_set_i_i_function(s7_scheme *sc, s7_pointer f, s7_i_i_t df) {add_opt_func(sc, f, Oft_i_i, (void *)df);}
+s7_i_i_t s7_i_i_function(s7_pointer f) {return((s7_i_i_t)opt_func(f, Oft_i_i));}
 
-void s7_set_i_ii_function(s7_scheme *sc, s7_pointer f, s7_i_ii_t df) {add_opt_func(sc, f, o_i_ii, (void *)df);}
-s7_i_ii_t s7_i_ii_function(s7_pointer f) {return((s7_i_ii_t)opt_func(f, o_i_ii));}
+void s7_set_i_ii_function(s7_scheme *sc, s7_pointer f, s7_i_ii_t df) {add_opt_func(sc, f, Oft_i_ii, (void *)df);}
+s7_i_ii_t s7_i_ii_function(s7_pointer f) {return((s7_i_ii_t)opt_func(f, Oft_i_ii));}
 
-void s7_set_i_7d_function(s7_scheme *sc, s7_pointer f, s7_i_7d_t df) {add_opt_func(sc, f, o_i_7d, (void *)df);}
-s7_i_7d_t s7_i_7d_function(s7_pointer f) {return((s7_i_7d_t)opt_func(f, o_i_7d));}
+void s7_set_i_7d_function(s7_scheme *sc, s7_pointer f, s7_i_7d_t df) {add_opt_func(sc, f, Oft_i_7d, (void *)df);}
+s7_i_7d_t s7_i_7d_function(s7_pointer f) {return((s7_i_7d_t)opt_func(f, Oft_i_7d));}
 
 /* s7test.scm */
-void s7_set_p_d_function(s7_scheme *sc, s7_pointer f, s7_p_d_t df) {add_opt_func(sc, f, o_p_d, (void *)df);}
-s7_p_d_t s7_p_d_function(s7_pointer f) {return((s7_p_d_t)opt_func(f, o_p_d));}
+void s7_set_p_d_function(s7_scheme *sc, s7_pointer f, s7_p_d_t df) {add_opt_func(sc, f, Oft_p_d, (void *)df);}
+s7_p_d_t s7_p_d_function(s7_pointer f) {return((s7_p_d_t)opt_func(f, Oft_p_d));}
 
-static void s7_set_d_7dd_function(s7_scheme *sc, s7_pointer f, s7_d_7dd_t df) {add_opt_func(sc, f, o_d_7dd, (void *)df);}
-static s7_d_7dd_t s7_d_7dd_function(s7_pointer f) {return((s7_d_7dd_t)opt_func(f, o_d_7dd));}
+static void s7_set_d_7dd_function(s7_scheme *sc, s7_pointer f, s7_d_7dd_t df) {add_opt_func(sc, f, Oft_d_7dd, (void *)df);}
+static s7_d_7dd_t s7_d_7dd_function(s7_pointer f) {return((s7_d_7dd_t)opt_func(f, Oft_d_7dd));}
 
-static void s7_set_i_7i_function(s7_scheme *sc, s7_pointer f, s7_i_7i_t df) {add_opt_func(sc, f, o_i_7i, (void *)df);}
-static s7_i_7i_t s7_i_7i_function(s7_pointer f) {return((s7_i_7i_t)opt_func(f, o_i_7i));}
+static void s7_set_i_7i_function(s7_scheme *sc, s7_pointer f, s7_i_7i_t df) {add_opt_func(sc, f, Oft_i_7i, (void *)df);}
+static s7_i_7i_t s7_i_7i_function(s7_pointer f) {return((s7_i_7i_t)opt_func(f, Oft_i_7i));}
 
-static void s7_set_i_7ii_function(s7_scheme *sc, s7_pointer f, s7_i_7ii_t df) {add_opt_func(sc, f, o_i_7ii, (void *)df);}
-static s7_i_7ii_t s7_i_7ii_function(s7_pointer f) {return((s7_i_7ii_t)opt_func(f, o_i_7ii));}
+static void s7_set_i_7ii_function(s7_scheme *sc, s7_pointer f, s7_i_7ii_t df) {add_opt_func(sc, f, Oft_i_7ii, (void *)df);}
+static s7_i_7ii_t s7_i_7ii_function(s7_pointer f) {return((s7_i_7ii_t)opt_func(f, Oft_i_7ii));}
 
-static void s7_set_i_iii_function(s7_scheme *sc, s7_pointer f, s7_i_iii_t df) {add_opt_func(sc, f, o_i_iii, (void *)df);}
-static s7_i_iii_t s7_i_iii_function(s7_pointer f) {return((s7_i_iii_t)opt_func(f, o_i_iii));}
+static void s7_set_i_iii_function(s7_scheme *sc, s7_pointer f, s7_i_iii_t df) {add_opt_func(sc, f, Oft_i_iii, (void *)df);}
+static s7_i_iii_t s7_i_iii_function(s7_pointer f) {return((s7_i_iii_t)opt_func(f, Oft_i_iii));}
 
-static void s7_set_p_pi_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df) {add_opt_func(sc, f, o_p_pi, (void *)df);}
-static s7_p_pi_t s7_p_pi_function(s7_pointer f) {return((s7_p_pi_t)opt_func(f, o_p_pi));}
+static void s7_set_p_pi_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df) {add_opt_func(sc, f, Oft_p_pi, (void *)df);}
+static s7_p_pi_t s7_p_pi_function(s7_pointer f) {return((s7_p_pi_t)opt_func(f, Oft_p_pi));}
 
-static void s7_set_p_ppi_function(s7_scheme *sc, s7_pointer f, s7_p_ppi_t df) {add_opt_func(sc, f, o_p_ppi, (void *)df);}
-static s7_p_ppi_t s7_p_ppi_function(s7_pointer f) {return((s7_p_ppi_t)opt_func(f, o_p_ppi));}
+static void s7_set_p_ppi_function(s7_scheme *sc, s7_pointer f, s7_p_ppi_t df) {add_opt_func(sc, f, Oft_p_ppi, (void *)df);}
+static s7_p_ppi_t s7_p_ppi_function(s7_pointer f) {return((s7_p_ppi_t)opt_func(f, Oft_p_ppi));}
 
-static void s7_set_i_7pi_function(s7_scheme *sc, s7_pointer f, s7_i_7pi_t df) {add_opt_func(sc, f, o_i_7pi, (void *)df);}
-static s7_i_7pi_t s7_i_7pi_function(s7_pointer f) {return((s7_i_7pi_t)opt_func(f, o_i_7pi));}
+static void s7_set_i_7pi_function(s7_scheme *sc, s7_pointer f, s7_i_7pi_t df) {add_opt_func(sc, f, Oft_i_7pi, (void *)df);}
+static s7_i_7pi_t s7_i_7pi_function(s7_pointer f) {return((s7_i_7pi_t)opt_func(f, Oft_i_7pi));}
 
-static void s7_set_i_7pii_function(s7_scheme *sc, s7_pointer f, s7_i_7pii_t df) {add_opt_func(sc, f, o_i_7pii, (void *)df);}
-static s7_i_7pii_t s7_i_7pii_function(s7_pointer f) {return((s7_i_7pii_t)opt_func(f, o_i_7pii));}
+static void s7_set_i_7pii_function(s7_scheme *sc, s7_pointer f, s7_i_7pii_t df) {add_opt_func(sc, f, Oft_i_7pii, (void *)df);}
+static s7_i_7pii_t s7_i_7pii_function(s7_pointer f) {return((s7_i_7pii_t)opt_func(f, Oft_i_7pii));}
 
-static void s7_set_i_7piii_function(s7_scheme *sc, s7_pointer f, s7_i_7piii_t df) {add_opt_func(sc, f, o_i_7piii, (void *)df);}
-static s7_i_7piii_t s7_i_7piii_function(s7_pointer f) {return((s7_i_7piii_t)opt_func(f, o_i_7piii));}
+static void s7_set_i_7piii_function(s7_scheme *sc, s7_pointer f, s7_i_7piii_t df) {add_opt_func(sc, f, Oft_i_7piii, (void *)df);}
+static s7_i_7piii_t s7_i_7piii_function(s7_pointer f) {return((s7_i_7piii_t)opt_func(f, Oft_i_7piii));}
 
-static void s7_set_b_d_function(s7_scheme *sc, s7_pointer f, s7_b_d_t df) {add_opt_func(sc, f, o_b_d, (void *)df);}
-static s7_b_d_t s7_b_d_function(s7_pointer f) {return((s7_b_d_t)opt_func(f, o_b_d));}
+static void s7_set_b_d_function(s7_scheme *sc, s7_pointer f, s7_b_d_t df) {add_opt_func(sc, f, Oft_b_d, (void *)df);}
+static s7_b_d_t s7_b_d_function(s7_pointer f) {return((s7_b_d_t)opt_func(f, Oft_b_d));}
 
-static void s7_set_b_i_function(s7_scheme *sc, s7_pointer f, s7_b_i_t df) {add_opt_func(sc, f, o_b_i, (void *)df);}
-static s7_b_i_t s7_b_i_function(s7_pointer f) {return((s7_b_i_t)opt_func(f, o_b_i));}
+static void s7_set_b_i_function(s7_scheme *sc, s7_pointer f, s7_b_i_t df) {add_opt_func(sc, f, Oft_b_i, (void *)df);}
+static s7_b_i_t s7_b_i_function(s7_pointer f) {return((s7_b_i_t)opt_func(f, Oft_b_i));}
 
-static void s7_set_b_7p_function(s7_scheme *sc, s7_pointer f, s7_b_7p_t df) {add_opt_func(sc, f, o_b_7p, (void *)df);}
-static s7_b_7p_t s7_b_7p_function(s7_pointer f) {return((s7_b_7p_t)opt_func(f, o_b_7p));}
+static void s7_set_b_7p_function(s7_scheme *sc, s7_pointer f, s7_b_7p_t df) {add_opt_func(sc, f, Oft_b_7p, (void *)df);}
+static s7_b_7p_t s7_b_7p_function(s7_pointer f) {return((s7_b_7p_t)opt_func(f, Oft_b_7p));}
 
-static void s7_set_b_pp_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df) {add_opt_func(sc, f, o_b_pp, (void *)df);}
-static s7_b_pp_t s7_b_pp_function(s7_pointer f) {return((s7_b_pp_t)opt_func(f, o_b_pp));}
+static void s7_set_b_pp_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df) {add_opt_func(sc, f, Oft_b_pp, (void *)df);}
+static s7_b_pp_t s7_b_pp_function(s7_pointer f) {return((s7_b_pp_t)opt_func(f, Oft_b_pp));}
 
-static void s7_set_b_7pp_function(s7_scheme *sc, s7_pointer f, s7_b_7pp_t df) {add_opt_func(sc, f, o_b_7pp, (void *)df);}
-static s7_b_7pp_t s7_b_7pp_function(s7_pointer f) {return((s7_b_7pp_t)opt_func(f, o_b_7pp));}
+static void s7_set_b_7pp_function(s7_scheme *sc, s7_pointer f, s7_b_7pp_t df) {add_opt_func(sc, f, Oft_b_7pp, (void *)df);}
+static s7_b_7pp_t s7_b_7pp_function(s7_pointer f) {return((s7_b_7pp_t)opt_func(f, Oft_b_7pp));}
 
-static void s7_set_d_7d_function(s7_scheme *sc, s7_pointer f, s7_d_7d_t df) {add_opt_func(sc, f, o_d_7d, (void *)df);}
-static s7_d_7d_t s7_d_7d_function(s7_pointer f) {return((s7_d_7d_t)opt_func(f, o_d_7d));}
+static void s7_set_d_7d_function(s7_scheme *sc, s7_pointer f, s7_d_7d_t df) {add_opt_func(sc, f, Oft_d_7d, (void *)df);}
+static s7_d_7d_t s7_d_7d_function(s7_pointer f) {return((s7_d_7d_t)opt_func(f, Oft_d_7d));}
 
-static void s7_set_b_pi_function(s7_scheme *sc, s7_pointer f, s7_b_pi_t df) {add_opt_func(sc, f, o_b_pi, (void *)df);}
-static s7_b_pi_t s7_b_pi_function(s7_pointer f) {return((s7_b_pi_t)opt_func(f, o_b_pi));}
+static void s7_set_b_pi_function(s7_scheme *sc, s7_pointer f, s7_b_pi_t df) {add_opt_func(sc, f, Oft_b_pi, (void *)df);}
+static s7_b_pi_t s7_b_pi_function(s7_pointer f) {return((s7_b_pi_t)opt_func(f, Oft_b_pi));}
 
-static void s7_set_b_ii_function(s7_scheme *sc, s7_pointer f, s7_b_ii_t df) {add_opt_func(sc, f, o_b_ii, (void *)df);}
-static s7_b_ii_t s7_b_ii_function(s7_pointer f) {return((s7_b_ii_t)opt_func(f, o_b_ii));}
+static void s7_set_b_ii_function(s7_scheme *sc, s7_pointer f, s7_b_ii_t df) {add_opt_func(sc, f, Oft_b_ii, (void *)df);}
+static s7_b_ii_t s7_b_ii_function(s7_pointer f) {return((s7_b_ii_t)opt_func(f, Oft_b_ii));}
 
-static void s7_set_b_7ii_function(s7_scheme *sc, s7_pointer f, s7_b_7ii_t df) {add_opt_func(sc, f, o_b_7ii, (void *)df);}
-static s7_b_7ii_t s7_b_7ii_function(s7_pointer f) {return((s7_b_7ii_t)opt_func(f, o_b_7ii));}
+static void s7_set_b_7ii_function(s7_scheme *sc, s7_pointer f, s7_b_7ii_t df) {add_opt_func(sc, f, Oft_b_7ii, (void *)df);}
+static s7_b_7ii_t s7_b_7ii_function(s7_pointer f) {return((s7_b_7ii_t)opt_func(f, Oft_b_7ii));}
 
-static void s7_set_b_dd_function(s7_scheme *sc, s7_pointer f, s7_b_dd_t df) {add_opt_func(sc, f, o_b_dd, (void *)df);}
-static s7_b_dd_t s7_b_dd_function(s7_pointer f) {return((s7_b_dd_t)opt_func(f, o_b_dd));}
+static void s7_set_b_dd_function(s7_scheme *sc, s7_pointer f, s7_b_dd_t df) {add_opt_func(sc, f, Oft_b_dd, (void *)df);}
+static s7_b_dd_t s7_b_dd_function(s7_pointer f) {return((s7_b_dd_t)opt_func(f, Oft_b_dd));}
 
-void s7_set_p_p_function(s7_scheme *sc, s7_pointer f, s7_p_p_t df) {add_opt_func(sc, f, o_p_p, (void *)df);}
-s7_p_p_t s7_p_p_function(s7_pointer f) {return((s7_p_p_t)opt_func(f, o_p_p));}
+void s7_set_p_p_function(s7_scheme *sc, s7_pointer f, s7_p_p_t df) {add_opt_func(sc, f, Oft_p_p, (void *)df);}
+s7_p_p_t s7_p_p_function(s7_pointer f) {return((s7_p_p_t)opt_func(f, Oft_p_p));}
 
-static void s7_set_p_function(s7_scheme *sc, s7_pointer f, s7_p_t df) {add_opt_func(sc, f, o_p, (void *)df);}
-static s7_p_t s7_p_function(s7_pointer f) {return((s7_p_t)opt_func(f, o_p));}
+static void s7_set_p_function(s7_scheme *sc, s7_pointer f, s7_p_t df) {add_opt_func(sc, f, Oft_p, (void *)df);}
+static s7_p_t s7_p_function(s7_pointer f) {return((s7_p_t)opt_func(f, Oft_p));}
 
-void s7_set_p_pp_function(s7_scheme *sc, s7_pointer f, s7_p_pp_t df) {add_opt_func(sc, f, o_p_pp, (void *)df);}
-s7_p_pp_t s7_p_pp_function(s7_pointer f) {return((s7_p_pp_t)opt_func(f, o_p_pp));}
+void s7_set_p_pp_function(s7_scheme *sc, s7_pointer f, s7_p_pp_t df) {add_opt_func(sc, f, Oft_p_pp, (void *)df);}
+s7_p_pp_t s7_p_pp_function(s7_pointer f) {return((s7_p_pp_t)opt_func(f, Oft_p_pp));}
 
-void s7_set_p_ppp_function(s7_scheme *sc, s7_pointer f, s7_p_ppp_t df) {add_opt_func(sc, f, o_p_ppp, (void *)df);}
-s7_p_ppp_t s7_p_ppp_function(s7_pointer f) {return((s7_p_ppp_t)opt_func(f, o_p_ppp));}
+void s7_set_p_ppp_function(s7_scheme *sc, s7_pointer f, s7_p_ppp_t df) {add_opt_func(sc, f, Oft_p_ppp, (void *)df);}
+s7_p_ppp_t s7_p_ppp_function(s7_pointer f) {return((s7_p_ppp_t)opt_func(f, Oft_p_ppp));}
 
-static void s7_set_p_pip_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df) {add_opt_func(sc, f, o_p_pip, (void *)df);}
-static s7_p_pip_t s7_p_pip_function(s7_pointer f) {return((s7_p_pip_t)opt_func(f, o_p_pip));}
+static void s7_set_p_pip_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df) {add_opt_func(sc, f, Oft_p_pip, (void *)df);}
+static s7_p_pip_t s7_p_pip_function(s7_pointer f) {return((s7_p_pip_t)opt_func(f, Oft_p_pip));}
 
-static void s7_set_p_pii_function(s7_scheme *sc, s7_pointer f, s7_p_pii_t df) {add_opt_func(sc, f, o_p_pii, (void *)df);}
-static s7_p_pii_t s7_p_pii_function(s7_pointer f) {return((s7_p_pii_t)opt_func(f, o_p_pii));}
+static void s7_set_p_pii_function(s7_scheme *sc, s7_pointer f, s7_p_pii_t df) {add_opt_func(sc, f, Oft_p_pii, (void *)df);}
+static s7_p_pii_t s7_p_pii_function(s7_pointer f) {return((s7_p_pii_t)opt_func(f, Oft_p_pii));}
 
-static void s7_set_p_piip_function(s7_scheme *sc, s7_pointer f, s7_p_piip_t df) {add_opt_func(sc, f, o_p_piip, (void *)df);}
-static s7_p_piip_t s7_p_piip_function(s7_pointer f) {return((s7_p_piip_t)opt_func(f, o_p_piip));}
+static void s7_set_p_piip_function(s7_scheme *sc, s7_pointer f, s7_p_piip_t df) {add_opt_func(sc, f, Oft_p_piip, (void *)df);}
+static s7_p_piip_t s7_p_piip_function(s7_pointer f) {return((s7_p_piip_t)opt_func(f, Oft_p_piip));}
 
-static void s7_set_p_pi_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df) {add_opt_func(sc, f, o_p_pi_unchecked, (void *)df);}
-static s7_p_pi_t s7_p_pi_unchecked_function(s7_pointer f) {return((s7_p_pi_t)opt_func(f, o_p_pi_unchecked));}
+static void s7_set_p_pi_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pi_t df) {add_opt_func(sc, f, Oft_p_pi_unchecked, (void *)df);}
+static s7_p_pi_t s7_p_pi_unchecked_function(s7_pointer f) {return((s7_p_pi_t)opt_func(f, Oft_p_pi_unchecked));}
 
-static void s7_set_p_pip_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df) {add_opt_func(sc, f, o_p_pip_unchecked, (void *)df);}
-static s7_p_pip_t s7_p_pip_unchecked_function(s7_pointer f) {return((s7_p_pip_t)opt_func(f, o_p_pip_unchecked));}
+static void s7_set_p_pip_unchecked_function(s7_scheme *sc, s7_pointer f, s7_p_pip_t df) {add_opt_func(sc, f, Oft_p_pip_unchecked, (void *)df);}
+static s7_p_pip_t s7_p_pip_unchecked_function(s7_pointer f) {return((s7_p_pip_t)opt_func(f, Oft_p_pip_unchecked));}
 
-static void s7_set_b_pp_unchecked_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df) {add_opt_func(sc, f, o_b_pp_unchecked, (void *)df);}
-static s7_b_pp_t s7_b_pp_unchecked_function(s7_pointer f) {return((s7_b_pp_t)opt_func(f, o_b_pp_unchecked));}
+static void s7_set_b_pp_unchecked_function(s7_scheme *sc, s7_pointer f, s7_b_pp_t df) {add_opt_func(sc, f, Oft_b_pp_unchecked, (void *)df);}
+static s7_b_pp_t s7_b_pp_unchecked_function(s7_pointer f) {return((s7_b_pp_t)opt_func(f, Oft_b_pp_unchecked));}
 
-static void s7_set_p_i_function(s7_scheme *sc, s7_pointer f, s7_p_i_t df) {add_opt_func(sc, f, o_p_i, (void *)df);}
-static s7_p_i_t s7_p_i_function(s7_pointer f) {return((s7_p_i_t)opt_func(f, o_p_i));}
+static void s7_set_p_i_function(s7_scheme *sc, s7_pointer f, s7_p_i_t df) {add_opt_func(sc, f, Oft_p_i, (void *)df);}
+static s7_p_i_t s7_p_i_function(s7_pointer f) {return((s7_p_i_t)opt_func(f, Oft_p_i));}
 
-static void s7_set_p_ii_function(s7_scheme *sc, s7_pointer f, s7_p_ii_t df) {add_opt_func(sc, f, o_p_ii, (void *)df);}
-static s7_p_ii_t s7_p_ii_function(s7_pointer f) {return((s7_p_ii_t)opt_func(f, o_p_ii));}
+static void s7_set_p_ii_function(s7_scheme *sc, s7_pointer f, s7_p_ii_t df) {add_opt_func(sc, f, Oft_p_ii, (void *)df);}
+static s7_p_ii_t s7_p_ii_function(s7_pointer f) {return((s7_p_ii_t)opt_func(f, Oft_p_ii));}
 
-static void s7_set_d_7piid_function(s7_scheme *sc, s7_pointer f, s7_d_7piid_t df) {add_opt_func(sc, f, o_d_7piid, (void *)df);}
-static s7_d_7piid_t s7_d_7piid_function(s7_pointer f) {return((s7_d_7piid_t)opt_func(f, o_d_7piid));}
+static void s7_set_d_7piid_function(s7_scheme *sc, s7_pointer f, s7_d_7piid_t df) {add_opt_func(sc, f, Oft_d_7piid, (void *)df);}
+static s7_d_7piid_t s7_d_7piid_function(s7_pointer f) {return((s7_d_7piid_t)opt_func(f, Oft_d_7piid));}
 
-static void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df) {add_opt_func(sc, f, o_p_dd, (void *)df);}
-static s7_p_dd_t s7_p_dd_function(s7_pointer f) {return((s7_p_dd_t)opt_func(f, o_p_dd));}
+static void s7_set_p_dd_function(s7_scheme *sc, s7_pointer f, s7_p_dd_t df) {add_opt_func(sc, f, Oft_p_dd, (void *)df);}
+static s7_p_dd_t s7_p_dd_function(s7_pointer f) {return((s7_p_dd_t)opt_func(f, Oft_p_dd));}
 
 static opt_info *alloc_opt_info(s7_scheme *sc)
 {
@@ -79110,7 +79143,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	      key_type = type(car(keys));
 	    else
 	      if (key_type != type(car(keys)))
-		key_type = NUM_TYPES;
+		key_type = Num_Types;
 	    if (key_type == T_SYMBOL) set_case_key(car(keys));
 
 	    for (keys = cdr(keys); is_pair(keys); keys = cdr(keys))
@@ -79118,7 +79151,7 @@ static s7_pointer check_case(s7_scheme *sc)
 		if (!is_simple(car(keys)))
 		  keys_simple = false;
 		if (key_type != type(car(keys)))
-		  key_type = NUM_TYPES;
+		  key_type = Num_Types;
 		if (key_type == T_SYMBOL) set_case_key(car(keys));
 	      }
 	    if (!is_null(keys))                                          /* (case () ((1 . 2) . hi) . hi) */
@@ -81897,7 +81930,7 @@ static void check_define(s7_scheme *sc)
       if (is_syntactic_symbol(func))                                             /* (define and a) */
 	{
 	  if (sc->safety > No_Safety)
-	    s7_warn(sc, 256, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(func), display_truncated(sc->code));
+	    s7_warn(sc, s7_Warn_Bufsize, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(func), display_truncated(sc->code));
 	  set_local(func);
 	}
 
@@ -81925,7 +81958,7 @@ static void check_define(s7_scheme *sc)
       if (is_syntactic_symbol(func))                                             /* (define (and a) a) */
 	{
 	  if (sc->safety > No_Safety)
-	    s7_warn(sc, 256, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(func), display_truncated(sc->code));
+	    s7_warn(sc, s7_Warn_Bufsize, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(func), display_truncated(sc->code));
 	  set_local(func);
 	}
       if ((is_defined_global(func)) && (is_immutable(global_slot(func))) && (initial_value_is_defined(sc, func)))     /* (define (abs x) 1) after (immutable! abs) */
@@ -82199,7 +82232,7 @@ static s7_pointer check_define_macro(s7_scheme *sc, opcode_t op, s7_pointer form
   if (is_syntactic_symbol(mac_name))
     {
       if (sc->safety > No_Safety)
-	s7_warn(sc, 256, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(mac_name), display_truncated(sc->code));
+	s7_warn(sc, s7_Warn_Bufsize, "%s: syntactic keywords tend to behave badly if redefined: %s\n", display(mac_name), display_truncated(sc->code));
       set_local(mac_name);
     }
   if (is_constant_symbol(sc, mac_name))
@@ -82552,7 +82585,7 @@ static bool check_with_let(s7_scheme *sc)
   if (!s7_is_proper_list(sc, cdr(form)))         /* (with-let e . 3) */
     syntax_error_nr(sc, "stray dot in with-let body: ~S", 30, sc->code);
   if ((sc->safety > 1) && (is_symbol(car(form))) && (is_c_function(initial_value(car(form)))))
-    s7_warn(sc, 256, "%s is a strange first argument to with-let\n", display(car(form)));  /* (with-let curlet ...) where they probably meant (with-let (curlet) ...) */
+    s7_warn(sc, s7_Warn_Bufsize, "%s is a strange first argument to with-let\n", display(car(form)));  /* (with-let curlet ...) where they probably meant (with-let (curlet) ...) */
   set_current_code(sc, sc->code);
   if ((is_normal_symbol(car(form))) &&
       (is_normal_symbol(cadr(form))) && /* (with-let lt a) is not the same as (with-let lt :a) */
@@ -85259,7 +85292,7 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 		(is_null(cddr(code))))
 	      {
 		if (sc->safety > No_Safety)
-		  s7_warn(sc, 256, "%s: infinite do loop: %s\n", __func__, display(form));
+		  s7_warn(sc, s7_Warn_Bufsize, "%s: infinite do loop: %s\n", __func__, display(form));
 		if (DO_PRINT) fprintf(stderr, "  %s[%d]: infinite loop %s\n", __func__, __LINE__, display(form));
 		return(code);
 	      }
@@ -85956,7 +85989,7 @@ static goto_t op_dox(s7_scheme *sc)
 			  if (has_loop_end(stepper))
 			    {                /* (do ((val 0) (i 0 (+ i 1))) ((= i 1) val) (set! val (real-part (v b1 b2)))) */
 			      s7_int lim = loop_end(stepper);
-			      if ((i >= 0) && (lim < NUM_SMALL_INTS))
+			      if ((i >= 0) && (lim < Num_Small_Ints))
 				do {fp(o); slot_set_value(stepper, small_int(++i));} while (i < lim);
 			      else do {fp(o); slot_set_value(stepper, make_integer(sc, ++i));} while (i < lim);
 			      sc->value = sc->T;
@@ -87075,7 +87108,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 	      s7_pointer (*fp)(opt_info *o) = q_call(o).fp;
 	      if (!opt_do_copy(sc, o, step, stop))
 		{
-		  if ((step >= 0) && (stop < NUM_SMALL_INTS))
+		  if ((step >= 0) && (stop < Num_Small_Ints))
 		    {
 		      if (fp == opt_when_p_2)
 			{ /* (do ((i 0 (+ i 1))) ((= i len) (list mx loc)) (when (> (abs (vect i)) mx) (set! mx (vect i)) (set! loc i))) */
@@ -87100,7 +87133,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer scc, bool loo
 			fp(o);
 		      }}}
 	  else
-	    if ((step >= 0) && (stop < NUM_SMALL_INTS))
+	    if ((step >= 0) && (stop < Num_Small_Ints))
 	      {	/* (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (+ (* x1 (block-ref b1 i)) (* x2 (block-ref b2 j))))) */
 		for (; step < stop; step++)
 		  {
@@ -88770,7 +88803,7 @@ static bool op_define1(s7_scheme *sc)
 
       if ((sc->safety > No_Safety) &&          /* (define-constant x 3) (define x 3)... */
 	  (sc->cur_op == OP_DEFINE))
-	s7_warn(sc, 256, "(define %s %s), but %s is a constant\n", display(sc->code), display(sc->value), display(sc->code));
+	s7_warn(sc, s7_Warn_Bufsize, "(define %s %s), but %s is a constant\n", display(sc->code), display(sc->value), display(sc->code));
     }
   else slot = s7_slot(sc, sc->code);
   if ((is_slot(slot)) && (slot_has_setter(slot)))
@@ -89829,7 +89862,7 @@ static void op_any_closure_a_sym(s7_scheme *sc) /* for (lambda (a . b) ...) */
 /* ---------------- tc/rec ---------------- */
 
 #if S7_DEBUGGING
-#define Tc_Rec_Size NUM_OPS
+#define Tc_Rec_Size Num_Ops
 #define Tc_Rec_Low_Op OP_TC_AND_A_OR_A_LA
 
 static void init_tc_rec(s7_scheme *sc)
@@ -89840,7 +89873,7 @@ static void init_tc_rec(s7_scheme *sc)
 
 static s7_pointer g_report_missed_calls(s7_scheme *sc, s7_pointer args)
 {
-  for (int32_t i = Tc_Rec_Low_Op; i < NUM_OPS; i++)
+  for (int32_t i = Tc_Rec_Low_Op; i < Num_Ops; i++)
     if (sc->tc_rec_calls[i] == 0)
       fprintf(stderr, "%s missed\n", op_names[i]);
   return(sc->F);
@@ -97567,7 +97600,7 @@ static s7_pointer g_heap_scan(s7_scheme *sc, s7_pointer args)
   const s7_pointer typ = car(args);
   if (!s7_is_integer(typ))
     sole_arg_wrong_type_error_nr(sc, make_symbol(sc, "heap-scan", 9), typ, sc->type_names[T_INTEGER]);
-  if ((s7_integer(typ) <= 0) || (s7_integer(typ) >= NUM_TYPES))
+  if ((s7_integer(typ) <= 0) || (s7_integer(typ) >= Num_Types))
     sole_arg_out_of_range_error_nr(sc, make_symbol(sc, "heap-scan", 9), typ, wrap_string(sc, "0 < type < 48", 13));
   s7_heap_scan(sc, (int32_t)s7_integer(typ)); /* 0..48 currently */
   return(sc->F);
@@ -97689,7 +97722,7 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
   /* check the symbol table, counting gensyms etc */
   s7_int num_syms = 0, gens = 0, keys = 0, mx_list = 0, mxs = 0;
   s7_pointer *els = vector_elements(sc->symbol_table);
-  for (s7_int i = 0; i < SYMBOL_TABLE_SIZE; i++)
+  for (s7_int i = 0; i < Symbol_Table_Size; i++)
     {
       s7_int k = 0;
       for (s7_pointer syms = els[i]; is_pair(syms); syms = cdr(syms), k++)
@@ -97704,7 +97737,7 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
   add_slot_unchecked_with_id(sc, mu_let, sc->symbol_table_symbol,
 			     s7_inlet(sc,
 			       s7_list(sc, 10,
-				       sc->size_symbol, make_integer(sc, SYMBOL_TABLE_SIZE),
+				       sc->size_symbol, make_integer(sc, Symbol_Table_Size),
 				       make_symbol(sc, "max-bin", 7), cons(sc, make_integer(sc, mx_list), make_integer(sc, mxs)),
 				       make_symbol(sc, "symbols", 7), cons(sc, make_integer(sc, num_syms), make_integer(sc, num_syms - gens - keys)),
 				       make_symbol(sc, "gensyms", 7), make_integer(sc, gens),
@@ -97713,17 +97746,18 @@ static void add_symbol_table(s7_scheme *sc, s7_pointer mu_let)
 
 static s7_pointer kmg(s7_scheme *sc, s7_int bytes)
 {
-  block_t *b = mallocate(sc, 128);
+  #define Kmg_Bufsize 128
+  block_t *b = mallocate(sc, Kmg_Bufsize);
   int32_t len;
   if (bytes < 1000)
-    len = snprintf((char *)block_data(b), 128, "%" ld64, bytes);
+    len = snprintf((char *)block_data(b), Kmg_Bufsize, "%" ld64, bytes);
   else
     if (bytes < 1000000)
-      len = snprintf((char *)block_data(b), 128, "%.1fk", bytes / 1000.0);
+      len = snprintf((char *)block_data(b), Kmg_Bufsize, "%.1fk", bytes / 1000.0);
     else
       if (bytes < 1000000000)
-	len = snprintf((char *)block_data(b), 128, "%.1fM", bytes / 1000000.0);
-      else len = snprintf((char *)block_data(b), 128, "%.1fG", bytes / 1000000000.0);
+	len = snprintf((char *)block_data(b), Kmg_Bufsize, "%.1fM", bytes / 1000000.0);
+      else len = snprintf((char *)block_data(b), Kmg_Bufsize, "%.1fG", bytes / 1000000000.0);
   return(cons(sc, make_integer(sc, bytes), block_to_string(sc, b, len)));
 }
 
@@ -97775,7 +97809,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
 {
   s7_int len, in_use = 0, all_len = 0;
   gc_list_t *gp;
-  s7_int ts[NUM_TYPES];
+  s7_int ts[Num_Types];
 
 #if !_WIN32 /* (!MS_WINDOWS) */
   struct rusage info;
@@ -97810,7 +97844,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "gc-calls", 8), make_integer(sc, sc->gc_true_calls));
 
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "small-ints", 10),
-			     cons(sc, make_integer(sc, NUM_SMALL_INTS), kmg(sc, NUM_SMALL_INTS * sizeof(s7_cell))));
+			     cons(sc, make_integer(sc, Num_Small_Ints), kmg(sc, Num_Small_Ints * sizeof(s7_cell))));
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "permanent-cells", 15),
 			     cons(sc, make_integer(sc, sc->semipermanent_cells), kmg(sc, sc->semipermanent_cells * sizeof(s7_cell))));
   {
@@ -97849,11 +97883,11 @@ static s7_pointer memory_usage(s7_scheme *sc)
   /* show how many active cells there are of each type (this is where all the memory_usage cpu time goes) */
   if ((S7_DEBUGGING) && (sc->heap_size > sc->max_heap_size))
     fprintf(stderr, "%s[%d]: heap_size: %" ld64 ", max: %" ld64 "\n", __func__, __LINE__, sc->heap_size, sc->max_heap_size);
-  for (s7_int i = 0; i < NUM_TYPES; i++) ts[i] = 0;
+  for (s7_int i = 0; i < Num_Types; i++) ts[i] = 0;
   for (s7_int k = 0; k < sc->heap_size; k++)
     ts[type_unchecked(sc->heap[k])]++;
   begin_temp(sc->y, sc->nil);
-  for (s7_int i = 0; i < NUM_TYPES; i++)
+  for (s7_int i = 0; i < Num_Types; i++)
     {
       if (i > 0) in_use += ts[i];
       if (ts[i] > 0) /* was 50, 26-Sep-23 */
@@ -98101,8 +98135,8 @@ static s7_pointer memory_usage(s7_scheme *sc)
     end_temp(sc->y);
     add_slot_unchecked_with_id(sc, mu_let,
 			       make_symbol(sc, "approximate-s7-size", 19),
-			       kmg(sc, ((sc->semipermanent_cells + NUM_SMALL_INTS + sc->heap_size) * (sizeof(s7_pointer) + sizeof(s7_cell))) +
-				   ((2 * sc->heap_size + SYMBOL_TABLE_SIZE + sc->stack_size) * sizeof(s7_pointer)) +
+			       kmg(sc, ((sc->semipermanent_cells + Num_Small_Ints + sc->heap_size) * (sizeof(s7_pointer) + sizeof(s7_cell))) +
+				   ((2 * sc->heap_size + Symbol_Table_Size + sc->stack_size) * sizeof(s7_pointer)) +
 				   len + all_len));
   }
   s7_gc_unprotect_at(sc, gc_loc);
@@ -98174,7 +98208,7 @@ static s7_pointer sl_stack_entries_to_list(s7_scheme *sc, s7_pointer stack, s7_i
       if (s7_is_valid(sc, let)) entry = cons(sc, let, entry);
       if (s7_is_valid(sc, args)) entry = cons_unchecked(sc, args, entry);
       if (s7_is_valid(sc, func)) entry = cons_unchecked(sc, func, entry);
-      if ((op >= 0) && (op < NUM_OPS)) entry = cons_unchecked(sc, make_symbol_with_strlen(sc, op_names[op]), entry);
+      if ((op >= 0) && (op < Num_Ops)) entry = cons_unchecked(sc, make_symbol_with_strlen(sc, op_names[op]), entry);
       lst = cons_unchecked(sc, entry, lst);
       sc->y = lst;
     }
@@ -99454,7 +99488,7 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
 static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
 {
   /* check symbol-table */
-  for (int32_t i = 0; i < SYMBOL_TABLE_SIZE; i++)
+  for (int32_t i = 0; i < Symbol_Table_Size; i++)
     for (s7_pointer syms = vector_element(sc->symbol_table, i); is_pair(syms); syms = cdr(syms))
       {
 	const s7_pointer sym = car(syms);
@@ -99463,7 +99497,7 @@ static bool is_decodable(s7_scheme *sc, const s7_pointer ptr)
 	  return(true);
       }
   for (int32_t i = 0; i < Num_Chars; i++) if (ptr == chars[i]) return(true);
-  for (int32_t i = 0; i < NUM_SMALL_INTS; i++) if (ptr == &small_ints[i]) return(true);
+  for (int32_t i = 0; i < Num_Small_Ints; i++) if (ptr == &small_ints[i]) return(true);
   {
     /* check the heap */
     s7_pointer *tp = sc->heap;
@@ -99564,7 +99598,7 @@ const char *s7_decode_bt(s7_scheme *sc)
 /* -------------------------------- initialization -------------------------------- */
 static void init_fx_function(void)
 {
-  fx_function = (s7_function *)Calloc(NUM_OPS, sizeof(s7_function));
+  fx_function = (s7_function *)Calloc(Num_Ops, sizeof(s7_function));
 
   fx_function[HOP_SAFE_C_NC] = fx_c_nc;
   fx_function[HOP_SAFE_C_S] = fx_c_s;
@@ -100508,7 +100542,7 @@ static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointe
 {
   const s7_int len = safe_strlen(name);
   const s7_uint hash = raw_string_hash((const uint8_t *)name, len);
-  const uint32_t loc = hash % SYMBOL_TABLE_SIZE;
+  const uint32_t loc = hash % Symbol_Table_Size;
   const s7_pointer symbol = new_symbol(sc, name, len, hash, loc);
   const s7_pointer syn = alloc_pointer(sc);
 
@@ -101633,7 +101667,7 @@ s7_scheme *s7_init(void)
   sc->symbol_quote = false;
   sc->initial_string_port_length = 128;
   sc->format_depth = -1;
-  sc->singletons = (s7_pointer *)Calloc(256, sizeof(s7_pointer));
+  sc->singletons = (s7_pointer *)Calloc(Num_Chars, sizeof(s7_pointer));
   add_saved_pointer(sc, sc->singletons);
   sc->read_line_buf = NULL;
   sc->read_line_buf_size = 0;
@@ -101822,8 +101856,8 @@ s7_scheme *s7_init(void)
   /* keep the symbol table out of the heap */
   sc->symbol_table = (s7_pointer)Malloc(sizeof(s7_cell)); /* was calloc 14-Apr-22 */
   full_type(sc->symbol_table) = T_VECTOR | T_Unheap | T_Symbol_Table;
-  vector_length(sc->symbol_table) = SYMBOL_TABLE_SIZE;
-  vector_elements(sc->symbol_table) = (s7_pointer *)Malloc(SYMBOL_TABLE_SIZE * sizeof(s7_pointer));
+  vector_length(sc->symbol_table) = Symbol_Table_Size;
+  vector_elements(sc->symbol_table) = (s7_pointer *)Malloc(Symbol_Table_Size * sizeof(s7_pointer));
   vector_getter(sc->symbol_table) = t_vector_getter;
   vector_setter(sc->symbol_table) = t_vector_setter;
   t_vector_fill(sc->symbol_table, sc->nil);
@@ -101838,7 +101872,7 @@ s7_scheme *s7_init(void)
 	o->sc = sc;
       }}
 
-  for (int32_t i = 0; i < NUM_TYPES; i++)
+  for (int32_t i = 0; i < Num_Types; i++)
     sc->type_names[i] = s7_make_semipermanent_string(sc, (const char *)type_name_from_type(i, Indefinite_Article));
 
 #if WITH_MULTITHREAD_CHECKS
@@ -102094,7 +102128,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (NUM_OPS != 913) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), NUM_OPS, (int)sizeof(opt_info));
+  if (Num_Ops != 913) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (POINTER_32) fprintf(stderr, "pointer 32!?\n");
@@ -102332,13 +102366,15 @@ static void dumb_repl(s7_scheme *sc)
 {
   while (true)
     {
-      char buffer[512];
+      #define Qst_Bufsize 512
+      char buffer[Qst_Bufsize];
       fprintf(stdout, "\n> ");
-      if (!fgets(buffer, 512, stdin)) break;  /* error or ctrl-D */
+      if (!fgets(buffer, Qst_Bufsize, stdin)) break;  /* error or ctrl-D */
       if (((buffer[0] != '\n') || (strlen(buffer) > 1)))
 	{
-	  char response[1024];
-	  snprintf(response, 1024, "(write %s)", buffer);
+	  #define Rsp_Bufsize 1024
+	  char response[Rsp_Bufsize];
+	  snprintf(response, Rsp_Bufsize, "(write %s)", buffer);
 	  s7_eval_c_string(sc, response);
 	}}
   fprintf(stdout, "\n");
@@ -102368,7 +102404,7 @@ void s7_repl(s7_scheme *sc)
     {
       s7_pointer libs = global_slot(sc->libraries_symbol);
       s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
-      s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % SYMBOL_TABLE_SIZE), let);
+      s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % Symbol_Table_Size), let);
       slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), let), slot_value(libs)));
     }
   s7_set_curlet(sc, old_let);       /* restore incoming (curlet) */
@@ -102538,9 +102574,8 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * mark free in g_list_values -- temp6 does protect args, but the bad cell is elsewhere? check for_each_closure et al
- * doc s7_defun, maybe add s7_defun_star
- * see caps
+ * doc s7_defun, maybe add s7_defun_star, also WITH_R7RS
+ * s7test for fx_tc cases (tmp)
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

@@ -4710,6 +4710,10 @@ void block_init(s7_scheme *sc)
 (test (string->number "1e2+-3i") #f)
 (test (symbol? '20:20) #t)
 (test (symbol? '2-1) #t)
+(test (let ((0+ 32)) 0+) 32)
+(test (let ((0- 32)) 0-) 32)
+(test (let ((0. 32)) 0.) 'error) ; 0. is a number
+(test (let ((1+ 32)) 1+) 32)
 
 (for-each
  (lambda (arg)
