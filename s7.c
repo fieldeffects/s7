@@ -60,7 +60,7 @@
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
  *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
  *   Variable and function names use lower case, as do macros that take parameters.  Named constants (via enum or macros) are usually
- *   in some facsimile of camel-case.  Compile-time switches, op names, and basic types are in upper case (the latter so they stand out
+ *   in some facsimile of camel-case.  Compile-time switches, labels, op names, and basic types are in upper case (the latter so they stand out
  *   in the code).
  *
  * ---------------- compile time switches ----------------
@@ -3879,6 +3879,14 @@ static void check_mutable_bit(s7_pointer p)
     fprintf(stderr, "%s[%d]: mutable cleared already?\n", p->gc_func, p->gc_line);
 }
 
+static void set_alloc_info(s7_pointer p, const char *func, int32_t line)
+{
+  p->alloc_line = line;
+  p->alloc_func = func;
+  p->explicit_free_line = 0;
+  p->uses++;
+}
+
 static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line)
 {
   p->alloc_line = line;
@@ -3903,6 +3911,8 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
       }
   full_type(p) = typ;
 }
+#else
+  #define set_alloc_info(P, Func, Line)
 #endif
 
 static int32_t s7_int_digits_by_radix[17];
@@ -3934,6 +3944,7 @@ static s7_pointer make_permanent_integer(s7_int i)
 {
   s7_pointer p = (s7_pointer)Malloc(sizeof(s7_cell)); /* was using Calloc to clear name. 22-May-25 */
   full_type(p) = T_Immutable | T_INTEGER | T_Unheap;
+  set_alloc_info(p, __func__, __LINE__);
   set_integer(p, i);
   return(p);
 }
@@ -3967,17 +3978,18 @@ static void init_small_ints(void)
       p = &small_ints[i];
       full_type(p) = T_Immutable | T_INTEGER | T_Unheap;
       set_integer(p, i);
+      set_alloc_info(p, __func__, __LINE__);
     }
   /* setup a few other numbers while we're here */
   #define Extra_Numbers 11
   cells = (s7_cell *)Malloc(Extra_Numbers * sizeof(s7_cell));
 
   #define init_integer(Ptr, Num) \
-    do {full_type(Ptr) = T_INTEGER | T_Immutable | T_Unheap; set_integer(Ptr, Num);} while (0)
+    do {full_type(Ptr) = T_INTEGER | T_Immutable | T_Unheap; set_integer(Ptr, Num); set_alloc_info(Ptr, __func__, __LINE__);} while (0)
   #define init_real(Ptr, Num) \
-    do {full_type(Ptr) = T_REAL | T_Immutable | T_Unheap; set_real(Ptr, Num);} while (0)
+    do {full_type(Ptr) = T_REAL | T_Immutable | T_Unheap; set_real(Ptr, Num); set_alloc_info(Ptr, __func__, __LINE__);} while (0)
   #define init_complex(Ptr, Real, Imag) \
-    do {full_type(Ptr) = T_COMPLEX | T_Immutable | T_Unheap; set_real_part(Ptr, Real); set_imag_part(Ptr, Imag);} while (0)
+    do {full_type(Ptr) = T_COMPLEX | T_Immutable | T_Unheap; set_real_part(Ptr, Real); set_imag_part(Ptr, Imag); set_alloc_info(Ptr, __func__, __LINE__);} while (0)
 
   real_zero = &cells[0]; init_real(real_zero, 0.0);
   real_one = &cells[1]; init_real(real_one, 1.0);
@@ -4187,7 +4199,8 @@ static void local_memset(void *s, uint8_t val, size_t n)
 static inline s7_int safe_strlen(const char *str) /* this is safer than strlen, and slightly faster */
 {
   const char *tmp = str;
-  if ((!tmp) || (!*tmp)) return(0);
+  /* if ((!tmp) || (!*tmp)) return(0); */ /* removing *tmp check doesn't save any time, but looks better? */
+  if (!tmp) return(0);
   for (; *tmp; ++tmp);
   return(tmp - str);
 }
@@ -8936,12 +8949,14 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   memcpy((void *)val, (const void *)name, len);
   val[len] = '\0';
 
-  full_type(str) = T_STRING | T_Immutable | T_Unheap;       /* avoid debugging confusion involving set_type (also below) */
+  full_type(str) = T_STRING | T_Immutable | T_Unheap; /* avoid debugging confusion involving set_type (also below) */
+  set_alloc_info(str, __func__, __LINE__);
   string_length(str) = len;
   string_value(str) = (char *)val;
   string_hash(str) = hash;
 
   full_type(new_sym) = T_SYMBOL | T_Unheap;
+  set_alloc_info(new_sym, __func__, __LINE__);
   symbol_set_name_cell(new_sym, str);
   set_global_slot(new_sym, sc->undefined);  /* undefined_slot? */
   symbol_info(new_sym) = (block_t *)(base + 3 * sizeof(s7_cell));
@@ -27871,7 +27886,8 @@ s7_pointer s7_make_semipermanent_string(s7_scheme *sc, const char *str) /* for (
 static s7_pointer make_permanent_string(const char *str, s7_int len)     /* for (s7) strings outside all s7 GC's */
 {
   s7_pointer new_string = (s7_pointer)Malloc(sizeof(s7_cell)); /* was Calloc 22-May-25 */
-  full_type(new_string) = T_STRING | T_Immutable | T_Unheap;   /* not set_full_type if calloc'd */
+  full_type(new_string) = T_STRING | T_Immutable | T_Unheap;   /* not set_full_type if not calloc'd (checks T_Immutable which malloc might include) */
+  set_alloc_info(new_string, __func__, __LINE__);
   set_optimize_op(new_string, OP_CONSTANT);
   string_length(new_string) = len;
   if ((S7_DEBUGGING) && (len != safe_strlen(str))) fprintf(stderr, "%s[%d]: strlen(%s) != %" ld64 "\n", __func__, __LINE__, str, safe_strlen(str));
@@ -100454,7 +100470,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->integer_wrappers, qp = sc->integer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_INTEGER | T_Unheap;
+      set_full_type(p, T_INTEGER | T_Unheap);
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -100467,7 +100483,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->real_wrappers, qp = sc->real_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_REAL | T_Unheap;
+      set_full_type(p, T_REAL | T_Unheap);
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -100480,7 +100496,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->complex_wrappers, qp = sc->complex_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_COMPLEX | T_Unheap;
+      set_full_type(p, T_COMPLEX | T_Unheap);
 #if S7_DEBUGGING
       p->carrier_line = __LINE__;
 #endif
@@ -100494,7 +100510,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_STRING | T_Safe_Procedure | T_Unheap;
+      set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap);
       string_block(p) = NULL;
       string_value(p) = NULL;
       string_length(p) = 0;
@@ -100507,7 +100523,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->c_pointer_wrappers, qp = sc->c_pointer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_C_POINTER | T_Unheap;
+      set_full_type(p, T_C_POINTER | T_Unheap);
       c_pointer(p) = NULL;
       c_pointer_type(p) = sc->F;
       c_pointer_info(p) = sc->F;
@@ -100521,7 +100537,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->let_wrappers, qp = sc->let_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_LET | T_Safe_Procedure | T_Unheap;
+      set_full_type(p, T_LET | T_Safe_Procedure | T_Unheap);
       let_set_slots(p, Slot_End);
       let_set_outlet(p, sc->rootlet);
       set_car(cp, p);
@@ -100532,7 +100548,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->slot_wrappers, qp = sc->slot_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      full_type(p) = T_SLOT | T_Unheap;
+      set_full_type(p, T_SLOT | T_Unheap);
       set_car(cp, p);
     }
   set_cdr_unchecked(qp, sc->slot_wrappers);
@@ -101767,7 +101783,7 @@ s7_scheme *s7_init(void)
 #endif
   sc->max_show_stack_frames = 20;
 
-  sc->heap_size = (INITIAL_HEAP_SIZE > 0) ? INITIAL_HEAP_SIZE : 64000;
+  sc->heap_size = (INITIAL_HEAP_SIZE >= 32) ? INITIAL_HEAP_SIZE : 64000;
   if ((sc->heap_size % 32) != 0)
     sc->heap_size = 32 * (s7_int)ceil((double)(sc->heap_size) / 32.0);
   sc->heap = (s7_pointer *)Malloc(sc->heap_size * sizeof(s7_pointer));
@@ -101856,6 +101872,7 @@ s7_scheme *s7_init(void)
   /* keep the symbol table out of the heap */
   sc->symbol_table = (s7_pointer)Malloc(sizeof(s7_cell)); /* was calloc 14-Apr-22 */
   full_type(sc->symbol_table) = T_VECTOR | T_Unheap | T_Symbol_Table;
+  set_alloc_info(sc->symbol_table, __func__, __LINE__);
   vector_length(sc->symbol_table) = Symbol_Table_Size;
   vector_elements(sc->symbol_table) = (s7_pointer *)Malloc(Symbol_Table_Size * sizeof(s7_pointer));
   vector_getter(sc->symbol_table) = t_vector_getter;
@@ -102574,7 +102591,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * doc s7_defun, maybe add s7_defun_star, also WITH_R7RS
+ * doc s7_defun, maybe add s7_defun_star
  * s7test for fx_tc cases (tmp)
  *
  * old, maybe someday:
