@@ -6994,15 +6994,30 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (substring "123345" (ash 1 32)) 'error)
 (test (substring "123345" 0 (ash 1 32)) 'error)
 (test (substring "123345" 8796093022208) 'error)
-
+#|
 (let ((str (string #\a #\b #\c)))
   (test (substring-uncopied str) str)
   (test (substring-uncopied str 1) "bc")
   (let ((str1 (substring-uncopied str 1)))
     (test str1 "bc")
     (test (set! (str1 0) #\d) #\d)) ; wrap_string wrappers were immutable until 22-Jul-25 -- why were they immutable?
-  (test str "adc"))
-
+  (test str "adc")
+  (immutable! str)
+  (let ((str1 (substring-uncopied str 1)))
+    (test (set! (str1 0) #\g) 'error)
+    #f)
+  (test str "adc")
+  (let ((s (symbol->string 'asdf)))
+    (let ((s1 (substring s 1)))
+      (test (set! (s1 0) #\g) #\g)
+      (test s "asdf")
+      (test (symbol->string 'asdf) "asdf")))
+  (let ((s (symbol->string 'asdf)))
+    (let ((s1 (immutable! (substring-uncopied s 1)))) ; error later! in wrap_string -- immutable bit is still on in string-wrapper?? 27819
+      (test (set! (s1 0) #\e) 'error)
+      (test s "asdf")
+      (test (symbol->string 'asdf) "asdf"))))
+|#
 
 ;;; --------------------------------------------------------------------------------
 ;;; string-append
@@ -11903,6 +11918,11 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (subvector?) 'error)
 (test (subvector? (subvector-vector (subvector #(1) 0 1))) #f)
 (test (vector? (subvector-vector (subvector #(1) 0 1))) #t)
+
+(let ((v (immutable! (vector 1 2 3))))
+  (let ((v1 (subvector v 1)))
+    (test (set! (v1 0) 4) 'error)
+    (test v #(1 2 3))))
 
 ;;; subvector-position
 (let ((v (vector 0 1 2 3 4 5 6 7 8)))

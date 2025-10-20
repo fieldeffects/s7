@@ -59,8 +59,8 @@
  *   H_* are documentation strings, Q_* are procedure signatures, scheme "?" corresponds to C "is_", scheme "->" to C "_to_",
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
  *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
- *   Variable and function names use lower case, as do macros that take parameters.  Named constants (via enum or macros) are usually
- *   in some facsimile of camel-case.  Compile-time switches, labels, op names, and basic types are in upper case (the latter so they stand out
+ *   Variable and function names use lower case, as do macros that take parameters.  Named constants (via enum or macros) and labels are
+ *   in some facsimile of camel-case.  Compile-time switches, op names, and basic types are in upper case (the latter so they stand out
  *   in the code).
  *
  * ---------------- compile time switches ----------------
@@ -12939,7 +12939,7 @@ static void call_with_exit(s7_scheme *sc)
   /* look for dynamic-wind in the stack section that we are jumping out of */
   op_loc = stack_top(sc) - 1;
   /* op is entirely op_deactivate_goto tgc, for_each_2|3 tcase, dox_step_o texit, lots of ops s7test.scm */
-  /* if (stack_op(sc->stack, op_loc) == OP_DEACTIVATE_GOTO) {call_exit_active(stack_args(sc->stack, op_loc)) = false; goto SET_VALUE;} saves >54 in tgc */
+  /* if (stack_op(sc->stack, op_loc) == OP_DEACTIVATE_GOTO) {call_exit_active(stack_args(sc->stack, op_loc)) = false; goto Set_Value;} saves >54 in tgc */
 
   do {
     switch (stack_op(sc->stack, op_loc)) /* the hit rate here is good; exiters[op] slowed us down! (see tmp) tgc/texit slower, tcase faster */
@@ -12971,7 +12971,7 @@ static void call_with_exit(s7_scheme *sc)
 	break;
 
       case OP_BARRIER:                /* oops -- we almost certainly went too far */
-	goto SET_VALUE;
+	goto Set_Value;
 
       case OP_DEACTIVATE_GOTO:        /* here we're jumping into an unrelated call-with-exit block */
 	call_exit_active(stack_args(sc->stack, op_loc)) = false;
@@ -13026,7 +13026,7 @@ static void call_with_exit(s7_scheme *sc)
     op_loc -= 4;
   } while (op_loc > new_stack_top);
 
- SET_VALUE:
+ Set_Value:
   sc->stack_end = (s7_pointer *)(sc->stack_start + new_stack_top);
 
   /* the return value should have an implicit values call, just as in call/cc */
@@ -13096,14 +13096,14 @@ static inline void op_call_with_exit(s7_scheme *sc)
   push_stack_no_let_no_code(sc, OP_DEACTIVATE_GOTO, go); /* was also pushing code */
   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, caar(args), go));
   sc->code = T_Pair(cdr(args));
-  /* goto begin */
+  /* goto Begin */
 }
 
 static void op_call_with_exit_o(s7_scheme *sc)
 {
   op_call_with_exit(sc);
   sc->code = car(sc->code);
-  /* goto eval */
+  /* goto Eval */
 }
 
 static bool op_implicit_goto(s7_scheme *sc)
@@ -18222,10 +18222,10 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
 #if WITH_GMP
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_1, big_integer(x), MPFR_RNDN);
-      goto ASIN_BIG_REAL;
+      goto Asin_Big_Real;
     case T_BIG_RATIO:
       mpfr_set_q(sc->mpfr_1, big_ratio(x), MPFR_RNDN);
-      goto ASIN_BIG_REAL;
+      goto Asin_Big_Real;
     case T_BIG_REAL:
       if (mpfr_inf_p(big_real(x)))
 	{
@@ -18234,7 +18234,7 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
 	  return(make_complex_not_0i(sc, NAN, -INFINITY));
 	}
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
-    ASIN_BIG_REAL:
+    Asin_Big_Real:
       mpfr_set_ui(sc->mpfr_2, 1, MPFR_RNDN);
       if (mpfr_cmpabs(sc->mpfr_1, sc->mpfr_2) <= 0)
 	{
@@ -18308,10 +18308,10 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
 #if WITH_GMP
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_1, big_integer(x), MPFR_RNDN);
-      goto ACOS_BIG_REAL;
+      goto Acos_Big_Real;
     case T_BIG_RATIO:
       mpfr_set_q(sc->mpfr_1, big_ratio(x), MPFR_RNDN);
-      goto ACOS_BIG_REAL;
+      goto Acos_Big_Real;
     case T_BIG_REAL:
       if (mpfr_inf_p(big_real(x)))
 	{
@@ -18320,7 +18320,7 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
 	  return(make_complex_not_0i(sc, -NAN, INFINITY));
 	}
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
-    ACOS_BIG_REAL:
+    Acos_Big_Real:
       mpfr_set_ui(sc->mpfr_2, 1, MPFR_RNDN);
       if (mpfr_cmpabs(sc->mpfr_1, sc->mpfr_2) <= 0)
 	{
@@ -18408,22 +18408,22 @@ static s7_pointer g_atan(s7_scheme *sc, s7_pointer args)
       return(make_real(sc, atan2(s7_real(x), real(y))));
 #else
       mpfr_set_d(sc->mpfr_1, s7_real(x), MPFR_RNDN);
-      goto ATAN2_BIG_REAL;
+      goto Atan2_Big_Real;
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_1, big_integer(x), MPFR_RNDN);
-      goto ATAN2_BIG_REAL;
+      goto Atan2_Big_Real;
     case T_BIG_RATIO:
       mpfr_set_q(sc->mpfr_1, big_ratio(x), MPFR_RNDN);
-      goto ATAN2_BIG_REAL;
+      goto Atan2_Big_Real;
     case T_BIG_REAL:
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
-      goto ATAN2_BIG_REAL;
+      goto Atan2_Big_Real;
 #endif
     default:
       return(method_or_bust(sc, x, sc->atan_symbol, args, sc->type_names[T_REAL], 1));
     }
 #if WITH_GMP
- ATAN2_BIG_REAL:
+ Atan2_Big_Real:
   if (is_small_real(y))
     mpfr_set_d(sc->mpfr_2, s7_real(y), MPFR_RNDN);
   else
@@ -18609,14 +18609,14 @@ static s7_pointer tanh_p_p(s7_scheme *sc, s7_pointer x)
 #if WITH_GMP
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_1, big_integer(x), MPFR_RNDN);
-      goto BIG_REAL_TANH;
+      goto Big_Real_Tanh;
     case T_BIG_RATIO:
       mpfr_set_q(sc->mpfr_1, big_ratio(x), MPFR_RNDN);
-      goto BIG_REAL_TANH;
+      goto Big_Real_Tanh;
     case T_BIG_REAL:
       if (mpfr_nan_p(big_real(x))) return(x);
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
-    BIG_REAL_TANH:
+    Big_Real_Tanh:
       if (mpfr_cmp_d(sc->mpfr_1, Tanh_Limit) > 0) return(real_one);
       if (mpfr_cmp_d(sc->mpfr_1, -Tanh_Limit) < 0) return(make_real(sc, -1.0));
       mpfr_tanh(sc->mpfr_1, sc->mpfr_1, MPFR_RNDN);
@@ -18791,13 +18791,13 @@ static s7_pointer atanh_p_p(s7_scheme *sc, s7_pointer x)
 #if WITH_GMP
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_2, big_integer(x), MPFR_RNDN);
-      goto ATANH_BIG_REAL;
+      goto Atanh_Big_Real;
     case T_BIG_RATIO:
       mpfr_set_q(sc->mpfr_2, big_ratio(x), MPFR_RNDN);
-      goto ATANH_BIG_REAL;
+      goto Atanh_Big_Real;
     case T_BIG_REAL:
       mpfr_set(sc->mpfr_2, big_real(x), MPFR_RNDN);
-    ATANH_BIG_REAL:
+    Atanh_Big_Real:
       mpfr_set_ui(sc->mpfr_1, 1, MPFR_RNDN);
       if (mpfr_cmpabs(sc->mpfr_2, sc->mpfr_1) < 0)
 	{
@@ -22977,7 +22977,7 @@ static s7_pointer quotient_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  n2 = numerator(y);
 	  d2 = denominator(y);
 	  /* (quotient -9223372036854775808 -1/9223372036854775807): arithmetic exception in the no-overflow-checks case */
-	  goto RATIO_QUO_RATIO;
+	  goto Ratio_Quo_Ratio;
 	case T_REAL:
 	  if (real(y) == 0.0)
 	    division_by_zero_error_2_nr(sc, sc->quotient_symbol, x, y);
@@ -22998,14 +22998,14 @@ static s7_pointer quotient_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  d1 = denominator(x);
 	  n2 = integer(y);
 	  d2 = 1;
-	  goto RATIO_QUO_RATIO;
+	  goto Ratio_Quo_Ratio;
 	  /* this can lose:
 	   *   (quotient 1 2305843009213693952/4611686018427387903) -> 2, not 1
 	   *   (quotient 21053343141/6701487259 3587785776203/1142027682075) -> 1, not 0
 	   */
 	case T_RATIO:
 	  parcel_out_fractions(x, y);
-	RATIO_QUO_RATIO:
+	Ratio_Quo_Ratio:
 	  if (d1 == d2)
 	    return(make_integer(sc, n1 / n2));              /* (quotient 3/9223372036854775807 1/9223372036854775807) */
 	  if (n1 == n2)
@@ -23171,7 +23171,7 @@ static s7_pointer remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  d1 = 1;
 	  n2 = numerator(y);
 	  d2 = denominator(y);
-	  goto RATIO_REM_RATIO;
+	  goto Ratio_Rem_Ratio;
 	case T_REAL:
 	  if (real(y) == 0.0)
 	    division_by_zero_error_2_nr(sc, sc->remainder_symbol, x, y);
@@ -23195,10 +23195,10 @@ static s7_pointer remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  n1 = numerator(x);
 	  d1 = denominator(x);
 	  d2 = 1;
-	  goto RATIO_REM_RATIO;
+	  goto Ratio_Rem_Ratio;
 	case T_RATIO:
 	  parcel_out_fractions(x, y);
-	RATIO_REM_RATIO:
+	Ratio_Rem_Ratio:
 	  if (d1 == d2)
 	    quo = (s7_int)(n1 / n2);
 	  else
@@ -23403,7 +23403,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  n2 = numerator(y);
 	  d2 = denominator(y);
 	  if ((n1 == n2) && (d1 > d2)) return(x); /* signs match so this should be ok */
-	  goto RATIO_MOD_RATIO;
+	  goto Ratio_Mod_Ratio;
 	case T_REAL:
 	  if ((integer(x) == s7_Int64_Min) || (s7_int_abs(integer(x)) > Quotient_Int_Limit))
 	    out_of_range_error_nr(sc, sc->modulo_symbol, int_one, x, it_is_too_large_string);
@@ -23412,7 +23412,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  if (is_NaN(b)) return(y);
 	  if (is_inf(b)) return(make_nan_with_payload(sc, __LINE__));
 	  a = (s7_double)integer(x);
-	  goto REAL_MOD;
+	  goto Real_Mod;
 	default:
 	  return(method_or_bust_pp(sc, y, sc->modulo_symbol, x, y, sc->type_names[T_REAL], 2));
 	}
@@ -23433,13 +23433,13 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	   */
 	  if ((n1 == n2) && (d1 > 1)) return(x);
 	  d2 = 1;
-	  goto RATIO_MOD_RATIO;
+	  goto Ratio_Mod_Ratio;
 	case T_RATIO:
 	  parcel_out_fractions(x, y);
 	  if (d1 == d2)
 	    return(make_ratio_with_div_check(sc, sc->modulo_symbol, modulo_i_ii(n1, n2), d1));
 	  if ((n1 == n2) && (d1 > d2)) return(x);
-	RATIO_MOD_RATIO:
+	Ratio_Mod_Ratio:
 #if HAVE_OVERFLOW_CHECKS
 	  {
 	    s7_int n2d1, n1d2, d1d2, fl;
@@ -23508,16 +23508,16 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  if ((integer(y) == s7_Int64_Min) || (s7_int_abs(integer(y)) > Quotient_Int_Limit))
 	    out_of_range_error_nr(sc, sc->modulo_symbol, int_two, y, it_is_too_large_string);
 	  b = (s7_double)integer(y);
-	  goto REAL_MOD;
+	  goto Real_Mod;
 	case T_RATIO:
 	  b = fraction(y);
-	  goto REAL_MOD;
+	  goto Real_Mod;
 	case T_REAL:
 	  b = real(y);
 	  if (b == 0.0) return(x);
 	  if (is_NaN(b)) return(y);
 	  if (is_inf(b)) return(make_nan_with_payload(sc, __LINE__));
-	REAL_MOD:
+	Real_Mod:
 	  {
 	    s7_double c = a / b;
 	    if (fabs(c) > 1e19)
@@ -37743,7 +37743,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 	      if (is_null(fdat->args))
 		{
 		  i = str_len;
-		  goto ALL_DONE;
+		  goto All_Done;
 		}
 	      i++;
 	      break;
@@ -37858,19 +37858,19 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 
 	    case '$':
 	      use_write = p_Code; /* affects when symbols but not keywords are quoted (symbol_to_port and hash_table_to_port) */
-	      goto OBJSTR;
+	      goto Objstr;
 
 	    case 'W': case 'w':
 	      use_write = p_Readable;
-	      goto OBJSTR;
+	      goto Objstr;
 
 	    case 'S': case 's':
 	      use_write = p_Write;
-	      goto OBJSTR;
+	      goto Objstr;
 
 	    case 'A': case 'a':
 	      use_write = p_Display;
-	    OBJSTR:                        /* object->string */
+	    Objstr:                        /* object->string */
 	      {
 		s7_pointer obj;
 		if (is_null(fdat->args))
@@ -38141,7 +38141,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 	  i = j - 1;
 	}}
 
- ALL_DONE:
+ All_Done:
   if (next_arg)
     (*next_arg) = fdat->args;
   else
@@ -48732,7 +48732,7 @@ static bool op_dynamic_wind(s7_scheme *sc)
       push_stack(sc, OP_DYNAMIC_WIND, sc->nil, dwind);
       sc->code = dynamic_wind_body(dwind);
       sc->args = sc->nil;
-      return(true); /* goto apply */
+      return(true); /* goto Apply */
     }
   if (dynamic_wind_state(dwind) == Dwind_Body)
     {
@@ -48746,7 +48746,7 @@ static bool op_dynamic_wind(s7_scheme *sc)
 	}
       if (is_multiple_value(sc->value))
 	sc->value = splice_in_values(sc, multiple_value(sc->value));
-      return(false); /* goto start */
+      return(false); /* goto Start */
     }
   if (is_multiple_value(sc->args))       /* (+ 1 (dynamic-wind (lambda () #f) (lambda () (values 2 3 4)) (lambda () #f)) 5) */
     sc->value = splice_in_values(sc, multiple_value(sc->args));
@@ -49758,7 +49758,7 @@ static s7_pointer bind_symbol_with_setter(s7_scheme *sc, opcode_t op, s7_pointer
   sc->args = (has_let_arg(func)) ? list_3(sc, symbol, new_value, sc->curlet) : list_2(sc, symbol, new_value);
   push_stack_direct(sc, op);
   sc->code = func;
-  return(sc->no_value); /* this means the setter in set! needs to goto APPLY to get the new value */
+  return(sc->no_value); /* this means the setter in set! needs to goto Apply to get the new value */
 }
 
 
@@ -72672,12 +72672,12 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       }
     case OP_ANY_C_NP_2:
       set_stack_top_op(sc, OP_ANY_C_NP_MV);
-      goto FP_MV;
+      goto Fp_Mv;
 
     case OP_ANY_C_NP_1:      /* ((eval-string (object->string mac5 :readable)) 1 5 3 4) */
       set_stack_top_op(sc, OP_ANY_C_NP_MV); /* ?? */
     case OP_ANY_C_NP_MV:
-    FP_MV:
+    Fp_Mv:
       if ((is_immutable(args)) || /* (let () (define (func) (with-output-to-string (lambda () (apply-values (write '(1 2)))))) (func) (func)) */
 	  (needs_copied_args(args)))
 	{
@@ -79235,7 +79235,7 @@ static s7_pointer check_case(s7_scheme *sc)
 	}
       else             /* x_e_g */
 	{
-	  if (!has_else) set_opt3_any(code, sc->unused); /* affects all that goto CASE_E_G */
+	  if (!has_else) set_opt3_any(code, sc->unused); /* affects all that goto Case_E_G */
 	  if (is_fxable(sc, car(code)))
 	    {
 	      pair_set_syntax_op(form, (key_type == T_SYMBOL) ? OP_CASE_A_S_G : OP_CASE_A_E_G);
@@ -79348,10 +79348,10 @@ static bool op_case_e_g_1(s7_scheme *sc, const s7_pointer selector, bool ok)
 	{
 	  s7_pointer keys = opt2_any(clauses);
 	  if (!is_pair(keys)) /* i.e. else? */
-	    goto ELSE_CASE_1;
+	    goto Else_Case_1;
 	  do {
 	    if (car(keys) == selector)
-	      goto ELSE_CASE_1;
+	      goto Else_Case_1;
 	    keys = cdr(keys);
 	  } while (is_pair(keys));
 	}
@@ -79365,11 +79365,11 @@ static bool op_case_e_g_1(s7_scheme *sc, const s7_pointer selector, bool ok)
     sc->value = sc->unspecified;
   else
     if (is_pair(sc->code))
-      goto ELSE_CASE_2;
+      goto Else_Case_2;
   pop_stack(sc);
   return(true);
 
- ELSE_CASE_1:
+ Else_Case_1:
   /* clauses is the entire matching clause, (case 2 ((2) 3)), clauses: (((2) 3)) */
   sc->code = T_Lst(cdar(clauses));
   if (is_null(sc->code))  /* sc->value is already the selector */
@@ -79378,7 +79378,7 @@ static bool op_case_e_g_1(s7_scheme *sc, const s7_pointer selector, bool ok)
       return(true);
     }
 
- ELSE_CASE_2:
+ Else_Case_2:
   if (is_null(cdr(sc->code)))
     {
       sc->code = car(sc->code);
@@ -79443,7 +79443,7 @@ static bool op_case_g_g(s7_scheme *sc)
 	    {
 	      for (clauses = sc->code; is_pair(clauses); clauses = cdr(clauses))
 		if (!is_pair(caar(clauses)))
-		  goto ELSE_CASE;
+		  goto Else_Case;
 	      sc->value = sc->unspecified;
 	      pop_stack(sc);
 	      return(true);
@@ -79452,10 +79452,10 @@ static bool op_case_g_g(s7_scheme *sc)
 	{
 	  s7_pointer keys = caar(clauses);
 	  if (!is_pair(keys))
-	    goto ELSE_CASE;
+	    goto Else_Case;
 	  for (; is_pair(keys); keys = cdr(keys))
 	    if (integer(car(keys)) == selector)
-	      goto ELSE_CASE;
+	      goto Else_Case;
 	}
       sc->value = sc->unspecified;
       pop_stack(sc);
@@ -79468,10 +79468,10 @@ static bool op_case_g_g(s7_scheme *sc)
 	{
 	  s7_pointer keys = caar(clauses);
 	  if (!is_pair(keys))
-	    goto ELSE_CASE;
+	    goto Else_Case;
 	  do {
 	    if (car(keys) == sc->value)
-	      goto ELSE_CASE;
+	      goto Else_Case;
 	    keys = cdr(keys);
 	  } while (is_pair(keys));
 	}
@@ -79483,16 +79483,16 @@ static bool op_case_g_g(s7_scheme *sc)
     {
       s7_pointer keys = caar(clauses);
       if (!is_pair(keys))
-	goto ELSE_CASE;
+	goto Else_Case;
       for (; is_pair(keys); keys = cdr(keys))
 	if (s7_is_eqv(sc, car(keys), sc->value))
-	  goto ELSE_CASE;
+	  goto Else_Case;
     }
   sc->value = sc->unspecified; /* this was sc->nil but the spec says case value is unspecified if no clauses match */
   pop_stack(sc);
   return(true);
 
- ELSE_CASE:
+ Else_Case:
   /* clauses is the entire matching clause, (case 2 ((2) 3)), clauses: (((2) 3)) */
   sc->code = T_Lst(cdar(clauses));
   if (is_null(sc->code))  /* sc->value is already the selector */
@@ -79632,7 +79632,7 @@ static void check_let_one_var(s7_scheme *sc, s7_pointer form, s7_pointer start) 
 	}}
   if ((optimize_op(form) == OP_LET_A_OLD) &&
       (is_pair(cddr(code))) && (is_null(cdddr(code))))
-    pair_set_syntax_op(form, OP_LET_A_OLD_2); /* not fxable body, goto eval on each */
+    pair_set_syntax_op(form, OP_LET_A_OLD_2); /* not fxable body, goto Eval on each */
 }
 
 static s7_pointer check_named_let(s7_scheme *sc, int32_t vars)
@@ -79904,7 +79904,7 @@ static bool op_let_1(s7_scheme *sc)
 	      check_stack_size(sc);
 	      push_stack(sc, OP_LET1, sc->args, cdr(sc->code)); /* come back here */
 	      sc->code = car(val);
-	      return(false); /* goto EVAL */
+	      return(false); /* goto Eval */
 	    }
 	  sc->code = cdr(sc->code);
 	}
@@ -79933,7 +79933,7 @@ static bool op_let_1(s7_scheme *sc)
       }}
   sc->code = T_Pair(cdr(sc->code));
   sc->temp8 = sc->unused;
-  return(true); /* goto BEGIN */
+  return(true); /* goto Begin */
 }
 
 static bool op_let(s7_scheme *sc) /* from OP_LET */
@@ -79965,7 +79965,7 @@ static bool op_let(s7_scheme *sc) /* from OP_LET */
 	  end_temp(sc->y);
 	}
       else sc->code = T_Pair(cdr(sc->code));
-      return(true); /* goto BEGIN */
+      return(true); /* goto Begin */
     }
   sc->args = sc->nil;
   /* value: (((i 0)) (+ i 1)), code: ((i 0)) */
@@ -79984,7 +79984,7 @@ static bool op_let_unchecked(s7_scheme *sc)     /* not named, but has vars, call
     {
       push_stack(sc, OP_LET1, sc->args, cdr(code));
       sc->code = car(val);
-      return(false); /* goto EVAL */
+      return(false); /* goto Eval */
     }
   sc->code = cdr(code);
   return(op_let_1(sc)); /* sc->args preset with code */
@@ -80006,7 +80006,7 @@ static void op_named_let_no_vars(s7_scheme *sc)
   sc->args = make_closure_unchecked(sc, sc->nil, sc->code, T_CLOSURE, 0);
   add_slot_checked(sc, sc->curlet, name, sc->args);   /* sc->args is a temp here */
   set_curlet(sc, make_let(sc, sc->curlet));           /* inner let */
-  /* goto BEGIN */
+  /* goto Begin */
 }
 
 static void op_named_let_a(s7_scheme *sc)
@@ -80023,7 +80023,7 @@ static void op_named_let_a(s7_scheme *sc)
   closure_set_let(sc->v, sc->curlet);
   end_temp(sc->v);
   end_temp(sc->y);
-  /* goto BEGIN */
+  /* goto Begin */
 }
 
 static void op_named_let_aa(s7_scheme *sc)
@@ -80042,7 +80042,7 @@ static void op_named_let_aa(s7_scheme *sc)
   closure_set_let(sc->v, sc->curlet);
   end_temp(sc->v);
   end_temp(sc->y);
-  /* goto BEGIN */
+  /* goto Begin */
 }
 
 static void op_named_let_na(s7_scheme *sc)
@@ -80058,7 +80058,7 @@ static void op_named_let_na(s7_scheme *sc)
     }
   sc->args = proper_list_reverse_in_place(sc, sc->args);
   op_named_let_1(sc, sc->args); /* sc->code = (name vars . body), args = vals in decl order, op_named_let_1 handles inner let */
-  /* goto BEGIN */
+  /* goto Begin */
 }
 
 static void op_let_no_vars(s7_scheme *sc)
@@ -81039,7 +81039,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	      if ((is_pair(sc->value)) || (is_symbol(sc->value)))
 		sc->code = set_plist_3(sc, sc->set_symbol, settee, set_plist_2(sc, sc->quote_function, sc->value));
 	      else sc->code = set_plist_3(sc, sc->set_symbol, settee, sc->value);
-	      return(false); /* goto set_unchecked */
+	      return(false); /* goto Set_Unchecked */
 	    }
 	  slot = s7_t_slot(sc, settee);
 	  if (is_immutable_slot(slot))
@@ -81052,7 +81052,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
   sc->value = sc->code;
   if (is_multiple_value(sc->value))
     sc->value = splice_in_values(sc, multiple_value(sc->value));
-  return(true);          /* goto start */
+  return(true);          /* goto Start */
 }
 
 static bool *starlet_immutable_field = NULL;
@@ -82788,7 +82788,7 @@ static bool op_cond_unchecked(s7_scheme *sc)
       sc->value = fx_call(sc, car(sc->code)); /* false -> fall through into cond1 */
       return(false);
     }
-  push_stack_no_args_direct(sc, OP_COND1);    /* true -> push cond1, goto eval */
+  push_stack_no_args_direct(sc, OP_COND1);    /* true -> push cond1, goto Eval */
   sc->code = opt3_any(sc->code);              /* caar */
   return(true);
 }
@@ -82834,7 +82834,7 @@ static bool op_cond1(s7_scheme *sc)
 		    {
 		      sc->value = fx_call(sc, sc->code);
 		      pop_stack(sc);
-		      return(true); /* goto top_no_pop */
+		      return(true); /* goto Top_No_Pop */
 		    }
 		  sc->code = car(sc->code);
 		  sc->cur_op = optimize_op(sc->code);
@@ -82896,9 +82896,9 @@ static bool op_cond1_simple(s7_scheme *sc)
 	    return(false);
 	  sc->value = fx_call(sc, sc->code);
 	  sc->code = cdr(sc->code);
-	  if (is_pair(sc->code)) return(false); /* goto begin */
+	  if (is_pair(sc->code)) return(false); /* goto Begin */
 	  pop_stack(sc);
-	  return(true); /* goto top_no_pop */
+	  return(true); /* goto Top_No_Pop */
 	}
       sc->code = cdr(sc->code);
       if (is_null(sc->code))
@@ -82928,7 +82928,7 @@ static bool op_cond1_simple_o(s7_scheme *sc)
  	  if (has_fx(sc->code))
  	    {
  	      sc->value = fx_call(sc, sc->code);
- 	      return(true); /* goto start */
+ 	      return(true); /* goto Start */
  	    }
  	  sc->code = car(sc->code);
 	  return(false);
@@ -83061,7 +83061,7 @@ static bool feed_to(s7_scheme *sc)
       if (is_symbol(cadr(sc->code)))
 	{
 	  sc->code = lookup_global(sc, cadr(sc->code));  /* car is => */
-	  return(true); /* goto APPLY */
+	  return(true); /* goto Apply */
 	}}
   else
     {
@@ -83070,13 +83070,13 @@ static bool feed_to(s7_scheme *sc)
 	  sc->code = lookup_global(sc, cadr(sc->code));  /* car is => */
 	  sc->args = (needs_copied_args(sc->code)) ? list_1(sc, sc->value) : set_plist_1(sc, sc->value);
 	  /* it would be nice to see T_C_FUNCTION here and call apply_c_function_unopt, but that requires either a switch (to continue) or putting this in the eval function */
-	  return(true); /* goto APPLY */
+	  return(true); /* goto Apply */
 	}
       sc->args = list_1(sc, sc->value);                 /* not plist here */
     }
   push_stack_direct(sc, OP_FEED_TO_1);
   sc->code = cadr(sc->code);                            /* need to evaluate the target function */
-  return(false); /* goto EVAL */
+  return(false); /* goto Eval */
 }
 
 
@@ -83524,14 +83524,14 @@ static bool set_pair3(s7_scheme *sc, s7_pointer obj, s7_pointer arg, s7_pointer 
 	return(pair3_cfunc(sc, obj, c_function_setter(obj), arg, value));
       sc->code = c_function_setter(obj); /* closure/macro */
       sc->args = (needs_copied_args(sc->code)) ? list_2(sc, arg, value) : set_plist_2(sc, arg, value);
-      return(true); /* goto APPLY; not redundant -- setter type might not match getter type */
+      return(true); /* goto Apply; not redundant -- setter type might not match getter type */
 
     case T_C_MACRO: /* (set! (setter quasiquote) (lambda args args)) (define (f) (set! (quasiquote 1) (setter 'i))) (f) (f) */
       if (is_c_function(c_macro_setter(obj)))
 	return(pair3_cfunc(sc, obj, c_macro_setter(obj), arg, value));
       sc->code = c_macro_setter(obj);
       sc->args = (needs_copied_args(sc->code)) ? list_2(sc, arg, value) : set_plist_2(sc, arg, value);
-      return(true); /* goto APPLY; */
+      return(true); /* goto Apply; */
 
     case T_MACRO:   case T_MACRO_STAR:
     case T_BACRO:   case T_BACRO_STAR:
@@ -83540,7 +83540,7 @@ static bool set_pair3(s7_scheme *sc, s7_pointer obj, s7_pointer arg, s7_pointer 
 	return(pair3_cfunc(sc, obj, closure_setter(obj), arg, value));
       sc->code = closure_setter_or_map_list(obj);
       sc->args = (needs_copied_args(sc->code)) ? list_2(sc, arg, value) : set_plist_2(sc, arg, value);
-      return(true); /* goto APPLY; */
+      return(true); /* goto Apply; */
 
     default:
       no_setter_error_nr(sc, obj); /* possibly a continuation/goto? */
@@ -83589,7 +83589,7 @@ static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable
 	{
 	  sc->code = setf;
 	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true); /* goto APPLY (if false, continue) */
+	  return(true); /* goto Apply (if false, continue) */
 	}}
   value = fx_call(sc, cdr(code));
   gc_protect_via_stack(sc, value);
@@ -83598,7 +83598,7 @@ static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable
   else index = fx_call(sc, cdar(code));
   set_gc_protected2(sc, index);
   return(set_pair3(sc, obj, index, value));
-  /* set_pair3 can assume goto apply as above, and can push the setter on the stack preparing to goto apply, but that means
+  /* set_pair3 can assume goto Apply as above, and can push the setter on the stack preparing to goto Apply, but that means
    *   we can't blithely unstack_gc_protect.
    *   (set! (setter for-each) map) (define (func) (set! (for-each (make-vector '(2 3 4) 1)) (vector-append))) (func) (func)
    *   set_pair3 -> pair3_cfunc which returns false even if it invokes map so we have no way to tell whether we can unstack.
@@ -83622,11 +83622,11 @@ static inline bool op_set_opsaq_p(s7_scheme *sc)
 	{
 	  sc->code = setf;
 	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true); /* goto APPLY */
+	  return(true); /* goto Apply */
 	}}
   push_stack(sc, OP_SET_opSAq_P_1, obj, code);
   sc->code = cadr(code);
-  return(false);        /* goto EVAL */
+  return(false);        /* goto Eval */
 }
 
 static inline bool op_set_opsaq_p_1(s7_scheme *sc)
@@ -83702,14 +83702,14 @@ static bool set_pair4(s7_scheme *sc, s7_pointer obj, s7_pointer index1, s7_point
 	return(pair4_cfunc(sc, obj, c_function_setter(obj), index1, index2, value));
       sc->code = c_function_setter(obj); /* closure|macro */
       sc->args = (needs_copied_args(sc->code)) ? list_3(sc, index1, index2, value) : set_plist_3(sc, index1, index2, value);
-      return(true); /* goto APPLY; not redundant -- setter type might not match getter type */
+      return(true); /* goto Apply; not redundant -- setter type might not match getter type */
 
     case T_C_MACRO: /* (set! (setter quasiquote) (lambda (a . b) a)) (let () (define (func) (set! (quasiquote 'a 0) 3)) (func) (func)) */
       if (is_c_function(c_macro_setter(obj)))
 	return(pair4_cfunc(sc, obj, c_macro_setter(obj), index1, index2, value));
       sc->code = c_macro_setter(obj);
       sc->args = (needs_copied_args(sc->code)) ? list_3(sc, index1, index2, value) : set_plist_3(sc, index1, index2, value);
-      return(true); /* goto APPLY; */
+      return(true); /* goto Apply; */
 
     case T_MACRO:   case T_MACRO_STAR:
     case T_BACRO:   case T_BACRO_STAR:
@@ -83718,12 +83718,12 @@ static bool set_pair4(s7_scheme *sc, s7_pointer obj, s7_pointer index1, s7_point
 	return(pair4_cfunc(sc, obj, closure_setter(obj), index1, index2, value));
       sc->code = closure_setter_or_map_list(obj);
       sc->args = (needs_copied_args(sc->code)) ? list_3(sc, index1, index2, value) : set_plist_3(sc, index1, index2, value);
-      return(true); /* goto APPLY; */
+      return(true); /* goto Apply; */
 
     default:
       no_setter_error_nr(sc, obj); /* possibly a continuation/goto or string */
     }
-  return(false); /* goto start */
+  return(false); /* goto Start */
 }
 
 static bool op_set_opsaaq_a(s7_scheme *sc)        /* (set! (symbol fxable fxable) fxable) */
@@ -83805,7 +83805,7 @@ static bool op_set1(s7_scheme *sc)
 		  sc->args = list_3(sc, sym, sc->value, sc->curlet);
 		else sc->args = list_2(sc, sym, sc->value);   /* these lists are reused as the closure_let slots in apply_lambda via apply_closure */
 		sc->code = setter;
-		return(false); /* goto APPLY */
+		return(false); /* goto Apply */
 	      }}
       slot_set_value(slot, sc->value);
       symbol_increment_ctr(sym);            /* see define setfib example in s7test.scm -- I'm having second thoughts about this... */
@@ -83856,13 +83856,13 @@ static bool op_set_with_let_1(s7_scheme *sc)
       sc->value = lookup_checked(sc, arg1);
       sc->code = set_plist_3(sc, sc->set_symbol, settee, ((is_symbol(val)) || (is_pair(val))) ? set_plist_2(sc, sc->quote_function, val) : val);
       /* (let* ((x (vector 1 2)) (lt (curlet))) (set! (with-let lt (x 0)) 32) x) here: (set! (x 0) 32) */
-      return(false); /* goto SET_WITH_LET */
+      return(false); /* goto Set_With_Let */
     }
   sc->code = arg1;                              /* 'arg1 above, an expression we need to evaluate */
   sc->args = set_plist_2(sc, settee, val);      /* can't reuse sc->args here via set-car! etc */
   push_stack_direct(sc, OP_SET_WITH_LET_2);
   sc->cur_op = optimize_op(sc->code);
-  return(true); /* goto top_no_pop */
+  return(true); /* goto Top_No_Pop */
 }
 
 static bool op_set_with_let_2(s7_scheme *sc)
@@ -84417,7 +84417,7 @@ static goto_t set_implicit_let(s7_scheme *sc, s7_pointer let, s7_pointer inds, s
 	}
       setup_eval_args_pair(sc, let, inds, val);
       return(Goto_Eval_args_pair);
-      /* this is unnecessary: continue at eval_last_arg+ goto apply -> apply_let -> pop_stack + goto top_no_pop */
+      /* this is unnecessary: continue at eval_last_arg+ goto Apply -> apply_let -> pop_stack + goto Top_No_Pop */
     }
   if (symval)
     {
@@ -85776,11 +85776,11 @@ static bool op_dox_init(s7_scheme *sc)
   if (is_true(sc, sc->value = fx_call(sc, test)))
     {
       sc->code = cdr(test);
-      return(true); /* goto DO_END_CLAUSES */
+      return(true); /* goto Do_End_Clauses */
     }
   sc->code = T_Pair(cddr(code));
   push_stack_no_args(sc, (intptr_t)((is_null(cdr(sc->code))) ? OP_DOX_STEP_O : OP_DOX_STEP), code);
-  return(false); /* goto BEGIN */
+  return(false); /* goto Begin */
 }
 
 static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, int32_t steppers, s7_pointer stepper)
@@ -86854,18 +86854,18 @@ static bool op_simple_do(s7_scheme *sc)
   if (is_true(sc, sc->value))
     {
       sc->code = cdadr(code);
-      return(true);                       /* goto DO_END_CLAUSES */
+      return(true);                       /* goto Do_End_Clauses */
     }
   if ((is_null(cdr(body))) &&             /* one expr in body */
       (is_pair(car(body))) &&             /*   and it is a pair */
       (is_symbol(cadr(opt2_pair(code)))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
       (is_t_integer(caddr(opt2_pair(code)))) &&
       (op_simple_do_1(sc, cdr(sc->code))))
-    return(true);                         /* goto DO_END_CLAUSES */
+    return(true);                         /* goto Do_End_Clauses */
 
   push_stack_no_args(sc, OP_SIMPLE_DO_STEP, code);
   sc->code = body;
-  return(false);                          /* goto BEGIN */
+  return(false);                          /* goto Begin */
 }
 
 static bool op_simple_do_step(s7_scheme *sc)
@@ -86942,11 +86942,11 @@ static bool op_safe_dotimes_step_o(s7_scheme *sc)
     {
       sc->value = sc->T;
       sc->code = cdadr(sc->code);
-      return(true); /* goto DO_END_CLAUSES */
+      return(true); /* goto Do_End_Clauses */
     }
   push_stack_direct(sc, OP_SAFE_DOTIMES_STEP_O);
   sc->code = opt2_pair(sc->code);
-  return(false); /* goto EVAL */
+  return(false); /* goto Eval */
 }
 
 static /* inline */ bool op_dotimes_step_o(s7_scheme *sc) /* called once in eval, mat(10+6), num(7+1) */
@@ -87498,9 +87498,9 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 
 	  /* (define (hi) (do ((i 1 (+ 1 i))) ((= i 1) i))) -- we need the let even if the loop is not evaluated */
 	  /* safe_dotimes: (car(body) is known to be a pair here)
-	   *   if 1-expr body look for syntactic case, if let(*) goto do_let, else opt_dotimes
-	   *       if they are unhappy, goto safe_dotimes_step_o
-	   *   else goto opt_dotimes then safe_dotimes_step_o
+	   *   if 1-expr body look for syntactic case, if let(*) goto Do_Let, else opt_dotimes
+	   *       if they are unhappy, goto Safe_Dotimes_Step_O
+	   *   else goto Opt_Dotimes then Safe_Dotimes_Step_O
 	   *   if multi-line body, check opt_dotimes, then safe_dotimes_step
 	   */
 	  if (s7_integer_clamped_if_gmp(sc, init_val) == s7_integer_clamped_if_gmp(sc, end_val))
@@ -87742,7 +87742,7 @@ static bool op_do_init_1(s7_scheme *sc)
 	    {
 	      push_stack(sc, OP_DO_INIT, sc->args, cdr(sc->code));  /* OP_DO_INIT only used here */
 	      sc->code = init;
-	      return(true); /* goto EVAL */
+	      return(true); /* goto Eval */
 	    }
 	  sc->value = (is_symbol(init)) ? lookup_checked(sc, init) : init;
 	}
@@ -88393,9 +88393,9 @@ static inline bool lambda_star_default(s7_scheme *sc)
 		{
 		  push_stack(sc, OP_LAMBDA_STAR_DEFAULT, slot, sc->code);
 		  sc->code = val;
-		  return(true); /* goto eval */
+		  return(true); /* goto Eval */
 		}}}
-  return(false); /* goto BEGIN */
+  return(false); /* goto Begin */
 }
 
 static bool op_lambda_star_default(s7_scheme *sc)
@@ -88408,7 +88408,7 @@ static bool op_lambda_star_default(s7_scheme *sc)
   if (lambda_star_default(sc)) return(true);
   pop_stack_no_op(sc);
   sc->code = T_Pair(closure_body(sc->code));
-  return(false); /* goto BEGIN */
+  return(false); /* goto Begin */
 }
 
 static inline bool set_star_args(s7_scheme *sc, s7_pointer top)
@@ -88423,7 +88423,7 @@ static inline bool set_star_args(s7_scheme *sc, s7_pointer top)
       pop_stack_no_op(sc);              /* get original args and code back */
     }
   sc->code = closure_body(sc->code);
-  return(false); /* goto BEGIN */
+  return(false); /* goto Begin */
 }
 
 static inline bool apply_safe_closure_star_1(s7_scheme *sc)  /* -------- define* (lambda*) -------- */
@@ -88440,7 +88440,7 @@ static inline bool apply_safe_closure_star_1(s7_scheme *sc)  /* -------- define*
       if (!is_null(sc->args))
 	lambda_star_set_args(sc);                     /* load up current arg vals */
       sc->code = closure_body(sc->code);
-      return(false); /* goto BEGIN */
+      return(false); /* goto Begin */
     }
   for (s7_pointer slot = let_slots(sc->curlet); is_not_slot_end(slot); slot = next_slot(slot))
     {
@@ -88826,7 +88826,7 @@ static bool op_define1(s7_scheme *sc)
     {
       sc->value = bind_symbol_with_setter(sc, OP_DEFINE_WITH_SETTER, sc->code, sc->value);
       if (sc->value == sc->no_value)
-	return(true); /* goto apply, if all goes well, OP_DEFINE_WITH_SETTER will jump to DEFINE2 */
+	return(true); /* goto Apply, if all goes well, OP_DEFINE_WITH_SETTER will jump to DEFINE2 */
     }
   return(false); /* fall through */
 }
@@ -89942,9 +89942,9 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int vars)
 	const s7_pointer selector = fx_call(sc, selp);
 	s7_pointer p;
 	for (p = clauses; is_pair(cdr(p)); p = cdr(p))
-	  if (selector == case_clause_key(p)) {endp = case_clause_result(p); goto CASE_ALA_END;}
+	  if (selector == case_clause_key(p)) {endp = case_clause_result(p); goto Case_Ala_End;}
 	endp = case_clause_result(p); /* else clause */
-      CASE_ALA_END:
+      Case_Ala_End:
 	if (has_tc(endp))
 	  {
 	    slot_set_value(la_slot, fx_call(sc, cdr(endp)));
@@ -89959,7 +89959,7 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int vars)
       return(true); /* continue */
     }
   sc->code = endp;
-  return(false);    /* goto BEGIN (not like op_tc_z below) */
+  return(false);    /* goto Begin (not like op_tc_z below) */
 }
 
 static s7_pointer fx_tc_case_la(s7_scheme *sc, s7_pointer arg)
@@ -91074,7 +91074,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	  {
 	    result = cdar(p);
 	    if (!has_tc(result))
-	      goto TC_LET_COND_DONE;
+	      goto Tc_Let_Cond_Done;
 	    if (args == 1)
 	      slot_set_value(slots, fx_call(sc, cdar(result))); /* arg to recursion */
 	    set_curlet(sc, outer_let);
@@ -91091,7 +91091,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	  {
 	    result = cdar(p);
 	    if (!has_tc(result))
-	      goto TC_LET_COND_DONE;
+	      goto Tc_Let_Cond_Done;
 	    for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
 	      slot_simply_set_pending_value(slot, fx_call(sc, arg));
 	    for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
@@ -91108,7 +91108,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	  }}
   let_clear_has_pending_value(sc, outer_let);
 
- TC_LET_COND_DONE:
+ Tc_Let_Cond_Done:
   unstack_gc_protect(sc);
   if (has_fx(result))
     {
@@ -91177,7 +91177,7 @@ static bool op_tc_cond_n(s7_scheme *sc, s7_pointer code)
 	  {
 	    result = cdar(p);
 	    if (!has_tc(result))
-	      goto TC_COND_N_DONE;
+	      goto Tc_Cond_N_Done;
 	    if (args == 1)
 	      slot_set_value(slots, fx_call(sc, cdar(result))); /* arg to recursion */
 	    break; /* tc call */
@@ -91189,7 +91189,7 @@ static bool op_tc_cond_n(s7_scheme *sc, s7_pointer code)
 	{
 	  result = cdar(p);
 	  if (!has_tc(result))
-	    goto TC_COND_N_DONE;
+	    goto Tc_Cond_N_Done;
 	  for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
 	    slot_simply_set_pending_value(slot, fx_call(sc, arg));
 	  for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
@@ -91198,7 +91198,7 @@ static bool op_tc_cond_n(s7_scheme *sc, s7_pointer code)
 	}
   let_clear_has_pending_value(sc, let);
 
- TC_COND_N_DONE:
+ Tc_Cond_N_Done:
   if (has_fx(result))
     {
       sc->value = fx_call(sc, result);
@@ -92502,7 +92502,7 @@ static bool op_x_a(s7_scheme *sc, s7_pointer func)
 	sc->args = list_1(sc, sc->args);
       }
   sc->code = func;
-  return(false); /* goto APPLY */
+  return(false); /* goto Apply */
 }
 
 static bool op_x_sc(s7_scheme *sc, s7_pointer func)
@@ -92529,7 +92529,7 @@ static bool op_x_sc(s7_scheme *sc, s7_pointer func)
       sc->args = set_plist_2(sc, lookup_checked(sc, cadr(code)), caddr(code));
     else sc->args = list_2(sc, lookup_checked(sc, cadr(code)), caddr(code));
   sc->code = func;
-  return(false); /* goto APPLY */
+  return(false); /* goto Apply */
 }
 
 static bool op_x_aa(s7_scheme *sc, s7_pointer func)
@@ -92563,7 +92563,7 @@ static bool op_x_aa(s7_scheme *sc, s7_pointer func)
       else sc->args = list_2(sc, sc->value = fx_call(sc, cdr(code)), sc->args);
     }
   sc->code = func;
-  return(false); /* goto APPLY */
+  return(false); /* goto Apply */
 }
 
 static void op_p_s_1(s7_scheme *sc)
@@ -92580,7 +92580,7 @@ static void op_p_s_1(s7_scheme *sc)
       sc->args = lookup_checked(sc, cadr(sc->code));
       sc->args = (needs_copied_args(sc->value)) ? list_1(sc, sc->args) : set_plist_1(sc, sc->args);
     }
-  sc->code = sc->value; /* goto APPLY */
+  sc->code = sc->value; /* goto Apply */
 }
 
 static void op_safe_c_star_na(s7_scheme *sc)
@@ -92914,7 +92914,7 @@ static /* inline */ bool op_any_c_np(s7_scheme *sc) /* code: (func . args) where
 	check_stack_size(sc);
 	push_stack(sc, ((intptr_t)((is_pair(cdr(args))) ? OP_ANY_C_NP_1 : OP_ANY_C_NP_2)), sc->args, cdr(args));
 	sc->code = T_Pair(car(args));
-	return(true); /* goto EVAL */
+	return(true); /* goto Eval */
       }
   sc->args = proper_list_reverse_in_place(sc, sc->args);
   sc->value = fn_proc(sc->code)(sc, sc->args);
@@ -92925,7 +92925,7 @@ static Inline bool inline_op_any_c_np_1(s7_scheme *sc) /* called once in eval, t
 {
   /* in-coming sc->value has the current arg value, sc->args is all previous args, sc->code is on op-stack */
   if (inline_collect_np_args(sc, OP_ANY_C_NP_1, cons(sc, sc->value, sc->args)))
-    return(true);  /* goto EVAL */
+    return(true);  /* goto Eval */
   sc->args = proper_list_reverse_in_place(sc, sc->args);
   sc->code = pop_op_stack(sc);
   sc->value = fn_proc(sc->code)(sc, sc->args);
@@ -92944,10 +92944,10 @@ static bool op_any_c_np_mv(s7_scheme *sc)
 {
   /* we're looping through fp cases here, so sc->value can be non-mv after the first */
   if (collect_np_args(sc, OP_ANY_C_NP_MV, (is_multiple_value(sc->value)) ? revappend(sc, sc->value, sc->args) : cons(sc, sc->value, sc->args)))
-    return(true); /* goto EVAL */
+    return(true); /* goto Eval */
   sc->args = proper_list_reverse_in_place(sc, sc->args);
   sc->code = c_function_base(opt1_cfunc(pop_op_stack(sc)));
-  return(false); /* goto APPLY */
+  return(false); /* goto Apply */
 }
 
 static void op_any_closure_np(s7_scheme *sc)
@@ -93422,7 +93422,7 @@ static bool eval_car_pair(s7_scheme *sc)
 		  if (is_null(cddr(code)))
 		    set_optimize_op(code, OP_A_A);
 		  else set_optimize_op(code, ((is_symbol(cadr(code))) && (!is_pair(caddr(code))) && (!is_normal_symbol(caddr(code)))) ? OP_A_SC : OP_A_AA);
-		  return(false);  /* goto eval in trailers */
+		  return(false);  /* goto Eval in trailers */
 		}}
 	  set_no_cell_opt(head);
 	}
@@ -93444,7 +93444,7 @@ static bool eval_car_pair(s7_scheme *sc)
 	    set_optimize_op(code, OP_A_A);
 	  else set_optimize_op(code, ((is_symbol(cadr(code))) && (!is_pair(caddr(code))) && (!is_normal_symbol(caddr(code)))) ? OP_A_SC : OP_A_AA);
 	  sc->code = head;
-	  return(false);  /* goto eval in trailers */
+	  return(false);  /* goto Eval in trailers */
 	}
       if ((is_null(cddr(code))) && (is_symbol(cadr(code))))
 	{
@@ -95381,14 +95381,14 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
     safe_print(fprintf(stderr, "  eval[%d]: %s%s%s %s %s\n",
 		       __LINE__, Bold_Text, op_names[first_op], Unbold_Text, display_truncated(sc->code), display_truncated(sc->args)));
   sc->cur_op = first_op;
-  goto TOP_NO_POP;
+  goto Top_No_Pop;
 
   while (true) /* "continue" in this procedure refers to this loop */
     {
       pop_stack(sc);
-      goto TOP_NO_POP;
+      goto Top_No_Pop;
 
-    BEGIN:
+    Begin:
       if (is_pair(cdr(sc->code)))
 	{
 	  set_current_code(sc, sc->code);
@@ -95396,10 +95396,10 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	}
       sc->code = car(sc->code);
 
-    EVAL:
+    Eval:
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
-    TOP_NO_POP:
+    Top_No_Pop:
       if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
 					    Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
 
@@ -95419,7 +95419,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_C_NC: if (!c_function_is_ok(sc, sc->code)) break;   /* break refers to the switch statement */
 	case HOP_SAFE_C_NC: sc->value = fn_call(sc, sc->code); continue; /* continue refers to the outer while loop -- unfortunate C ambiguity */
 
-	case OP_SAFE_C_S: if (!c_function_is_ok(sc, sc->code)) {if (op_unknown_s(sc)) goto EVAL; continue;} /* checking symbol_ctr(car(sc->code)) == 1 just slows us down */
+	case OP_SAFE_C_S: if (!c_function_is_ok(sc, sc->code)) {if (op_unknown_s(sc)) goto Eval; continue;} /* checking symbol_ctr(car(sc->code)) == 1 just slows us down */
 	case HOP_SAFE_C_S: inline_op_safe_c_s(sc); continue;
 
 	case OP_SAFE_C_SS: if (!c_function_is_ok(sc, sc->code)) break;
@@ -95437,24 +95437,24 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_C_CQ: if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_CQ: sc->value = fx_c_cq(sc, sc->code); continue;
 
-	case OP_SAFE_C_FF: if (!c_function_is_ok(sc, sc->code))  {op_unknown_np(sc); goto EVAL;}
+	case OP_SAFE_C_FF: if (!c_function_is_ok(sc, sc->code))  {op_unknown_np(sc); goto Eval;}
 	case HOP_SAFE_C_FF: sc->value = fx_c_ff(sc, sc->code); continue;
 
 	case OP_SAFE_C_P: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_P: op_safe_c_p(sc); goto EVAL;
+	case HOP_SAFE_C_P: op_safe_c_p(sc); goto Eval;
 	case OP_SAFE_C_P_1: op_safe_c_p_1(sc); continue;
 
-	case OP_ANY_C_NP:    if (!c_function_is_ok(sc, sc->code))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_ANY_C_NP:   if (op_any_c_np(sc)) goto EVAL; continue;
-	case OP_ANY_C_NP_1:  if (inline_op_any_c_np_1(sc)) goto EVAL; continue;
+	case OP_ANY_C_NP:    if (!c_function_is_ok(sc, sc->code))  {op_unknown_np(sc); goto Eval;}
+	case HOP_ANY_C_NP:   if (op_any_c_np(sc)) goto Eval; continue;
+	case OP_ANY_C_NP_1:  if (inline_op_any_c_np_1(sc)) goto Eval; continue;
 	case OP_ANY_C_NP_2:  op_any_c_np_2(sc); continue;
-	case OP_ANY_C_NP_MV: if (op_any_c_np_mv(sc)) goto EVAL; goto APPLY;
+	case OP_ANY_C_NP_MV: if (op_any_c_np_mv(sc)) goto Eval; goto Apply;
 
 	case OP_SAFE_C_SSP:    if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_SSP:   op_safe_c_ssp(sc); goto EVAL;
+	case HOP_SAFE_C_SSP:   op_safe_c_ssp(sc); goto Eval;
 	case OP_SAFE_C_SSP_1:  op_safe_c_ssp_1(sc); continue;
 
-	case OP_SAFE_C_A: if (!c_function_is_ok(sc, sc->code)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_C_A: if (!c_function_is_ok(sc, sc->code)) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_C_A: sc->value = fx_c_a(sc, sc->code); continue;
 
 	case OP_SAFE_C_opAq: if (!c_function_is_ok_cadr(sc, sc->code)) break;
@@ -95475,19 +95475,19 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_C_S_opAAq: if (!c_function_is_ok_caddr(sc, sc->code)) break;
 	case HOP_SAFE_C_S_opAAq: sc->value = fx_c_s_opaaq(sc, sc->code); continue;
 
-	case OP_SAFE_C_AA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto EVAL;} /* op_unknown_aa always returns true */
+	case OP_SAFE_C_AA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto Eval;} /* op_unknown_aa always returns true */
 	case HOP_SAFE_C_AA: sc->value = fx_c_aa(sc, sc->code); continue;
 
-	case OP_SAFE_C_SA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_C_SA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto Eval;}
 	case HOP_SAFE_C_SA: sc->value = fx_c_sa(sc, sc->code); continue;
 
-	case OP_SAFE_C_AS: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_C_AS: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto Eval;}
 	case HOP_SAFE_C_AS: sc->value = fx_c_as(sc, sc->code); continue;
 
-	case OP_SAFE_C_CA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_C_CA: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto Eval;}
 	case HOP_SAFE_C_CA: sc->value = fx_c_ca(sc, sc->code); continue;
 
-	case OP_SAFE_C_AC: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_C_AC: if (!c_function_is_ok(sc, sc->code)) {op_unknown_aa(sc); goto Eval;}
 	case HOP_SAFE_C_AC: sc->value = fx_c_ac(sc, sc->code); continue;
 
 	case OP_SAFE_C_AAA: if (!c_function_is_ok(sc, sc->code)) break;
@@ -95564,15 +95564,15 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_SAFE_C_op_opSq_Sq: sc->value = fx_c_op_opsq_sq(sc, sc->code); continue; /* lg cb (splits to not etc) */
 
 	case OP_SAFE_C_PS:    if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_PS:   op_safe_c_ps(sc); goto EVAL;
+	case HOP_SAFE_C_PS:   op_safe_c_ps(sc); goto Eval;
 	case OP_SAFE_C_PS_1:  op_safe_c_ps_1(sc); continue;
 
 	case OP_SAFE_C_PC:    if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_PC:   op_safe_c_pc(sc); goto EVAL;
+	case HOP_SAFE_C_PC:   op_safe_c_pc(sc); goto Eval;
 	case OP_SAFE_C_PC_1:  op_safe_c_pc_1(sc); continue;
 
 	case OP_SAFE_C_SP:    if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_SP:   op_safe_c_sp(sc); goto EVAL;
+	case HOP_SAFE_C_SP:   op_safe_c_sp(sc); goto Eval;
 	case OP_SAFE_C_SP_1:  op_safe_c_sp_1(sc); continue;
 
 	case OP_SAFE_CONS_SP_1:     sc->value = cons(sc, sc->args, sc->value); continue;
@@ -95580,29 +95580,29 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_MULTIPLY_SP_1: op_safe_multiply_sp_1(sc); continue;
 
 	case OP_SAFE_C_AP: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_AP: op_safe_c_ap(sc); goto EVAL;
+	case HOP_SAFE_C_AP: op_safe_c_ap(sc); goto Eval;
 
 	case OP_SAFE_C_PA: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_PA:  op_safe_c_pa(sc); goto EVAL;
+	case HOP_SAFE_C_PA:  op_safe_c_pa(sc); goto Eval;
 	case OP_SAFE_C_PA_1: op_safe_c_pa_1(sc); continue;
 
  	case OP_SAFE_C_CP: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_CP: op_safe_c_cp(sc); goto EVAL;
+	case HOP_SAFE_C_CP: op_safe_c_cp(sc); goto Eval;
 	  /* mv case goes through opt_sp_1 to op_safe_c_sp_mv */
 
 	case OP_SAFE_C_PP:      if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_PP:     op_safe_c_pp(sc);      goto EVAL;
-	case OP_SAFE_C_PP_1:    op_safe_c_pp_1(sc);    goto EVAL;
-	case OP_SAFE_C_PP_3_MV: op_safe_c_pp_3_mv(sc); goto EVAL;
+	case HOP_SAFE_C_PP:     op_safe_c_pp(sc);      goto Eval;
+	case OP_SAFE_C_PP_1:    op_safe_c_pp_1(sc);    goto Eval;
+	case OP_SAFE_C_PP_3_MV: op_safe_c_pp_3_mv(sc); goto Eval;
 	case OP_SAFE_C_PP_5:    op_safe_c_pp_5(sc);    continue;
 
 	case OP_SAFE_C_3P:      if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_SAFE_C_3P:     op_safe_c_3p(sc);      goto EVAL;
-	case OP_SAFE_C_3P_1:    op_safe_c_3p_1(sc);    goto EVAL;
-	case OP_SAFE_C_3P_2:    op_safe_c_3p_2(sc);    goto EVAL;
+	case HOP_SAFE_C_3P:     op_safe_c_3p(sc);      goto Eval;
+	case OP_SAFE_C_3P_1:    op_safe_c_3p_1(sc);    goto Eval;
+	case OP_SAFE_C_3P_2:    op_safe_c_3p_2(sc);    goto Eval;
 	case OP_SAFE_C_3P_3:    op_safe_c_3p_3(sc);    continue;
-	case OP_SAFE_C_3P_1_MV: op_safe_c_3p_1_mv(sc); goto EVAL;
-	case OP_SAFE_C_3P_2_MV: op_safe_c_3p_2_mv(sc); goto EVAL;
+	case OP_SAFE_C_3P_1_MV: op_safe_c_3p_1_mv(sc); goto Eval;
+	case OP_SAFE_C_3P_2_MV: op_safe_c_3p_2_mv(sc); goto Eval;
 	case OP_SAFE_C_3P_3_MV: op_safe_c_3p_3_mv(sc); continue;
 
 	case OP_SAFE_C_opSSq: if (!c_function_is_ok_cadr(sc, sc->code)) break;
@@ -95682,7 +95682,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_CL_SS: if (!cl_function_is_ok(sc, sc->code)) break;
 	case HOP_CL_SS: inline_op_safe_c_ss(sc); continue; /* safe_c case has the code we want */
 
-	case OP_CL_A: if (!cl_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_A); goto EVAL;}
+	case OP_CL_A: if (!cl_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_A); goto Eval;}
 	case HOP_CL_A: op_cl_a(sc); continue;
 
 	case OP_CL_AA: if (!cl_function_is_ok(sc, sc->code)) break;
@@ -95701,20 +95701,20 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 
 	  /* unsafe c_functions */
-	case OP_C: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S); goto EVAL;}
+	case OP_C: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S); goto Eval;}
 	case HOP_C: sc->value = fn_proc(sc->code)(sc, sc->nil); continue;
 
-	case OP_C_S: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_G); goto EVAL;}
+	case OP_C_S: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_G); goto Eval;}
 	case HOP_C_S: op_c_s(sc); continue;
 
-	case OP_READ_S: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_G); goto EVAL;}
+	case OP_READ_S: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_G); goto Eval;}
 	case HOP_READ_S: op_read_s(sc); continue;
 
-	case OP_C_A: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_A); goto EVAL;}
+	case OP_C_A: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S_A); goto Eval;}
 	case HOP_C_A: op_c_a(sc); continue;
 
 	case OP_C_P: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_C_P: op_c_p(sc); goto EVAL;
+	case HOP_C_P: op_c_p(sc); goto Eval;
 	case OP_C_P_1: sc->value = fn_proc(sc->code)(sc, list_1(sc, sc->value)); continue;
 
 	case OP_C_SS: if (!c_function_is_ok(sc, sc->code)) break;
@@ -95724,7 +95724,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_C_SC: op_c_sc(sc); continue;
 
 	case OP_C_AP: if (!c_function_is_ok(sc, sc->code)) break;
-	case HOP_C_AP: op_c_ap(sc); goto EVAL;
+	case HOP_C_AP: op_c_ap(sc); goto Eval;
 	case OP_C_AP_1: sc->value = fn_proc(sc->code)(sc, sc->args = list_2(sc, sc->args, sc->value)); continue;
 
 	case OP_C_AA: if (!c_function_is_ok(sc, sc->code)) break;
@@ -95735,44 +95735,44 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_C_NA: if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_C_NA: op_c_na(sc); continue;
 
-	case OP_APPLY_SS: inline_op_apply_ss(sc); goto APPLY;
-	case OP_APPLY_SA:        op_apply_sa(sc); goto APPLY;
-	case OP_APPLY_SL:        op_apply_sl(sc); goto APPLY;
+	case OP_APPLY_SS: inline_op_apply_ss(sc); goto Apply;
+	case OP_APPLY_SA:        op_apply_sa(sc); goto Apply;
+	case OP_APPLY_SL:        op_apply_sl(sc); goto Apply;
 
-	case OP_CALL_WITH_EXIT:   op_call_with_exit(sc);   goto BEGIN;
-	case OP_CALL_CC:          op_call_cc(sc);          goto BEGIN;
-	case OP_CALL_WITH_EXIT_O: op_call_with_exit_o(sc); goto EVAL;
-	case OP_C_CATCH:          op_c_catch(sc);          goto BEGIN;
-	case OP_C_CATCH_ALL:      op_c_catch_all(sc);      goto BEGIN;
-	case OP_C_CATCH_ALL_O:    op_c_catch_all(sc);      goto EVAL;
+	case OP_CALL_WITH_EXIT:   op_call_with_exit(sc);   goto Begin;
+	case OP_CALL_CC:          op_call_cc(sc);          goto Begin;
+	case OP_CALL_WITH_EXIT_O: op_call_with_exit_o(sc); goto Eval;
+	case OP_C_CATCH:          op_c_catch(sc);          goto Begin;
+	case OP_C_CATCH_ALL:      op_c_catch_all(sc);      goto Begin;
+	case OP_C_CATCH_ALL_O:    op_c_catch_all(sc);      goto Eval;
 	case OP_C_CATCH_ALL_A:    op_c_catch_all_a(sc);    continue;
 
-	case OP_WITH_IO: if (op_with_io_op(sc)) goto EVAL; goto BEGIN;
+	case OP_WITH_IO: if (op_with_io_op(sc)) goto Eval; goto Begin;
 	case OP_WITH_IO_1:
 	  if (!is_string(sc->value)) {op_with_io_1_method(sc); continue;}
 	  sc->code = op_with_io_1(sc);
-	  goto BEGIN;
+	  goto Begin;
 
-	case OP_WITH_IO_C: sc->value = cadr(sc->code); sc->code = op_with_io_1(sc); goto BEGIN;
-	case OP_WITH_OUTPUT_TO_STRING:   op_with_output_to_string(sc);   goto BEGIN;
-	case OP_CALL_WITH_OUTPUT_STRING: op_call_with_output_string(sc); goto BEGIN;
+	case OP_WITH_IO_C: sc->value = cadr(sc->code); sc->code = op_with_io_1(sc); goto Begin;
+	case OP_WITH_OUTPUT_TO_STRING:   op_with_output_to_string(sc);   goto Begin;
+	case OP_CALL_WITH_OUTPUT_STRING: op_call_with_output_string(sc); goto Begin;
 
 
-	case OP_F:    op_f(sc);    goto BEGIN;
-	case OP_F_A:  op_f_a(sc);  goto BEGIN;
-	case OP_F_AA: op_f_aa(sc); goto BEGIN;
-	case OP_F_NP: op_f_np(sc); goto EVAL;
-	case OP_F_NP_1: if (op_f_np_1(sc)) goto EVAL; goto BEGIN;
+	case OP_F:    op_f(sc);    goto Begin;
+	case OP_F_A:  op_f_a(sc);  goto Begin;
+	case OP_F_AA: op_f_aa(sc); goto Begin;
+	case OP_F_NP: op_f_np(sc); goto Eval;
+	case OP_F_NP_1: if (op_f_np_1(sc)) goto Eval; goto Begin;
 
-	case OP_S:    op_s(sc); goto APPLY;
-	case OP_S_G:  if (op_s_g(sc)) continue;                                     goto APPLY;
-	case OP_S_A:  if (op_x_a(sc, lookup_checked(sc, car(sc->code)))) continue;  goto APPLY;
-	case OP_A_A:  if (op_x_a(sc, fx_call(sc, sc->code))) continue;              goto APPLY;
-	case OP_S_AA: if (op_x_aa(sc, lookup_checked(sc, car(sc->code)))) continue; goto APPLY;
-	case OP_A_AA: if (op_x_aa(sc, fx_call(sc, sc->code))) continue;             goto APPLY;
-	case OP_A_SC: if (op_x_sc(sc, fx_call(sc, sc->code))) continue;             goto APPLY;
-	case OP_P_S:  push_stack_no_args_direct(sc, OP_P_S_1); sc->code = car(sc->code); goto EVAL;
-	case OP_P_S_1: op_p_s_1(sc); goto APPLY;
+	case OP_S:    op_s(sc); goto Apply;
+	case OP_S_G:  if (op_s_g(sc)) continue;                                     goto Apply;
+	case OP_S_A:  if (op_x_a(sc, lookup_checked(sc, car(sc->code)))) continue;  goto Apply;
+	case OP_A_A:  if (op_x_a(sc, fx_call(sc, sc->code))) continue;              goto Apply;
+	case OP_S_AA: if (op_x_aa(sc, lookup_checked(sc, car(sc->code)))) continue; goto Apply;
+	case OP_A_AA: if (op_x_aa(sc, fx_call(sc, sc->code))) continue;             goto Apply;
+	case OP_A_SC: if (op_x_sc(sc, fx_call(sc, sc->code))) continue;             goto Apply;
+	case OP_P_S:  push_stack_no_args_direct(sc, OP_P_S_1); sc->code = car(sc->code); goto Eval;
+	case OP_P_S_1: op_p_s_1(sc); goto Apply;
 
 	case OP_SAFE_C_STAR: if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_STAR: op_safe_c_star(sc); continue;
@@ -95787,306 +95787,306 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_SAFE_C_STAR_NA: op_safe_c_star_na(sc); continue;
 
 
-	case OP_THUNK: if (!closure_is_ok(sc, sc->code, Fine_Unsafe_Closure, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
-	case HOP_THUNK: op_thunk(sc); goto EVAL;
+	case OP_THUNK: if (!closure_is_ok(sc, sc->code, Fine_Unsafe_Closure, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case HOP_THUNK: op_thunk(sc); goto Eval;
 
-	case OP_THUNK_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
-	case HOP_THUNK_O: op_thunk_o(sc); goto EVAL;
+	case OP_THUNK_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case HOP_THUNK_O: op_thunk_o(sc); goto Eval;
 
-	case OP_SAFE_THUNK: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
-	case HOP_SAFE_THUNK: op_safe_thunk(sc); goto EVAL;
+	case OP_SAFE_THUNK: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case HOP_SAFE_THUNK: op_safe_thunk(sc); goto Eval;
 
 	case OP_THUNK_ANY: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1)) break; /* symbol as arglist */
-	case HOP_THUNK_ANY: op_thunk_any(sc); goto BEGIN;
+	case HOP_THUNK_ANY: op_thunk_any(sc); goto Begin;
 
 	case OP_SAFE_THUNK_ANY: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1)) break; /* symbol as arglist */
-	case HOP_SAFE_THUNK_ANY: op_safe_thunk_any(sc); goto EVAL;
+	case HOP_SAFE_THUNK_ANY: op_safe_thunk_any(sc); goto Eval;
 
-	case OP_SAFE_THUNK_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
+	case OP_SAFE_THUNK_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 0)) {if (op_unknown(sc)) goto Eval; continue;}
 	case HOP_SAFE_THUNK_A: sc->value = op_safe_thunk_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
-	case HOP_CLOSURE_S: op_closure_s(sc); goto EVAL;
+	case OP_CLOSURE_S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
+	case HOP_CLOSURE_S: op_closure_s(sc); goto Eval;
 
-	case OP_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
-	case HOP_CLOSURE_S_O: op_closure_s_o(sc); goto EVAL;
+	case OP_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
+	case HOP_CLOSURE_S_O: op_closure_s_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_S: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_S: op_safe_closure_s(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_S: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_S: op_safe_closure_s(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_S_O: op_safe_closure_s_o(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_S_O: op_safe_closure_s_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_S_A: sc->value = op_safe_closure_s_a(sc, sc->code); continue;
 
-	case OP_SAFE_CLOSURE_S_TO_S: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S_TO_S: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_S_TO_S: sc->value = fx_safe_closure_s_to_s(sc, sc->code); continue;
 
-	case OP_SAFE_CLOSURE_S_TO_SC: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_S_TO_SC: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_S_TO_SC: sc->value = fx_proc(cdr(sc->code))(sc, sc->code); continue;
 
-	case OP_SAFE_CLOSURE_A_TO_SC: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_A_TO_SC: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_A_TO_SC: sc->value = fx_proc(sc->code)(sc, sc->code); continue;
 
-	case OP_CLOSURE_P: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_CLOSURE_P: op_closure_p(sc); goto EVAL;
-	case OP_CLOSURE_P_1: op_closure_p_1(sc); goto BEGIN;
+	case OP_CLOSURE_P: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1))  {op_unknown_np(sc); goto Eval;}
+	case HOP_CLOSURE_P: op_closure_p(sc); goto Eval;
+	case OP_CLOSURE_P_1: op_closure_p_1(sc); goto Begin;
 
-	case OP_SAFE_CLOSURE_P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_P:  op_safe_closure_p(sc);   goto EVAL;
-	case OP_SAFE_CLOSURE_P_1: op_safe_closure_p_1(sc); goto BEGIN;
+	case OP_SAFE_CLOSURE_P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_P:  op_safe_closure_p(sc);   goto Eval;
+	case OP_SAFE_CLOSURE_P_1: op_safe_closure_p_1(sc); goto Begin;
 
-	case OP_SAFE_CLOSURE_P_A:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_P_A:  op_safe_closure_p_a(sc);   goto EVAL;
+	case OP_SAFE_CLOSURE_P_A:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_P_A:  op_safe_closure_p_a(sc);   goto Eval;
 	case OP_SAFE_CLOSURE_P_A_1: op_safe_closure_p_a_1(sc); continue;
 
-	case OP_CLOSURE_A: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_CLOSURE_A: inline_op_closure_a(sc); push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(sc->code))); sc->code = car(sc->code); goto EVAL;
+	case OP_CLOSURE_A: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_CLOSURE_A: inline_op_closure_a(sc); push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(sc->code))); sc->code = car(sc->code); goto Eval;
 
-	case OP_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_CLOSURE_A_O: inline_op_closure_a(sc); sc->code = car(sc->code); goto EVAL;
+	case OP_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_CLOSURE_A_O: inline_op_closure_a(sc); sc->code = car(sc->code); goto Eval;
 
-	case OP_SAFE_CLOSURE_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_A: op_safe_closure_a(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_A: op_safe_closure_a(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_A_O: op_safe_closure_a_o(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_A_O: op_safe_closure_a_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_A_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
+	case OP_SAFE_CLOSURE_A_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_A_A: sc->value = op_safe_closure_a_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_CLOSURE_AP: op_closure_ap(sc); goto EVAL;
-	case OP_CLOSURE_AP_1: op_closure_ap_1(sc); goto BEGIN;
+	case OP_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) {op_unknown_np(sc); goto Eval;}
+	case HOP_CLOSURE_AP: op_closure_ap(sc); goto Eval;
+	case OP_CLOSURE_AP_1: op_closure_ap_1(sc); goto Begin;
 
-	case OP_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_CLOSURE_PA: op_closure_pa(sc); goto EVAL;
-	case OP_CLOSURE_PA_1: op_closure_pa_1(sc); goto BEGIN;
+	case OP_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) {op_unknown_np(sc); goto Eval;}
+	case HOP_CLOSURE_PA: op_closure_pa(sc); goto Eval;
+	case OP_CLOSURE_PA_1: op_closure_pa_1(sc); goto Begin;
 
-	case OP_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_CLOSURE_PP: op_closure_pp(sc); goto EVAL;
-	case OP_CLOSURE_PP_1: op_closure_pp_1(sc); goto EVAL;
+	case OP_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2))  {op_unknown_np(sc); goto Eval;}
+	case HOP_CLOSURE_PP: op_closure_pp(sc); goto Eval;
+	case OP_CLOSURE_PP_1: op_closure_pp_1(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_AP: op_safe_closure_ap(sc); goto EVAL;
-	case OP_SAFE_CLOSURE_AP_1: op_safe_closure_ap_1(sc); goto BEGIN;
+	case OP_SAFE_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2)) {op_unknown_np(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_AP: op_safe_closure_ap(sc); goto Eval;
+	case OP_SAFE_CLOSURE_AP_1: op_safe_closure_ap_1(sc); goto Begin;
 
-	case OP_SAFE_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_PA: op_safe_closure_pa(sc); goto EVAL;
-	case OP_SAFE_CLOSURE_PA_1: op_safe_closure_pa_1(sc); goto BEGIN;
+	case OP_SAFE_CLOSURE_PA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2)) {op_unknown_np(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_PA: op_safe_closure_pa(sc); goto Eval;
+	case OP_SAFE_CLOSURE_PA_1: op_safe_closure_pa_1(sc); goto Begin;
 
-	case OP_SAFE_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_PP: op_safe_closure_pp(sc); goto EVAL;
-	case OP_SAFE_CLOSURE_PP_1: op_safe_closure_pp_1(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_PP: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 2))  {op_unknown_np(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_PP: op_safe_closure_pp(sc); goto Eval;
+	case OP_SAFE_CLOSURE_PP_1: op_safe_closure_pp_1(sc); goto Eval;
 
-	case OP_ANY_CLOSURE_3P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_ANY_CLOSURE_3P:  op_any_closure_3p(sc); goto EVAL;
-	case OP_ANY_CLOSURE_3P_1: if (!op_any_closure_3p_1(sc)) goto EVAL; goto BEGIN;
-	case OP_ANY_CLOSURE_3P_2: if (!op_any_closure_3p_2(sc)) goto EVAL; goto BEGIN;
-	case OP_ANY_CLOSURE_3P_3: op_any_closure_3p_3(sc); goto BEGIN;
+	case OP_ANY_CLOSURE_3P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_np(sc); goto Eval;}
+	case HOP_ANY_CLOSURE_3P:  op_any_closure_3p(sc); goto Eval;
+	case OP_ANY_CLOSURE_3P_1: if (!op_any_closure_3p_1(sc)) goto Eval; goto Begin;
+	case OP_ANY_CLOSURE_3P_2: if (!op_any_closure_3p_2(sc)) goto Eval; goto Begin;
+	case OP_ANY_CLOSURE_3P_3: op_any_closure_3p_3(sc); goto Begin;
 
-	case OP_ANY_CLOSURE_4P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 4))  {op_unknown_np(sc); goto EVAL;}
-	case HOP_ANY_CLOSURE_4P:  op_any_closure_4p(sc); goto EVAL;
-	case OP_ANY_CLOSURE_4P_1: if (!op_any_closure_4p_1(sc)) goto EVAL; goto BEGIN;
-	case OP_ANY_CLOSURE_4P_2: if (!op_any_closure_4p_2(sc)) goto EVAL; goto BEGIN;
-	case OP_ANY_CLOSURE_4P_3: if (!op_any_closure_4p_3(sc)) goto EVAL; goto BEGIN;
-	case OP_ANY_CLOSURE_4P_4: op_any_closure_4p_4(sc); goto BEGIN;
+	case OP_ANY_CLOSURE_4P:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 4))  {op_unknown_np(sc); goto Eval;}
+	case HOP_ANY_CLOSURE_4P:  op_any_closure_4p(sc); goto Eval;
+	case OP_ANY_CLOSURE_4P_1: if (!op_any_closure_4p_1(sc)) goto Eval; goto Begin;
+	case OP_ANY_CLOSURE_4P_2: if (!op_any_closure_4p_2(sc)) goto Eval; goto Begin;
+	case OP_ANY_CLOSURE_4P_3: if (!op_any_closure_4p_3(sc)) goto Eval; goto Begin;
+	case OP_ANY_CLOSURE_4P_4: op_any_closure_4p_4(sc); goto Begin;
 
 	case OP_CLOSURE_FA: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) break;
-	case HOP_CLOSURE_FA: op_closure_fa(sc); goto EVAL;
+	case HOP_CLOSURE_FA: op_closure_fa(sc); goto Eval;
 
-	case OP_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_gg(sc); goto EVAL;} /* op_unknown_gg always returns true */
-	case HOP_CLOSURE_SS: op_closure_ss(sc); goto EVAL;
+	case OP_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_gg(sc); goto Eval;} /* op_unknown_gg always returns true */
+	case HOP_CLOSURE_SS: op_closure_ss(sc); goto Eval;
 
-	case OP_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_CLOSURE_SS_O: op_closure_ss_o(sc); goto EVAL;
+	case OP_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_CLOSURE_SS_O: op_closure_ss_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_SS: op_safe_closure_ss(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SS: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_SS: op_safe_closure_ss(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_SS_O: op_safe_closure_ss_o(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_SS_O: op_safe_closure_ss_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SS_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_gg(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_SS_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_gg(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_SS_A: sc->value = op_safe_closure_ss_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_3S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_3S: op_closure_3s(sc); goto EVAL; /* "fine" here means changing func (as arg) does not constantly call op_unknown_ns */
+	case OP_CLOSURE_3S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_3S: op_closure_3s(sc); goto Eval; /* "fine" here means changing func (as arg) does not constantly call op_unknown_ns */
 
-	case OP_CLOSURE_3S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 3)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_3S_O: op_closure_3s_o(sc); goto EVAL;
+	case OP_CLOSURE_3S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 3)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_3S_O: op_closure_3s_o(sc); goto Eval;
 
-	case OP_CLOSURE_4S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 4)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_4S: op_closure_4s(sc); goto EVAL;
+	case OP_CLOSURE_4S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 4)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_4S: op_closure_4s(sc); goto Eval;
 
-	case OP_CLOSURE_4S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 4)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_4S_O: op_closure_4s_o(sc); goto EVAL;
+	case OP_CLOSURE_4S_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 4)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_4S_O: op_closure_4s_o(sc); goto Eval;
 
-	case OP_CLOSURE_5S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 5)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_5S: op_closure_5s(sc); goto EVAL;
+	case OP_CLOSURE_5S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 5)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_5S: op_closure_5s(sc); goto Eval;
 
-	case OP_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_CLOSURE_SC: op_closure_sc(sc); goto EVAL;
+	case OP_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_CLOSURE_SC: op_closure_sc(sc); goto Eval;
 
-	case OP_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_CLOSURE_SC_O: op_closure_sc_o(sc); goto EVAL;
+	case OP_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_CLOSURE_SC_O: op_closure_sc_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_SC: op_safe_closure_sc(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SC: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_SC: op_safe_closure_sc(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_gg(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_SC_O: op_safe_closure_sc_o(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SC_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_gg(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_SC_O: op_safe_closure_sc_o(sc); goto Eval;
 
-	case OP_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_CLOSURE_AA: op_closure_aa(sc); goto EVAL;
+	case OP_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_M, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_CLOSURE_AA: op_closure_aa(sc); goto Eval;
 
-	case OP_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_CLOSURE_AA_O: inline_op_closure_aa_o(sc); goto EVAL;
+	case OP_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_CLOSURE_AA_O: inline_op_closure_aa_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_AA: op_safe_closure_aa(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_AA: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_M, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_AA: op_safe_closure_aa(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_AA_O: op_safe_closure_aa_o(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_AA_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_AA_O: op_safe_closure_aa_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_AA_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_aa(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_AA_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_aa(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_AA_A: sc->value = fx_safe_closure_aa_a(sc, sc->code); continue;
 
-	case OP_SAFE_CLOSURE_SSA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto EVAL;} /* op_unknown_na always return true */
-	case HOP_SAFE_CLOSURE_SSA: op_safe_closure_ssa(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SSA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto Eval;} /* op_unknown_na always return true */
+	case HOP_SAFE_CLOSURE_SSA: op_safe_closure_ssa(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SAA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_SAA: op_safe_closure_saa(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_SAA: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_SAA: op_safe_closure_saa(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_AGG: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_AGG: op_safe_closure_agg(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_AGG: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_AGG: op_safe_closure_agg(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_3A: if (!closure_is_ok(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_3A: op_safe_closure_3a(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_3A: if (!closure_is_ok(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_3A: op_safe_closure_3a(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_NS: op_safe_closure_ns(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_NS: op_safe_closure_ns(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_NA:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_NA: op_safe_closure_na(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_NA:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_NA: op_safe_closure_na(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_3S:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_3S: op_safe_closure_3s(sc); goto EVAL;
+	case OP_SAFE_CLOSURE_3S:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_ns(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_3S: op_safe_closure_3s(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_3S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 3)) {op_unknown_ns(sc); goto EVAL;}
+	case OP_SAFE_CLOSURE_3S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 3)) {op_unknown_ns(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_3S_A: sc->value = op_safe_closure_3s_a(sc, sc->code); continue;
 
-	case OP_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto EVAL;}
-	case HOP_CLOSURE_NS: op_closure_ns(sc); goto EVAL;
+	case OP_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto Eval;}
+	case HOP_CLOSURE_NS: op_closure_ns(sc); goto Eval;
 
-	case OP_CLOSURE_ASS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_ASS: op_closure_ass(sc); goto EVAL;
+	case OP_CLOSURE_ASS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_ASS: op_closure_ass(sc); goto Eval;
 
-	case OP_CLOSURE_AAS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_AAS: op_closure_aas(sc); goto EVAL;
+	case OP_CLOSURE_AAS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_AAS: op_closure_aas(sc); goto Eval;
 
-	case OP_CLOSURE_SAA:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_SAA: op_closure_saa(sc); goto EVAL;
+	case OP_CLOSURE_SAA:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_SAA: op_closure_saa(sc); goto Eval;
 
-	case OP_CLOSURE_ASA:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_ASA: op_closure_asa(sc); goto EVAL;
+	case OP_CLOSURE_ASA:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_ASA: op_closure_asa(sc); goto Eval;
 
-	case OP_CLOSURE_SAS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_SAS: op_closure_sas(sc); goto EVAL;
+	case OP_CLOSURE_SAS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_SAS: op_closure_sas(sc); goto Eval;
 
-	case OP_CLOSURE_3A:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_3A: op_closure_3a(sc); goto EVAL;
+	case OP_CLOSURE_3A:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_3A: op_closure_3a(sc); goto Eval;
 
- 	case OP_CLOSURE_4A:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 4)) {op_unknown_na(sc); goto EVAL;}
- 	case HOP_CLOSURE_4A: op_closure_4a(sc); goto EVAL;
+ 	case OP_CLOSURE_4A:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 4)) {op_unknown_na(sc); goto Eval;}
+ 	case HOP_CLOSURE_4A: op_closure_4a(sc); goto Eval;
 
-	case OP_CLOSURE_NA: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_NA: op_closure_na(sc); goto EVAL;
+	case OP_CLOSURE_NA: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_NA: op_closure_na(sc); goto Eval;
 
-	case OP_ANY_CLOSURE_NP: if (!closure_np_is_ok(sc, sc->code)) {op_unknown_np(sc); goto EVAL;}
-	case HOP_ANY_CLOSURE_NP: op_any_closure_np(sc); goto EVAL;
+	case OP_ANY_CLOSURE_NP: if (!closure_np_is_ok(sc, sc->code)) {op_unknown_np(sc); goto Eval;}
+	case HOP_ANY_CLOSURE_NP: op_any_closure_np(sc); goto Eval;
 	case OP_ANY_CLOSURE_NP_1:
 	  if (!inline_collect_np_args(sc, OP_ANY_CLOSURE_NP_1, cons(sc, sc->value, sc->args)))
 	    op_any_closure_np_end(sc);
-	  goto EVAL;
+	  goto Eval;
 	case OP_ANY_CLOSURE_NP_2:
 	  sc->args = cons(sc, sc->value, sc->args);
 	  op_any_closure_np_end(sc);
-	  goto EVAL;
+	  goto Eval;
 
 	case OP_ANY_CLOSURE_SYM: if (!check_closure_sym(sc, 1)) break;   /* (lambda args ...) */
-	case HOP_ANY_CLOSURE_SYM: op_any_closure_sym(sc); goto BEGIN;
+	case HOP_ANY_CLOSURE_SYM: op_any_closure_sym(sc); goto Begin;
 	case OP_ANY_CLOSURE_A_SYM: if (!check_closure_sym(sc, 2)) break; /* (lambda (a . args) ...) */
-	case HOP_ANY_CLOSURE_A_SYM: op_any_closure_a_sym(sc); goto BEGIN;
+	case HOP_ANY_CLOSURE_A_SYM: op_any_closure_a_sym(sc); goto Begin;
 
 
-	case OP_SAFE_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_STAR_A: op_safe_closure_star_a(sc, sc->code); goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_STAR_A: op_safe_closure_star_a(sc, sc->code); goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_A1: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_STAR_A1: op_safe_closure_star_a1(sc, sc->code); goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_A1: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_STAR_A1: op_safe_closure_star_a1(sc, sc->code); goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_STAR_KA: op_safe_closure_star_ka(sc, sc->code); goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_STAR_KA: op_safe_closure_star_ka(sc, sc->code); goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_AA: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_STAR_AA: op_safe_closure_star_aa(sc, sc->code); goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_AA: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_STAR_AA: op_safe_closure_star_aa(sc, sc->code); goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_AA_O: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_STAR_AA_O: op_safe_closure_star_aa(sc, sc->code); sc->code = car(sc->code); goto EVAL;
+	case OP_SAFE_CLOSURE_STAR_AA_O: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_STAR_AA_O: op_safe_closure_star_aa(sc, sc->code); sc->code = car(sc->code); goto Eval;
 
-	case OP_SAFE_CLOSURE_STAR_3A: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 3)) {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_STAR_3A: if (op_safe_closure_star_3a(sc, sc->code)) goto EVAL; goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_3A: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 3)) {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_STAR_3A: if (op_safe_closure_star_3a(sc, sc->code)) goto Eval; goto Begin;
 
 	case OP_SAFE_CLOSURE_STAR_NA:
 	  if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
-	    {op_unknown_na(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_STAR_NA: if (op_safe_closure_star_na(sc, sc->code)) goto EVAL; goto BEGIN;
+	    {op_unknown_na(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_STAR_NA: if (op_safe_closure_star_na(sc, sc->code)) goto Eval; goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_NA_0: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 0)) {if (op_unknown(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_STAR_NA_0: if (op_safe_closure_star_na_0(sc, sc->code)) goto EVAL; goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_NA_0: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_STAR_NA_0: if (op_safe_closure_star_na_0(sc, sc->code)) goto Eval; goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_NA_1: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_SAFE_CLOSURE_STAR_NA_1: if (op_safe_closure_star_na_1(sc, sc->code)) goto EVAL; goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_NA_1: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_SAFE_CLOSURE_STAR_NA_1: if (op_safe_closure_star_na_1(sc, sc->code)) goto Eval; goto Begin;
 
-	case OP_SAFE_CLOSURE_STAR_NA_2: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_SAFE_CLOSURE_STAR_NA_2: if (op_safe_closure_star_na_2(sc, sc->code)) goto EVAL; goto BEGIN;
+	case OP_SAFE_CLOSURE_STAR_NA_2: if (!closure_star_is_fine(sc, sc->code, Fine_Safe_Closure_Star, 2)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_SAFE_CLOSURE_STAR_NA_2: if (op_safe_closure_star_na_2(sc, sc->code)) goto Eval; goto Begin;
 
 
-	case OP_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto EVAL; continue;}
-	case HOP_CLOSURE_STAR_A: op_closure_star_a(sc, sc->code); goto BEGIN;
+	case OP_CLOSURE_STAR_A: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case HOP_CLOSURE_STAR_A: op_closure_star_a(sc, sc->code); goto Begin;
 
-	case OP_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 1)) {op_unknown_aa(sc); goto EVAL;}
-	case HOP_CLOSURE_STAR_KA: op_closure_star_ka(sc, sc->code); goto BEGIN;
+	case OP_CLOSURE_STAR_KA: if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, 1)) {op_unknown_aa(sc); goto Eval;}
+	case HOP_CLOSURE_STAR_KA: op_closure_star_ka(sc, sc->code); goto Begin;
 
 	case OP_CLOSURE_STAR_NA:
 	  if (!closure_star_is_fine(sc, sc->code, Fine_Unsafe_Closure_Star, (is_pair(cdr(sc->code))) ? opt3_arglen(cdr(sc->code)) : 0))
-	    {op_unknown_na(sc); goto EVAL;}
-	case HOP_CLOSURE_STAR_NA: if (op_closure_star_na(sc, sc->code)) goto EVAL; goto BEGIN;
+	    {op_unknown_na(sc); goto Eval;}
+	case HOP_CLOSURE_STAR_NA: if (op_closure_star_na(sc, sc->code)) goto Eval; goto Begin;
 
 
 	  /* these nine are ok */
-	case OP_TC_CASE_LA:               if (op_tc_case_la(sc, sc->code, 1))                continue; goto BEGIN;
-	case OP_TC_CASE_L2A:              if (op_tc_case_la(sc, sc->code, 2))                continue; goto BEGIN;
-	case OP_TC_CASE_L3A:              if (op_tc_case_la(sc, sc->code, 3))                continue; goto BEGIN;
+	case OP_TC_CASE_LA:               if (op_tc_case_la(sc, sc->code, 1))                continue; goto Begin;
+	case OP_TC_CASE_L2A:              if (op_tc_case_la(sc, sc->code, 2))                continue; goto Begin;
+	case OP_TC_CASE_L3A:              if (op_tc_case_la(sc, sc->code, 3))                continue; goto Begin;
 	case OP_TC_WHEN_LA:               sc->value = op_tc_when_la(sc, sc->code);           continue;
 	case OP_TC_WHEN_L2A:              sc->value = op_tc_when_l2a(sc, sc->code);          continue;
 	case OP_TC_WHEN_L3A:              sc->value = op_tc_when_l3a(sc, sc->code);          continue;
-	case OP_TC_IF_A_Z_LA:             if (op_tc_if_a_z_la(sc, sc->code))                 continue; goto EVAL;
-	case OP_TC_IF_A_Z_L2A:            if (op_tc_if_a_z_l2a(sc, sc->code))                continue; goto EVAL;
-	case OP_TC_IF_A_Z_L3A:            if (op_tc_if_a_z_l3a(sc, sc->code))                continue; goto EVAL;
+	case OP_TC_IF_A_Z_LA:             if (op_tc_if_a_z_la(sc, sc->code))                 continue; goto Eval;
+	case OP_TC_IF_A_Z_L2A:            if (op_tc_if_a_z_l2a(sc, sc->code))                continue; goto Eval;
+	case OP_TC_IF_A_Z_L3A:            if (op_tc_if_a_z_l3a(sc, sc->code))                continue; goto Eval;
 
-	case OP_TC_IF_A_Z_IF_A_Z_LA:      if (op_tc_if_a_z_if_a_z_la(sc, sc->code, true))    continue; goto EVAL;
-	case OP_TC_IF_A_Z_IF_A_LA_Z:      if (op_tc_if_a_z_if_a_z_la(sc, sc->code, false))   continue; goto EVAL;
- 	case OP_TC_AND_A_IF_A_LA_Z:       if (op_tc_if_a_z_if_a_z_la(sc, sc->code, false))   continue; goto EVAL;
- 	case OP_TC_AND_A_IF_A_Z_LA:       if (op_tc_if_a_z_if_a_z_la(sc, sc->code, true))    continue; goto EVAL;
+	case OP_TC_IF_A_Z_IF_A_Z_LA:      if (op_tc_if_a_z_if_a_z_la(sc, sc->code, true))    continue; goto Eval;
+	case OP_TC_IF_A_Z_IF_A_LA_Z:      if (op_tc_if_a_z_if_a_z_la(sc, sc->code, false))   continue; goto Eval;
+ 	case OP_TC_AND_A_IF_A_LA_Z:       if (op_tc_if_a_z_if_a_z_la(sc, sc->code, false))   continue; goto Eval;
+ 	case OP_TC_AND_A_IF_A_Z_LA:       if (op_tc_if_a_z_if_a_z_la(sc, sc->code, true))    continue; goto Eval;
 
-	case OP_TC_IF_A_Z_IF_A_Z_L2A:     if (op_tc_if_a_z_if_a_z_l2a(sc, sc->code))         continue; goto EVAL;
-	case OP_TC_IF_A_Z_IF_A_L2A_Z:     if (op_tc_if_a_z_if_a_l2a_z(sc, sc->code))         continue; goto EVAL;
+	case OP_TC_IF_A_Z_IF_A_Z_L2A:     if (op_tc_if_a_z_if_a_z_l2a(sc, sc->code))         continue; goto Eval;
+	case OP_TC_IF_A_Z_IF_A_L2A_Z:     if (op_tc_if_a_z_if_a_l2a_z(sc, sc->code))         continue; goto Eval;
 
-	case OP_TC_IF_A_Z_IF_A_Z_L3A:     if (op_tc_if_a_z_if_a_z_l3a(sc, sc->code, true))   continue; goto EVAL;
-	case OP_TC_IF_A_Z_IF_A_L3A_Z:     if (op_tc_if_a_z_if_a_z_l3a(sc, sc->code, false))  continue; goto EVAL;
+	case OP_TC_IF_A_Z_IF_A_Z_L3A:     if (op_tc_if_a_z_if_a_z_l3a(sc, sc->code, true))   continue; goto Eval;
+	case OP_TC_IF_A_Z_IF_A_L3A_Z:     if (op_tc_if_a_z_if_a_z_l3a(sc, sc->code, false))  continue; goto Eval;
 
 	case OP_TC_AND_A_OR_A_LA:         sc->value = op_tc_and_a_or_a_la(sc, sc->code);     continue;
 	case OP_TC_OR_A_AND_A_LA:         sc->value = op_tc_or_a_and_a_la(sc, sc->code);     continue;
@@ -96099,16 +96099,16 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_TC_AND_A_OR_A_A_LA:       sc->value = op_tc_and_a_or_a_a_la(sc, sc->code);   continue;
 	case OP_TC_OR_A_A_AND_A_A_LA:     sc->value = op_tc_or_a_a_and_a_a_la(sc, sc->code); continue;
 
-	case OP_TC_LET_IF_A_Z_LA:         if (op_tc_let_if_a_z_la(sc, sc->code))             continue; goto EVAL;
-	case OP_TC_LET_IF_A_Z_L2A:        if (op_tc_let_if_a_z_l2a(sc, sc->code))            continue; goto EVAL;
+	case OP_TC_LET_IF_A_Z_LA:         if (op_tc_let_if_a_z_la(sc, sc->code))             continue; goto Eval;
+	case OP_TC_LET_IF_A_Z_L2A:        if (op_tc_let_if_a_z_l2a(sc, sc->code))            continue; goto Eval;
 	case OP_TC_LET_WHEN_L2A:          sc->value = op_tc_let_when_l2a(sc, sc->code);      continue;
 
-	case OP_TC_COND_A_Z_A_L2A_L2A:    if (op_tc_cond_a_z_a_l2a_l2a(sc, sc->code))        continue; goto EVAL;
-	case OP_TC_IF_A_Z_IF_A_L3A_L3A:   if (op_tc_if_a_z_if_a_l3a_l3a(sc, sc->code))       continue; goto EVAL;
+	case OP_TC_COND_A_Z_A_L2A_L2A:    if (op_tc_cond_a_z_a_l2a_l2a(sc, sc->code))        continue; goto Eval;
+	case OP_TC_IF_A_Z_IF_A_L3A_L3A:   if (op_tc_if_a_z_if_a_l3a_l3a(sc, sc->code))       continue; goto Eval;
 
-	case OP_TC_IF_A_Z_LET_IF_A_Z_L2A: if (op_tc_if_a_z_let_if_a_z_l2a(sc, sc->code))     continue; goto EVAL;
-	case OP_TC_LET_COND:              if (op_tc_let_cond(sc, sc->code))                  continue; goto EVAL;
-	case OP_TC_COND_N:                if (op_tc_cond_n(sc, sc->code))                    continue; goto EVAL;
+	case OP_TC_IF_A_Z_LET_IF_A_Z_L2A: if (op_tc_if_a_z_let_if_a_z_l2a(sc, sc->code))     continue; goto Eval;
+	case OP_TC_LET_COND:              if (op_tc_let_cond(sc, sc->code))                  continue; goto Eval;
+	case OP_TC_COND_N:                if (op_tc_cond_n(sc, sc->code))                    continue; goto Eval;
 
 
 	  /* these six are ok */
@@ -96133,81 +96133,81 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_RECUR_AND_A_OR_A_L2A_L2A:       sc->value = op_recur_and_a_or_a_l2a_l2a(sc, sc->code);       continue;
 
 
-	case OP_IMPLICIT_VECTOR_REF_A:      if (!inline_op_implicit_vector_ref_a(sc)) {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_VECTOR_REF_AA:     if (!op_implicit_vector_ref_aa(sc))       {op_unknown_aa(sc); goto EVAL;}     continue;
-	case OP_IMPLICIT_STRING_REF_A:      if (!op_implicit_string_ref_a(sc))        {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_HASH_TABLE_REF_A:  if (!op_implicit_hash_table_ref_a(sc))    {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_HASH_TABLE_REF_AA: if (!op_implicit_hash_table_ref_aa(sc))   {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_CONTINUATION_A:    if (!op_implicit_continuation_a(sc))      {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_ITERATE:           if (!op_implicit_iterate(sc))             {if (op_unknown(sc))    goto EVAL;} continue;
-	case OP_IMPLICIT_LET_REF_C:         if (!op_implicit_let_ref_c(sc))           {if ((has_fx(cdr(sc->code))) && (op_unknown_a(sc))) goto EVAL;} continue;
-	case OP_IMPLICIT_LET_REF_A:         if (!op_implicit_let_ref_a(sc))           {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_PAIR_REF_A:        if (!op_implicit_pair_ref_a(sc))          {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_PAIR_REF_AA:       if (!op_implicit_pair_ref_aa(sc))         {op_unknown_aa(sc); goto EVAL;}     continue;
-	case OP_IMPLICIT_C_OBJECT_REF_A:    if (!op_implicit_c_object_ref_a(sc))      {if (op_unknown_a(sc))  goto EVAL;} continue;
-	case OP_IMPLICIT_GOTO:              if (!op_implicit_goto(sc))                {if (op_unknown(sc))    goto EVAL;} continue;
-	case OP_IMPLICIT_GOTO_A:            if (!op_implicit_goto_a(sc))              {if (op_unknown_a(sc))  goto EVAL;} continue;
+	case OP_IMPLICIT_VECTOR_REF_A:      if (!inline_op_implicit_vector_ref_a(sc)) {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_VECTOR_REF_AA:     if (!op_implicit_vector_ref_aa(sc))       {op_unknown_aa(sc); goto Eval;}     continue;
+	case OP_IMPLICIT_STRING_REF_A:      if (!op_implicit_string_ref_a(sc))        {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_HASH_TABLE_REF_A:  if (!op_implicit_hash_table_ref_a(sc))    {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_HASH_TABLE_REF_AA: if (!op_implicit_hash_table_ref_aa(sc))   {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_CONTINUATION_A:    if (!op_implicit_continuation_a(sc))      {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_ITERATE:           if (!op_implicit_iterate(sc))             {if (op_unknown(sc))    goto Eval;} continue;
+	case OP_IMPLICIT_LET_REF_C:         if (!op_implicit_let_ref_c(sc))           {if ((has_fx(cdr(sc->code))) && (op_unknown_a(sc))) goto Eval;} continue;
+	case OP_IMPLICIT_LET_REF_A:         if (!op_implicit_let_ref_a(sc))           {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_PAIR_REF_A:        if (!op_implicit_pair_ref_a(sc))          {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_PAIR_REF_AA:       if (!op_implicit_pair_ref_aa(sc))         {op_unknown_aa(sc); goto Eval;}     continue;
+	case OP_IMPLICIT_C_OBJECT_REF_A:    if (!op_implicit_c_object_ref_a(sc))      {if (op_unknown_a(sc))  goto Eval;} continue;
+	case OP_IMPLICIT_GOTO:              if (!op_implicit_goto(sc))                {if (op_unknown(sc))    goto Eval;} continue;
+	case OP_IMPLICIT_GOTO_A:            if (!op_implicit_goto_a(sc))              {if (op_unknown_a(sc))  goto Eval;} continue;
 	case OP_IMPLICIT_STARLET_REF_S:     sc->value = starlet(sc, opt3_int(sc->code)); continue;
 	case OP_IMPLICIT_STARLET_SET_S:     sc->value = starlet_set_1(sc, opt3_sym(sc->code), fx_call(sc, cddr(sc->code))); continue;
 
 	case OP_SYMBOL:      sc->value = lookup_checked(sc, sc->code);     continue;
 	case OP_CONSTANT:    sc->value = sc->code;                         continue;
-	case OP_PAIR_PAIR:   if (op_pair_pair(sc)) goto EVAL;              continue;         /* car is pair ((if x car cadr) ...) */
-	case OP_PAIR_ANY:    sc->value = car(sc->code);                    goto EVAL_ARGS_TOP;
-	case OP_PAIR_SYM:    if (op_pair_sym(sc)) goto EVAL_ARGS_TOP;      continue;
+	case OP_PAIR_PAIR:   if (op_pair_pair(sc)) goto Eval;              continue;         /* car is pair ((if x car cadr) ...) */
+	case OP_PAIR_ANY:    sc->value = car(sc->code);                    goto Eval_Args_Top;
+	case OP_PAIR_SYM:    if (op_pair_sym(sc)) goto Eval_Args_Top;      continue;
 
-	case OP_UNKNOWN:    sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown(sc)) goto EVAL; continue;
-	case OP_UNKNOWN_NS: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_ns(sc); goto EVAL;
-	case OP_UNKNOWN_S:  sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown_s(sc)) goto EVAL; continue;
-	case OP_UNKNOWN_GG: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_gg(sc); goto EVAL;
-	case OP_UNKNOWN_A:  sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown_a(sc)) goto EVAL; continue;
-	case OP_UNKNOWN_AA: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_aa(sc); goto EVAL;
-	case OP_UNKNOWN_NA: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_na(sc); goto EVAL;
-	case OP_UNKNOWN_NP: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_np(sc); goto EVAL;
+	case OP_UNKNOWN:    sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown(sc)) goto Eval; continue;
+	case OP_UNKNOWN_NS: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_ns(sc); goto Eval;
+	case OP_UNKNOWN_S:  sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown_s(sc)) goto Eval; continue;
+	case OP_UNKNOWN_GG: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_gg(sc); goto Eval;
+	case OP_UNKNOWN_A:  sc->last_function = lookup_checked(sc, car(sc->code)); if (op_unknown_a(sc)) goto Eval; continue;
+	case OP_UNKNOWN_AA: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_aa(sc); goto Eval;
+	case OP_UNKNOWN_NA: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_na(sc); goto Eval;
+	case OP_UNKNOWN_NP: sc->last_function = lookup_checked(sc, car(sc->code)); op_unknown_np(sc); goto Eval;
 
 
 	case OP_EVAL_SET1_NO_MV:
 	  sc->args = list_1(sc, sc->value);
-	  goto APPLY; /* args = (val), code = setter */
+	  goto Apply; /* args = (val), code = setter */
 
-	case OP_EVAL_SET2_NO_MV: sc->args = pair_append(sc, sc->args, list_1(sc, sc->value)); goto APPLY; /* <val> is a normal value */
+	case OP_EVAL_SET2_NO_MV: sc->args = pair_append(sc, sc->args, list_1(sc, sc->value)); goto Apply; /* <val> is a normal value */
 	  /* perhaps in_place is safe here: args=list_1(sc->value) if eval_set2, mv if eval_set2_mv */
 
 	case OP_EVAL_SET2_MV: /* <inds> = sc->value is a mv */
 	  push_stack(sc, OP_EVAL_SET2_NO_MV, sc->value, sc->code); /* sc->value = inds */
-	  goto EVAL_SET2;
+	  goto Eval_Set2;
 
 	case OP_EVAL_SET2: /* <ind> = sc->value is a normal value */
 	  push_stack(sc, OP_EVAL_SET2_NO_MV, list_1(sc, sc->value), sc->code); /* sc->value = ind */
-	EVAL_SET2:
+	Eval_Set2:
 	  sc->code = sc->args; /* value */
 	  sc->cur_op = optimize_op(sc->code);
-	  goto TOP_NO_POP;
+	  goto Top_No_Pop;
 
-	case OP_EVAL_SET3_NO_MV: op_eval_set3_no_mv(sc); goto APPLY; /* <val> is a normal value */
+	case OP_EVAL_SET3_NO_MV: op_eval_set3_no_mv(sc); goto Apply; /* <val> is a normal value */
 
 	case OP_EVAL_SET3_MV: /* <inds> = sc->value is a mv */
 	  sc->args = (is_null(sc->args)) ? sc->value : pair_append(sc, sc->args, T_Lst(sc->value));
-	  goto EVAL_SET3;
+	  goto Eval_Set3;
 
 	case OP_EVAL_SET3: /* <ind> = sc->value is a normal value */
 	  sc->args = (is_null(sc->args)) ? list_1(sc, sc->value) : pair_append(sc, sc->args, list_1(sc, sc->value)); /* not in_place here */
-	EVAL_SET3:
+	Eval_Set3:
 	  op_eval_set3(sc);
-	  goto TOP_NO_POP;
+	  goto Top_No_Pop;
 
-	case OP_EVAL_ARGS1: op_eval_args1(sc); goto APPLY;
-	case OP_EVAL_ARGS2: op_eval_args2(sc); goto APPLY; /* sc->value is the last arg, [so if is_null(cdr(sc->code) and current is pair, push args2] */
-	case OP_EVAL_ARGS3: op_eval_args3(sc); goto APPLY; /* sc->value is the next-to-last arg, and the last arg is not a list (so values can't mess us up!) */
-	case OP_EVAL_ARGS4: sc->args = cons(sc, sc->value, sc->args); goto EVAL_ARGS_PAIR;
-	case OP_EVAL_ARGS5: op_eval_args5(sc); goto APPLY;
+	case OP_EVAL_ARGS1: op_eval_args1(sc); goto Apply;
+	case OP_EVAL_ARGS2: op_eval_args2(sc); goto Apply; /* sc->value is the last arg, [so if is_null(cdr(sc->code) and current is pair, push args2] */
+	case OP_EVAL_ARGS3: op_eval_args3(sc); goto Apply; /* sc->value is the next-to-last arg, and the last arg is not a list (so values can't mess us up!) */
+	case OP_EVAL_ARGS4: sc->args = cons(sc, sc->value, sc->args); goto Eval_Args_Pair;
+	case OP_EVAL_ARGS5: op_eval_args5(sc); goto Apply;
 
-	EVAL_ARGS_TOP:
+	Eval_Args_Top:
 	case OP_EVAL_ARGS:
 	  if (dont_eval_args(sc->value))
 	    {
-	      if (eval_args_no_eval_args(sc)) goto APPLY;
-	      goto TOP_NO_POP;
+	      if (eval_args_no_eval_args(sc)) goto Apply;
+	      goto Top_No_Pop;
 	    }
 	  sc->code = cdr(sc->code);
 	  /* sc->value is the func (but can be anything if the code is messed up: (#\a 3))
@@ -96220,7 +96220,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    resize_op_stack(sc);
 	  sc->args = sc->nil;
 
-	EVAL_ARGS:	          /* first time, value = op, args = nil, code is args */
+	Eval_Args:	          /* first time, value = op, args = nil, code is args */
 	  if (is_pair(sc->code))  /* evaluate current arg -- must check for pair here, not sc->nil (improper list as args) */
 	    {
 	      if ((sc->safety > No_Safety) && (!is_safety_checked(sc->code)))
@@ -96229,11 +96229,11 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		    syntax_error_nr(sc, "attempt to evaluate a circular list: ~A", 39, sc->code);
 		  set_safety_checked(sc->code);
 		}
-	    EVAL_ARGS_PAIR:
+	    Eval_Args_Pair:
 	      if (is_pair(car(sc->code)))
 		{
 		  eval_args_pair_car(sc);
-		  goto EVAL;
+		  goto Eval;
 		}
 	      if (is_pair(cdr(sc->code)))
 		{
@@ -96245,14 +96245,14 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  /* cdr(sc->code) might not be a pair or nil here! (eq? #f . 1) -> sc->code is 1 */
 		  if (is_null(cdr(sc->code)))
 		    {
-		      if (eval_args_last_arg(sc)) goto EVAL;
+		      if (eval_args_last_arg(sc)) goto Eval;
 		      /* drop into APPLY */
 		    }
 		  else
 		    {
 		      /* here we know sc->code is a pair, cdr(sc->code) is not null, sc->value is the previous arg's value */
 		      sc->args = cons(sc, sc->value, sc->args);
-		      goto EVAL_ARGS_PAIR;
+		      goto Eval_Args_Pair;
 		    }}
 	      else eval_last_arg(sc, car(sc->code));
 	      /* drop into APPLY */
@@ -96269,7 +96269,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	   *   the array-index overhead is the same as the current switch statement's, but there was also the boolean+jump overhead,
 	   *   and the function-local overhead currently otherwise 0 if inlined.
 	   */
-	APPLY:
+	Apply:
 	case OP_APPLY:
 	  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__,
 						Bold_Text, Unbold_Text, display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
@@ -96288,40 +96288,40 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    case T_LET:	                apply_let(sc);	                continue;
 	    case T_INT_VECTOR: case T_BYTE_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
 	    case T_VECTOR: 	        apply_vector(sc);	        continue;
-	    case T_SYNTAX:	        apply_syntax(sc); 	        goto TOP_NO_POP;
-	    case T_PAIR:	        if (apply_pair(sc)) continue;   goto APPLY;
-	    case T_CLOSURE:             apply_closure(sc);              goto APPLY_LAMBDA;
-	    case T_CLOSURE_STAR:        if (apply_closure_star(sc)) goto EVAL; goto BEGIN;
-	    case T_C_MACRO:  	        apply_c_macro(sc);	        goto EVAL;
-	    case T_MACRO:               apply_macro(sc);                goto APPLY_LAMBDA;
-	    case T_BACRO:               apply_bacro(sc);                goto APPLY_LAMBDA;
-	    case T_MACRO_STAR:          apply_macro_star(sc);           goto BEGIN;
-	    case T_BACRO_STAR:          apply_bacro_star(sc);           goto BEGIN;
+	    case T_SYNTAX:	        apply_syntax(sc); 	        goto Top_No_Pop;
+	    case T_PAIR:	        if (apply_pair(sc)) continue;   goto Apply;
+	    case T_CLOSURE:             apply_closure(sc);              goto Apply_Lambda;
+	    case T_CLOSURE_STAR:        if (apply_closure_star(sc)) goto Eval; goto Begin;
+	    case T_C_MACRO:  	        apply_c_macro(sc);	        goto Eval;
+	    case T_MACRO:               apply_macro(sc);                goto Apply_Lambda;
+	    case T_BACRO:               apply_bacro(sc);                goto Apply_Lambda;
+	    case T_MACRO_STAR:          apply_macro_star(sc);           goto Begin;
+	    case T_BACRO_STAR:          apply_bacro_star(sc);           goto Begin;
 	    default:                    eval_apply_error_nr(sc);
 	    }
 
-	case OP_MACRO_STAR_D: if (op_macro_star_d(sc))     goto EVAL_ARGS_TOP; goto BEGIN;
-	case OP_MACRO_D:      if (op_macro_d(sc, T_MACRO)) goto EVAL_ARGS_TOP; /* fall through presumably */
-	  /* goto EVAL_ARGS_TOP if the "macro" has changed typed in midstream -- normally we fall through */
+	case OP_MACRO_STAR_D: if (op_macro_star_d(sc))     goto Eval_Args_Top; goto Begin;
+	case OP_MACRO_D:      if (op_macro_d(sc, T_MACRO)) goto Eval_Args_Top; /* fall through presumably */
+	  /* goto Eval_Args_Top if the "macro" has changed typed in midstream -- normally we fall through */
 
-	APPLY_LAMBDA:
+	Apply_Lambda:
 	case OP_APPLY_LAMBDA:
 	  inline_apply_lambda(sc);
-	  goto BEGIN;
+	  goto Begin;
 
-	case OP_LAMBDA_STAR_DEFAULT: if (op_lambda_star_default(sc)) goto EVAL; goto BEGIN;
+	case OP_LAMBDA_STAR_DEFAULT: if (op_lambda_star_default(sc)) goto Eval; goto Begin;
 
 	case OP_MACROEXPAND_1:
-	  switch (op_macroexpand_1(sc)) {case Goto_Begin: goto BEGIN; case Goto_Eval: goto EVAL; case Goto_Start: continue; default: goto APPLY_LAMBDA;}
+	  switch (op_macroexpand_1(sc)) {case Goto_Begin: goto Begin; case Goto_Eval: goto Eval; case Goto_Start: continue; default: goto Apply_Lambda;}
 	case OP_MACROEXPAND:
-	  switch (op_macroexpand(sc)) {case Goto_Begin: goto BEGIN; case Goto_Eval: goto EVAL; case Goto_Start: continue; default: goto APPLY_LAMBDA;}
+	  switch (op_macroexpand(sc)) {case Goto_Begin: goto Begin; case Goto_Eval: goto Eval; case Goto_Start: continue; default: goto Apply_Lambda;}
 
 
-	HEAPSORT: if (op_heapsort(sc)) continue; if (sc->value != sc->F) goto APPLY;
-	case OP_SORT1: op_sort1(sc); goto APPLY;
-	case OP_SORT2: if (op_sort2(sc)) continue; goto HEAPSORT;
-	case OP_SORT:  if (!op_sort(sc)) goto HEAPSORT;
-	case OP_SORT3: if (op_sort3(sc)) continue; goto HEAPSORT;
+	Heapsort: if (op_heapsort(sc)) continue; if (sc->value != sc->F) goto Apply;
+	case OP_SORT1: op_sort1(sc); goto Apply;
+	case OP_SORT2: if (op_sort2(sc)) continue; goto Heapsort;
+	case OP_SORT:  if (!op_sort(sc)) goto Heapsort;
+	case OP_SORT3: if (op_sort3(sc)) continue; goto Heapsort;
 	case OP_SORT_PAIR_END:   sc->value = vector_into_list(sc, sc->value, car(sc->args)); continue;
 	case OP_SORT_VECTOR_END: sc->value = vector_into_fi_vector(sc->value, car(sc->args)); continue;
 	case OP_SORT_STRING_END: sc->value = vector_into_string(sc->value, car(sc->args)); continue;
@@ -96334,149 +96334,149 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  continue;
 #endif
 	case OP_MAP_GATHER: inline_op_map_gather(sc);
-	case OP_MAP: if (op_map(sc)) continue; goto APPLY;
+	case OP_MAP: if (op_map(sc)) continue; goto Apply;
 
 	case OP_MAP_GATHER_1: inline_op_map_gather(sc);
-	case OP_MAP_1: if (op_map_1(sc)) continue; goto BEGIN;
+	case OP_MAP_1: if (op_map_1(sc)) continue; goto Begin;
 
 	case OP_MAP_GATHER_2:
 	case OP_MAP_GATHER_3: inline_op_map_gather(sc);
-	case OP_MAP_2: if (op_map_2(sc)) continue; goto EVAL;
+	case OP_MAP_2: if (op_map_2(sc)) continue; goto Eval;
 
-	case OP_FOR_EACH:   if (op_for_each(sc)) continue;   goto APPLY;
-	case OP_FOR_EACH_1: if (inline_op_for_each_1(sc)) continue; goto BEGIN;
+	case OP_FOR_EACH:   if (op_for_each(sc)) continue;   goto Apply;
+	case OP_FOR_EACH_1: if (inline_op_for_each_1(sc)) continue; goto Begin;
 
 	case OP_FOR_EACH_2:
-	case OP_FOR_EACH_3: if (inline_op_for_each_2(sc)) continue; goto EVAL;
+	case OP_FOR_EACH_3: if (inline_op_for_each_2(sc)) continue; goto Eval;
 
 	case OP_MEMBER_IF:
-	case OP_MEMBER_IF1: if (op_member_if(sc)) continue; goto APPLY;
+	case OP_MEMBER_IF1: if (op_member_if(sc)) continue; goto Apply;
 
 	case OP_ASSOC_IF:
-	case OP_ASSOC_IF1:  if (op_assoc_if(sc)) continue;  goto APPLY;
+	case OP_ASSOC_IF1:  if (op_assoc_if(sc)) continue;  goto Apply;
 
 
 	case OP_SAFE_DOTIMES: /* gen form */
-	SAFE_DOTIMES:         /* check_do */
+	Safe_Dotimes:         /* check_do */
 	  switch (op_safe_dotimes(sc))
 	    {
-	    case Goto_Safe_Do_End_Clauses: if (is_null(sc->code)) continue; goto DO_END_CODE;
-	    case Goto_Do_End_Clauses: goto DO_END_CLAUSES;
-	    case Goto_Eval:           goto EVAL;
-	    case Goto_Top_No_Pop:     goto TOP_NO_POP;
-	    default:                  goto BEGIN;
+	    case Goto_Safe_Do_End_Clauses: if (is_null(sc->code)) continue; goto Do_End_Code;
+	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
+	    case Goto_Eval:           goto Eval;
+	    case Goto_Top_No_Pop:     goto Top_No_Pop;
+	    default:                  goto Begin;
 	    }
 
 	case OP_SAFE_DO:
-	SAFE_DO:             /* from check_do */
+	Safe_Do:             /* from check_do */
 	  switch (op_safe_do(sc)) /* mat */
 	    {
 	    case Goto_Safe_Do_End_Clauses:
 	      if (is_null(sc->code)) continue; /* multiple values (as test result) can't happen -- safe do loops involve counters by 1 to some integer end */
-	      goto DO_END_CODE;
-	    case Goto_Do_Unchecked: goto DO_UNCHECKED;
-	    default: goto BEGIN;
+	      goto Do_End_Code;
+	    case Goto_Do_Unchecked: goto Do_Unchecked;
+	    default: goto Begin;
 	    }
 
 	case OP_DOTIMES_P:
-	DOTIMES_P:           /* from check_do */
+	Dotimes_P:           /* from check_do */
 	  switch (op_dotimes_p(sc))
 	    {
-	    case Goto_Do_End_Clauses: goto DO_END_CLAUSES;
-	    case Goto_Do_Unchecked:   goto DO_UNCHECKED;
-	    default:                  goto EVAL;
+	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
+	    case Goto_Do_Unchecked:   goto Do_Unchecked;
+	    default:                  goto Eval;
 	    }
 
 	case OP_DOX:
-	DOX:                  /* from check_do */
+	Dox:                  /* from check_do */
 	  switch (op_dox(sc)) /* lg fft exit */
 	    {
-	    case Goto_Do_End_Clauses: goto DO_END_CLAUSES;
+	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
 	    case Goto_Start:          continue;
-	    case Goto_Top_No_Pop:     goto TOP_NO_POP; /* includes dox_step_o */
-	    default:		      goto BEGIN;
+	    case Goto_Top_No_Pop:     goto Top_No_Pop; /* includes dox_step_o */
+	    default:		      goto Begin;
 	  }
 
-	DO_NO_BODY:
-	case OP_DO_NO_BODY_NA_VARS:        op_do_no_body_na_vars(sc); goto EVAL;
-	case OP_DO_NO_BODY_NA_VARS_STEP:   if (op_do_no_body_na_vars_step(sc)) goto DO_END_CLAUSES; goto EVAL;
-	case OP_DO_NO_BODY_NA_VARS_STEP_1: if (op_do_no_body_na_vars_step_1(sc)) goto DO_END_CLAUSES; goto EVAL;
+	Do_No_Body:
+	case OP_DO_NO_BODY_NA_VARS:        op_do_no_body_na_vars(sc); goto Eval;
+	case OP_DO_NO_BODY_NA_VARS_STEP:   if (op_do_no_body_na_vars_step(sc)) goto Do_End_Clauses; goto Eval;
+	case OP_DO_NO_BODY_NA_VARS_STEP_1: if (op_do_no_body_na_vars_step_1(sc)) goto Do_End_Clauses; goto Eval;
 
 	case OP_DO_NO_VARS_NO_OPT:   op_do_no_vars_no_opt(sc); /* fall through */
-	case OP_DO_NO_VARS_NO_OPT_1: if (op_do_no_vars_no_opt_1(sc)) goto DO_END_CLAUSES; goto BEGIN;
-	case OP_DO_NO_VARS:	     if (op_do_no_vars(sc))          goto DO_END_CLAUSES; goto BEGIN;
-	case OP_SAFE_DOTIMES_STEP_O: if (op_safe_dotimes_step_o(sc)) goto DO_END_CLAUSES; goto EVAL;
-	case OP_SAFE_DOTIMES_STEP:   if (op_safe_dotimes_step(sc))   goto DO_END_CLAUSES; goto EVAL;
-	case OP_SAFE_DO_STEP:        if (op_safe_do_step(sc))        goto DO_END_CLAUSES; goto BEGIN;
-	case OP_SIMPLE_DO:           if (op_simple_do(sc))           goto DO_END_CLAUSES; goto BEGIN;
-	case OP_SIMPLE_DO_STEP:      if (op_simple_do_step(sc))      goto DO_END_CLAUSES; goto BEGIN;
-	case OP_DOTIMES_STEP_O:      if (op_dotimes_step_o(sc))      goto DO_END_CLAUSES; goto EVAL;
-	case OP_DOX_INIT:            if (op_dox_init(sc))            goto DO_END_CLAUSES; goto BEGIN;
-	case OP_DOX_STEP:            if (op_dox_step_1(sc))          goto DO_END_CLAUSES; op_dox_step(sc);   goto BEGIN;
-	case OP_DOX_STEP_O:          if (op_dox_step_1(sc))          goto DO_END_CLAUSES; op_dox_step_o(sc); goto EVAL;
+	case OP_DO_NO_VARS_NO_OPT_1: if (op_do_no_vars_no_opt_1(sc)) goto Do_End_Clauses; goto Begin;
+	case OP_DO_NO_VARS:	     if (op_do_no_vars(sc))          goto Do_End_Clauses; goto Begin;
+	case OP_SAFE_DOTIMES_STEP_O: if (op_safe_dotimes_step_o(sc)) goto Do_End_Clauses; goto Eval;
+	case OP_SAFE_DOTIMES_STEP:   if (op_safe_dotimes_step(sc))   goto Do_End_Clauses; goto Eval;
+	case OP_SAFE_DO_STEP:        if (op_safe_do_step(sc))        goto Do_End_Clauses; goto Begin;
+	case OP_SIMPLE_DO:           if (op_simple_do(sc))           goto Do_End_Clauses; goto Begin;
+	case OP_SIMPLE_DO_STEP:      if (op_simple_do_step(sc))      goto Do_End_Clauses; goto Begin;
+	case OP_DOTIMES_STEP_O:      if (op_dotimes_step_o(sc))      goto Do_End_Clauses; goto Eval;
+	case OP_DOX_INIT:            if (op_dox_init(sc))            goto Do_End_Clauses; goto Begin;
+	case OP_DOX_STEP:            if (op_dox_step_1(sc))          goto Do_End_Clauses; op_dox_step(sc);   goto Begin;
+	case OP_DOX_STEP_O:          if (op_dox_step_1(sc))          goto Do_End_Clauses; op_dox_step_o(sc); goto Eval;
 	case OP_DOX_NO_BODY:         op_dox_no_body(sc);             continue;
-	case OP_DOX_PENDING_NO_BODY: op_dox_pending_no_body(sc);     goto DO_END_CLAUSES;
+	case OP_DOX_PENDING_NO_BODY: op_dox_pending_no_body(sc);     goto Do_End_Clauses;
 
-	case OP_DO_INIT: if (op_do_init(sc)) goto DO_END; goto EVAL; /* looping if need eval for init */
+	case OP_DO_INIT: if (op_do_init(sc)) goto Do_End; goto Eval; /* looping if need eval for init */
 
 	case OP_DO:
 	  if (is_null(check_do(sc)))
 	    switch (optimize_op(sc->code))
 	      {
- 	      case OP_DOX:	    goto DOX;
- 	      case OP_SAFE_DOTIMES: goto SAFE_DOTIMES;
- 	      case OP_DOTIMES_P:    goto DOTIMES_P;
- 	      case OP_SAFE_DO:	    goto SAFE_DO;
-	      case OP_DO_NO_BODY_NA_VARS: goto DO_NO_BODY;
- 	      case OP_DO_NO_VARS:   if (op_do_no_vars(sc)) goto DO_END_CLAUSES; goto BEGIN;
+ 	      case OP_DOX:	    goto Dox;
+ 	      case OP_SAFE_DOTIMES: goto Safe_Dotimes;
+ 	      case OP_DOTIMES_P:    goto Dotimes_P;
+ 	      case OP_SAFE_DO:	    goto Safe_Do;
+	      case OP_DO_NO_BODY_NA_VARS: goto Do_No_Body;
+ 	      case OP_DO_NO_VARS:   if (op_do_no_vars(sc)) goto Do_End_Clauses; goto Begin;
 	      case OP_DOX_NO_BODY:  op_dox_no_body(sc); continue;
-	      case OP_DOX_PENDING_NO_BODY: op_dox_pending_no_body(sc); goto DO_END_CLAUSES;
-	      default:              if (op_simple_do(sc)) goto DO_END_CLAUSES; goto BEGIN;
+	      case OP_DOX_PENDING_NO_BODY: op_dox_pending_no_body(sc); goto Do_End_Clauses;
+	      default:              if (op_simple_do(sc)) goto Do_End_Clauses; goto Begin;
 	      }
 
 	case OP_DO_UNCHECKED:
 	  op_do_unchecked(sc);
-	DO_UNCHECKED:
-	  if (do_unchecked(sc)) goto EVAL;
+	Do_Unchecked:
+	  if (do_unchecked(sc)) goto Eval;
 
-	DO_END:
+	Do_End:
 	case OP_DO_END:
-	  if (op_do_end(sc)) goto EVAL;
+	  if (op_do_end(sc)) goto Eval;
 
 	case OP_DO_END1:
 	  if (is_true(sc, sc->value))
 	    {
 	      goto_t next = op_do_end_true(sc);
 	      if (next == Goto_Start) continue;
-	      if (next == Goto_Eval) goto EVAL;
-	      goto FEED_TO;
+	      if (next == Goto_Eval) goto Eval;
+	      goto Feed_To;
 	    }
 	  else
 	    {
 	      goto_t next = op_do_end_false(sc);
-	      if (next == Goto_Begin) goto BEGIN;
-	      if (next == Goto_Do_End) goto DO_END;
+	      if (next == Goto_Begin) goto Begin;
+	      if (next == Goto_Do_End) goto Do_End;
 	      /* fall through */
 	    }
 
-	case OP_DO_STEP:  if (op_do_step(sc))  goto DO_END; goto EVAL;
-	case OP_DO_STEP2: if (op_do_step2(sc)) goto DO_END; goto EVAL;
+	case OP_DO_STEP:  if (op_do_step(sc))  goto Do_End; goto Eval;
+	case OP_DO_STEP2: if (op_do_step2(sc)) goto Do_End; goto Eval;
 
-	DO_END_CLAUSES:
+	Do_End_Clauses:
 	  if (do_end_clauses(sc)) continue;
-	DO_END_CODE:
+	Do_End_Code:
 	  {
 	    goto_t next = do_end_code(sc);
-	    if (next == Goto_Eval) goto EVAL;
+	    if (next == Goto_Eval) goto Eval;
 	    if (next == Goto_Start) continue;
-	    goto FEED_TO;
+	    goto Feed_To;
 	  }
 
 
 	case OP_BEGIN_UNCHECKED:
 	  set_current_code(sc, sc->code);
 	  sc->code = T_Pair(cdr(sc->code));
-	  goto BEGIN;
+	  goto Begin;
 
 	case OP_BEGIN:
 	  if (op_begin(sc, sc->code)) continue;
@@ -96492,19 +96492,19 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    }
 	case OP_BEGIN_NO_HOOK:
 	  set_current_code(sc, car(sc->code)); /* better error message if unbound variable: (define (func) (let ((sig 0)) 0) (lcm sig)) (func) */
-	  goto BEGIN;
+	  goto Begin;
 
 	case OP_BEGIN_2_UNCHECKED:
 	  push_stack_no_args(sc, OP_EVAL, caddr(sc->code));
 	  sc->code = cadr(sc->code);
-	  goto EVAL;
+	  goto Eval;
 
 	case OP_BEGIN_AA: sc->value = fx_begin_aa(sc, sc->code); continue;
 	case OP_BEGIN_NA: sc->value = fx_begin_na(sc, sc->code); continue;
 
 
-	case OP_EVAL: goto EVAL;
-	case OP_EVAL_STRING: op_eval_string(sc); goto EVAL;
+	case OP_EVAL: goto Eval;
+	case OP_EVAL_STRING: op_eval_string(sc); goto Eval;
 
 	case OP_QUOTE: sc->value = check_quote(sc, sc->code); continue;
 	case OP_QUOTE_UNCHECKED: sc->value = cadr(sc->code); continue;
@@ -96514,7 +96514,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_DEFINE_CONSTANT_UNCHECKED:
 	  push_stack_no_args(sc, OP_DEFINE_CONSTANT1, cadr(sc->code));
-	  goto DEFCONS;
+	  goto Defcons;
 
 	case OP_DEFINE_CONSTANT:
 	  if (op_define_constant(sc)) continue;
@@ -96522,21 +96522,21 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_DEFINE_STAR: case OP_DEFINE:
 	  check_define(sc);
 
-	DEFCONS:
+	Defcons:
 	case OP_DEFINE_STAR_UNCHECKED:
 	case OP_DEFINE_UNCHECKED:
-	  if (op_define_unchecked(sc)) goto TOP_NO_POP;
+	  if (op_define_unchecked(sc)) goto Top_No_Pop;
 
-	case OP_DEFINE1: if (op_define1(sc)) goto APPLY;
+	case OP_DEFINE1: if (op_define1(sc)) goto Apply;
 	case OP_DEFINE_WITH_SETTER: op_define_with_setter(sc); continue;
 
-	case OP_SET_opSq_A:     if (op_set_opsq_a(sc))     goto APPLY; continue;
-	case OP_SET_opSAq_A:	if (op_set_opsaq_a(sc))    goto APPLY; continue;
-	case OP_SET_opSAq_P:    if (op_set_opsaq_p(sc))    goto APPLY; goto EVAL;
-	case OP_SET_opSAq_P_1:  if (op_set_opsaq_p_1(sc))  goto APPLY; continue;
-	case OP_SET_opSAAq_A:	if (op_set_opsaaq_a(sc))   goto APPLY; continue;
-	case OP_SET_opSAAq_P:   if (op_set_opsaaq_p(sc))   goto APPLY; goto EVAL;
-	case OP_SET_opSAAq_P_1: if (op_set_opsaaq_p_1(sc)) goto APPLY; continue;
+	case OP_SET_opSq_A:     if (op_set_opsq_a(sc))     goto Apply; continue;
+	case OP_SET_opSAq_A:	if (op_set_opsaq_a(sc))    goto Apply; continue;
+	case OP_SET_opSAq_P:    if (op_set_opsaq_p(sc))    goto Apply; goto Eval;
+	case OP_SET_opSAq_P_1:  if (op_set_opsaq_p_1(sc))  goto Apply; continue;
+	case OP_SET_opSAAq_A:	if (op_set_opsaaq_a(sc))   goto Apply; continue;
+	case OP_SET_opSAAq_P:   if (op_set_opsaaq_p(sc))   goto Apply; goto Eval;
+	case OP_SET_opSAAq_P_1: if (op_set_opsaaq_p_1(sc)) goto Apply; continue;
 
 	case OP_INCREMENT_BY_1: inline_op_increment_by_1(sc); continue;
 	case OP_DECREMENT_BY_1: op_decrement_by_1(sc); continue;
@@ -96547,7 +96547,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET_S_C:        op_set_s_c(sc);  continue;
 	case OP_SET_S_S:        op_set_s_s(sc);  continue;
 	case OP_SET_S_A:        op_set_s_a(sc);  continue;
-	case OP_SET_S_P:        op_set_s_p(sc);  goto EVAL;
+	case OP_SET_S_P:        op_set_s_p(sc);  goto Eval;
 	case OP_SET_CONS:       op_set_cons(sc); continue;
  	case OP_SET_SAFE:	op_set_safe(sc); continue;
 
@@ -96557,46 +96557,46 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET2:
 	  switch (op_set2(sc)) /* imp */
 	    {
-	    case Goto_Eval:       goto EVAL;
-	    case Goto_Top_No_Pop: goto TOP_NO_POP;
+	    case Goto_Eval:       goto Eval;
+	    case Goto_Top_No_Pop: goto Top_No_Pop;
 	    case Goto_Start:      continue;
-	    case Goto_Apply:      goto APPLY;
-	    default:              goto EVAL_ARGS; /* Goto_Eval_args in funcs called by op_set2, unopt */
+	    case Goto_Apply:      goto Apply;
+	    default:              goto Eval_Args; /* Goto_Eval_Args in funcs called by op_set2, unopt */
 	    }
 
 	case OP_SET: check_set(sc);
 	case OP_SET_UNCHECKED:
-	SET_UNCHECKED:
+	Set_Unchecked:
 	  if (is_pair(cadr(sc->code)))             /* has setter */
 	    switch (set_implicit(sc))
 	      {
-	      case Goto_Top_No_Pop: goto TOP_NO_POP;
+	      case Goto_Top_No_Pop: goto Top_No_Pop;
 	      case Goto_Start:      continue;
-	      case Goto_Apply:      goto APPLY;
-	      case Goto_Eval_args_pair: goto EVAL_ARGS_PAIR;
-	      default:              goto EVAL_ARGS; /* very common, op_unopt at this point */
+	      case Goto_Apply:      goto Apply;
+	      case Goto_Eval_args_pair: goto Eval_Args_Pair;
+	      default:              goto Eval_Args; /* very common, op_unopt at this point */
 	      }
-	case OP_SET_NORMAL: if (op_set_normal(sc)) goto EVAL;
-	case OP_SET1:       if (op_set1(sc)) continue; goto APPLY;
+	case OP_SET_NORMAL: if (op_set_normal(sc)) goto Eval;
+	case OP_SET1:       if (op_set1(sc)) continue; goto Apply;
 
-	case OP_SET_WITH_LET_1: if (op_set_with_let_1(sc)) goto TOP_NO_POP; goto SET_WITH_LET;
+	case OP_SET_WITH_LET_1: if (op_set_with_let_1(sc)) goto Top_No_Pop; goto Set_With_Let;
 	case OP_SET_WITH_LET_2: if (op_set_with_let_2(sc)) continue;
-	SET_WITH_LET:
+	Set_With_Let:
 	  activate_with_let(sc, sc->value);  /* this activates sc->value, so the set! will happen in that environment */
 	  if (is_pair(cadr(sc->code)))
 	    switch (set_implicit(sc))  /* imp misc */
 	      {
-	      case Goto_Top_No_Pop: goto TOP_NO_POP;
+	      case Goto_Top_No_Pop: goto Top_No_Pop;
 	      case Goto_Start:      continue;
-	      case Goto_Apply:      goto APPLY;
-	      case Goto_Eval_args_pair: goto EVAL_ARGS_PAIR;
-	      default:              goto EVAL_ARGS; /* unopt */
+	      case Goto_Apply:      goto Apply;
+	      case Goto_Eval_args_pair: goto Eval_Args_Pair;
+	      default:              goto Eval_Args; /* unopt */
 	      }
 	  set_with_let_error_nr(sc);
 
-	case OP_IF:           op_if(sc);           goto EVAL;
-	case OP_IF_UNCHECKED: op_if_unchecked(sc); goto EVAL;
-	case OP_IF1:	      if (op_if1(sc)) goto EVAL; continue;
+	case OP_IF:           op_if(sc);           goto Eval;
+	case OP_IF_UNCHECKED: op_if_unchecked(sc); goto Eval;
+	case OP_IF1:	      if (op_if1(sc)) goto Eval; continue;
 
 	  #define if_a_p(sc) if (is_true(sc, fx_call(sc, cdr(sc->code))))
 	  #define if_not_a_p(sc) if (is_false(sc, fx_call(sc, opt3_pair(sc->code)))) /* cdadr(sc->code) */
@@ -96605,188 +96605,188 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_IF_A_A:       sc->value = (is_true(sc, fx_call(sc, cdr(sc->code)))) ? fx_call(sc, opt1_pair(sc->code)) : sc->unspecified; continue;
 	case OP_IF_S_A_A:     sc->value = (is_true(sc, lookup(sc, cadr(sc->code)))) ? fx_call(sc, opt1_pair(sc->code)) : fx_call(sc, opt2_pair(sc->code)); continue;
 	case OP_IF_A_A_A:     sc->value = (is_true(sc, fx_call(sc, cdr(sc->code)))) ? fx_call(sc, opt1_pair(sc->code)) : fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_A_A_P:     if_a_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_A_P_A:     if_a_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
+	case OP_IF_A_A_P:     if_a_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_A_P_A:     if_a_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
 	case OP_IF_NOT_A_A:   sc->value = (is_false(sc, fx_call(sc, opt1_pair(sc->code)))) ? fx_call(sc, opt2_pair(sc->code)) : sc->unspecified; continue;
 	case OP_IF_NOT_A_A_A: sc->value = (is_false(sc, fx_call(sc, opt1_pair(sc->code)))) ? fx_call(sc, opt2_pair(sc->code)) : fx_call(sc, opt3_pair(sc->code)); continue;
 	case OP_IF_AND2_S_A:  sc->value = fx_if_and2_s_a(sc, sc->code); continue;
 
 	  #define call_bfunc(Sc, Expr) ((s7_bfunc)opt3_any(cdr(Sc->code)))(Sc, Expr)
 	case OP_IF_B_A:   sc->value = (call_bfunc(sc, cadr(sc->code))) ? fx_call(sc, opt1_pair(sc->code)) : sc->unspecified; continue;
-	case OP_IF_B_A_P: if (call_bfunc(sc, cadr(sc->code))) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_B_P_A: if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_B_P_P: if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_B_A_P: if (call_bfunc(sc, cadr(sc->code))) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_B_P_A: if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
+	case OP_IF_B_P_P: if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
 	  #define if_s_p(sc) if (is_true(sc, lookup(sc, cadr(sc->code))))
 	  #define if_not_s_p(sc) if (is_false(sc, lookup(sc, opt1_sym(cdr(sc->code))))) /* cadadr(sc->code) */
 
-	case OP_IF_S_P:   if_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_S_R:   if_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_S_P_P: if_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_S_N:   if_not_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_S_N_N: if_not_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_S_P_A: if_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_S_A_P: if_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_S_P:   if_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_S_R:   if_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_S_P_P: if_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_S_N:   if_not_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_S_N_N: if_not_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_S_P_A: if_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
+	case OP_IF_S_A_P: if_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
 
-	case OP_IF_A_P:   if_a_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_A_R:   if_a_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_A_P_P: if_a_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_A_N:   if_not_a_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_A_N_N: if_not_a_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_A_P:   if_a_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_A_R:   if_a_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_A_P_P: if_a_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_A_N:   if_not_a_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_A_N_N: if_not_a_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
-	case OP_IF_B_P:   if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_B_R:   if (call_bfunc(sc, cadr(sc->code))) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_B_N_N: if (call_bfunc(sc, car(opt3_pair(sc->code)))) {sc->code = opt2_any(sc->code); goto EVAL;} sc->code = opt1_any(sc->code); goto EVAL;
+	case OP_IF_B_P:   if (call_bfunc(sc, cadr(sc->code))) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_B_R:   if (call_bfunc(sc, cadr(sc->code))) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_B_N_N: if (call_bfunc(sc, car(opt3_pair(sc->code)))) {sc->code = opt2_any(sc->code); goto Eval;} sc->code = opt1_any(sc->code); goto Eval;
 
 	  #define if_is_type_s_p(sc) if (gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
 	  #define if_is_not_type_s_p(sc) if (!gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
 
-	case OP_IF_IS_TYPE_S_P:   if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_IS_TYPE_S_N:   if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_IS_TYPE_S_N_N: if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_IS_TYPE_S_P:   if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_S_N:   if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_IS_TYPE_S_N_N: if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_A_A: if_is_type_s_p(sc) sc->value = fx_call(sc, opt1_pair(sc->code)); else sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_IS_TYPE_S_P_A: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_IS_TYPE_S_P_A: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
+	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
 
 	  #define if_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_true(sc, fn_proc(cadr(sc->code))(sc, sc->t1_1)))
 	  #define if_not_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_false(sc, fn_proc(opt1_pair(cdr(sc->code)))(sc, sc->t1_1))) /* cadadr */
 
-	case OP_IF_opSq_P:   if_opsq_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_opSq_R:   if_opsq_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_opSq_P_P: if_opsq_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_opSq_N:   if_not_opsq_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_opSq_N_N: if_not_opsq_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_opSq_P:   if_opsq_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_opSq_R:   if_opsq_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_opSq_P_P: if_opsq_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_opSq_N:   if_not_opsq_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_opSq_N_N: if_not_opsq_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
 	  #define if_and2_p(sc) if ((is_true(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) && (is_true(sc, fx_call(sc, opt3_pair(cdr(sc->code))))))
 	  #define if_not_and2_p(sc) if ((is_false(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) || (is_false(sc, fx_call(sc, opt3_pair(cdr(sc->code))))))
 
-	case OP_IF_AND2_P:   if_and2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_AND2_R:   if_and2_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_AND2_P_P: if_and2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_AND2_N:   if_not_and2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_AND2_N_N: if_not_and2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_AND2_P:   if_and2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_AND2_R:   if_and2_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_AND2_P_P: if_and2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_AND2_N:   if_not_and2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_AND2_N_N: if_not_and2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
 	  #define if_or2_p(sc) if ((is_true(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) || (is_true(sc, fx_call(sc, opt3_pair(cdr(sc->code))))))
 	  #define if_not_or2_p(sc) if ((is_false(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) && (is_false(sc, fx_call(sc, opt3_pair(cdr(sc->code))))))
 
-	case OP_IF_OR2_P:   if_or2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_OR2_R:   if_or2_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_OR2_P_P: if_or2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_OR2_N:   if_not_or2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_OR2_N_N: if_not_or2_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_OR2_P:   if_or2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_OR2_R:   if_or2_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_OR2_P_P: if_or2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_OR2_N:   if_not_or2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_OR2_N_N: if_not_or2_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
 	  #define if_and3_p(sc) if ((is_true(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) && \
                                        (is_true(sc, fx_call(sc, opt3_pair(cdr(sc->code))))) && (is_true(sc, fx_call(sc, opt1_pair(cdr(sc->code))))))
 	  #define if_not_and3_p(sc) if ((is_false(sc, fx_call(sc, opt2_pair(cdr(sc->code))))) || \
                                           (is_false(sc, fx_call(sc, opt3_pair(cdr(sc->code))))) || (is_false(sc, fx_call(sc, opt1_pair(cdr(sc->code))))))
 
-	case OP_IF_AND3_P:   if_and3_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_AND3_R:   if_and3_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto EVAL;
-	case OP_IF_AND3_P_P: if_and3_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
-	case OP_IF_AND3_N:   if_not_and3_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->value = sc->unspecified; continue;
-	case OP_IF_AND3_N_N: if_not_and3_p(sc) {sc->code = opt1_any(sc->code); goto EVAL;} sc->code = opt2_any(sc->code); goto EVAL;
+	case OP_IF_AND3_P:   if_and3_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_AND3_R:   if_and3_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_AND3_P_P: if_and3_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_AND3_N:   if_not_and3_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_AND3_N_N: if_not_and3_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 
 	    #define if_p_push(op) do {push_stack_no_args(sc, op, opt2_any(cdr(sc->code)));  sc->code = opt3_any(cdr(sc->code));} while (0)
-	case OP_IF_P_P:      if_p_push(OP_IF_PP); goto EVAL;
-	case OP_IF_P_N:      if_p_push(OP_IF_PN); goto EVAL;
-	case OP_IF_P_P_P:    check_stack_size(sc); if_p_push(OP_IF_PPP); goto EVAL;
-	case OP_IF_P_R:      if_p_push(OP_IF_PR); goto EVAL;
-	case OP_IF_P_N_N:    if_p_push(OP_IF_PRR); goto EVAL;
+	case OP_IF_P_P:      if_p_push(OP_IF_PP); goto Eval;
+	case OP_IF_P_N:      if_p_push(OP_IF_PN); goto Eval;
+	case OP_IF_P_P_P:    check_stack_size(sc); if_p_push(OP_IF_PPP); goto Eval;
+	case OP_IF_P_R:      if_p_push(OP_IF_PR); goto Eval;
+	case OP_IF_P_N_N:    if_p_push(OP_IF_PRR); goto Eval;
 
 	    #define if_bp_push(op) do {push_stack_no_args(sc, op, opt2_any(cdr(sc->code)));  sc->code = opt3_pair(cdr(sc->code));} while (0)
-	case OP_IF_ANDP_P:   if_bp_push(OP_IF_PP);  goto AND_P;
-	case OP_IF_ANDP_R:   if_bp_push(OP_IF_PR);  goto AND_P;
-	case OP_IF_ANDP_P_P: if_bp_push(OP_IF_PPP); goto AND_P;
-	case OP_IF_ANDP_N:   if_bp_push(OP_IF_PR);  goto AND_P;
-	case OP_IF_ANDP_N_N: if_bp_push(OP_IF_PRR); goto AND_P;
+	case OP_IF_ANDP_P:   if_bp_push(OP_IF_PP);  goto And_P;
+	case OP_IF_ANDP_R:   if_bp_push(OP_IF_PR);  goto And_P;
+	case OP_IF_ANDP_P_P: if_bp_push(OP_IF_PPP); goto And_P;
+	case OP_IF_ANDP_N:   if_bp_push(OP_IF_PR);  goto And_P;
+	case OP_IF_ANDP_N_N: if_bp_push(OP_IF_PRR); goto And_P;
 
-	case OP_IF_ORP_P:    if_bp_push(OP_IF_PP);  goto OR_P;
-	case OP_IF_ORP_R:    if_bp_push(OP_IF_PR);  goto OR_P;
-	case OP_IF_ORP_P_P:  if_bp_push(OP_IF_PPP); goto OR_P;
-	case OP_IF_ORP_N:    if_bp_push(OP_IF_PR);  goto OR_P;
-	case OP_IF_ORP_N_N:  if_bp_push(OP_IF_PRR); goto OR_P;
+	case OP_IF_ORP_P:    if_bp_push(OP_IF_PP);  goto Or_P;
+	case OP_IF_ORP_R:    if_bp_push(OP_IF_PR);  goto Or_P;
+	case OP_IF_ORP_P_P:  if_bp_push(OP_IF_PPP); goto Or_P;
+	case OP_IF_ORP_N:    if_bp_push(OP_IF_PR);  goto Or_P;
+	case OP_IF_ORP_N_N:  if_bp_push(OP_IF_PRR); goto Or_P;
 
-	case OP_IF_PP:       if (sc->value != sc->F) goto EVAL; sc->value = sc->unspecified; continue;
+	case OP_IF_PP:       if (sc->value != sc->F) goto Eval; sc->value = sc->unspecified; continue;
 	case OP_IF_PN:
-	case OP_IF_PR:       if (sc->value == sc->F) goto EVAL; sc->value = sc->unspecified; continue;
-	case OP_IF_PPP:      sc->code = (sc->value != sc->F) ? car(sc->code) : cadr(sc->code); goto EVAL;
-	case OP_IF_PRR:      sc->code = (sc->value == sc->F) ? car(sc->code) : cadr(sc->code); goto EVAL;
+	case OP_IF_PR:       if (sc->value == sc->F) goto Eval; sc->value = sc->unspecified; continue;
+	case OP_IF_PPP:      sc->code = (sc->value != sc->F) ? car(sc->code) : cadr(sc->code); goto Eval;
+	case OP_IF_PRR:      sc->code = (sc->value == sc->F) ? car(sc->code) : cadr(sc->code); goto Eval;
 
-	case OP_WHEN:        check_when(sc);                   goto EVAL;
-	case OP_WHEN_S:      if (op_when_s(sc)) continue;      goto EVAL;
-	case OP_WHEN_A:      if (op_when_a(sc)) continue;      goto EVAL;
-        case OP_WHEN_P:      op_when_p(sc);                    goto EVAL;
-	case OP_WHEN_AND_2A: if (op_when_and_2a(sc)) continue; goto EVAL;
-	case OP_WHEN_AND_3A: if (op_when_and_3a(sc)) continue; goto EVAL;
-	case OP_WHEN_AND_AP: if (op_when_and_ap(sc)) continue; goto EVAL;
-	case OP_WHEN_PP:     if (op_when_pp(sc)) continue;     goto EVAL;
+	case OP_WHEN:        check_when(sc);                   goto Eval;
+	case OP_WHEN_S:      if (op_when_s(sc)) continue;      goto Eval;
+	case OP_WHEN_A:      if (op_when_a(sc)) continue;      goto Eval;
+        case OP_WHEN_P:      op_when_p(sc);                    goto Eval;
+	case OP_WHEN_AND_2A: if (op_when_and_2a(sc)) continue; goto Eval;
+	case OP_WHEN_AND_3A: if (op_when_and_3a(sc)) continue; goto Eval;
+	case OP_WHEN_AND_AP: if (op_when_and_ap(sc)) continue; goto Eval;
+	case OP_WHEN_PP:     if (op_when_pp(sc)) continue;     goto Eval;
 
-	case OP_UNLESS:      check_unless(sc);                 goto EVAL;
-	case OP_UNLESS_S:    if (op_unless_s(sc)) continue;    goto EVAL;
-	case OP_UNLESS_A:    if (op_unless_a(sc)) continue;    goto EVAL;
-        case OP_UNLESS_P:    op_unless_p(sc);                  goto EVAL;
-	case OP_UNLESS_PP:   if (op_unless_pp(sc)) continue;   goto EVAL;
+	case OP_UNLESS:      check_unless(sc);                 goto Eval;
+	case OP_UNLESS_S:    if (op_unless_s(sc)) continue;    goto Eval;
+	case OP_UNLESS_A:    if (op_unless_a(sc)) continue;    goto Eval;
+        case OP_UNLESS_P:    op_unless_p(sc);                  goto Eval;
+	case OP_UNLESS_PP:   if (op_unless_pp(sc)) continue;   goto Eval;
 
 
-	case OP_COND_FEED:   if (op_cond_feed(sc)) goto EVAL; /* else fall through */
-	case OP_COND_FEED_1: if (is_true(sc, sc->value)) {op_cond_feed_1(sc); goto EVAL;} sc->value = sc->unspecified; continue;
+	case OP_COND_FEED:   if (op_cond_feed(sc)) goto Eval; /* else fall through */
+	case OP_COND_FEED_1: if (is_true(sc, sc->value)) {op_cond_feed_1(sc); goto Eval;} sc->value = sc->unspecified; continue;
 
 	case OP_COND:           check_cond(sc);
-	case OP_COND_UNCHECKED: if (op_cond_unchecked(sc)) goto EVAL;
-	case OP_COND1:          if (op_cond1(sc)) goto TOP_NO_POP; /* else fall through */
-	FEED_TO:
-	  if (feed_to(sc)) goto APPLY;
-	  goto EVAL;
-	case OP_FEED_TO_1:       sc->code = sc->value; goto APPLY;   /* sc->args saved in feed_to via push_stack */
+	case OP_COND_UNCHECKED: if (op_cond_unchecked(sc)) goto Eval;
+	case OP_COND1:          if (op_cond1(sc)) goto Top_No_Pop; /* else fall through */
+	Feed_To:
+	  if (feed_to(sc)) goto Apply;
+	  goto Eval;
+	case OP_FEED_TO_1:       sc->code = sc->value; goto Apply;   /* sc->args saved in feed_to via push_stack */
 
-	case OP_COND_SIMPLE:     if (op_cond_simple(sc)) goto EVAL;
-	case OP_COND1_SIMPLE:    if (op_cond1_simple(sc)) goto TOP_NO_POP; goto BEGIN;
-	case OP_COND_SIMPLE_O:   if (op_cond_simple_o(sc)) goto EVAL;
-	case OP_COND1_SIMPLE_O:  if (op_cond1_simple_o(sc)) continue;  goto EVAL;
+	case OP_COND_SIMPLE:     if (op_cond_simple(sc)) goto Eval;
+	case OP_COND1_SIMPLE:    if (op_cond1_simple(sc)) goto Top_No_Pop; goto Begin;
+	case OP_COND_SIMPLE_O:   if (op_cond_simple_o(sc)) goto Eval;
+	case OP_COND1_SIMPLE_O:  if (op_cond1_simple_o(sc)) continue;  goto Eval;
 
 	case OP_COND_NA_NA:      sc->value = fx_cond_na_na(sc, sc->code); continue;
-	case OP_COND_NA_NP:      if (op_cond_na_np(sc)) continue;   goto EVAL;
-	case OP_COND_NA_NP_1:    if (op_cond_na_np_1(sc)) continue; goto EVAL;
-	case OP_COND_NA_NP_O:    if (inline_op_cond_na_np_o(sc)) continue; goto EVAL;
-	case OP_COND_NA_2E:      if (op_cond_na_2e(sc)) continue; goto EVAL;
-	case OP_COND_NA_3E:      if (op_cond_na_3e(sc)) continue; goto EVAL;
+	case OP_COND_NA_NP:      if (op_cond_na_np(sc)) continue;   goto Eval;
+	case OP_COND_NA_NP_1:    if (op_cond_na_np_1(sc)) continue; goto Eval;
+	case OP_COND_NA_NP_O:    if (inline_op_cond_na_np_o(sc)) continue; goto Eval;
+	case OP_COND_NA_2E:      if (op_cond_na_2e(sc)) continue; goto Eval;
+	case OP_COND_NA_3E:      if (op_cond_na_3e(sc)) continue; goto Eval;
 
 
 	case OP_AND:
 	  if (check_and(sc, sc->code)) continue;
 	case OP_AND_P:
 	  sc->code = cdr(sc->code);
-	AND_P:                        /* this code (and OR_P below) is ugly, but the pretty version (procedurized) is much slower */
+	And_P:                        /* this code (and OR_P below) is ugly, but the pretty version (procedurized) is much slower */
 	  if (has_fx(sc->code))       /* all fx_proc's are set via fx_choose which can return nil, but it is not cleared when type is */
 	    {                         /*   so, if (fx_proc(sc->code)) here and in OR_P is not safe */
 	      sc->value = fx_call(sc, sc->code);
 	      if (is_false(sc, sc->value)) continue;
 	      sc->code = cdr(sc->code);
 	      if (is_null(sc->code)) continue;  /* this order of checks appears to be faster than any of the alternatives */
-	      goto AND_P;
+	      goto And_P;
 	    }
 	  if (is_pair(cdr(sc->code)))  /* apparently exactly as fast as is_not_null */
 	    push_stack_no_args(sc, OP_AND_P1, cdr(sc->code));
 	  sc->code = car(sc->code);
-	  goto EVAL;
+	  goto Eval;
 
 	case OP_AND_P1:
 	  if ((is_false(sc, sc->value)) ||
 	      (is_null(sc->code)))
 	    continue;
-	  goto AND_P;
+	  goto And_P;
 
-	case OP_AND_AP:      if (op_and_ap(sc)) continue; goto EVAL;
+	case OP_AND_AP:      if (op_and_ap(sc)) continue; goto Eval;
 	case OP_AND_2A:      sc->value = fx_and_2a(sc, sc->code); continue;
 	case OP_AND_3A:      sc->value = fx_and_3a(sc, sc->code); continue;
 	case OP_AND_N:       sc->value = fx_and_n(sc, sc->code); continue;
 	case OP_AND_S_2:     sc->value = fx_and_s_2(sc, sc->code); continue;
-	case OP_AND_PAIR_P:  if (op_and_pair_p(sc)) continue; goto EVAL;
-	case OP_AND_SAFE_P1: op_and_safe_p1(sc); goto EVAL;
-	case OP_AND_SAFE_P2: if (op_and_safe_p2(sc)) continue; goto EVAL;
-	case OP_AND_SAFE_P3: if (op_and_safe_p3(sc)) continue; goto EVAL;
+	case OP_AND_PAIR_P:  if (op_and_pair_p(sc)) continue; goto Eval;
+	case OP_AND_SAFE_P1: op_and_safe_p1(sc); goto Eval;
+	case OP_AND_SAFE_P2: if (op_and_safe_p2(sc)) continue; goto Eval;
+	case OP_AND_SAFE_P3: if (op_and_safe_p3(sc)) continue; goto Eval;
 	case OP_AND_SAFE_P_REST: if (is_true(sc, sc->value)) sc->value = fx_and_n(sc, sc->code); continue;
 
 
@@ -96794,27 +96794,27 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  if (check_or(sc, sc->code)) continue;
 	case OP_OR_P:
 	  sc->code = cdr(sc->code);
-	OR_P:
+	Or_P:
 	  if (has_fx(sc->code))
 	    {
 	      sc->value = fx_call(sc, sc->code);
 	      if (is_true(sc, sc->value)) continue;
 	      sc->code = cdr(sc->code);
 	      if (is_null(sc->code)) continue;
-	      goto OR_P;
+	      goto Or_P;
 	    }
 	  if (is_pair(cdr(sc->code)))
 	    push_stack_no_args(sc, OP_OR_P1, cdr(sc->code)); /* might need to check stack size here */
 	  sc->code = car(sc->code);
-	  goto EVAL;
+	  goto Eval;
 
 	case OP_OR_P1:
 	  if ((is_true(sc, sc->value)) ||
 	      (is_null(sc->code)))
 	    continue;
-	  goto OR_P;
+	  goto Or_P;
 
-	case OP_OR_AP:       if (op_or_ap(sc)) continue; goto EVAL;
+	case OP_OR_AP:       if (op_or_ap(sc)) continue; goto Eval;
 	case OP_OR_2A:       sc->value = fx_or_2a(sc, sc->code);       continue;
 	case OP_OR_S_2:      sc->value = fx_or_s_2(sc, sc->code);      continue;
 	case OP_OR_S_TYPE_2: sc->value = fx_or_s_type_2(sc, sc->code); continue;
@@ -96822,77 +96822,77 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_OR_N:        sc->value = fx_or_n(sc, sc->code);        continue;
 
 
-	case OP_NAMED_LET_NO_VARS: op_named_let_no_vars(sc);   goto BEGIN;
-	case OP_NAMED_LET:	   if (op_named_let(sc))       goto BEGIN; goto EVAL;
-	case OP_NAMED_LET_A:       op_named_let_a(sc);         goto BEGIN;
-	case OP_NAMED_LET_AA:      op_named_let_aa(sc);        goto BEGIN;
-	case OP_NAMED_LET_NA:      op_named_let_na(sc);        goto BEGIN;
+	case OP_NAMED_LET_NO_VARS: op_named_let_no_vars(sc);   goto Begin;
+	case OP_NAMED_LET:	   if (op_named_let(sc))       goto Begin; goto Eval;
+	case OP_NAMED_LET_A:       op_named_let_a(sc);         goto Begin;
+	case OP_NAMED_LET_AA:      op_named_let_aa(sc);        goto Begin;
+	case OP_NAMED_LET_NA:      op_named_let_na(sc);        goto Begin;
 
-	case OP_LET: 	           if (op_let(sc))             goto BEGIN; goto EVAL;
-	case OP_LET_UNCHECKED:	   if (op_let_unchecked(sc))   goto BEGIN; goto EVAL;
-	case OP_LET1:	           if (op_let_1(sc))           goto BEGIN; goto EVAL;
-	case OP_LET_NO_VARS: 	   op_let_no_vars(sc);	       goto BEGIN;
+	case OP_LET: 	           if (op_let(sc))             goto Begin; goto Eval;
+	case OP_LET_UNCHECKED:	   if (op_let_unchecked(sc))   goto Begin; goto Eval;
+	case OP_LET1:	           if (op_let_1(sc))           goto Begin; goto Eval;
+	case OP_LET_NO_VARS: 	   op_let_no_vars(sc);	       goto Begin;
 
 	case OP_LET_A_A_OLD:       op_let_a_a_old(sc);         continue;
 	case OP_LET_A_A_NEW:       op_let_a_a_new(sc);         continue;
 	case OP_LET_A_NA_OLD:      op_let_a_na_old(sc);        continue;
 	case OP_LET_A_NA_NEW:      op_let_a_na_new(sc);        continue;
-	case OP_LET_NA_OLD: 	   op_let_na_old(sc);	       goto BEGIN;
-	case OP_LET_NA_NEW: 	   inline_op_let_na_new(sc);   goto BEGIN;
-	case OP_LET_2A_OLD: 	   op_let_2a_old(sc);	       goto EVAL;
-	case OP_LET_2A_NEW: 	   op_let_2a_new(sc);	       goto EVAL;
-	case OP_LET_3A_OLD: 	   op_let_3a_old(sc);	       goto EVAL;
-	case OP_LET_3A_NEW: 	   op_let_3a_new(sc);	       goto EVAL;
-	case OP_LET_ONE_OLD:	   op_let_one_old(sc);	       goto EVAL;
-	case OP_LET_ONE_NEW:	   op_let_one_new(sc);	       goto EVAL;
-	case OP_LET_ONE_P_OLD: 	   op_let_one_p_old(sc);       goto EVAL;
-	case OP_LET_ONE_P_NEW: 	   op_let_one_p_new(sc);       goto EVAL;
+	case OP_LET_NA_OLD: 	   op_let_na_old(sc);	       goto Begin;
+	case OP_LET_NA_NEW: 	   inline_op_let_na_new(sc);   goto Begin;
+	case OP_LET_2A_OLD: 	   op_let_2a_old(sc);	       goto Eval;
+	case OP_LET_2A_NEW: 	   op_let_2a_new(sc);	       goto Eval;
+	case OP_LET_3A_OLD: 	   op_let_3a_old(sc);	       goto Eval;
+	case OP_LET_3A_NEW: 	   op_let_3a_new(sc);	       goto Eval;
+	case OP_LET_ONE_OLD:	   op_let_one_old(sc);	       goto Eval;
+	case OP_LET_ONE_NEW:	   op_let_one_new(sc);	       goto Eval;
+	case OP_LET_ONE_P_OLD: 	   op_let_one_p_old(sc);       goto Eval;
+	case OP_LET_ONE_P_NEW: 	   op_let_one_p_new(sc);       goto Eval;
 
-	case OP_LET_A_OLD:         op_let_a_old(sc);        sc->code = cdr(sc->code);  goto BEGIN;
-	case OP_LET_A_NEW:         inline_op_let_a_new(sc); sc->code = cdr(sc->code);  goto BEGIN;
-	case OP_LET_A_OLD_2:       inline_op_let_a_old(sc); push_stack_no_args(sc, OP_EVAL, caddr(sc->code)); sc->code = cadr(sc->code); goto EVAL;
-	case OP_LET_A_NEW_2:       inline_op_let_a_new(sc); push_stack_no_args(sc, OP_EVAL, caddr(sc->code)); sc->code = cadr(sc->code); goto EVAL;
+	case OP_LET_A_OLD:         op_let_a_old(sc);        sc->code = cdr(sc->code);  goto Begin;
+	case OP_LET_A_NEW:         inline_op_let_a_new(sc); sc->code = cdr(sc->code);  goto Begin;
+	case OP_LET_A_OLD_2:       inline_op_let_a_old(sc); push_stack_no_args(sc, OP_EVAL, caddr(sc->code)); sc->code = cadr(sc->code); goto Eval;
+	case OP_LET_A_NEW_2:       inline_op_let_a_new(sc); push_stack_no_args(sc, OP_EVAL, caddr(sc->code)); sc->code = cadr(sc->code); goto Eval;
 	  /* it is slower here to check if has_fx and use fx_call */
-	case OP_LET_A_P_OLD:       inline_op_let_a_old(sc); sc->code = cadr(sc->code); goto EVAL;
-	case OP_LET_A_P_NEW:       inline_op_let_a_new(sc); sc->code = cadr(sc->code); goto EVAL;
-	case OP_LET_ONE_OLD_1:     op_let_one_old_1(sc);    goto BEGIN;
-	case OP_LET_ONE_P_OLD_1:   op_let_one_p_old_1(sc);  goto EVAL;
-	case OP_LET_ONE_NEW_1:	   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt2_sym(sc->code), sc->value)); goto BEGIN;
-	case OP_LET_ONE_P_NEW_1:   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt2_sym(sc->code), sc->value)); sc->code = car(sc->code); goto EVAL;
-	case OP_LET_opaSSq_OLD:    op_let_opassq_old(sc);   goto BEGIN;
-	case OP_LET_opaSSq_NEW:    op_let_opassq_new(sc);   goto BEGIN;
+	case OP_LET_A_P_OLD:       inline_op_let_a_old(sc); sc->code = cadr(sc->code); goto Eval;
+	case OP_LET_A_P_NEW:       inline_op_let_a_new(sc); sc->code = cadr(sc->code); goto Eval;
+	case OP_LET_ONE_OLD_1:     op_let_one_old_1(sc);    goto Begin;
+	case OP_LET_ONE_P_OLD_1:   op_let_one_p_old_1(sc);  goto Eval;
+	case OP_LET_ONE_NEW_1:	   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt2_sym(sc->code), sc->value)); goto Begin;
+	case OP_LET_ONE_P_NEW_1:   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt2_sym(sc->code), sc->value)); sc->code = car(sc->code); goto Eval;
+	case OP_LET_opaSSq_OLD:    op_let_opassq_old(sc);   goto Begin;
+	case OP_LET_opaSSq_NEW:    op_let_opassq_new(sc);   goto Begin;
 
-	case OP_LET_STAR_NA:       op_let_star_na(sc);     goto BEGIN;
+	case OP_LET_STAR_NA:       op_let_star_na(sc);     goto Begin;
 	case OP_LET_STAR_NA_A:     op_let_star_na_a(sc);   continue;
 
-	case OP_NAMED_LET_STAR:    op_named_let_star(sc);  goto EVAL;
-	case OP_LET_STAR2:         op_let_star2(sc);       goto EVAL;
-	case OP_LET_STAR:          if (check_let_star(sc)) goto EVAL; goto BEGIN;
-	case OP_LET_STAR1:         if (op_let_star1(sc))   goto EVAL; goto BEGIN;
-	case OP_LET_STAR_SHADOWED: if (op_let_star_shadowed(sc)) goto EVAL; goto BEGIN;
+	case OP_NAMED_LET_STAR:    op_named_let_star(sc);  goto Eval;
+	case OP_LET_STAR2:         op_let_star2(sc);       goto Eval;
+	case OP_LET_STAR:          if (check_let_star(sc)) goto Eval; goto Begin;
+	case OP_LET_STAR1:         if (op_let_star1(sc))   goto Eval; goto Begin;
+	case OP_LET_STAR_SHADOWED: if (op_let_star_shadowed(sc)) goto Eval; goto Begin;
 
 	case OP_LETREC:            check_letrec(sc, true);
-	case OP_LETREC_UNCHECKED:  if (op_letrec_unchecked(sc)) goto EVAL; goto BEGIN;
-	case OP_LETREC1:           if (op_letrec1(sc)) goto EVAL; goto BEGIN;
+	case OP_LETREC_UNCHECKED:  if (op_letrec_unchecked(sc)) goto Eval; goto Begin;
+	case OP_LETREC1:           if (op_letrec1(sc)) goto Eval; goto Begin;
 
 	case OP_LETREC_STAR:           check_letrec(sc, false);
-	case OP_LETREC_STAR_UNCHECKED: if (op_letrec_star_unchecked(sc)) goto EVAL; goto BEGIN;
-	case OP_LETREC_STAR1:          if (op_letrec_star1(sc)) goto EVAL; goto BEGIN;
+	case OP_LETREC_STAR_UNCHECKED: if (op_letrec_star_unchecked(sc)) goto Eval; goto Begin;
+	case OP_LETREC_STAR1:          if (op_letrec_star1(sc)) goto Eval; goto Begin;
 
 
 	case OP_LET_TEMPORARILY:    check_let_temporarily(sc);
-	case OP_LET_TEMP_UNCHECKED: op_let_temp_unchecked(sc); goto LET_TEMP_INIT1;
+	case OP_LET_TEMP_UNCHECKED: op_let_temp_unchecked(sc); goto Let_Temp_Init1;
 
 	case OP_LET_TEMP_INIT1:
 	  op_let_temp_init1_1(sc);
-	LET_TEMP_INIT1:
-	  if (op_let_temp_init1(sc)) goto EVAL;
+	Let_Temp_Init1:
+	  if (op_let_temp_init1(sc)) goto Eval;
 	case OP_LET_TEMP_INIT2:
 	  switch (op_let_temp_init2(sc)) /* let misc obj */
 	    {
-	    case Goto_Begin:         goto BEGIN;
-	    case Goto_Eval:          goto EVAL;
-	    case Goto_Set_Unchecked: goto SET_UNCHECKED;
+	    case Goto_Begin:         goto Begin;
+	    case Goto_Eval:          goto Eval;
+	    case Goto_Set_Unchecked: goto Set_Unchecked;
 	    case Fall_Through:
 	    default:                 break;
 	    }
@@ -96902,13 +96902,13 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  push_stack(sc, OP_GC_PROTECT, sc->args, sc->value);  /* save let-temp body val as sc->code */
 	case OP_LET_TEMP_DONE1:
 	  if (op_let_temp_done1(sc)) continue;
-	  goto SET_UNCHECKED;
+	  goto Set_Unchecked;
 
-	case OP_LET_TEMP_S7:               if (op_let_temp_s7(sc))          goto BEGIN; sc->value = sc->nil; continue;
-	case OP_LET_TEMP_S7_OPENLETS:      if (op_let_temp_s7_openlets(sc)) goto BEGIN; sc->value = sc->nil; continue;
-	case OP_LET_TEMP_NA:               if (op_let_temp_na(sc))          goto BEGIN; sc->value = sc->nil; continue;
-	case OP_LET_TEMP_A:                if (op_let_temp_a(sc))           goto BEGIN; sc->value = sc->nil; continue;
-	case OP_LET_TEMP_SETTER:           if (op_let_temp_setter(sc))      goto BEGIN; sc->value = sc->nil; continue;
+	case OP_LET_TEMP_S7:               if (op_let_temp_s7(sc))          goto Begin; sc->value = sc->nil; continue;
+	case OP_LET_TEMP_S7_OPENLETS:      if (op_let_temp_s7_openlets(sc)) goto Begin; sc->value = sc->nil; continue;
+	case OP_LET_TEMP_NA:               if (op_let_temp_na(sc))          goto Begin; sc->value = sc->nil; continue;
+	case OP_LET_TEMP_A:                if (op_let_temp_a(sc))           goto Begin; sc->value = sc->nil; continue;
+	case OP_LET_TEMP_SETTER:           if (op_let_temp_setter(sc))      goto Begin; sc->value = sc->nil; continue;
 	case OP_LET_TEMP_A_A:              sc->value = fx_let_temp_a_a(sc, sc->code); continue;
 
 	case OP_LET_TEMP_UNWIND:           op_let_temp_unwind(sc);           continue;
@@ -96917,8 +96917,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_LET_TEMP_SETTER_UNWIND:    op_let_temp_setter_unwind(sc);    continue;
 
 
-	case OP_EVAL_MACRO:    op_eval_macro(sc);                  goto EVAL;
-	case OP_EVAL_MACRO_MV: if (op_eval_macro_mv(sc)) continue; goto EVAL;
+	case OP_EVAL_MACRO:    op_eval_macro(sc);                  goto Eval;
+	case OP_EVAL_MACRO_MV: if (op_eval_macro_mv(sc)) continue; goto Eval;
 	case OP_EXPANSION:     op_finish_expansion(sc);            continue;
 
 	case OP_DEFINE_BACRO:     case OP_DEFINE_BACRO_STAR:
@@ -96939,30 +96939,30 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_CASE:                     /* car(sc->code) is the selector */
 	  /* selector A, key type: E=eq (symbol/char), I=integer, G=any, S=single keys and single bodies */
-	  if (check_case(sc)) goto EVAL; else goto G_G;  /* selector is a symbol or constant, stupid "else" to shut up the compiler */
+	  if (check_case(sc)) goto Eval; else goto G_G;  /* selector is a symbol or constant, stupid "else" to shut up the compiler */
 
 	case OP_CASE_A_G_G: sc->value = fx_call(sc, cdr(sc->code));
-	G_G: case OP_CASE_G_G: if (op_case_g_g(sc)) goto TOP_NO_POP; goto FEED_TO;
+	G_G: case OP_CASE_G_G: if (op_case_g_g(sc)) goto Top_No_Pop; goto Feed_To;
 	case OP_CASE_A_E_S: sc->value = fx_call(sc, cdr(sc->code));
-	case OP_CASE_E_S:   op_case_e_s(sc); goto EVAL;
+	case OP_CASE_E_S:   op_case_e_s(sc); goto Eval;
 #if !WITH_GMP
-	case OP_CASE_P_I_S: push_stack_no_args_direct(sc, OP_CASE_I_S); sc->code = cadr(sc->code); goto EVAL;
+	case OP_CASE_P_I_S: push_stack_no_args_direct(sc, OP_CASE_I_S); sc->code = cadr(sc->code); goto Eval;
 	case OP_CASE_A_I_S: sc->value = fx_call(sc, cdr(sc->code));
-	case OP_CASE_I_S:   if (op_case_i_s(sc)) continue; goto EVAL;
+	case OP_CASE_I_S:   if (op_case_i_s(sc)) continue; goto Eval;
 #endif
 	case OP_CASE_A_G_S: sc->value = fx_call(sc, cdr(sc->code)); /* this almost never happens? */
-	case OP_CASE_G_S:   op_case_g_s(sc); goto EVAL;
+	case OP_CASE_G_S:   op_case_g_s(sc); goto Eval;
 
 	case OP_CASE_A_E_G: sc->value = fx_call(sc, cdr(sc->code));
-	case OP_CASE_E_G:   if (op_case_e_g_1(sc, sc->value, is_simple(sc->value))) goto TOP_NO_POP; goto FEED_TO;
+	case OP_CASE_E_G:   if (op_case_e_g_1(sc, sc->value, is_simple(sc->value))) goto Top_No_Pop; goto Feed_To;
 	case OP_CASE_A_S_G:  /* splitting this case out matters in lint */
 	  sc->value = fx_call(sc, cdr(sc->code));
-	  if (op_case_e_g_1(sc, sc->value, is_case_key(sc->value))) goto TOP_NO_POP; else goto FEED_TO;
+	  if (op_case_e_g_1(sc, sc->value, is_case_key(sc->value))) goto Top_No_Pop; else goto Feed_To;
 
-	case OP_CASE_P_G_G: push_stack_no_args_direct(sc, OP_CASE_G_G); sc->code = cadr(sc->code); goto EVAL;
-	case OP_CASE_P_E_S: push_stack_no_args_direct(sc, OP_CASE_E_S); sc->code = cadr(sc->code); goto EVAL;
-	case OP_CASE_P_G_S: push_stack_no_args_direct(sc, OP_CASE_G_S); sc->code = cadr(sc->code); goto EVAL;
-	case OP_CASE_P_E_G: push_stack_no_args_direct(sc, OP_CASE_E_G); sc->code = cadr(sc->code); goto EVAL;
+	case OP_CASE_P_G_G: push_stack_no_args_direct(sc, OP_CASE_G_G); sc->code = cadr(sc->code); goto Eval;
+	case OP_CASE_P_E_S: push_stack_no_args_direct(sc, OP_CASE_E_S); sc->code = cadr(sc->code); goto Eval;
+	case OP_CASE_P_G_S: push_stack_no_args_direct(sc, OP_CASE_G_S); sc->code = cadr(sc->code); goto Eval;
+	case OP_CASE_P_E_G: push_stack_no_args_direct(sc, OP_CASE_E_G); sc->code = cadr(sc->code); goto Eval;
 #if !WITH_GMP
 	case OP_CASE_A_I_S_A: sc->value = fx_case_a_i_s_a(sc, sc->code); continue;
 #endif
@@ -96996,38 +96996,38 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_DYNAMIC_UNWIND:         dynamic_unwind(sc, sc->code, sc->args);        continue;
 	case OP_PROFILE_IN:             g_profile_in(sc, set_plist_2(sc, cadr(sc->code), sc->curlet)); continue;
 	case OP_DYNAMIC_UNWIND_PROFILE: g_profile_out(sc, set_plist_1(sc, sc->args));  continue;
-	case OP_DYNAMIC_WIND:           if (op_dynamic_wind(sc)) goto APPLY;           continue;
+	case OP_DYNAMIC_WIND:           if (op_dynamic_wind(sc)) goto Apply;           continue;
 	case OP_DEACTIVATE_GOTO:        call_exit_active(sc->args) = false;            continue; /* deactivate the exiter */
 
 	case OP_WITH_LET_S:             sc->value = fx_with_let_s(sc, sc->code); continue;
 	case OP_WITH_LET:               if (!check_with_let(sc)) continue;
-	case OP_WITH_LET_UNCHECKED:     if (op_with_let_unchecked(sc)) goto EVAL;
-	case OP_WITH_LET1:              if (sc->value != sc->curlet) activate_with_let(sc, sc->value); goto BEGIN;
+	case OP_WITH_LET_UNCHECKED:     if (op_with_let_unchecked(sc)) goto Eval;
+	case OP_WITH_LET1:              if (sc->value != sc->curlet) activate_with_let(sc, sc->value); goto Begin;
 
 	case OP_WITH_BAFFLE:            check_with_baffle(sc);
-	case OP_WITH_BAFFLE_UNCHECKED:  if (op_with_baffle_unchecked(sc)) continue; goto BEGIN;
+	case OP_WITH_BAFFLE_UNCHECKED:  if (op_with_baffle_unchecked(sc)) continue; goto Begin;
 
 
 	case OP_READ_INTERNAL:             op_read_internal(sc); continue;
 	case OP_READ_DONE:                 op_read_done(sc);     continue;
-	case OP_LOAD_RETURN_IF_EOF:        if (op_load_return_if_eof(sc)) goto EVAL; return(sc->F);
-	case OP_LOAD_CLOSE_AND_POP_IF_EOF: if (op_load_close_and_pop_if_eof(sc)) goto EVAL; continue;
+	case OP_LOAD_RETURN_IF_EOF:        if (op_load_return_if_eof(sc)) goto Eval; return(sc->F);
+	case OP_LOAD_CLOSE_AND_POP_IF_EOF: if (op_load_close_and_pop_if_eof(sc)) goto Eval; continue;
 
-	POP_READ_LIST:
-	  if (pop_read_list(sc)) goto READ_NEXT;
+	Pop_Read_List:
+	  if (pop_read_list(sc)) goto Read_Next;
 
-	READ_LIST:
+	Read_List:
 	case OP_READ_LIST:       /* sc->args is sc->nil at first */
 	  sc->args = cons(sc, sc->value, sc->args);
 
-	READ_NEXT:
+	Read_Next:
 	case OP_READ_NEXT:       /* this is 75% of the token calls, so expanding it saves lots of time */
 	  {
 	    int32_t c;
 	    const s7_pointer port = current_input_port(sc);
 	    c = port_read_white_space(port)(sc, port);
 
-	  READ_C:
+	  Read_C:
 	    switch (c)
 	      {
 	      case '(':
@@ -97035,7 +97035,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		switch (c)
 		  {
 		  case '(':  sc->tok = Token_Left_Paren;                break;
-		  case ')':  sc->value = sc->nil; goto READ_LIST;       /* was tok = Token_Right_Paren */
+		  case ')':  sc->value = sc->nil; goto Read_List;       /* was tok = Token_Right_Paren */
 		  case '.':  sc->tok = read_dot(sc, port);              break;
 		  case '\'': sc->tok = Token_Quote;                     break;
 		  case ';':  sc->tok = port_read_semicolon(port)(sc, port); break;
@@ -97047,17 +97047,17 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 		  default: /* read first element of list (ignore callgrind confusion -- this happens a lot) */
 		    c = read_start_list(sc, port, c);
-		    goto READ_C;
+		    goto Read_C;
 		  }
 		if (sc->tok == Token_Atom)
 		  {
 		    c = read_atom(sc, port);
-		    goto READ_C;
+		    goto Read_C;
 		  }
 		if (sc->tok == Token_Right_Paren)
 		  {
 		    sc->value = sc->nil;
-		    goto READ_LIST;
+		    goto Read_List;
 		  }
 		if (sc->tok == Token_Dot)
 		  {
@@ -97072,7 +97072,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		/* check_stack_size(sc); */
 		sc->value = read_expression(sc);
 		if (stack_top_op(sc) == OP_READ_LIST) /* not otiose -- at this point stack_top_op can be lots of other read ops */
-		  goto POP_READ_LIST;
+		  goto Pop_Read_List;
 		continue;
 
 	      case ')':
@@ -97088,7 +97088,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		/* might need check_stack_size(sc) here */
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
 		sc->value = read_expression(sc);
-		if (stack_top_op(sc) == OP_READ_LIST) goto POP_READ_LIST;
+		if (stack_top_op(sc) == OP_READ_LIST) goto Pop_Read_List;
 		continue;
 
 	      case ';':
@@ -97098,13 +97098,13 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      case '"':
 		sc->tok = Token_Double_Quote;
 		read_double_quote(sc);
-		goto READ_LIST;
+		goto Read_List;
 
 	      case '`':
 		sc->tok = Token_Back_Quote;
 		push_stack_no_let_no_code(sc, OP_READ_LIST, sc->args);
 		sc->value = read_expression(sc);
-		if (stack_top_op(sc) == OP_READ_LIST) goto POP_READ_LIST;
+		if (stack_top_op(sc) == OP_READ_LIST) goto Pop_Read_List;
 		continue;
 
 	      case ',':
@@ -97124,10 +97124,10 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      default:
 		sc->strbuf[0] = (unsigned char)c;
 		sc->value = port_read_name(port)(sc, port);
-		goto READ_LIST;
+		goto Read_List;
 	      }}
 
-	READ_TOK:
+	Read_Tok:
 	  switch (sc->tok)
 	    {
 	    case Token_Right_Paren: 	      /* sc->args can't be null here */
@@ -97136,8 +97136,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  (sc->is_expanding))
 		switch (op_expansion(sc))
 		  {
-		  case Goto_Begin:        goto BEGIN;
-		  case Goto_Apply_Lambda: goto APPLY_LAMBDA;
+		  case Goto_Begin:        goto Begin;
+		  case Goto_Apply_Lambda: goto Apply_Lambda;
 		  case Goto_Start:
 		  default:                continue;
 		  }
@@ -97147,37 +97147,37 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
 	      missing_close_paren_error_nr(sc);       /* can't happen, I believe */
 #endif
-	    case Token_Atom:         sc->value = port_read_name(current_input_port(sc))(sc, current_input_port(sc)); goto READ_LIST;
-	    case Token_Sharp_Const:  if (read_sharp_const(sc)) goto READ_TOK; goto READ_LIST;
-	    case Token_Double_Quote: read_double_quote(sc); goto READ_LIST;
+	    case Token_Atom:         sc->value = port_read_name(current_input_port(sc))(sc, current_input_port(sc)); goto Read_List;
+	    case Token_Sharp_Const:  if (read_sharp_const(sc)) goto Read_Tok; goto Read_List;
+	    case Token_Double_Quote: read_double_quote(sc); goto Read_List;
 	    case Token_Dot:          read_dot_and_expression(sc); break;
 	    default:                 read_tok_default(sc); break;
 	    }
-	  if (stack_top_op(sc) == OP_READ_LIST) goto POP_READ_LIST;
+	  if (stack_top_op(sc) == OP_READ_LIST) goto Pop_Read_List;
 	  continue;
 
 	case OP_READ_DOT:
 	  switch (op_read_dot(sc))
 	    {
 	    case Goto_Start: continue;
-	    case Goto_Pop_Read_List: goto POP_READ_LIST;
+	    case Goto_Pop_Read_List: goto Pop_Read_List;
 	    case Goto_Read_Tok: /* from op_read_dot */
-	    default: goto READ_TOK;
+	    default: goto Read_Tok;
 	    }
-	case OP_READ_QUOTE:          if (op_read_quote(sc)) continue;          goto POP_READ_LIST;
-	case OP_READ_QUASIQUOTE:     if (op_read_quasiquote(sc)) continue;     goto POP_READ_LIST;
-	case OP_READ_UNQUOTE:        if (op_read_unquote(sc)) continue;        goto POP_READ_LIST;
-	case OP_READ_APPLY_VALUES:   if (op_read_apply_values(sc)) continue;   goto POP_READ_LIST;
-	case OP_READ_VECTOR:         if (op_read_vector(sc)) continue;         goto POP_READ_LIST;
-	case OP_READ_INT_VECTOR:     if (op_read_int_vector(sc)) continue;     goto POP_READ_LIST;
-	case OP_READ_FLOAT_VECTOR:   if (op_read_float_vector(sc)) continue;   goto POP_READ_LIST;
-	case OP_READ_COMPLEX_VECTOR: if (op_read_complex_vector(sc)) continue; goto POP_READ_LIST;
-	case OP_READ_BYTE_VECTOR:    if (op_read_byte_vector(sc)) continue;    goto POP_READ_LIST;
+	case OP_READ_QUOTE:          if (op_read_quote(sc)) continue;          goto Pop_Read_List;
+	case OP_READ_QUASIQUOTE:     if (op_read_quasiquote(sc)) continue;     goto Pop_Read_List;
+	case OP_READ_UNQUOTE:        if (op_read_unquote(sc)) continue;        goto Pop_Read_List;
+	case OP_READ_APPLY_VALUES:   if (op_read_apply_values(sc)) continue;   goto Pop_Read_List;
+	case OP_READ_VECTOR:         if (op_read_vector(sc)) continue;         goto Pop_Read_List;
+	case OP_READ_INT_VECTOR:     if (op_read_int_vector(sc)) continue;     goto Pop_Read_List;
+	case OP_READ_FLOAT_VECTOR:   if (op_read_float_vector(sc)) continue;   goto Pop_Read_List;
+	case OP_READ_COMPLEX_VECTOR: if (op_read_complex_vector(sc)) continue; goto Pop_Read_List;
+	case OP_READ_BYTE_VECTOR:    if (op_read_byte_vector(sc)) continue;    goto Pop_Read_List;
 
 	case OP_CLEAR_OPTS:
 	  break;
 	case OP_UNOPT:
-	  goto UNOPT;
+	  goto Unopt;
 	default:
 	  if (S7_DEBUGGING) fprintf(stderr, "%s[%d]: eval unknown op: %d\n", __func__, __LINE__, (int)(sc->cur_op));
 	  return(sc->F);
@@ -97187,7 +97187,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       if ((S7_DEBUGGING) && (tree_is_cyclic(sc, sc->code))) fprintf(stderr, "%s[%d]: cyclic %s\n", __func__, __LINE__, display(sc->code)); /* never hit? */
       clear_all_optimizations(sc, sc->code);
 
-    UNOPT:
+    Unopt:
       if (SHOW_EVAL_OPS) fprintf(stderr, "    %d: unopt trailers %s\n", __LINE__, display_truncated(sc->code));
       set_current_code(sc, sc->code);
       if (is_pair(sc->code))
@@ -97199,22 +97199,22 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		{
 		  sc->cur_op = (opcode_t)symbol_syntax_op_checked(sc->code);
 		  pair_set_syntax_op(sc->code, sc->cur_op);
-		  goto TOP_NO_POP;
+		  goto Top_No_Pop;
 		}
 	      sc->value = lookup_global(sc, head);
 	      set_optimize_op(sc->code, OP_PAIR_SYM); /* mostly stuff outside functions (unopt) */
-	      goto EVAL_ARGS_TOP;
+	      goto Eval_Args_Top;
 	    }
 	  if (is_pair(head))                          /* ((if x y z) a b) etc */
 	    {
-	      if (eval_car_pair(sc)) goto TOP_NO_POP;
-	      goto EVAL;
+	      if (eval_car_pair(sc)) goto Top_No_Pop;
+	      goto Eval;
 	    }
 	  if (is_syntax(head))                        /* here we can get syntax objects like quote */
 	    {
 	      sc->cur_op = syntax_opcode(head);
 	      pair_set_syntax_op(sc->code, sc->cur_op);
-	      goto TOP_NO_POP;
+	      goto Top_No_Pop;
 	    }
 	  /* car is the function/sequence to be applied, or (for example) a syntax variable like quote that has been used locally */
 	  set_optimize_op(sc->code, OP_PAIR_ANY);     /* usually an error: (#\a) etc, might be (#(0) 0) */
@@ -97222,7 +97222,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  /* here head can be a c_function (#_list-values, #_curlet, etc), a vector constant (etc), a closure (etc)... */
 	  /*   this code is rarely called, so no need to pick out these cases here */
 	  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, s7_type_names[type(head)], display(sc->code)); */
-	  goto EVAL_ARGS_TOP;
+	  goto Eval_Args_Top;
 	}
       if (is_normal_symbol(sc->code))
 	{
@@ -102593,6 +102593,8 @@ int main(int argc, char **argv)
  *
  * doc s7_defun, maybe add s7_defun_star
  * s7test for fx_tc cases (tmp)
+ * t889/s7test substring-uncopied trouble (sets string-wrapper immutable and allows write into immutable string)
+ *   maybe if target immutable, copy into new immutable string [but this seems more general -- immmutable wrapped int?]
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
