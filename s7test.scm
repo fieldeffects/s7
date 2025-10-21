@@ -6994,16 +6994,16 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (substring "123345" (ash 1 32)) 'error)
 (test (substring "123345" 0 (ash 1 32)) 'error)
 (test (substring "123345" 8796093022208) 'error)
-#|
+
 (let ((str (string #\a #\b #\c)))
   (test (substring-uncopied str) str)
   (test (substring-uncopied str 1) "bc")
   (let ((str1 (substring-uncopied str 1)))
     (test str1 "bc")
-    (test (set! (str1 0) #\d) #\d)) ; wrap_string wrappers were immutable until 22-Jul-25 -- why were they immutable?
+    (test (set! (str1 0) #\d) #\d))
   (test str "adc")
   (immutable! str)
-  (let ((str1 (substring-uncopied str 1)))
+  (let ((str1 (substring-uncopied str 1))) ; here we copy the substring in substring-uncopied (string immutable)
     (test (set! (str1 0) #\g) 'error)
     #f)
   (test str "adc")
@@ -7013,11 +7013,11 @@ i" (lambda (p) (eval (read p)))) pi)
       (test s "asdf")
       (test (symbol->string 'asdf) "asdf")))
   (let ((s (symbol->string 'asdf)))
-    (let ((s1 (immutable! (substring-uncopied s 1)))) ; error later! in wrap_string -- immutable bit is still on in string-wrapper?? 27819
+    (let ((s1 (immutable! (substring-uncopied s 1)))) ; here we copy the substring in immutable! (substring immutable)
       (test (set! (s1 0) #\e) 'error)
       (test s "asdf")
       (test (symbol->string 'asdf) "asdf"))))
-|#
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; string-append

@@ -2538,6 +2538,11 @@ static void init_types(void)
 #define is_safe_stepper_expr(p)        has_mid_type_bit(T_Pair(p), T_Mid_Safe_Stepper)
 #define set_safe_stepper_expr(p)       set_mid_type_bit(T_Pair(p), T_Mid_Safe_Stepper)
 
+#define T_Wrapper                      T_Safe_Stepper
+#define T_Mid_Wrapper                  T_Mid_Safe_Stepper
+#define is_wrapper(p)                  has_mid_type_bit(T_Str(p), T_Mid_Wrapper)
+/* string_wrapper only currently */
+
 #define T_No_Bool_Opt                  T_Mid_Safe_Stepper
 #define set_no_bool_opt(p)             set_mid_type_bit(T_Pair(p), T_No_Bool_Opt)
 #define no_bool_opt(p)                 has_mid_type_bit(T_Pair(p), T_No_Bool_Opt)
@@ -4988,7 +4993,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						     ((is_hash_table(obj)) ? " weak-hash" :
 						      ((is_any_macro(obj)) ? " pair-macro-set" :
 						       ((is_symbol(obj)) ? " all-float" :
-							" ?19?"))))))) : "",
+							((is_string(obj)) ? " wrapper" :
+							 " ?19?")))))))) : "",
 	  /* bit 28, for c_function case see sc->apply */
 	  ((full_typ & T_Copy_Args) != 0) ?      (((is_pair(obj)) || (is_any_macro(obj)) || (is_syntax(obj)) ||
 						   (is_any_closure(obj)) || (is_c_function(obj))) ? " copy-args" :
@@ -5184,7 +5190,7 @@ static bool has_odd_bits(s7_pointer obj)
       (!is_slot(obj)) && (!is_pair(obj)) && (!is_closure_star(obj)))
     return(true);
   if (((full_typ & T_Safe_Stepper) != 0) &&
-      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) &&
+      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_string(obj)) &&
       (!is_pair(obj)) && (!is_hash_table(obj)) && (!is_any_macro(obj)) && (!is_symbol(obj)))
     return(true);
   if (((full_typ & T_Location) != 0) &&
@@ -6702,6 +6708,9 @@ static s7_pointer g_is_unspecified(s7_scheme *sc, s7_pointer args)
   check_boolean_method(sc, is_unspecified, sc->is_unspecified_symbol, args);
 }
 
+static s7_pointer nil_string; /* permanent "" */
+/* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
+
 
 /* -------------------------------- eof-object? -------------------------------- */
 s7_pointer eof_object = NULL;          /* #<eof> is an entry in the chars array, so it's not a part of sc */
@@ -6844,6 +6853,8 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
   s7_pointer s7_immutable(s7_pointer obj) {return(s7_set_immutable(cur_sc, obj));}
 #endif
 
+static s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len);
+
 static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 {
   #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
@@ -6876,6 +6887,15 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
     }
   if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
     wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
+  if ((is_string(obj)) && (is_wrapper(obj)))
+    {
+      /* can't set the wrapped (built-in) string immutable */
+      s7_pointer new_str;
+      if (string_length(obj) == 0) return(nil_string);
+      new_str = make_string_with_length(sc, string_value(obj), string_length(obj));
+      set_immutable(new_str);
+      return(new_str);
+    }
   set_immutable(obj);
   return(obj);
 }
@@ -9274,9 +9294,6 @@ s7_pointer s7_name_to_value(s7_scheme *sc, const char *name) {return(s7_symbol_v
 
 
 /* -------------------------------- symbol->string -------------------------------- */
-static s7_pointer nil_string; /* permanent "" */
-/* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
-
 static Inline s7_pointer inline_make_string_with_length(s7_scheme *sc, const char *str, s7_int len)
 {
   s7_pointer new_string;
@@ -12277,7 +12294,7 @@ s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr) {return(s7_make_c_pointer
 
 #define Num_C_Pointer_Wrappers 16 /* need at least 9 for gsl */
 
-s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info)
+s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info) /* for FFI, see libgsl_s7.c */
 {
   s7_pointer new_cptr = car(sc->c_pointer_wrappers);
 #if S7_DEBUGGING
@@ -27814,7 +27831,7 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
 {
   const s7_pointer temp_str = car(sc->string_wrappers);
 #if S7_DEBUGGING
-  if ((full_type(temp_str) & (~T_Gc_Mark)) != (T_STRING | T_Unheap | T_Safe_Procedure))
+  if ((full_type(temp_str) & (~T_Gc_Mark)) != (T_STRING | T_Unheap | T_Safe_Procedure | T_Wrapper))
     {
       fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str));
       if (sc->stop_at_error) abort();
@@ -28512,7 +28529,7 @@ end: (substring-uncopied \"01234\" 1 2) -> \"1\".  substring-uncopied does not G
   #define Q_substring_uncopied s7_make_signature(sc, 4, sc->is_string_symbol, sc->is_string_symbol, sc->is_integer_symbol, sc->is_integer_symbol)
 
   const s7_pointer str = car(args);
-  s7_int start = 0, end;
+  s7_int start = 0, end, len;
 
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->substring_uncopied_symbol, args, sc->type_names[T_STRING], 1));
@@ -28522,7 +28539,15 @@ end: (substring-uncopied \"01234\" 1 2) -> \"1\".  substring-uncopied does not G
       s7_pointer p = start_and_end(sc, sc->substring_uncopied_symbol, args, 2, cdr(args), &start, &end);
       if (p != sc->unused) return(p);
     }
-  return(wrap_string(sc, (char *)(string_value(str) + start), end - start));
+  len = end - start;
+  if (len == 0) return(nil_string);
+  if (is_immutable_string(str))
+    {
+      s7_pointer new_str = make_string_with_length(sc, (char *)(string_value(str) + start), len);
+      set_immutable(new_str);
+      return(new_str);
+    }
+  return(wrap_string(sc, (char *)(string_value(str) + start), len));
 }
 
 static s7_pointer substring_uncopied_p_pii(s7_scheme *sc, s7_pointer str, s7_int start, s7_int end)
@@ -54924,12 +54949,13 @@ static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...) /* len = m
 /* -------------------------------- error -------------------------------- */
 static void fill_error_location(s7_scheme *sc)
 {
-  if (((is_input_port(current_input_port(sc))) && (is_loader_port(current_input_port(sc)))) ||
+  s7_pointer port = current_input_port(sc);
+  if (((is_input_port(port)) && (is_loader_port(port))) ||
       (((sc->cur_op >= OP_READ_LIST) && (sc->cur_op <= OP_READ_DONE))))
     {
-      set_integer(slot_value(sc->error_line), port_line_number(current_input_port(sc)));
-      set_integer(slot_value(sc->error_position), port_position(current_input_port(sc)));
-      slot_set_value(sc->error_file, wrap_string(sc, port_filename(current_input_port(sc)), port_filename_length(current_input_port(sc))));
+      set_integer(slot_value(sc->error_line), port_line_number(port));
+      set_integer(slot_value(sc->error_position), port_position(port));
+      slot_set_value(sc->error_file, wrap_string(sc, port_filename(port), port_filename_length(port)));
     }
   else
     {
@@ -100510,7 +100536,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap);
+      set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap | T_Wrapper);
       string_block(p) = NULL;
       string_value(p) = NULL;
       string_length(p) = 0;
@@ -102593,8 +102619,6 @@ int main(int argc, char **argv)
  *
  * doc s7_defun, maybe add s7_defun_star
  * s7test for fx_tc cases (tmp)
- * t889/s7test substring-uncopied trouble (sets string-wrapper immutable and allows write into immutable string)
- *   maybe if target immutable, copy into new immutable string [but this seems more general -- immmutable wrapped int?]
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
