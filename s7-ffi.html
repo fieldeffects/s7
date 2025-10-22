@@ -2662,10 +2662,6 @@ s7_define_function(sc, "car", g_car, 1, 0, false, "(car obj)");
 </pre>
 <p>which says that car has one required argument, no optional arguments, and no "rest" argument.
 </p>
-<p>s7_define_macro defines a Scheme macro; its arguments are not evaluated (unlike a function),
-but its returned value (assumed to be some sort of Scheme expression) is evaluated.  It returns a symbol.
-s7_define_expansion is the same, but returns a read-time macro (an "expansion" in s7 jargon).
-</p>
 <p>The "safe" and "unsafe" versions of these functions refer to the s7 optimizer.
 If it knows a function is safe, it can more thoroughly optimize the expression it is in.
 "Safe" here means the function does not call the evaluator itself (via s7_apply_function for example)
@@ -2683,6 +2679,17 @@ required argument, and no optional or rest arguments.  Its documentation is H_ca
 its signature is Q_car.  The latter is <code>s7_make_signature(sc, 2, sc-&gt;T, sc-&gt;is_pair_symbol)</code>
 which says that car takes a pair argument, and returns any type object.
 </p>
+<p>s7_defun underlies the clutter of functions above.  All the arguments are as above except
+s7_safety_t type.  It can be s7_unsafe, s7_semisafe, or s7_safe.  If both the name and let
+arguments are NULL, you get the equivalent of s7_make_*_function; that is name is not defined
+in the let.  In every case, you get the new function back (not a symbol).
+</p>
+
+<p>s7_define_macro defines a Scheme macro; its arguments are not evaluated (unlike a function),
+but its returned value (assumed to be some sort of Scheme expression) is evaluated.  It returns a symbol.
+s7_define_expansion is the same, but returns a read-time macro (an "expansion" in s7 jargon).
+</p>
+
 <p>The function_star functions are similar, but in this case we pass the argument list
 as a string, as it would appear in Scheme.
 s7 makes sure the arguments  are ordered correctly and have the specified defaults before calling the C function.

@@ -141,6 +141,7 @@
 #ifndef INITIAL_HEAP_SIZE
   #define INITIAL_HEAP_SIZE 64000         /* 29-Jul-21 -- seems faster */
 #endif
+#define Initial_Heap_Size INITIAL_HEAP_SIZE
 /* the heap grows as needed, this is its initial size. If the initial heap is small, s7 can run in about 2.5 Mbytes of memory.
  * There are many cases where a bigger heap is faster (but hardware cache size probably matters more).
  * The heap size must be a multiple of 32.  Each object takes 48 bytes.  s7 is fine with the initial heap size set to 800.
@@ -161,13 +162,15 @@
 #ifndef INITIAL_STACK_SIZE
   #define INITIAL_STACK_SIZE 4096  /* was 2048 17-Mar-21 */
 #endif
+#define Initial_Stack_Size INITIAL_STACK_SIZE
 /* the stack grows as needed, each frame takes 4 entries, this is its initial size. (*s7* 'stack-top) divides size by 4 */
 
-#define Stack_Resize_Trigger 256   /* was INITIAL_STACK_SIZE/2 which seems excessive */
+#define Stack_Resize_Trigger 256   /* was Initial_Stack_Size/2 which seems excessive */
 
 #ifndef GC_TEMPS_SIZE
   #define GC_TEMPS_SIZE 256
 #endif
+#define Gc_Temps_Size GC_TEMPS_SIZE
 /* the number of recent objects that are temporarily gc-protected; 8 works for s7test and snd-test.
  *    For the FFI, this sets the lag between a call on s7_cons and the first moment when its result
  *    might be vulnerable to the GC.
@@ -176,6 +179,7 @@
 #ifndef INITIAL_PROTECTED_OBJECTS_SIZE
   #define INITIAL_PROTECTED_OBJECTS_SIZE 16
 #endif
+#define Initial_Protected_Objects_Size INITIAL_PROTECTED_OBJECTS_SIZE
 /* a vector of objects that are (semi-permanently) protected from the GC, grows as needed */
 
 
@@ -191,6 +195,7 @@
 #ifndef DEFAULT_BIGNUM_PRECISION
   #define DEFAULT_BIGNUM_PRECISION 128 /* (*s7* 'bignum-precision) initial value, must be >= 2 */
 #endif
+#define Default_Bignum_Precision DEFAULT_BIGNUM_PRECISION
 
 #ifndef WITH_PURE_S7
   #define WITH_PURE_S7 0
@@ -243,13 +248,15 @@
   #define DEFAULT_HISTORY_SIZE 8
   /* this is the default length of the eval history buffer */
 #endif
+#define Default_History_Size DEFAULT_HISTORY_SIZE
 #if WITH_HISTORY
-  #define MAX_HISTORY_SIZE 1048576
+  #define Max_History_Size 1048576
 #endif
 
 #ifndef DEFAULT_PRINT_LENGTH
   #define DEFAULT_PRINT_LENGTH 40 /* (*s7* 'print-length) initial value, was 32 but that's too small 26-May-24 */
 #endif
+#define Default_Print_Length DEFAULT_PRINT_LENGTH
 
 #ifndef WITH_NUMBER_SEPARATOR
   #define WITH_NUMBER_SEPARATOR 0
@@ -461,10 +468,12 @@
     #define INFINITY HUGE_VAL
   #endif
 #endif
+#define Infinity INFINITY
 
 #ifndef NAN /* deprecated in C23? */
-  #define NAN (INFINITY / INFINITY) /* apparently ieee754 suggests 0.0/0.0 */
+  #define NAN (Infinity / Infinity) /* apparently ieee754 suggests 0.0/0.0 */
 #endif
+#define Nan NAN
 
 #if ((!__NetBSD__) && ((_MSC_VER) || (!defined(__STC__)) || (defined(__STDC_VERSION__) && (__STDC_VERSION__ < 199901L))))
   #define __func__ __FUNCTION__
@@ -3998,10 +4007,10 @@ static void init_small_ints(void)
 
   real_zero = &cells[0]; init_real(real_zero, 0.0);
   real_one = &cells[1]; init_real(real_one, 1.0);
-  real_NaN = &cells[2]; init_real(real_NaN, NAN);
-  complex_NaN = &cells[10]; init_complex(complex_NaN, NAN, NAN);
-  real_infinity = &cells[3]; init_real(real_infinity, INFINITY);
-  real_minus_infinity = &cells[4]; init_real(real_minus_infinity, -INFINITY);
+  real_NaN = &cells[2]; init_real(real_NaN, Nan);
+  complex_NaN = &cells[10]; init_complex(complex_NaN, Nan, Nan);
+  real_infinity = &cells[3]; init_real(real_infinity, Infinity);
+  real_minus_infinity = &cells[4]; init_real(real_minus_infinity, -Infinity);
   real_pi = &cells[5]; init_real(real_pi, 3.1415926535897932384626433832795029L);
 
   arity_not_set = &cells[6]; init_integer(arity_not_set, Closure_Arity_Not_Set);
@@ -4060,6 +4069,7 @@ static void init_small_ints(void)
 #ifndef GC_TRIGGER_SIZE
   #define GC_TRIGGER_SIZE 64
 #endif
+#define Gc_Trigger_Size GC_TRIGGER_SIZE
 
 #if S7_DEBUGGING
   static void try_to_call_gc_1(s7_scheme *sc, const char *func, int32_t line);
@@ -4092,7 +4102,7 @@ static void init_small_ints(void)
     } while (0)
 
 #define new_cell_unchecked(Sc, Obj, Type) do {Obj = (*(--(Sc->free_heap_top))); set_full_type(Obj, Type);} while (0)
-  /* since sc->free_heap_trigger is GC_TRIGGER_SIZE above the free heap base, we don't need
+  /* since sc->free_heap_trigger is Gc_Trigger_Size above the free heap base, we don't need
    *   to check it repeatedly after the first such check.
    */
 #else
@@ -6056,6 +6066,7 @@ static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, in
 
 static s7_pointer wrap_mutable_integer(s7_scheme *sc, s7_int x) /* wrap_integer without small_int possibility -- usable as a mutable integer for example */
 {
+  /* using circular lists here is much faster than using an array of s7_cells and an integer location */
   s7_pointer wrapped_int = car(sc->integer_wrappers);
 #if S7_DEBUGGING
   if ((full_type(wrapped_int) & (~T_Gc_Mark)) != (T_INTEGER | T_Unheap))
@@ -7981,7 +7992,7 @@ static s7_int gc(s7_scheme *sc)
   /* protect recent allocations using the free_heap cells above the current free_heap_top (if any).
    * cells above sc->free_heap_top might be malloc'd garbage (after heap reallocation), so we keep track of
    *   where the last actually freed cells were after the previous GC call.  We're trying to
-   *   GC protect the previous GC_TEMPS_SIZE allocated pointers so that the caller doesn't have
+   *   GC protect the previous Gc_Temps_Size allocated pointers so that the caller doesn't have
    *   to gc-protect every temporary cell.
    */
   {
@@ -8092,6 +8103,7 @@ static s7_int gc(s7_scheme *sc)
  *    in my tests, only tvect.scm ends up larger if 3/4 used
  */
 #endif
+#define Gc_Resize_Heap_Fraction GC_RESIZE_HEAP_FRACTION
 
 #define Gc_Resize_Heap_By_4_Fraction 0.67
 /*   .5+.1: test -3?, dup +86, tmap +45, tsort -3, thash +305.  .85+.7: dup -5 */
@@ -8179,7 +8191,7 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
 	sc->heap = (s7_cell **)Realloc(sc->heap, sc->heap_size * sizeof(s7_cell *));
       }}
   sc->free_heap = (s7_cell **)Realloc(sc->free_heap, sc->heap_size * sizeof(s7_cell *));
-  sc->free_heap_trigger = (s7_cell **)(sc->free_heap + GC_TRIGGER_SIZE);
+  sc->free_heap_trigger = (s7_cell **)(sc->free_heap + Gc_Trigger_Size);
   sc->free_heap_top = sc->free_heap + old_free; /* incremented below, added old_free 21-Aug-12?!? */
 
   {
@@ -8248,7 +8260,7 @@ static void try_to_call_gc(s7_scheme *sc)
 }
   /* originally I tried to mark each temporary value until I was done with it, but that way madness lies... By delaying
    *   GC of _every_ %$^#%@ pointer, I can dispense with hundreds of individual protections.  So the free_heap's last
-   *   GC_TEMPS_SIZE allocated pointers are protected during the mark sweep.
+   *   Gc_Temps_Size allocated pointers are protected during the mark sweep.
    */
 
 static s7_pointer g_gc(s7_scheme *sc, s7_pointer args)
@@ -13253,8 +13265,8 @@ typedef union {s7_int ix; double fx;} decode_float_t;
 static double nan_with_payload(s7_int payload)
 {
   decode_float_t num;
-  if (payload <= 0) return(NAN);
-  num.fx = NAN;
+  if (payload <= 0) return(Nan);
+  num.fx = Nan;
   num.ix = num.ix | payload;
   return(num.fx);
 }
@@ -13305,7 +13317,7 @@ static s7_pointer g_nan_payload(s7_scheme *sc, s7_pointer args)
 
 /* -------- gmp stuff -------- */
 #if WITH_GMP
-static mp_prec_t mpc_precision = DEFAULT_BIGNUM_PRECISION;
+static mp_prec_t mpc_precision = Default_Bignum_Precision;
 static mp_prec_t mpc_set_default_precision(mp_prec_t prec) {mpc_precision = prec; return(prec);}
 #define mpc_init(Z) mpc_init2(Z, mpc_precision)
 
@@ -14638,7 +14650,7 @@ s7_double s7_real(s7_pointer x)
       {
 	s7_double result;
 	mpfr_t bx;
-	mpfr_init2(bx, DEFAULT_BIGNUM_PRECISION);
+	mpfr_init2(bx, Default_Bignum_Precision);
 	mpfr_set_q(bx, big_ratio(x), MPFR_RNDN);
 	result = mpfr_get_d(bx, MPFR_RNDN);
 	mpfr_clear(bx);
@@ -16463,7 +16475,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		return(real_NaN);                     /* not make_nan_with_payload(sc, __LINE__) here since it says "0" */
 	      if ((local_strncmp(p, "an.0", 4)) &&    /* +nan.0[+/-]...i */
 		  ((p[4] == '+') || (p[4] == '-')))
-		return(nan1_or_bust(sc, NAN, p, q, radix, want_symbol, 4));
+		return(nan1_or_bust(sc, Nan, p, q, radix, want_symbol, 4));
 	      /* read +/-nan.<int> or +/-nan.<int>+/-...i */
 	      if (local_strncmp(p, "an.", 3))         /* +nan.<int> */
 		{
@@ -16486,7 +16498,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		return((q[0] == '+') ? real_infinity : real_minus_infinity);
 	      if ((local_strncmp(p, "nf.0", 4)) && /* unaligned */
 		  ((p[4] == '+') || (p[4] == '-')))
-		return(nan1_or_bust(sc, (q[0] == '-') ? -INFINITY : INFINITY, p, q, radix, want_symbol, 4));
+		return(nan1_or_bust(sc, (q[0] == '-') ? -Infinity : Infinity, p, q, radix, want_symbol, 4));
 	    }
 	  return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
 	}
@@ -16621,7 +16633,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		  }
 		if ((plus[0] == 'i') &&
 		    (local_strcmp(plus, "inf.0i")))
-		  return(nan2_or_bust(sc, (c == '+') ? INFINITY : -INFINITY, q, radix, want_symbol, (intptr_t)(p - q)));
+		  return(nan2_or_bust(sc, (c == '+') ? Infinity : -Infinity, q, radix, want_symbol, (intptr_t)(p - q)));
 		continue;
 
 		/* ratio marker */
@@ -16711,7 +16723,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		if (overflow) return(make_undefined_bignum(sc, q));
 		den = string_to_integer(slash1, radix, &overflow);
 		if (den == 0)
-		  rl = NAN;        /* real_part if complex */
+		  rl = Nan;        /* real_part if complex */
 		else
 		  {
 		    if (num == 0)
@@ -16744,7 +16756,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		if (overflow) return(make_undefined_bignum(sc, q));
 		den = string_to_integer(slash2, radix, &overflow);
 		if (den == 0)
-		  im = NAN;
+		  im = Nan;
 		else
 		  {
 		    if (num == 0)
@@ -17697,9 +17709,9 @@ static s7_pointer exp_p_d(s7_scheme *sc, s7_double x) {return(make_real(sc, exp(
 
 /* -------------------------------- log -------------------------------- */
 #if __cplusplus
-#define LOG_2 1.4426950408889634074
+  #define Log_2 1.4426950408889634074
 #else
-#define LOG_2 1.4426950408889634073599246810018921L /* (/ (log 2.0)) */
+  #define Log_2 1.4426950408889634073599246810018921L /* (/ (log 2.0)) */
 #endif
 
 #if WITH_GMP
@@ -17755,7 +17767,7 @@ static s7_pointer big_log(s7_scheme *sc, s7_pointer args)
     if (result)
       {
 	if ((result == real_infinity) && (base) && ((is_negative(sc, x))))
-	  return(make_complex_not_0i(sc, INFINITY, -NAN));
+	  return(make_complex_not_0i(sc, Infinity, -Nan));
 	return((result == real_NaN) ? complex_NaN : result);
       }}
   mpc_log(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
@@ -17811,7 +17823,7 @@ static s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 		  s7_double fx;
 #if (__ANDROID__) || (MS_WINDOWS)
 		  /* just a guess -- log2 gets a warning in gcc 4.3.2, but not in 4.4.4 */
-		  fx = log((double)ix) * LOG_2;
+		  fx = log((double)ix) * Log_2;
 #else
 		  fx = log2((double)ix);
 #endif
@@ -17820,8 +17832,8 @@ static s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 		}}
 	  if ((is_real(x)) &&
 	      (is_positive(sc, x)))
-	    return(make_real(sc, log(s7_real(x)) * LOG_2));
-	  return(c_complex_to_s7(sc, clog(s7_to_c_complex(x)) * LOG_2));
+	    return(make_real(sc, log(s7_real(x)) * Log_2));
+	  return(c_complex_to_s7(sc, clog(s7_to_c_complex(x)) * Log_2));
 	}
 
       if ((is_t_integer(x)) && (integer(x) == 1) && (is_t_integer(y)) && (integer(y) == 1))  /* (log 1 1) -> 0 (this is NaN in the bignum case) */
@@ -18247,8 +18259,8 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
       if (mpfr_inf_p(big_real(x)))
 	{
 	  if (mpfr_cmp_ui(big_real(x), 0) < 0)
-	    return(make_complex_not_0i(sc, NAN, INFINITY)); /* match non-bignum choice */
-	  return(make_complex_not_0i(sc, NAN, -INFINITY));
+	    return(make_complex_not_0i(sc, Nan, Infinity)); /* match non-bignum choice */
+	  return(make_complex_not_0i(sc, Nan, -Infinity));
 	}
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
     Asin_Big_Real:
@@ -18333,8 +18345,8 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
       if (mpfr_inf_p(big_real(x)))
 	{
 	  if (mpfr_cmp_ui(big_real(x), 0) < 0)
-	    return(make_complex_not_0i(sc, -NAN, -INFINITY)); /* match non-bignum choice */
-	  return(make_complex_not_0i(sc, -NAN, INFINITY));
+	    return(make_complex_not_0i(sc, -Nan, -Infinity)); /* match non-bignum choice */
+	  return(make_complex_not_0i(sc, -Nan, Infinity));
 	}
       mpfr_set(sc->mpfr_1, big_real(x), MPFR_RNDN);
     Acos_Big_Real:
@@ -18647,7 +18659,7 @@ static s7_pointer tanh_p_p(s7_scheme *sc, s7_pointer x)
 	  (mpfr_inf_p(mpc_imagref(big_complex(x)))))
 	{
 	  if (mpfr_cmp_ui(mpc_realref(big_complex(x)), 0) == 0)
-	    return(make_complex_not_0i(sc, 0.0, NAN)); /* match non-bignum choice */
+	    return(make_complex_not_0i(sc, 0.0, Nan)); /* match non-bignum choice */
 	  return(complex_NaN);
 	}
       mpc_tanh(sc->mpc_1, big_complex(x), MPC_RNDNN);
@@ -22933,7 +22945,7 @@ static s7_int c_quo_dbl(s7_scheme *sc, s7_double x, s7_double y)
   s7_double xf;
   if (y == 0.0)
     division_by_zero_error_2_nr(sc, sc->quotient_symbol, wrap_real(sc, x), real_zero);
-  if ((is_inf(y)) || (is_NaN(y))) /* here we can't return NAN so I guess we should signal an error */
+  if ((is_inf(y)) || (is_NaN(y))) /* here we can't return Nan so I guess we should signal an error */
     wrong_type_error_nr(sc, sc->quotient_symbol, 2, wrap_real(sc, y), a_normal_real_string);
   xf = x / y;
   if (fabs(xf) > Quotient_Float_Limit)
@@ -23145,7 +23157,7 @@ static s7_double c_rem_dbl(s7_scheme *sc, s7_double x, s7_double y)
   s7_int quo;
   s7_double pre_quo;
   if (is_NaN(y)) return(y);
-  if (is_inf(y)) return(NAN);
+  if (is_inf(y)) return(Nan);
   pre_quo = x / y;
   if (fabs(pre_quo) > Remainder_Float_Limit)
     sole_arg_out_of_range_error_nr(sc, sc->remainder_symbol, set_elist_2(sc, wrap_real(sc, x), wrap_real(sc, y)), it_is_too_large_string);
@@ -23159,7 +23171,7 @@ static s7_double remainder_d_7dd(s7_scheme *sc, s7_double x, s7_double y)
   if (y == 0.0)
     division_by_zero_error_2_nr(sc, sc->remainder_symbol, wrap_real(sc, x), real_zero);
   if (is_NaN(x)) return(x);
-  if (is_inf(x)) return(NAN); /* match remainder_p_pp */
+  if (is_inf(x)) return(Nan); /* match remainder_p_pp */
   return(c_rem_dbl(sc, x, y));
 }
 
@@ -23378,7 +23390,7 @@ static s7_double modulo_d_7dd(s7_scheme *sc, s7_double x, s7_double y)
   s7_double z;
   if (is_NaN(x)) return(x);
   if (is_NaN(y)) return(y);
-  if ((is_inf(x)) || (is_inf(y))) return(NAN);
+  if ((is_inf(x)) || (is_inf(y))) return(Nan);
   if (y == 0.0) return(x);
   if (fabs(x) > 1e17)
     out_of_range_error_nr(sc, sc->modulo_symbol, int_one, wrap_real(sc, x), it_is_too_large_string);
@@ -30130,6 +30142,7 @@ static void function_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
 #ifndef OUTPUT_FILE_PORT_LENGTH
   #define OUTPUT_FILE_PORT_LENGTH 2048
 #endif
+#define Output_File_Port_Length OUTPUT_FILE_PORT_LENGTH
 
 static Inline void inline_file_write_char(s7_scheme *sc, uint8_t c, s7_pointer port)
 {
@@ -30694,10 +30707,11 @@ static int32_t remember_file_name(s7_scheme *sc, const char *file)
   #define MAX_SIZE_FOR_FILE_TO_STRING_PORT_CONVERSION 10000000
   /* I'd add this to *s7* but it doesn't make much difference unless you're reading a large text file */
 #endif
+#define Max_Size_For_File_To_String_Port_Conversion MAX_SIZE_FOR_FILE_TO_STRING_PORT_CONVERSION
 
 static s7_pointer make_input_file(s7_scheme *sc, const char *name, FILE *fp)
 {
-  return(read_file(sc, fp, name, MAX_SIZE_FOR_FILE_TO_STRING_PORT_CONVERSION, "open"));
+  return(read_file(sc, fp, name, Max_Size_For_File_To_String_Port_Conversion, "open"));
 }
 
 
@@ -98456,7 +98470,7 @@ static s7_pointer sl_set_history_size(s7_scheme *sc, s7_pointer sym, s7_pointer 
 #if WITH_HISTORY
   s7_pointer p1, p2;
   s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val)); /* was geq?!? */
-  if (iv > MAX_HISTORY_SIZE) iv = MAX_HISTORY_SIZE; /* if 1M, tests can be slow -- assume user wants one such test */
+  if (iv > Max_History_Size) iv = Max_History_Size; /* if 1M, tests can be slow -- assume user wants one such test */
   if (iv > sc->true_history_size)
     {
       /* splice in the new cells, reattach the circles */
@@ -98738,10 +98752,10 @@ static s7_pointer sl_set_max_string_port_length(s7_scheme *sc, s7_pointer sym, s
 static s7_pointer sl_set_max_stack_size(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
   const s7_int iv = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
-  if (iv < INITIAL_STACK_SIZE)
+  if (iv < Initial_Stack_Size)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value should not be less than the initial stack size: ~D", 94),
-			 val, wrap_integer(sc, INITIAL_STACK_SIZE)));
+			 val, wrap_integer(sc, Initial_Stack_Size)));
   if (iv > (1LL << 32)) /* sc->max_stack_size is uint32_t */
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'max-stack-size) ~S): new value must be less than (ash 1 32) == 4294967296", 86), val));
@@ -101756,9 +101770,9 @@ s7_scheme *s7_init(void)
 
   sc->code = sc->nil;
 #if WITH_HISTORY
-  sc->eval_history1 = semipermanent_list(sc, DEFAULT_HISTORY_SIZE);
-  sc->eval_history2 = semipermanent_list(sc, DEFAULT_HISTORY_SIZE);
-  sc->history_pairs = semipermanent_list(sc, DEFAULT_HISTORY_SIZE);
+  sc->eval_history1 = semipermanent_list(sc, Default_History_Size);
+  sc->eval_history2 = semipermanent_list(sc, Default_History_Size);
+  sc->history_pairs = semipermanent_list(sc, Default_History_Size);
   sc->history_sink = semipermanent_list(sc, 1);
   set_cdr_unchecked(sc->history_sink, sc->history_sink);
   {
@@ -101809,13 +101823,13 @@ s7_scheme *s7_init(void)
 #endif
   sc->max_show_stack_frames = 20;
 
-  sc->heap_size = (INITIAL_HEAP_SIZE >= 32) ? INITIAL_HEAP_SIZE : 64000;
+  sc->heap_size = (Initial_Heap_Size >= 32) ? Initial_Heap_Size : 64000;
   if ((sc->heap_size % 32) != 0)
     sc->heap_size = 32 * (s7_int)ceil((double)(sc->heap_size) / 32.0);
   sc->heap = (s7_pointer *)Malloc(sc->heap_size * sizeof(s7_pointer));
   sc->free_heap = (s7_cell **)Malloc(sc->heap_size * sizeof(s7_cell *));
   sc->free_heap_top = (s7_cell **)(sc->free_heap + sc->heap_size);
-  sc->free_heap_trigger = (s7_cell **)(sc->free_heap + GC_TRIGGER_SIZE);
+  sc->free_heap_trigger = (s7_cell **)(sc->free_heap + Gc_Trigger_Size);
   sc->previous_free_heap_top = sc->free_heap_top;
   {
     s7_cell *cells = (s7_cell *)Malloc(sc->heap_size * sizeof(s7_cell)); /* was calloc 14-Apr-22 */
@@ -101844,8 +101858,8 @@ s7_scheme *s7_init(void)
     sc->heap_blocks->offset = 0;
     sc->heap_blocks->next = NULL;
   }
-  sc->gc_temps_size = (GC_TEMPS_SIZE > 0) ? GC_TEMPS_SIZE : 256;
-  sc->gc_resize_heap_fraction = GC_RESIZE_HEAP_FRACTION;
+  sc->gc_temps_size = (Gc_Temps_Size > 0) ? Gc_Temps_Size : 256;
+  sc->gc_resize_heap_fraction = Gc_Resize_Heap_Fraction;
   sc->gc_resize_heap_by_4_fraction = Gc_Resize_Heap_By_4_Fraction;
   sc->max_heap_size = (1LL << 45);
   sc->gc_calls = 0;
@@ -101860,9 +101874,9 @@ s7_scheme *s7_init(void)
    */
 
   sc->max_string_port_length = (1LL << 45);
-  sc->output_file_port_length = OUTPUT_FILE_PORT_LENGTH;
+  sc->output_file_port_length = Output_File_Port_Length;
   {
-    s7_int size = (INITIAL_PROTECTED_OBJECTS_SIZE > 0) ? INITIAL_PROTECTED_OBJECTS_SIZE : 2;
+    s7_int size = (Initial_Protected_Objects_Size > 0) ? Initial_Protected_Objects_Size : 2;
     /* this has to precede s7_make_* allocations, need to protect against 0 here else segfault in g_multivector->gc_protect_2 */
     sc->protected_setters_size = size;
     sc->protected_setters_loc = 0;
@@ -101881,14 +101895,14 @@ s7_scheme *s7_init(void)
 	sc->protected_objects_free_list[i] = i;
       }}
 
-  sc->stack = make_vector_1(sc, INITIAL_STACK_SIZE, Vector_Filled, T_VECTOR);
+  sc->stack = make_vector_1(sc, Initial_Stack_Size, Vector_Filled, T_VECTOR);
   /* if not_filled, segfault in gc_mark in mark_stack_1 after size check? probably unfilled OP_BARRIER etc? */
   sc->stack_start = vector_elements(sc->stack); /* stack type set below */
   sc->stack_end = sc->stack_start;
-  if (Stack_Resize_Trigger <= (INITIAL_STACK_SIZE / 2))
-    sc->stack_size = INITIAL_STACK_SIZE;
+  if (Stack_Resize_Trigger <= (Initial_Stack_Size / 2))
+    sc->stack_size = Initial_Stack_Size;
   else sc->stack_size = Stack_Resize_Trigger * 2;
-  sc->stack_resize_trigger = (s7_pointer *)(sc->stack_start + (INITIAL_STACK_SIZE - Stack_Resize_Trigger));
+  sc->stack_resize_trigger = (s7_pointer *)(sc->stack_start + (Initial_Stack_Size - Stack_Resize_Trigger));
   set_full_type(sc->stack, T_STACK);
   sc->max_stack_size = (1 << 30);
   stack_clear_flags(sc->stack);
@@ -101963,9 +101977,9 @@ s7_scheme *s7_init(void)
   sc->profiling_gensyms = false;
   sc->profile_data = NULL;
   sc->profile_prefix = sc->F;
-  sc->print_length = DEFAULT_PRINT_LENGTH;
-  sc->history_size = DEFAULT_HISTORY_SIZE;
-  sc->true_history_size = DEFAULT_HISTORY_SIZE;
+  sc->print_length = Default_Print_Length;
+  sc->history_size = Default_History_Size;
+  sc->true_history_size = Default_History_Size;
   sc->baffle_ctr = 0;
   sc->map_call_ctr = 0;
   sc->big_symbol_tag = 0;
@@ -102055,18 +102069,18 @@ s7_scheme *s7_init(void)
 #endif
   }
 
-  sc->bignum_precision = DEFAULT_BIGNUM_PRECISION;
+  sc->bignum_precision = Default_Bignum_Precision;
 #if WITH_GMP
   sc->bigints = NULL;
   sc->bigrats = NULL;
   sc->bigflts = NULL;
   sc->bigcmps = NULL;
 
-  mpfr_set_default_prec((mp_prec_t)DEFAULT_BIGNUM_PRECISION);
-  mpc_set_default_precision((mp_prec_t)DEFAULT_BIGNUM_PRECISION);
+  mpfr_set_default_prec((mp_prec_t)Default_Bignum_Precision);
+  mpc_set_default_precision((mp_prec_t)Default_Bignum_Precision);
   mpz_inits(sc->mpz_1, sc->mpz_2, sc->mpz_3, sc->mpz_4, NULL);
   mpq_inits(sc->mpq_1, sc->mpq_2, sc->mpq_3, NULL);
-  mpfr_inits2(DEFAULT_BIGNUM_PRECISION, sc->mpfr_1, sc->mpfr_2, sc->mpfr_3, NULL);
+  mpfr_inits2(Default_Bignum_Precision, sc->mpfr_1, sc->mpfr_2, sc->mpfr_3, NULL);
   mpc_init(sc->mpc_1);
   mpc_init(sc->mpc_2);
 
@@ -102617,7 +102631,7 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * doc s7_defun, maybe add s7_defun_star
+ * maybe add s7_defun_star
  * s7test for fx_tc cases (tmp)
  *
  * old, maybe someday:
