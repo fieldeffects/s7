@@ -21122,6 +21122,20 @@ i" (lambda (p) (eval (read p)))) pi)
       (close-input-port in)
       (list pos1 pos11 pos2 pos3)))
   (test (pos8) '(4 4 8 8))
+#|
+  (with-input-from-string "1\n2\n\n345" 
+      (lambda () 
+        (read-string 4) 
+        (display (port-line-number)) (newline))) ; 0 -- see read_string_line_numbers
+
+  ;; read-string timing test for line-numbers
+  (call-with-input-file "s7.c"
+    (lambda (p)
+      (do ((str (read-string 100 p) (read-string 100 p)))
+	  ((eq? str #<eof>)
+ 	   (display (port-line-number p))
+	   (newline)))))
+|#
 
   (define (pos9)
     (let* ((in (open-input-string "123456789"))
@@ -30619,6 +30633,25 @@ in s7:
 (test (let ((v 2+i)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) 'error)
 (test (let ((v #(2))) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) 'error)
 (test (let () (define (func) (let ((x #f) (i 0)) (do ((var #f) (i 0 (+ i 1))) ((= i 1)) (set! var (=> ()))))) (func) (func)) 'error)
+
+#|
+;;; circular func in do? (?)
+(define (f)
+  (let ((lst (list 1)))
+    (list-ref lst 0)))
+(let* ((source (procedure-source f))
+       (body (caddr source))
+       (var (caadr body))
+       (val (cadr var)))
+  (set-cdr! val var)
+  (display (procedure-source f)) (newline)) ; (lambda () (let ((lst #1=(list . #1#))) (list-ref lst 0)))
+(f)
+(define (f1)
+  (do ((i 0 (+ i 1)))
+      ((= i 1))
+    (f)))
+(f1)
+|#
 
 (let () ; opt_set_p_i|d_fm bug
   (define (f1)

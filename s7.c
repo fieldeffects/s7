@@ -60,8 +60,8 @@
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
  *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
  *   Variable and function names use lower case, as do macros that take parameters.  Named constants (via enum or macros) and labels are
- *   in some facsimile of camel-case.  Compile-time switches, op names, and basic types are in upper case (the latter so they stand out
- *   in the code).
+ *   in some facsimile of camel-case, as are macro parameters.  Compile-time switches, op names, and basic types are in upper case (so they
+ *   stand out in the code).
  *
  * ---------------- compile time switches ----------------
  */
@@ -4792,6 +4792,7 @@ typedef enum {sl_No_Field=0, sl_Accept_All_Keyword_Arguments, sl_Autoloading, sl
 	      sl_Profile_prefix, sl_Rootlet_Size, sl_Safety, sl_Scheme_Version, sl_Stack, sl_Stacktrace_defaults, sl_Stack_size, sl_Stack_top,
 	      sl_Symbol_Quote, sl_Symbol_Printer, sl_Undefined_Constant_Warnings, sl_Undefined_Identifier_Warnings, sl_Version,
 	      sl_Num_Fields} starlet_t;
+/* default_bignum_precision|print_length|history-size|random-state? */
 
 static const char *starlet_names[sl_Num_Fields] =
   {"no-field", "accept-all-keyword-arguments", "autoloading?", "bignum-precision", "catches", "cpu-time", "c-types",
@@ -4809,7 +4810,7 @@ static const char *starlet_names[sl_Num_Fields] =
 static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p);
 static const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article);
 static s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b);
-static s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym);
+static s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym); /* see lookup_checked */
 
 
 #define Bold_Text    "\033[1m"
@@ -11518,6 +11519,18 @@ static s7_pointer g_symbol_to_dynamic_value(s7_scheme *sc, s7_pointer args)
   #define H_symbol_to_dynamic_value "(symbol->dynamic-value sym) returns the dynamic binding of the symbol sym"
   #define Q_symbol_to_dynamic_value s7_make_signature(sc, 2, sc->T, sc->is_symbol_symbol)
 
+  /* symbol->dynamic-value assumes the "true" curlet is saved on the stack if a function is called that
+   *   calls the code with symbol->dynamic-value.  But the function might simply reset curlet to its own, then return,
+   *   as in op_safe_thunk_a, leaving the incoming curlet inaccessible.  If we push op_gc_protect+let=incoming curlet,
+   *   everything is ok.
+   *   (let ((x 32))
+   *     (define (gx) (symbol->dynamic-value 'x))
+   *     (define (ok?) (format #t "gx -> ~S~%" (gx)))
+   *     (let ((x 12))
+   *       (ok? gx) ; 32, but 12 if we include the line below (since x=12 let is on the stack)
+   *       ;(newline)
+   *       ))
+   */
   const s7_pointer sym = car(args);
   s7_pointer val;
   s7_int top_id = -1;
@@ -95450,7 +95463,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
        *    then the switch below is not needed, and we free up 16 type bits.  C does not guarantee tail calls (I think)
        *    so we'd have each function return the next, and eval would be [while (true) f = f(sc)] but would the function
        *    call overhead be less expensive than the switch? (We get most functions inlined in the current code).
-       * with some fake fx_calls for the P cases, many of these could be [sc->value = fx_function[sc->cur_op](sc, sc->code); continue;]
+       * with some fake fx_calls for the P cases, many of these could be sc->value = fx_function[sc->cur_op](sc, sc->code); continue;
        *    so the switch statement is unnecessary -- maybe a table eval_functions[cur_op] eventually
        */
       switch (sc->cur_op)
@@ -102561,7 +102574,7 @@ int main(int argc, char **argv)
  * according to callgrind, clang is noticeably slower than gcc
  *
  * (s7.c compile time 49 secs on x86 Linux, 16 secs on M4 OSX)
- * musl works, but there is some problem in libgsl.scm with gsl/gsl_blas.h I think
+ * musl works, but there is some (musl-related) problem in libgsl.scm with gsl/gsl_blas.h I think
  *
  * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough
  * valgrind --leak-check=full --show-reachable=no --suppressions=/home/bil/cl/free.supp repl s7test.scm
@@ -102577,26 +102590,26 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    987   998
+ * index              1016    967    988    998
  * tmock              1145   1042   1031   1033
  * tvect       3408   2464   1669   1457   1482
  * thook       7651   ----   2030   1731   1744
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1913  1921
- * dup                3788   2239   2012   1989  2003 [bool_optimize]
+ * s7test             1831   1829   1849   1921
+ * dup                3788   2239   2012   2003
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2624  2634
- * tload                     2404   2506   2675  2703 [s7_defun]
+ * tmat               3042   2578   2522   2634
+ * tload                     2404   2506   2703
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3186
- * tobj               3970   3577   3434   3453  3460 [s7_defun]
+ * tobj               3970   3577   3434   3460
  * teq                4045   3486   3556   3556
  * tmac               4373   4193   4024   3948
  * tcomplex           3869   3844   4215   4212
@@ -102605,14 +102618,14 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4478
  * tfft               7729   4476   4538   4576
  * tshoot             5447   5055   4833   4836
- * tstar              7121   5565   5237   5249  5260 [starlet_set_1]
+ * tstar              7121   5565   5237   5260
  * tnum               6013   5396   5402   5394
  * concordance 10.0   6095   5165   5345   5422
  * tlist       9219   7546   6240   5770   5793
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
- * tset                      6260   6278   6284  6305
+ * tset                      6260   6278   6305
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
@@ -102631,7 +102644,6 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
- * maybe add s7_defun_star
  * s7test for fx_tc cases (tmp)
  *
  * old, maybe someday:
