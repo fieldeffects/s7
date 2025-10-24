@@ -4378,7 +4378,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_SAFE_C_CP, HOP_SAFE_C_CP, OP_SAFE_C_AP, HOP_SAFE_C_AP, OP_SAFE_C_PA, HOP_SAFE_C_PA, OP_SAFE_C_PS, HOP_SAFE_C_PS,
       OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
 
-      OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_ANY, HOP_THUNK_ANY,
+      OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_C, HOP_THUNK_C, OP_THUNK_ANY, HOP_THUNK_ANY,
       OP_SAFE_THUNK, HOP_SAFE_THUNK, OP_SAFE_THUNK_A, HOP_SAFE_THUNK_A, OP_SAFE_THUNK_ANY, HOP_SAFE_THUNK_ANY,
 
       OP_CLOSURE_S, HOP_CLOSURE_S, OP_CLOSURE_S_O, HOP_CLOSURE_S_O,
@@ -4591,7 +4591,7 @@ static const char *op_names[Num_Ops] =
       "safe_c_cp", "h_safe_c_cp", "safe_c_ap", "h_safe_c_ap", "safe_c_pa", "h_safe_c_pa", "safe_c_ps", "h_safe_c_ps",
       "safe_c_pc", "h_safe_c_pc", "safe_c_ssp", "h_safe_c_ssp", "any_c_np", "h_any_c_np", "safe_c_3p", "h_safe_c_3p",
 
-      "thunk", "h_thunk", "thunk_o", "h_thunk_o", "thunk_any", "h_thunk_any",
+      "thunk", "h_thunk", "thunk_o", "h_thunk_o", "thunk_c", "h_thunk_c", "thunk_any", "h_thunk_any",
       "safe_thunk", "h_safe_thunk", "safe_thunk_a", "h_safe_thunk_a", "safe_thunk_any", "h_safe_thunk_any",
 
       "closure_s", "h_closure_s", "closure_s_o", "h_closure_s_o",
@@ -4682,7 +4682,7 @@ static const char *op_names[Num_Ops] =
       "eval_string",
       "member_if", "assoc_if", "member_if1", "assoc_if1",
       "lambda_unchecked", "let_unchecked", "catch_1", "catch_2", "catch_all",
-      "set_unchecked", "set_s_c", "set_s_s", "set_s_p", "set_a",
+      "set_unchecked", "set_s_c", "set_s_s", "set_s_p", "set_s_a",
       "set_normal", "set_opsq_a", "set_opsaq_a", "set_opsaq_p", "set_opsaq_p_1", "set_opsaaq_a", "set_opsaaq_p", "set_opsaaq_p_1",
       "set_from_setter", "set_from_let_temp", "set_safe",
       "increment_1", "decrement_1", "increment_ss", "increment_sa", "increment_saa", "set_cons",
@@ -56357,6 +56357,11 @@ static gc_list_t *call_c_object_frees(s7_scheme *sc)
   return(gp); /* for s7_free */
 }
 
+#define WITH_TICKS 0 /* S7_DEBUGGING */
+#if WITH_TICKS
+static void report_ops();
+#endif
+
 static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 {
   #define H_exit "(exit obj cobj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1). \
@@ -56368,6 +56373,10 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
    *   and that it allows atexit functions to be called, so we need to use libc's exit, not _exit --
    *   there's an example C program at the end of s7test.scm.
    */
+#if WITH_TICKS
+  report_ops();
+#endif
+
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (stack_op(sc->stack, op_loc) == OP_DYNAMIC_WIND)
       {
@@ -74100,6 +74109,8 @@ static opt_t optimize_thunk(s7_scheme *sc, s7_pointer expr, s7_pointer func, int
 	    }
 	  /* thunks with fully fxable bodies are rare apparently, and the time spent here overwhelms run time gains */
 	  set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_THUNK : ((one_form) ? OP_THUNK_O : OP_THUNK)));
+	  if ((!safe_case) && (one_form) && (is_code_constant(sc, car(body))))
+	    set_optimize_op(expr, optimize_op(expr) + 2); /* OP_THUNK_C */
 	  set_opt1_lambda_add(expr, func);
 	  return((safe_case) ? Opt_Ok : Opt_Bad);
 	}
@@ -89041,6 +89052,30 @@ static void op_thunk_o(s7_scheme *sc)                /* sc->code: (h) */
   sc->code = car(closure_body(func));
 }
 
+static bool op_thunk_c(s7_scheme *sc)
+{
+  s7_pointer func = opt1_lambda(sc->code);
+  s7_pointer body = closure_body(func);
+#if 0
+  if (is_code_constant(sc, car(body)))
+    {
+      if (optimize_op(car(body)) != OP_CONSTANT) fprintf(stderr, "cons: %s\n", display(body));
+      if (is_pair(car(body))) sc->value = cadar(body); else sc->value = car(body);
+      return(false);
+    }
+#else
+  if (optimize_op(car(body)) == OP_CONSTANT) /* does not include quoted cases */
+    {
+      sc->value = car(body);
+      return(false);
+    }
+#endif
+  /* if (optimize_op(car(body)) == OP_CONSTANT) fprintf(stderr, "not cons: %s\n", display(body)); */
+  set_curlet(sc, inline_make_let(sc, closure_let(func)));
+  sc->code = car(body);
+  return(true);
+}
+
 static void op_safe_thunk(s7_scheme *sc)             /* no let needed, sc->code: (fc) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
@@ -94508,6 +94543,8 @@ static bool op_unknown(s7_scheme *sc)
 		  clear_has_fx(code);
 		}
 	      set_safe_optimize_op(code, hop + ((safe_case) ? OP_SAFE_THUNK : ((one_form) ? OP_THUNK_O : OP_THUNK)));
+	      if ((!safe_case) && (one_form) && (is_code_constant(sc, car(body))))
+		set_optimize_op(code, optimize_op(code) + 2); /* OP_THUNK_C */
 	      return(true);
 	    }
 	  if (is_closure_star(func))
@@ -95427,6 +95464,36 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 		       cons(sc, sc->code, sc->args)));
 }
 
+#if WITH_TICKS
+static int32_t ops[1000][1000];
+static void init_ops() {for (int32_t i = 0; i < 1000; i++) for (int32_t j = 0; j < 1000; j++) ops[i][j] = 0;}
+static opcode_t last_op = 0;
+#define tick(Sc, Op) {ops[(int32_t)last_op][(int32_t)Op]++; last_op = Op;}
+static void report_ops()
+{
+  int32_t ops_reported = 0;
+  while (true)
+    {
+      int32_t mx = 0, loc_i = -1, loc_j = -1;
+      for (int32_t i = 0; i < 1000; i++)
+	for (int32_t j = 0; j < 1000; j++)
+	  if (ops[i][j] > mx)
+	    {
+	      mx = ops[i][j];
+	      loc_i = i;
+	      loc_j = j;
+	    }
+      if (mx < 100) break;
+      fprintf(stderr, "%d: %s -> %s\n", ops[loc_i][loc_j], op_names[loc_i], op_names[loc_j]);
+      ops[loc_i][loc_j] = 0;
+      ops_reported++;
+      if (ops_reported > 100) break;
+    }
+}
+#else
+#define tick(Sc, Op) {}
+#endif
+
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 {
@@ -95453,6 +95520,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
     Top_No_Pop:
+      tick(sc, sc->cur_op);
       if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
 					    Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
 
@@ -95846,6 +95914,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_THUNK_O: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 0)) {if (op_unknown(sc)) goto Eval; continue;}
 	case HOP_THUNK_O: op_thunk_o(sc); goto Eval;
 
+	case OP_THUNK_C: if (!closure_is_ok(sc, sc->code, Ok_Unsafe_Closure_P, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case HOP_THUNK_C: if (op_thunk_c(sc)) goto Eval; continue;
+
 	case OP_SAFE_THUNK: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 0)) {if (op_unknown(sc)) goto Eval; continue;}
 	case HOP_SAFE_THUNK: op_safe_thunk(sc); goto Eval;
 
@@ -96233,6 +96304,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_SET2: /* <ind> = sc->value is a normal value */
 	  push_stack(sc, OP_EVAL_SET2_NO_MV, list_1(sc, sc->value), sc->code); /* sc->value = ind */
 	Eval_Set2:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_SET2)) tick(sc, OP_EVAL_SET2);
 	  sc->code = sc->args; /* value */
 	  sc->cur_op = optimize_op(sc->code);
 	  goto Top_No_Pop;
@@ -96246,6 +96318,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_SET3: /* <ind> = sc->value is a normal value */
 	  sc->args = (is_null(sc->args)) ? list_1(sc, sc->value) : pair_append(sc, sc->args, list_1(sc, sc->value)); /* not in_place here */
 	Eval_Set3:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_SET3)) tick(sc, OP_EVAL_SET3);
 	  op_eval_set3(sc);
 	  goto Top_No_Pop;
 
@@ -96256,6 +96329,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_ARGS5: op_eval_args5(sc); goto Apply;
 
 	Eval_Args_Top:
+	  tick(sc, OP_EVAL_ARGS);
 	case OP_EVAL_ARGS:
 	  if (dont_eval_args(sc->value))
 	    {
@@ -96274,6 +96348,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->args = sc->nil;
 
 	Eval_Args:	          /* first time, value = op, args = nil, code is args */
+	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_ARGS)) tick(sc, OP_EVAL_ARGS);
 	  if (is_pair(sc->code))  /* evaluate current arg -- must check for pair here, not sc->nil (improper list as args) */
 	    {
 	      if ((sc->safety > No_Safety) && (!is_safety_checked(sc->code)))
@@ -96283,6 +96358,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  set_safety_checked(sc->code);
 		}
 	    Eval_Args_Pair:
+	      if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_ARGS)) tick(sc, OP_EVAL_ARGS);
 	      if (is_pair(car(sc->code)))
 		{
 		  eval_args_pair_car(sc);
@@ -96323,6 +96399,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	   *   and the function-local overhead currently otherwise 0 if inlined.
 	   */
 	Apply:
+	  tick(sc, OP_APPLY);
 	case OP_APPLY:
 	  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__,
 						Bold_Text, Unbold_Text, display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
@@ -96358,6 +96435,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  /* goto Eval_Args_Top if the "macro" has changed typed in midstream -- normally we fall through */
 
 	Apply_Lambda:
+	  tick(sc, OP_APPLY_LAMBDA);
 	case OP_APPLY_LAMBDA:
 	  inline_apply_lambda(sc);
 	  goto Begin;
@@ -96409,8 +96487,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_ASSOC_IF1:  if (op_assoc_if(sc)) continue;  goto Apply;
 
 
-	case OP_SAFE_DOTIMES: /* gen form */
 	Safe_Dotimes:         /* check_do */
+	  tick(sc, OP_SAFE_DOTIMES);
+	case OP_SAFE_DOTIMES: /* gen form */
 	  switch (op_safe_dotimes(sc))
 	    {
 	    case Goto_Safe_Do_End_Clauses: if (is_null(sc->code)) continue; goto Do_End_Code;
@@ -96420,8 +96499,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    default:                  goto Begin;
 	    }
 
-	case OP_SAFE_DO:
 	Safe_Do:             /* from check_do */
+	  tick(sc, OP_SAFE_DO);
+	case OP_SAFE_DO:
 	  switch (op_safe_do(sc)) /* mat */
 	    {
 	    case Goto_Safe_Do_End_Clauses:
@@ -96431,8 +96511,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    default: goto Begin;
 	    }
 
-	case OP_DOTIMES_P:
 	Dotimes_P:           /* from check_do */
+	  tick(sc, OP_DOTIMES_P);
+	case OP_DOTIMES_P:
 	  switch (op_dotimes_p(sc))
 	    {
 	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
@@ -96440,8 +96521,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    default:                  goto Eval;
 	    }
 
-	case OP_DOX:
 	Dox:                  /* from check_do */
+	  tick(sc, OP_DOX);
+	case OP_DOX:
 	  switch (op_dox(sc)) /* lg fft exit */
 	    {
 	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
@@ -96451,6 +96533,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  }
 
 	Do_No_Body:
+	  tick(sc, OP_DO_NO_BODY_NA_VARS);
 	case OP_DO_NO_BODY_NA_VARS:        op_do_no_body_na_vars(sc); goto Eval;
 	case OP_DO_NO_BODY_NA_VARS_STEP:   if (op_do_no_body_na_vars_step(sc)) goto Do_End_Clauses; goto Eval;
 	case OP_DO_NO_BODY_NA_VARS_STEP_1: if (op_do_no_body_na_vars_step_1(sc)) goto Do_End_Clauses; goto Eval;
@@ -96490,9 +96573,11 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_DO_UNCHECKED:
 	  op_do_unchecked(sc);
 	Do_Unchecked:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_DO_UNCHECKED)) tick(sc, OP_DO_UNCHECKED);
 	  if (do_unchecked(sc)) goto Eval;
 
 	Do_End:
+	  tick(sc, OP_DO_END);
 	case OP_DO_END:
 	  if (op_do_end(sc)) goto Eval;
 
@@ -96620,6 +96705,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET: check_set(sc);
 	case OP_SET_UNCHECKED:
 	Set_Unchecked:
+	  if ((WITH_TICKS) && ((sc->cur_op != OP_SET) && (sc->cur_op != OP_SET_UNCHECKED))) tick(sc, OP_SET_UNCHECKED);
 	  if (is_pair(cadr(sc->code)))             /* has setter */
 	    switch (set_implicit(sc))
 	      {
@@ -96635,6 +96721,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET_WITH_LET_1: if (op_set_with_let_1(sc)) goto Top_No_Pop; goto Set_With_Let;
 	case OP_SET_WITH_LET_2: if (op_set_with_let_2(sc)) continue;
 	Set_With_Let:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_SET_WITH_LET_2)) tick(sc, OP_SET_WITH_LET_2);
 	  activate_with_let(sc, sc->value);  /* this activates sc->value, so the set! will happen in that environment */
 	  if (is_pair(cadr(sc->code)))
 	    switch (set_implicit(sc))  /* imp misc */
@@ -96790,6 +96877,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_COND_UNCHECKED: if (op_cond_unchecked(sc)) goto Eval;
 	case OP_COND1:          if (op_cond1(sc)) goto Top_No_Pop; /* else fall through */
 	Feed_To:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_COND1)) tick(sc, OP_FEED_TO_1);
 	  if (feed_to(sc)) goto Apply;
 	  goto Eval;
 	case OP_FEED_TO_1:       sc->code = sc->value; goto Apply;   /* sc->args saved in feed_to via push_stack */
@@ -96939,6 +97027,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_LET_TEMP_INIT1:
 	  op_let_temp_init1_1(sc);
 	Let_Temp_Init1:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_LET_TEMP_INIT1)) tick(sc, OP_LET_TEMP_INIT1);
 	  if (op_let_temp_init1(sc)) goto Eval;
 	case OP_LET_TEMP_INIT2:
 	  switch (op_let_temp_init2(sc)) /* let misc obj */
@@ -96995,7 +97084,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  if (check_case(sc)) goto Eval; else goto G_G;  /* selector is a symbol or constant, stupid "else" to shut up the compiler */
 
 	case OP_CASE_A_G_G: sc->value = fx_call(sc, cdr(sc->code));
-	G_G: case OP_CASE_G_G: if (op_case_g_g(sc)) goto Top_No_Pop; goto Feed_To;
+	G_G: 
+	  if ((WITH_TICKS) && (sc->cur_op != OP_CASE_A_G_G)) tick(sc, OP_CASE_G_G);
+	case OP_CASE_G_G: if (op_case_g_g(sc)) goto Top_No_Pop; goto Feed_To;
 	case OP_CASE_A_E_S: sc->value = fx_call(sc, cdr(sc->code));
 	case OP_CASE_E_S:   op_case_e_s(sc); goto Eval;
 #if !WITH_GMP
@@ -97074,6 +97165,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->args = cons(sc, sc->value, sc->args);
 
 	Read_Next:
+	  if ((WITH_TICKS) && (sc->cur_op != OP_READ_LIST)) tick(sc, OP_READ_NEXT);
 	case OP_READ_NEXT:       /* this is 75% of the token calls, so expanding it saves lots of time */
 	  {
 	    int32_t c;
@@ -97081,6 +97173,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    c = port_read_white_space(port)(sc, port);
 
 	  Read_C:
+	    if ((WITH_TICKS) && (sc->cur_op != OP_READ_NEXT)) tick(sc, OP_READ_NEXT);
 	    switch (c)
 	      {
 	      case '(':
@@ -101677,6 +101770,9 @@ s7_scheme *s7_init(void)
       init_catchers();
       init_starlet_immutable_field();
       init_leven();
+#if WITH_TICKS
+      init_ops();
+#endif
       already_inited = true;
     }
 #if S7_DEBUGGING
@@ -102198,7 +102294,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 913) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 915) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (POINTER_32) fprintf(stderr, "pointer 32!?\n");
@@ -102615,7 +102711,7 @@ int main(int argc, char **argv)
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4478
+ * tlet        11.0   6974   5980   4470   4478    4449 [thunk_c]
  * tfft               7729   4476   4538   4576
  * tshoot             5447   5055   4833   4836
  * tstar              7121   5565   5237   5260
