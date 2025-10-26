@@ -56357,7 +56357,9 @@ static gc_list_t *call_c_object_frees(s7_scheme *sc)
   return(gp); /* for s7_free */
 }
 
-#define WITH_TICKS 0 /* S7_DEBUGGING */
+#ifndef WITH_TICKS
+  #define WITH_TICKS 0 /* S7_DEBUGGING */
+#endif
 #if WITH_TICKS
 static void report_ops();
 #endif
@@ -89061,7 +89063,7 @@ static bool op_thunk_c(s7_scheme *sc)
     {
       if (optimize_op(car(body)) != OP_CONSTANT) fprintf(stderr, "cons: %s\n", display(body));
       if (is_pair(car(body))) sc->value = cadar(body); else sc->value = car(body);
-      return(false);
+      return(false); /* goto start (continue) */
     }
 #else
   if (optimize_op(car(body)) == OP_CONSTANT) /* does not include quoted cases */
@@ -89073,7 +89075,7 @@ static bool op_thunk_c(s7_scheme *sc)
   /* if (optimize_op(car(body)) == OP_CONSTANT) fprintf(stderr, "not cons: %s\n", display(body)); */
   set_curlet(sc, inline_make_let(sc, closure_let(func)));
   sc->code = car(body);
-  return(true);
+  return(true); /* goto Eval */
 }
 
 static void op_safe_thunk(s7_scheme *sc)             /* no let needed, sc->code: (fc) */
@@ -102694,12 +102696,12 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
  * s7test             1831   1829   1849   1921
- * dup                3788   2239   2012   2003
+ * dup                3788   2239   2012   2014
  * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2358
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2634
+ * tmat               3042   2578   2522   2627
  * tload                     2404   2506   2703
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
@@ -102711,12 +102713,12 @@ int main(int argc, char **argv)
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4478    4449 [thunk_c]
+ * tlet        11.0   6974   5980   4470   4449 [thunk_c]
  * tfft               7729   4476   4538   4576
  * tshoot             5447   5055   4833   4836
  * tstar              7121   5565   5237   5260
  * tnum               6013   5396   5402   5394
- * concordance 10.0   6095   5165   5345   5422
+ * concordance 10.0   6095   5165   5345   5436
  * tlist       9219   7546   6240   5770   5793
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
@@ -102725,22 +102727,23 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tgc                10.4   7579   7619   7659
- * tclo               8025   8809   7627   7657
+ * tclo               8025   8809   7627   7660
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9192
+ * thash              11.7   9479   9283   9202 [g_substring_uncopied]
  * cb          12.9   11.0   9564   9657   9662
  * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.5  12.6 [malloc?]
+ * tgen               11.4   12.1   12.4   12.6 [malloc?]
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   37.4  38.3
- * sg                        55.8   55.3   55.4  56.3
- * tbig              175.8  148.1  145.5  145.2
+ * calls              37.5   37.5   37.1   38.3
+ * sg                        55.8   55.3   56.3
+ * tbig              175.8  148.1  145.5  145.3
  * ----------------------------------------------
  *
  * s7test for fx_tc cases (tmp)
+ * (cons s (cons s ...)) as op? [cb], apply->apply-lambda, n-size begin?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
