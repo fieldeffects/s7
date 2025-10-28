@@ -60,8 +60,8 @@
  *   *_1 are ancillary functions, big_* refer to gmp, *_nr means no return, Inline means always-inline.
  *   In variables, i, j, and k are ints, p is a pair (usually), e is a let (environment), x and y are numbers (usually), o is opt_info*.
  *   Variable and function names use lower case, as do macros that take parameters.  Named constants (via enum or macros) and labels are
- *   in some facsimile of camel-case, as are macro parameters.  Compile-time switches, op names, and basic types are in upper case (so they
- *   stand out in the code).
+ *   in some facsimile of camel-case, as are macro parameters and the type-check macros.  Compile-time switches, op names, and basic types
+ *   are in upper case (so they stand out in the code).
  *
  * ---------------- compile time switches ----------------
  */
@@ -56357,13 +56357,6 @@ static gc_list_t *call_c_object_frees(s7_scheme *sc)
   return(gp); /* for s7_free */
 }
 
-#ifndef WITH_TICKS
-  #define WITH_TICKS 0 /* S7_DEBUGGING */
-#endif
-#if WITH_TICKS
-static void report_ops();
-#endif
-
 static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 {
   #define H_exit "(exit obj cobj) exits s7. 'obj', the value passed to libc's exit, can be an integer or #t=success (0) or #f=fail (1). \
@@ -56375,10 +56368,6 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
    *   and that it allows atexit functions to be called, so we need to use libc's exit, not _exit --
    *   there's an example C program at the end of s7test.scm.
    */
-#if WITH_TICKS
-  report_ops();
-#endif
-
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (stack_op(sc->stack, op_loc) == OP_DYNAMIC_WIND)
       {
@@ -92918,7 +92907,7 @@ static void op_safe_c_3p(s7_scheme *sc)
 
 static void op_safe_c_3p_1(s7_scheme *sc)
 {
-  sc->args = sc->value;                      /* possibly fx/gx? and below */
+  sc->args = sc->value; /* possibly fx/gx? and below */
   push_stack_direct(sc, OP_SAFE_C_3P_2);
   sc->code = caddr(sc->code);
 }
@@ -93037,7 +93026,7 @@ static bool op_any_c_np_mv(s7_scheme *sc)
     return(true); /* goto Eval */
   sc->args = proper_list_reverse_in_place(sc, sc->args);
   sc->code = c_function_base(opt1_cfunc(pop_op_stack(sc)));
-  return(false); /* goto Apply */
+  return(false);  /* goto Apply */
 }
 
 static void op_any_closure_np(s7_scheme *sc)
@@ -95466,35 +95455,6 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 		       cons(sc, sc->code, sc->args)));
 }
 
-#if WITH_TICKS
-static int32_t ops[1000][1000];
-static void init_ops() {for (int32_t i = 0; i < 1000; i++) for (int32_t j = 0; j < 1000; j++) ops[i][j] = 0;}
-static opcode_t last_op = 0;
-#define tick(Sc, Op) {ops[(int32_t)last_op][(int32_t)Op]++; last_op = Op;}
-static void report_ops()
-{
-  int32_t ops_reported = 0;
-  while (true)
-    {
-      int32_t mx = 0, loc_i = -1, loc_j = -1;
-      for (int32_t i = 0; i < 1000; i++)
-	for (int32_t j = 0; j < 1000; j++)
-	  if (ops[i][j] > mx)
-	    {
-	      mx = ops[i][j];
-	      loc_i = i;
-	      loc_j = j;
-	    }
-      if (mx < 100) break;
-      fprintf(stderr, "%d: %s -> %s\n", ops[loc_i][loc_j], op_names[loc_i], op_names[loc_j]);
-      ops[loc_i][loc_j] = 0;
-      ops_reported++;
-      if (ops_reported > 100) break;
-    }
-}
-#else
-#define tick(Sc, Op) {}
-#endif
 
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
@@ -95522,7 +95482,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
     Top_No_Pop:
-      tick(sc, sc->cur_op);
       if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
 					    Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
 
@@ -96306,7 +96265,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_SET2: /* <ind> = sc->value is a normal value */
 	  push_stack(sc, OP_EVAL_SET2_NO_MV, list_1(sc, sc->value), sc->code); /* sc->value = ind */
 	Eval_Set2:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_SET2)) tick(sc, OP_EVAL_SET2);
 	  sc->code = sc->args; /* value */
 	  sc->cur_op = optimize_op(sc->code);
 	  goto Top_No_Pop;
@@ -96320,7 +96278,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_SET3: /* <ind> = sc->value is a normal value */
 	  sc->args = (is_null(sc->args)) ? list_1(sc, sc->value) : pair_append(sc, sc->args, list_1(sc, sc->value)); /* not in_place here */
 	Eval_Set3:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_SET3)) tick(sc, OP_EVAL_SET3);
 	  op_eval_set3(sc);
 	  goto Top_No_Pop;
 
@@ -96331,7 +96288,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_ARGS5: op_eval_args5(sc); goto Apply;
 
 	Eval_Args_Top:
-	  tick(sc, OP_EVAL_ARGS);
 	case OP_EVAL_ARGS:
 	  if (dont_eval_args(sc->value))
 	    {
@@ -96350,7 +96306,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->args = sc->nil;
 
 	Eval_Args:	          /* first time, value = op, args = nil, code is args */
-	  if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_ARGS)) tick(sc, OP_EVAL_ARGS);
 	  if (is_pair(sc->code))  /* evaluate current arg -- must check for pair here, not sc->nil (improper list as args) */
 	    {
 	      if ((sc->safety > No_Safety) && (!is_safety_checked(sc->code)))
@@ -96360,7 +96315,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  set_safety_checked(sc->code);
 		}
 	    Eval_Args_Pair:
-	      if ((WITH_TICKS) && (sc->cur_op != OP_EVAL_ARGS)) tick(sc, OP_EVAL_ARGS);
 	      if (is_pair(car(sc->code)))
 		{
 		  eval_args_pair_car(sc);
@@ -96401,7 +96355,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	   *   and the function-local overhead currently otherwise 0 if inlined.
 	   */
 	Apply:
-	  tick(sc, OP_APPLY);
 	case OP_APPLY:
 	  if (SHOW_EVAL_OPS) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__,
 						Bold_Text, Unbold_Text, display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
@@ -96437,7 +96390,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  /* goto Eval_Args_Top if the "macro" has changed typed in midstream -- normally we fall through */
 
 	Apply_Lambda:
-	  tick(sc, OP_APPLY_LAMBDA);
 	case OP_APPLY_LAMBDA:
 	  inline_apply_lambda(sc);
 	  goto Begin;
@@ -96490,7 +96442,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 
 	Safe_Dotimes:         /* check_do */
-	  tick(sc, OP_SAFE_DOTIMES);
 	case OP_SAFE_DOTIMES: /* gen form */
 	  switch (op_safe_dotimes(sc))
 	    {
@@ -96502,7 +96453,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    }
 
 	Safe_Do:             /* from check_do */
-	  tick(sc, OP_SAFE_DO);
 	case OP_SAFE_DO:
 	  switch (op_safe_do(sc)) /* mat */
 	    {
@@ -96514,7 +96464,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    }
 
 	Dotimes_P:           /* from check_do */
-	  tick(sc, OP_DOTIMES_P);
 	case OP_DOTIMES_P:
 	  switch (op_dotimes_p(sc))
 	    {
@@ -96524,7 +96473,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    }
 
 	Dox:                  /* from check_do */
-	  tick(sc, OP_DOX);
 	case OP_DOX:
 	  switch (op_dox(sc)) /* lg fft exit */
 	    {
@@ -96535,7 +96483,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  }
 
 	Do_No_Body:
-	  tick(sc, OP_DO_NO_BODY_NA_VARS);
 	case OP_DO_NO_BODY_NA_VARS:        op_do_no_body_na_vars(sc); goto Eval;
 	case OP_DO_NO_BODY_NA_VARS_STEP:   if (op_do_no_body_na_vars_step(sc)) goto Do_End_Clauses; goto Eval;
 	case OP_DO_NO_BODY_NA_VARS_STEP_1: if (op_do_no_body_na_vars_step_1(sc)) goto Do_End_Clauses; goto Eval;
@@ -96575,11 +96522,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_DO_UNCHECKED:
 	  op_do_unchecked(sc);
 	Do_Unchecked:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_DO_UNCHECKED)) tick(sc, OP_DO_UNCHECKED);
 	  if (do_unchecked(sc)) goto Eval;
 
 	Do_End:
-	  tick(sc, OP_DO_END);
 	case OP_DO_END:
 	  if (op_do_end(sc)) goto Eval;
 
@@ -96707,7 +96652,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET: check_set(sc);
 	case OP_SET_UNCHECKED:
 	Set_Unchecked:
-	  if ((WITH_TICKS) && ((sc->cur_op != OP_SET) && (sc->cur_op != OP_SET_UNCHECKED))) tick(sc, OP_SET_UNCHECKED);
 	  if (is_pair(cadr(sc->code)))             /* has setter */
 	    switch (set_implicit(sc))
 	      {
@@ -96723,7 +96667,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET_WITH_LET_1: if (op_set_with_let_1(sc)) goto Top_No_Pop; goto Set_With_Let;
 	case OP_SET_WITH_LET_2: if (op_set_with_let_2(sc)) continue;
 	Set_With_Let:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_SET_WITH_LET_2)) tick(sc, OP_SET_WITH_LET_2);
 	  activate_with_let(sc, sc->value);  /* this activates sc->value, so the set! will happen in that environment */
 	  if (is_pair(cadr(sc->code)))
 	    switch (set_implicit(sc))  /* imp misc */
@@ -96879,7 +96822,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_COND_UNCHECKED: if (op_cond_unchecked(sc)) goto Eval;
 	case OP_COND1:          if (op_cond1(sc)) goto Top_No_Pop; /* else fall through */
 	Feed_To:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_COND1)) tick(sc, OP_FEED_TO_1);
 	  if (feed_to(sc)) goto Apply;
 	  goto Eval;
 	case OP_FEED_TO_1:       sc->code = sc->value; goto Apply;   /* sc->args saved in feed_to via push_stack */
@@ -97029,7 +96971,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_LET_TEMP_INIT1:
 	  op_let_temp_init1_1(sc);
 	Let_Temp_Init1:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_LET_TEMP_INIT1)) tick(sc, OP_LET_TEMP_INIT1);
 	  if (op_let_temp_init1(sc)) goto Eval;
 	case OP_LET_TEMP_INIT2:
 	  switch (op_let_temp_init2(sc)) /* let misc obj */
@@ -97086,9 +97027,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  if (check_case(sc)) goto Eval; else goto G_G;  /* selector is a symbol or constant, stupid "else" to shut up the compiler */
 
 	case OP_CASE_A_G_G: sc->value = fx_call(sc, cdr(sc->code));
-	G_G: 
-	  if ((WITH_TICKS) && (sc->cur_op != OP_CASE_A_G_G)) tick(sc, OP_CASE_G_G);
-	case OP_CASE_G_G: if (op_case_g_g(sc)) goto Top_No_Pop; goto Feed_To;
+	G_G: case OP_CASE_G_G: if (op_case_g_g(sc)) goto Top_No_Pop; goto Feed_To;
 	case OP_CASE_A_E_S: sc->value = fx_call(sc, cdr(sc->code));
 	case OP_CASE_E_S:   op_case_e_s(sc); goto Eval;
 #if !WITH_GMP
@@ -97167,7 +97106,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->args = cons(sc, sc->value, sc->args);
 
 	Read_Next:
-	  if ((WITH_TICKS) && (sc->cur_op != OP_READ_LIST)) tick(sc, OP_READ_NEXT);
 	case OP_READ_NEXT:       /* this is 75% of the token calls, so expanding it saves lots of time */
 	  {
 	    int32_t c;
@@ -97175,7 +97113,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	    c = port_read_white_space(port)(sc, port);
 
 	  Read_C:
-	    if ((WITH_TICKS) && (sc->cur_op != OP_READ_NEXT)) tick(sc, OP_READ_NEXT);
 	    switch (c)
 	      {
 	      case '(':
@@ -101772,9 +101709,6 @@ s7_scheme *s7_init(void)
       init_catchers();
       init_starlet_immutable_field();
       init_leven();
-#if WITH_TICKS
-      init_ops();
-#endif
       already_inited = true;
     }
 #if S7_DEBUGGING
@@ -102741,9 +102675,6 @@ int main(int argc, char **argv)
  * sg                        55.8   55.3   56.3
  * tbig              175.8  148.1  145.5  145.3
  * ----------------------------------------------
- *
- * s7test for fx_tc cases (tmp)
- * (cons s (cons s ...)) as op? [cb], apply->apply-lambda, n-size begin?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
