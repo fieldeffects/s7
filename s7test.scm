@@ -54769,22 +54769,47 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 #|
 ;; can't decide about this
-(let ((lst (cons 1 (immutable! (cons 2 (immutable! (cons 3 ())))))))
+(let ((lst (cons 1 (immutable! (cons 2 (immutable! (cons 3 ()))))))) ; if outer cons is also immutable, all are ok
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (list-set! lst 1 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "list-set! ~S~%" lst))
+    (format *stderr* "list-set! ~S~%" lst)) ; (1 32 3)
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (fill! lst 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "fill! ~S~%" lst))
+    (format *stderr* "fill! ~S~%" lst))     ; (32 32 32)
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (reverse! lst)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "reverse! ~S~%" lst))  ; ok
-  (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set! (lst 1) 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "set! ~S~%" lst))
+  (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set! (lst 1) 3)) (lambda args 'error))) (define (h) (f)) (h))))
+    (format *stderr* "set! ~S~%" lst))      ; (32 3 32) -- same as list-set!
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (sort! lst >)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "sort! ~S~%" lst))
+    (format *stderr* "sort! ~S~%" lst))     ; ok
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set-car! (cdr lst) 32)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "set-car! ~S~%" lst))  ; ok
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set-cdr! (cdr lst) 32)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "set-cdr! ~S~%" lst))) ; ok
 |#
+
+;;; similar:
+;(let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 3) L) ; "can't list-set! (1 2) (it is immutable)" but it isn't??
+;   but then (let ((L (immutable! (list 1 2)))) (set! (L 1) 3) L) ; should be an error when cons case should not??
+;(let ((V (vector (immutable! (complex 1 1)) 2))) (set! (V 0) 32)) ; #(32 2)
+;(let ((V (immutable! (vector "asdf")))) (set! ((V 0) 0) #\g) V)    ; #("gsdf")
+;   (let ((V (immutable! (vector "asdf")))) (set! V 32) V)          ; 32! -- to protect V as vector, (let ((V (vector "asdf"))) (immutable! 'V) ...)
+; what does immutable! mean with a random-state object?
+;   (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS) with or without immutable! prints 
+;   #<random-state 1234 1675393560>\n#<random-state 4038167610 612>
+;   is it a contradiction or should it just return the same number every time?
+; similarly an immutable iterator? or input/output port (should port-position/contents be restored or the port copied etc)?
+;   (let ((RS1 #f) (RS (random-state 1234))) (random 3 RS) (let-temporarily ((RS1 RS)) (random 4 RS1)) (random 3 RS)) -- does this restore RS?
+;   similarly iterators and ports, and any sequence
+; (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
+;   but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2)
+; (let ((V1 #f) (V (vector 1))) (immutable! V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) ; "can't vector-set! #(1) (it is immutable)"
+;   but (let ((V1 #f) (V (vector 1))) (immutable! 'V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) ; #(32) -- this looks incorrect
+; also append loses immutable -- maybe not a bug: (let ((S (append "a" (immutable! "sd") "f"))) (set! (S 1) #\b) S) ; "abdf"
+; (set! S (immutable! "asdf")) (immutable? S) -> #t, but if inner is immutable as above, we get #f
+;
+; (set! when if) screws up the repl... should it be entirely #_ or (with-let (unlet)...)?
+
+(test (let ((CP (immutable! (c-pointer 0)))) (set! (c-pointer-info CP) "hiho") CP) 'error) ; "c-pointer-info (a c-function) does not have a setter"
+(test (let ((C (immutable! (complex 1 1)))) (set! (imag-part C) 0) C) 'error)              ; "imag-part (a c-function) does not have a setter"
 
 (let-temporarily (((*s7* 'safety) 2))
   (test (immutable? (eval (with-input-from-string "'(1 2)" read))) #t))
@@ -54818,16 +54843,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 	(define (f) (set! (cdr lst) 3))
 	(define (h) (f)) (h))
       'error)
-#|
-;;; it's possible to clobber the built-in error cases:
-(let ()
-  (copy (catch #t 1 (lambda (type info) info)) (catch #t 1 cons))
-  (catch #t 1 (lambda (type info) (apply format #f info))))
-|#
 
-;;; does this make sense?:
-(test (let ((x 1)) (immutable! 'x) (let ((x x)) (set! x 2))) 2)
-(test (let () (define-constant x 1) (let ((x x)) (set! x 2))) 'error)
+(test (copy (catch #t 1 (lambda (type info) info)) (catch #t 1 cons)) 'error)
+
+(test (let ((x 1)) (immutable! 'x) (let ((x x)) (set! x 2))) 2)       ; 2 from inner mutable 'x
+(test (let () (define-constant x 1) (let ((x x)) (set! x 2))) 'error) ; constant is more restrictive
 
 (let ()
 

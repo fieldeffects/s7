@@ -39573,6 +39573,7 @@ static s7_pointer g_list_set_1(s7_scheme *sc, s7_pointer lst, s7_pointer args, i
 	out_of_range_error_nr(sc, sc->list_set_symbol, wrap_integer(sc, arg_num), ind, it_is_too_large_string);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, a_proper_list_string);
     }
+  /* PERHAPS: check that pair is mutable?? also all cases below */
   if (is_null(cddr(args)))
     set_car(p, cadr(args));
   else
@@ -52662,7 +52663,7 @@ static s7_pointer pair_fill(s7_scheme *sc, s7_pointer args) /* args=(list tree-t
       s7_pointer p;
       if (end < len) len = end;
       for (i = 0, p = obj; i < start; p = cdr(p), i++);
-      for (; i < len; p = cdr(p), i++) set_car(p, val);
+      for (; i < len; p = cdr(p), i++) set_car(p, val); /* PERHAPS: check is pair is mutable? */
       return(val);
     }
   i = 0;
@@ -78150,22 +78151,21 @@ static bool check_tc_case(s7_scheme *sc, s7_pointer name, s7_pointer arg_names, 
   /* pars == 1|2|3, opt1_any(clause) = key, has_tc(arg) = is tc call, opt2_any(clause) = result: has_tc(la arg) has_fx(val) or ((...)...) */
   /*   it might be useful to add int keys and no-else-clause */
   s7_pointer clauses;
-  s7_int len;
+  s7_int num_clauses;
   const s7_int pars = proper_list_length(arg_names);
   bool got_else = false, results_fxable = true;
-  for (clauses = cddr(body), len = 0; is_pair(clauses); clauses = cdr(clauses), len++)
+  for (clauses = cddr(body), num_clauses = 0; is_pair(clauses); clauses = cdr(clauses), num_clauses++)
     {
       s7_pointer clause = car(clauses), result;
-      if (is_proper_list_1(sc, car(clause))) /* one key */
+      if (is_proper_list_1(sc, car(clause)))   /* one key */
 	{
-	  if (!is_simple(caar(clause)))             /* || (is_t_integer(caar(clause))))) need eqv here for ints */
+	  if (!is_simple(caar(clause)))        /* or maybe (is_t_integer(caar(clause))))) need eqv here for ints */
 	    return(false);
 	  set_opt1_any(clauses, caar(clause)); /* save clause key as opt1_any */
 	}
       else
 	{
-	  if ((car(clause) != sc->else_symbol) ||
-	      (!is_null(cdr(clauses))))
+	  if ((car(clause) != sc->else_symbol) || (!is_null(cdr(clauses))))
 	    return(false);
 	  got_else = true;
 	}
@@ -78178,7 +78178,7 @@ static bool check_tc_case(s7_scheme *sc, s7_pointer name, s7_pointer arg_names, 
 	  if (is_fxable(sc, car(result)))
 	    {
 	      fx_annotate_arg(sc, result, arg_names);
-	      set_opt2_any(clauses, result); /* fx'd result expr is opt2_any */
+	      set_opt2_any(clauses, result);   /* fx'd result expr is opt2_any */
 	    }
 	  else
 	    {
@@ -78207,7 +78207,7 @@ static bool check_tc_case(s7_scheme *sc, s7_pointer name, s7_pointer arg_names, 
   if ((!got_else) || (!is_null(clauses)))
     return(false);
   set_optimize_op(body, (pars == 1) ? OP_TC_CASE_LA : ((pars == 2) ? OP_TC_CASE_L2A : OP_TC_CASE_L3A));
-  set_opt3_arglen(cdr(body), len);
+  set_opt3_arglen(cdr(body), num_clauses);
   fx_annotate_arg(sc, cdr(body), arg_names);
   fx_tree(sc, cdr(body), car(arg_names), (pars == 1) ? NULL : cadr(arg_names), (pars <= 2) ? NULL : caddr(arg_names), false); /* check_tc limits pars to <= 3 */
   if (results_fxable) set_optimized(body);
@@ -78911,7 +78911,7 @@ static bool check_tc(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer ar
       (car(body) == sc->case_symbol) &&
       (is_pair(cdr(body))) &&
       (is_fxable(sc, cadr(body))))
-    return(check_tc_case(sc, name, args, body));
+    return(check_tc_case(sc, name, args, body)); /* only call */
 
   /* when */
   if ((pars >= 1) && (pars <= 3) &&
@@ -89983,19 +89983,19 @@ static void tick_tc(s7_scheme *sc, int32_t op)
 #endif
 
 /* op_tc_case */
-static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int vars)
+static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int pars)
 {
   /* opt1_any(clause) = key, has_tc(arg) = is tc call, opt2_any(clause) = result: has_tc(la arg) has_fx(val) or ((...)...) */
   #define case_clause_key(p) opt1_any(p)
   #define case_clause_result(p) opt2_any(p)
   const s7_pointer clauses = cddr(code), la_slot = let_slots(sc->curlet), selp = cdr(code);
   s7_pointer endp;
-  const s7_pointer l2a_slot = (vars == 1) ? NULL : next_slot(la_slot);
-  const s7_pointer l3a_slot = (vars <= 2) ? NULL : next_slot(l2a_slot);
-  const s7_int len = opt3_arglen(cdr(code));
-  tick_tc(sc, (vars == 1) ? OP_TC_CASE_LA : ((vars == 2) ? OP_TC_CASE_L2A : OP_TC_CASE_L3A));
+  const s7_pointer l2a_slot = (pars == 1) ? NULL : next_slot(la_slot);
+  const s7_pointer l3a_slot = (pars <= 2) ? NULL : next_slot(l2a_slot);
+  const s7_int num_clauses = opt3_arglen(cdr(code));
+  tick_tc(sc, (pars == 1) ? OP_TC_CASE_LA : ((pars == 2) ? OP_TC_CASE_L2A : OP_TC_CASE_L3A));
 
-  if (len == 3)
+  if (num_clauses == 3)
     {
       while (true)
 	{
@@ -90010,9 +90010,11 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int vars)
 	  if (has_tc(endp))
 	    {
 	      slot_set_value(la_slot, fx_call(sc, cdr(endp)));
-	      if (vars > 1) slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
-	      if (vars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
-	    }
+	      if (pars > 1)
+		{
+		  slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
+		  if (pars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
+		}}
 	  else break;
 	}}
   else
@@ -90027,9 +90029,11 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int vars)
 	if (has_tc(endp))
 	  {
 	    slot_set_value(la_slot, fx_call(sc, cdr(endp)));
-	    if (vars > 1) slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
-	    if (vars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
-	  }
+	    if (pars > 1)
+	      {
+		slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
+		if (pars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
+	      }}
 	else break;
       }
   if (has_fx(endp))
@@ -102675,6 +102679,9 @@ int main(int argc, char **argv)
  * sg                        55.8   55.3   56.3
  * tbig              175.8  148.1  145.5  145.3
  * ----------------------------------------------
+ *
+ * see immutable! troubles, s7test 54789, also repl+(set! when if) etc -- need all repl to be unlet-relative?
+ * see t718 troubles
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
