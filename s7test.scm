@@ -4550,8 +4550,6 @@ void block_init(s7_scheme *sc)
 ;(test (boolean? else) #f) ; this could also be an error -> unbound variable, like (symbol? else)
 
 
-
-
 ;;; --------------------------------------------------------------------------------
 ;;; not
 
@@ -54786,25 +54784,30 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     (format *stderr* "set-cdr! ~S~%" lst))) ; ok
 |#
 
+; some things ignore immutable! and raise a warning if safety>0:
+;    (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS)
+;    (call-with-input-string "123" (lambda (p) (immutable! p) (read p)))
+;    (let ((I (make-iterator (hash-table 'a 1 'b 2)))) (immutable! I) (I))
+
+(test (let ((V1 #f) (V (vector 1))) (immutable! V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) 'error) ; "can't vector-set! #(1) (it is immutable)"
+(test (let ((V1 #f) (V (vector 1))) (immutable! 'V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) #(32)) ; V's binding is immutable here
+
 ;;; similar:
-;(let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 3) L) ; "can't list-set! (1 2) (it is immutable)" but it isn't??
+;(let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 3) L) ; "can't list-set! (1 2) (it is immutable)" but it isn't?? and where is the quote? [immutable_error_string]
 ;   but then (let ((L (immutable! (list 1 2)))) (set! (L 1) 3) L) ; should be an error when cons case should not??
 ;(let ((V (vector (immutable! (complex 1 1)) 2))) (set! (V 0) 32)) ; #(32 2)
 ;(let ((V (immutable! (vector "asdf")))) (set! ((V 0) 0) #\g) V)    ; #("gsdf")
 ;   (let ((V (immutable! (vector "asdf")))) (set! V 32) V)          ; 32! -- to protect V as vector, (let ((V (vector "asdf"))) (immutable! 'V) ...)
-; what does immutable! mean with a random-state object?
-;   (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS) with or without immutable! prints 
-;   #<random-state 1234 1675393560>\n#<random-state 4038167610 612>
-;   is it a contradiction or should it just return the same number every time?
-; similarly an immutable iterator? or input/output port (should port-position/contents be restored or the port copied etc)?
-;   (let ((RS1 #f) (RS (random-state 1234))) (random 3 RS) (let-temporarily ((RS1 RS)) (random 4 RS1)) (random 3 RS)) -- does this restore RS?
-;   similarly iterators and ports, and any sequence
-; (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
-;   but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2)
-; (let ((V1 #f) (V (vector 1))) (immutable! V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) ; "can't vector-set! #(1) (it is immutable)"
-;   but (let ((V1 #f) (V (vector 1))) (immutable! 'V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) ; #(32) -- this looks incorrect
+;
 ; also append loses immutable -- maybe not a bug: (let ((S (append "a" (immutable! "sd") "f"))) (set! (S 1) #\b) S) ; "abdf"
 ; (set! S (immutable! "asdf")) (immutable? S) -> #t, but if inner is immutable as above, we get #f
+; (let ((S (append (immutable! "asdf")))) (set! (S 1) #\b) S) -> "can't string-set! "asdf" (it is immutable)" [string-set! from set_implicit_string]
+;
+; let-temporarily:
+;   (let ((RS1 #f) (RS (random-state 1234))) (random 3 RS) (let-temporarily ((RS1 RS)) (random 4 RS1)) (random 3 RS)) -- does this restore RS?
+;     similarly iterators and ports, and any sequence
+;   (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
+;     but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2) -- should it be #(1)??
 ;
 ; (set! when if) screws up the repl... should it be entirely #_ or (with-let (unlet)...)?
 

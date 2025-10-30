@@ -1860,7 +1860,7 @@ static s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_b
 static bool t_number_p[Num_Types], t_small_real_p[Num_Types], t_rational_p[Num_Types], t_real_p[Num_Types], t_big_number_p[Num_Types];
 static bool t_simple_p[Num_Types], t_structure_p[Num_Types], t_immutable_p[Num_Types];
 static bool t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_let[Num_Types];
-static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types];
+static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types], t_ignores_immutable_p[Num_Types];
 static bool t_procedure_p[Num_Types], t_applicable_p[Num_Types], t_macro_setter_p[Num_Types];
 #if S7_DEBUGGING
 static bool t_ext_p[Num_Types], t_exs_p[Num_Types];    /* make sure internal types don't leak out */
@@ -1886,6 +1886,7 @@ static void init_types(void)
       t_small_real_p[i] = false;
       t_structure_p[i] = false;
       t_vector_p[i] = false;
+      t_ignores_immutable_p[i] = false;
 #if S7_DEBUGGING
       t_ext_p[i] = false;
       t_exs_p[i] = false;
@@ -1982,6 +1983,14 @@ static void init_types(void)
 			       T_C_MACRO, T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_INPUT_PORT, T_OUTPUT_PORT};
     for (int32_t i = 0; i < 12; i++) t_simple_p[simps[i]] = true;
   }
+
+  t_ignores_immutable_p[T_RANDOM_STATE] = true;
+  t_ignores_immutable_p[T_ITERATOR] = true;
+  t_ignores_immutable_p[T_CLOSURE] = true;  /* TODO: is this true? what about macros? */
+  t_ignores_immutable_p[T_CLOSURE_STAR] = true;
+  t_ignores_immutable_p[T_INPUT_PORT] = true;
+  t_ignores_immutable_p[T_OUTPUT_PORT] = true;
+
 #if S7_DEBUGGING
   t_ext_p[T_UNUSED] = true;
   t_ext_p[T_SLOT] = true;
@@ -2464,6 +2473,7 @@ static void init_types(void)
 #define is_immutable_string(p)         has_mid_type_bit(T_Str(p), T_Mid_Immutable)
 #define is_immutable_hash_table(p)     has_mid_type_bit(T_Hsh(p), T_Mid_Immutable)
 #define is_immutable_let(p)            has_mid_type_bit(T_Let(p), T_Mid_Immutable)
+#define ignores_immutable(p)           t_ignores_immutable_p[type(p)]
 /* T_Immutable is compatible with T_Mutable -- the latter is an internal bit for locally mutable numbers */
 
 #define T_Full_Allow_Other_Keys        (1 << (16 + 9))
@@ -6865,6 +6875,13 @@ s7_pointer s7_set_immutable(s7_scheme *sc, s7_pointer obj)
   s7_pointer s7_immutable(s7_pointer obj) {return(s7_set_immutable(cur_sc, obj));}
 #endif
 
+#if WITH_GCC
+static __attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
+#else
+static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
+#endif
+#define s7_Warn_Bufsize 256
+
 static s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len);
 
 static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
@@ -6908,6 +6925,8 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
       set_immutable(new_str);
       return(new_str);
     }
+  if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
+    s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article)); /* PERHAPS: include #f () et al? */
   set_immutable(obj);
   return(obj);
 }
@@ -7877,13 +7896,6 @@ static void unmark_semipermanent_objects(s7_scheme *sc)
   #include <time.h>
   #include <sys/time.h>
 #endif
-
-#if WITH_GCC
-static __attribute__ ((format (printf, 3, 4))) void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
-#else
-static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
-#endif
-#define s7_Warn_Bufsize 256
 
 #if S7_DEBUGGING
 static s7_int gc(s7_scheme *sc, const char *func, int32_t line)
@@ -11985,7 +11997,7 @@ static bool tree_is_cyclic(s7_scheme *sc, s7_pointer tree)
   for (int32_t i = 0; i < sc->tree_pointers_top; i++)
     tree_clear_collected(sc->tree_pointers[i]);
   sc->tree_pointers_top = 0;
-  return(result);
+  return(result); /* this means Tree_Has_Pairs -> true? */
 }
 
 static s7_pointer g_tree_is_cyclic(s7_scheme *sc, s7_pointer args)
@@ -85243,6 +85255,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
 	  {
 	    /* in some context (from t725 with (*s7* 'safety) set to 1)
 	     *   (do ((i 0 (+ i 1))) ((= i 1)) (with-immutable (i) (values (copy (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp)) '((1) (vector 1))))))
+	     *   (do ((i 0 (+ i 1))) ((= i 1)) (with-immutable (i) (values (set-car! '((quote #1=(1 . #1#))) (let ((cp (list 1))) (set-cdr! cp cp) (list 'quote cp))))))
 	     * can get into an infinite loop 6 calls deep in do_tree_has_definer.  So set safety to 2!  I don't think I promise to catch circular function bodies.
 	     */
 	    if (do_tree_has_definer(sc, pp))
@@ -85439,7 +85452,7 @@ static s7_pointer check_do(s7_scheme *sc)
       return(sc->nil);
     }
 
-  if ((sc->safety > No_Safety) && (tree_is_cyclic(sc, form)))
+  if ((sc->safety > No_Safety) && (tree_is_cyclic(sc, form))) /* Tree_Is_Cyclic or Tree_Has_Pairs */
     {
       if (DO_PRINT) fprintf(stderr, "%s[%d]: bad: cyclic for %s\n", __func__, __LINE__, display(form));
       return(form);
@@ -102680,8 +102693,9 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.3
  * ----------------------------------------------
  *
- * see immutable! troubles, s7test 54789, also repl+(set! when if) etc -- need all repl to be unlet-relative?
- * see t718 troubles
+ * see immutable! troubles, s7test 54789, also repl+(set! when if) etc -- need all repl to be unlet-relative? pcg random algorithm
+ *   also let-temporarily troubles 54800
+ * see t718 troubles: add set-car! and set-cdr! if quoted arg to tree_has_definer
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
