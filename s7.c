@@ -2918,7 +2918,8 @@ static void init_types(void)
 #endif
 
 #define is_pair(p)                     (type(p) == T_PAIR)
-#define is_mutable_pair(p)             ((is_pair(p)) && (!is_immutable(p))) /* same speed: ((full_type(p) & (Type_Mask | T_Immutable)) == T_PAIR) */
+#define is_mutable_pair(p)             ((is_pair(p)) && (!is_immutable(p)))
+   /* same speed: ((full_type(p) & (Type_Mask | T_Immutable)) == T_PAIR), list-set! set-car! set-cdr! */
 #define is_null(p)                     ((T_Exs(p)) == sc->nil)
 #define is_not_null(p)                 ((T_Exs(p)) != sc->nil)
 #define is_list(p)                     ((is_pair(p)) || (type(p) == T_NIL))
@@ -6883,6 +6884,7 @@ static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...);
 #define s7_Warn_Bufsize 256
 
 static s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int len);
+#define ORIG_LIST_SET 0 /* I think the new form is backwards compatible */
 
 static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 {
@@ -6914,8 +6916,12 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	set_immutable_slot(slot);
       return(obj);  /* symbol is not set immutable ? */
     }
-  if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable! 1 2), but this error could be better (find_let etc) */
-    wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
+  if (is_pair(cdr(args)))
+    {
+      if (!is_let(cadr(args))) /* (immutable! 1 2), but this error could be better (find_let etc) */
+	wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
+      else error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
+    }
   if ((is_string(obj)) && (is_wrapper(obj)))
     {
       /* can't set the wrapped (built-in) string immutable */
@@ -6927,7 +6933,21 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
     }
   if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
     s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article)); /* PERHAPS: include #f () et al? */
+
   set_immutable(obj);
+
+#if !ORIG_LIST_SET
+  if (is_pair(obj))
+    for (s7_pointer p = cdr(obj), slow = obj; (is_pair(p)) && (slow != p); p = cdr(p))
+      {
+	set_immutable(p);
+	if (is_pair(cdr(p)))
+	  {
+	    p = cdr(p);
+	    set_immutable(p);
+	    slow = cdr(slow);
+	  }}
+#endif
   return(obj);
 }
 
@@ -35025,21 +35045,21 @@ static void simple_list_readable_display(s7_scheme *sc, s7_pointer lst, s7_int t
   else
     {
       s7_pointer p;
-      s7_int immutable_ctr = 0;
+      bool saw_immutable = false;
       if (is_immutable_pair(lst))
 	{
 	  port_write_string(port)(sc, "immutable! (cons ", 17, port);
-	  immutable_ctr++;
+	  saw_immutable = true;
 	}
       else port_write_string(port)(sc, "cons ", 5, port);
       object_to_port_with_circle_check(sc, car(lst), port, p_Readable, ci);
 
       for (p = cdr(lst); is_pair(p); p = cdr(p))
 	{
-	  if (is_immutable_pair(p))
+	  if ((is_immutable_pair(p)) && (!saw_immutable))
 	    {
 	      port_write_string(port)(sc, " (immutable! (cons ", 19, port);
-	      immutable_ctr++;
+	      saw_immutable = true;
 	    }
 	  else port_write_string(port)(sc, " (cons ", 7, port);
 	  object_to_port_with_circle_check(sc, car(p), port, p_Readable, ci);
@@ -35053,7 +35073,7 @@ static void simple_list_readable_display(s7_scheme *sc, s7_pointer lst, s7_int t
 	}
       for (s7_int i = (true_len <= 0) ? 1 : 0; i < len; i++)
 	port_write_character(port)(sc, ')', port);
-      for (s7_int i = 0; i < immutable_ctr; i++)
+      if (saw_immutable)
 	port_write_character(port)(sc, ')', port);
     }
 }
@@ -35090,7 +35110,7 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
       /* true_len == 2 is important, otherwise (list 'quote 1 2) -> '1 2 which looks weird
        *   or (object->string (apply . `''1)) -> "'quote 1"
        * so (quote x) = 'x but (quote x y z) should be left alone (if evaluated, it's an error)
-       * :readable is tricky because the list might be something like (list 'quote (lambda () #f)) which needs to be evalable back to its original
+       * :readable is tricky because the list might be something like (list 'quote (lambda () #f)) which needs to be evaluable back to its original
        */
       if (car(lst) == sc->quote_symbol)
 	port_write_string(port)(sc, "(quote ", 7, port);
@@ -38886,7 +38906,7 @@ s7_pointer s7_cddddr(s7_pointer p) {return(cddddr(p));}
 s7_pointer s7_cdddar(s7_pointer p) {return(cdddar(p));}
 s7_pointer s7_cddaar(s7_pointer p) {return(cddaar(p));}
 
-s7_pointer s7_set_car(s7_pointer p, s7_pointer q) {set_car(p, q); return(q);}
+s7_pointer s7_set_car(s7_pointer p, s7_pointer q) {set_car(p, q); return(q);} /* both of these ignore immutable -- should they? */
 s7_pointer s7_set_cdr(s7_pointer p, s7_pointer q) {set_cdr(p, q); return(q);}
 
 
@@ -39546,7 +39566,7 @@ s7_pointer s7_list_set(s7_scheme *sc, s7_pointer lst, s7_int num, s7_pointer val
   s7_pointer p = lst;
   for (s7_int i = 0; (i < num) && (is_pair(p)); i++, p = cdr(p)) {}
   if (is_pair(p))
-    set_car(p, T_Ext(val));
+    set_car(p, T_Ext(val)); /* ignores possible immutable setting -- see also s7_set_car|cdr */
   return(val);
 }
 
@@ -39558,15 +39578,23 @@ static s7_pointer g_list_set_1(s7_scheme *sc, s7_pointer lst, s7_pointer args, i
   s7_int index;
   s7_pointer p = lst, ind;
   /* (let ((L '((1 2 3) (4 5 6)))) (list-set! L 1 2 32) L) */
-
+#if ORIG_LIST_SET
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->list_set_symbol, set_ulist_1(sc, lst, args), sc->type_names[T_PAIR], 1));
+#else
+  if (!is_pair(lst))
+    return(method_or_bust(sc, lst, sc->list_set_symbol, set_ulist_1(sc, lst, args), sc->type_names[T_PAIR], 1));
+#endif
   ind = car(args);
-  if ((arg_num > 2) && (is_null(cdr(args))))
+#if S7_DEBUGGING /* what was this code for? */
+  if ((arg_num > 2) && (is_null(cdr(args)))) /* ?? never hit in s7test.scm */
     {
+      fprintf(stderr, "%d: list-set! %s %s %d\n", __LINE__, display(lst), display(args), arg_num);
+      abort();
       set_car(lst, ind);
       return(ind);
     }
+#endif
   if (!s7_is_integer(ind))
     return(method_or_bust(sc, ind, sc->list_set_symbol, set_ulist_1(sc, lst, args), sc->type_names[T_INTEGER], 2));
   index = s7_integer_clamped_if_gmp(sc, ind);
@@ -39585,9 +39613,15 @@ static s7_pointer g_list_set_1(s7_scheme *sc, s7_pointer lst, s7_pointer args, i
 	out_of_range_error_nr(sc, sc->list_set_symbol, wrap_integer(sc, arg_num), ind, it_is_too_large_string);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, a_proper_list_string);
     }
-  /* PERHAPS: check that pair is mutable?? also all cases below */
+
   if (is_null(cddr(args)))
-    set_car(p, cadr(args));
+    {
+#if !ORIG_LIST_SET
+      if (is_immutable_pair(p))
+	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, lst));
+#endif
+      set_car(p, cadr(args));
+    }
   else
     {
       if (!s7_is_pair(car(p)))
@@ -39619,6 +39653,10 @@ static inline s7_pointer list_set_p_pip_unchecked(s7_scheme *sc, s7_pointer lst,
 	out_of_range_error_nr(sc, sc->list_set_symbol, int_two, wrap_integer(sc, index), it_is_too_large_string);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, a_proper_list_string);
     }
+#if !ORIG_LIST_SET
+  if (is_immutable_pair(p))
+    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, p));
+#endif
   set_car(p, value);
   return(value);
 }
@@ -39635,8 +39673,13 @@ static s7_pointer g_list_set_i(s7_scheme *sc, s7_pointer args)
   const s7_pointer lst = car(args);
   s7_pointer p = lst;
   s7_int index;
+#if ORIG_LIST_SET
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->list_set_symbol, args, sc->type_names[T_PAIR], 1));
+#else
+  if (!is_pair(p))
+    return(method_or_bust(sc, lst, sc->list_set_symbol, args, sc->type_names[T_PAIR], 1));
+#endif
   index = s7_integer_clamped_if_gmp(sc, cadr(args));
   if ((index < 0) || (index > sc->max_list_length)) list_set_index_check_nr(sc, index);
 
@@ -39649,6 +39692,10 @@ static s7_pointer g_list_set_i(s7_scheme *sc, s7_pointer args)
     }
   {
     s7_pointer val = caddr(args);
+#if !ORIG_LIST_SET
+    if (is_immutable_pair(p))
+      immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, p));
+#endif
     set_car(p, val);
     return(val);
   }
@@ -52653,7 +52700,7 @@ static s7_pointer pair_fill(s7_scheme *sc, s7_pointer args) /* args=(list tree-t
 #if WITH_HISTORY
   if ((is_immutable_pair(obj)) && (obj != sc->eval_history1) && (obj != sc->eval_history2))
 #else
-    if (is_immutable_pair(obj))
+  if (is_immutable_pair(obj))
 #endif
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->fill_symbol, obj));
   if (obj == global_value(sc->features_symbol)) /* (let_id(sc->curlet) == symbol_id(sc->features_symbol)) && (obj == local_value(sc->features_symbol))) */
@@ -52675,7 +52722,14 @@ static s7_pointer pair_fill(s7_scheme *sc, s7_pointer args) /* args=(list tree-t
       s7_pointer p;
       if (end < len) len = end;
       for (i = 0, p = obj; i < start; p = cdr(p), i++);
-      for (; i < len; p = cdr(p), i++) set_car(p, val); /* PERHAPS: check is pair is mutable? */
+      for (; i < len; p = cdr(p), i++)
+	{
+#if !ORIG_LIST_SET
+	  if (is_immutable_pair(p))
+	    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->fill_symbol, p));
+#endif
+	  set_car(p, val);
+	}
       return(val);
     }
   i = 0;
@@ -52683,11 +52737,24 @@ static s7_pointer pair_fill(s7_scheme *sc, s7_pointer args) /* args=(list tree-t
     {
       if ((end > 0) && (i >= end))
 	return(val);
-      if (i >= start) set_car(lst, val);
+      if (i >= start)
+	{
+#if !ORIG_LIST_SET
+	  if (is_immutable_pair(lst))
+	    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->fill_symbol, lst));
+#endif
+	  set_car(lst, val);
+	}
       if (!is_pair(cdr(lst)))
 	{
 	  if (!is_null(cdr(lst)))
-	    set_cdr(lst, val);
+	    {
+#if !ORIG_LIST_SET
+	      if (is_immutable_pair(lst))
+		immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->fill_symbol, lst));
+#endif
+	      set_cdr(lst, val);
+	    }
 	  return(val);
 	}
       lst = cdr(lst);
@@ -102646,14 +102713,14 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1921
- * dup                3788   2239   2012   2014
- * tread              2421   2408   2241   2251
- * tcopy              5546   2375   2352   2358
+ * s7test             1831   1829   1849   1914
+ * dup                3788   2239   2012   2034
+ * tread              2421   2408   2241   2250
+ * tcopy              5546   2375   2352   2358  2368 [s7_fill]
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2627
- * tload                     2404   2506   2703
+ * tmat               3042   2578   2522   2627  2634
+ * tload                     2404   2506   2700
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
  * tio                3752   3620   3127   3135
@@ -102670,7 +102737,7 @@ int main(int argc, char **argv)
  * tstar              7121   5565   5237   5260
  * tnum               6013   5396   5402   5394
  * concordance 10.0   6095   5165   5345   5436
- * tlist       9219   7546   6240   5770   5793
+ * tlist       9219   7546   6240   5770   5793  5809 [opt_p_pip_sff_lset]
  * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221

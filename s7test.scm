@@ -54707,12 +54707,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((seq (immutable! (list 1)))) (object->string (list seq 2) :readable))     "(list (immutable! (cons 1 ())) 2)")
 (test (let ((str (immutable! 1234))) (object->string str :readable))                  "1234")
 (test (let ((str (immutable! #\a))) (object->string str :readable))                   "#\\a")
-(test (object->string (immutable! (cons 1 (immutable! (cons 2 ())))) :readable)       "(immutable! (cons 1 (immutable! (cons 2 ()))))")
+(test (object->string (immutable! (cons 1 (immutable! (cons 2 ())))) :readable)       "(immutable! (cons 1 (cons 2 ())))")
 (test (object->string (cons 1 (immutable! (list 2))) :readable)                       "(cons 1 (immutable! (cons 2 ())))")
 (test (object->string (list 1 (immutable! (list 2))) :readable)                       "(list 1 (immutable! (cons 2 ())))")
 (test (object->string (immutable! '(1 2 . 3)) :readable)                              "(immutable! (cons 1 (cons 2 3)))")
-(test (object->string (cons 0 (immutable! (cons 1 (immutable! (cons 2 3))))) :readable)
-      "(cons 0 (immutable! (cons 1 (immutable! (cons 2 3)))))")
+(test (object->string (cons 0 (immutable! (cons 1 (immutable! (cons 2 3))))) :readable) "(cons 0 (immutable! (cons 1 (cons 2 3))))")
 (test (object->string (list (list (immutable! (cons 1 2)))) :readable)                "(list (list (immutable! (cons 1 2))))")
 
 (test (let () (define (f str) (do ((i 0 (+ i 1))) ((= i 2)) (string-set! str 0 #\a)) str) (f (immutable! "1234"))) 'error)
@@ -54765,24 +54764,32 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (sort! lst >)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "sort! immutable ~S~%" lst)))
 
-#|
-;; can't decide about this
-(let ((lst (cons 1 (immutable! (cons 2 (immutable! (cons 3 ()))))))) ; if outer cons is also immutable, all are ok
+;; (immutable! (list 1 2)) should be the same as (immutable! (cons 1 (cons 2 ()))) so immutable! sets all in list immutable
+;;   but that means once a pair is immutable in a list, so are all the rest (set-cdr! won't change an immutable pair)
+;;   well, s7_list_set and s7_set_cdr ignore immutable currently...
+
+(let ((lst (cons 1 (immutable! (list 2 3)))))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (list-set! lst 1 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "list-set! ~S~%" lst)) ; (1 32 3)
+    (format *stderr* "list-set! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (fill! lst 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "fill! ~S~%" lst))     ; (32 32 32)
+    (format *stderr* "fill! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (reverse! lst)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "reverse! ~S~%" lst))  ; ok
+    (format *stderr* "reverse! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set! (lst 1) 3)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "set! ~S~%" lst))      ; (32 3 32) -- same as list-set!
+    (format *stderr* "set! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (sort! lst >)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "sort! ~S~%" lst))     ; ok
+    (format *stderr* "sort! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set-car! (cdr lst) 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "set-car! ~S~%" lst))  ; ok
+    (format *stderr* "set-car! ~S~%" lst))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set-cdr! (cdr lst) 32)) (lambda args 'error))) (define (h) (f)) (h))))
-    (format *stderr* "set-cdr! ~S~%" lst))) ; ok
-|#
+    (format *stderr* "set-cdr! ~S~%" lst)))
+
+(test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set! (L 1) 32) L) 'error)
+(test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set! (L 0) 32) L) '(32 2))
+(test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set-car! L 32) L) '(32 2))
+(test (let ((L (immutable! (list 1 2)))) (set! (L 0) 32) L) 'error)
+(test (let ((L (immutable! (list 1 2)))) (set! (L 1) 32) L) 'error)
+(test (let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 32) L) 'error)
 
 ; some things ignore immutable! and raise a warning if safety>0:
 ;    (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS)
@@ -54792,9 +54799,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((V1 #f) (V (vector 1))) (immutable! V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) 'error) ; "can't vector-set! #(1) (it is immutable)"
 (test (let ((V1 #f) (V (vector 1))) (immutable! 'V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) #(32)) ; V's binding is immutable here
 
-;;; similar:
-;(let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 3) L) ; "can't list-set! (1 2) (it is immutable)" but it isn't?? and where is the quote? [immutable_error_string]
-;   but then (let ((L (immutable! (list 1 2)))) (set! (L 1) 3) L) ; should be an error when cons case should not??
+; oops?
 ;(let ((V (vector (immutable! (complex 1 1)) 2))) (set! (V 0) 32)) ; #(32 2)
 ;(let ((V (immutable! (vector "asdf")))) (set! ((V 0) 0) #\g) V)    ; #("gsdf")
 ;   (let ((V (immutable! (vector "asdf")))) (set! V 32) V)          ; 32! -- to protect V as vector, (let ((V (vector "asdf"))) (immutable! 'V) ...)
