@@ -54764,10 +54764,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (sort! lst >)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "sort! immutable ~S~%" lst)))
 
-;; (immutable! (list 1 2)) should be the same as (immutable! (cons 1 (cons 2 ()))) so immutable! sets all in list immutable
-;;   but that means once a pair is immutable in a list, so are all the rest (set-cdr! won't change an immutable pair)
-;;   well, s7_list_set and s7_set_cdr ignore immutable currently...
-
 (let ((lst (cons 1 (immutable! (list 2 3)))))
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (list-set! lst 1 32)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "list-set! ~S~%" lst))
@@ -54784,12 +54780,36 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (when (not (eq? 'error (let () (define (f) (catch #t (lambda () (set-cdr! (cdr lst) 32)) (lambda args 'error))) (define (h) (f)) (h))))
     (format *stderr* "set-cdr! ~S~%" lst)))
 
+;; we assume that (immutable! (list 1 2)) should be the same as (immutable! (cons 1 (cons 2 ()))) since immutable! is a function
+
 (test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set! (L 1) 32) L) 'error)
 (test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set! (L 0) 32) L) '(32 2))
 (test (let ((L (list 1))) (set-cdr! L (immutable! (list 2))) (set-car! L 32) L) '(32 2))
 (test (let ((L (immutable! (list 1 2)))) (set! (L 0) 32) L) 'error)
 (test (let ((L (immutable! (list 1 2)))) (set! (L 1) 32) L) 'error)
 (test (let ((L (immutable! (cons 1 (cons 2 ()))))) (set! (L 1) 32) L) 'error)
+(test (let ((V (vector (immutable! (cons 1 (cons 2 ())))))) (set! ((V 0) 1) 32)) 'error) ; "can't list-set! (1 2) (it is immutable)"
+
+(let ((L1 (immutable! (list 1)))
+      (L2 (list 2))
+      (L3 (immutable! (list 3)))
+      (L4 (list 4)))
+  (set-cdr! L3 L4)
+  (set-cdr! L2 L3)
+  (set-cdr! L1 L2)
+  (test (set! (L1 0) 32) 'error)
+  (test (set! (L1 1) 32) 32)
+  (test (list-set! L1 2 32) 'error)
+  (test (list-set! L1 3 64) 64)
+  (test L1 '(1 32 3 64))
+
+  (test (let ((<L1> (immutable! (list 1)))) ; shorter form of L1 above -- use this for pair->port
+          (set-cdr! <L1> (cons 2 (immutable! (cons 3 ()))))
+          (set-cdr! (list-tail <L1> 2) (list 4))
+          <L1>)
+        '(1 2 3 4)) ; equal? ignores immutable!
+
+  (test (object->string L1 :readable) "(immutable! (cons 1 (cons 32 (cons 3 (cons 64 ())))))")) ; this is not "readable" -- need the programatic recreation
 
 ; some things ignore immutable! and raise a warning if safety>0:
 ;    (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS)
@@ -54798,29 +54818,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 (test (let ((V1 #f) (V (vector 1))) (immutable! V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) 'error) ; "can't vector-set! #(1) (it is immutable)"
 (test (let ((V1 #f) (V (vector 1))) (immutable! 'V) (let-temporarily ((V1 V)) (set! (V1 0) 32)) V) #(32)) ; V's binding is immutable here
-
-; oops?
-;(let ((V (vector (immutable! (complex 1 1)) 2))) (set! (V 0) 32)) ; #(32 2)
-;(let ((V (immutable! (vector "asdf")))) (set! ((V 0) 0) #\g) V)    ; #("gsdf")
-;   (let ((V (immutable! (vector "asdf")))) (set! V 32) V)          ; 32! -- to protect V as vector, (let ((V (vector "asdf"))) (immutable! 'V) ...)
-;
-; also append loses immutable -- maybe not a bug: (let ((S (append "a" (immutable! "sd") "f"))) (set! (S 1) #\b) S) ; "abdf"
-; (set! S (immutable! "asdf")) (immutable? S) -> #t, but if inner is immutable as above, we get #f
-; (let ((S (append (immutable! "asdf")))) (set! (S 1) #\b) S) -> "can't string-set! "asdf" (it is immutable)" [string-set! from set_implicit_string]
-;
-; let-temporarily:
-;   (let ((RS1 #f) (RS (random-state 1234))) (random 3 RS) (let-temporarily ((RS1 RS)) (random 4 RS1)) (random 3 RS)) -- does this restore RS?
-;     similarly iterators and ports, and any sequence
-;   (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
-;     but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2) -- should it be #(1)??
-;
-; (set! when if) screws up the repl... should it be entirely #_ or (with-let (unlet)...)?
+(test (let ((V (vector (immutable! (complex 1 1)) 2))) (set! (V 0) 32) V) #(32 2))
+(test (let ((V (immutable! (vector (complex 1 1) 2)))) (set! (V 0) 32) V) 'error)
+(test (let ((V (vector (immutable! "asdf")))) (set! ((V 0) 0) #\g) V) 'error)
 
 (test (let ((CP (immutable! (c-pointer 0)))) (set! (c-pointer-info CP) "hiho") CP) 'error) ; "c-pointer-info (a c-function) does not have a setter"
 (test (let ((C (immutable! (complex 1 1)))) (set! (imag-part C) 0) C) 'error)              ; "imag-part (a c-function) does not have a setter"
 
-(let-temporarily (((*s7* 'safety) 2))
-  (test (immutable? (eval (with-input-from-string "'(1 2)" read))) #t))
+(let-temporarily (((*s7* 'safety) 2)) (test (immutable? (eval (with-input-from-string "'(1 2)" read))) #t))
 
 (define old-safety (*s7* 'safety))
 (set! (*s7* 'safety) 2)
@@ -57885,6 +57890,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 ;;; --------------------------------------------------------------------------------
 ;;; let-temporarily
+
+;; (let ((RS1 #f) (RS (random-state 1234))) (random 3 RS) (let-temporarily ((RS1 RS)) (random 4 RS1)) (random 3 RS)) -- does this restore RS?
+;;   similarly iterators and ports, and any sequence
+;; (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
+;;   but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2) -- should it be #(1)??
+;; but copying seems onerous. and would have to be a "deep" copy: vector of lists with list-set! etc
 
 (let ((aaa 1)
       (bbb 0)

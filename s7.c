@@ -39618,7 +39618,7 @@ static s7_pointer g_list_set_1(s7_scheme *sc, s7_pointer lst, s7_pointer args, i
     {
 #if !ORIG_LIST_SET
       if (is_immutable_pair(p))
-	immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, lst));
+	immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't list-set! '~S (it is immutable)", 37), lst));
 #endif
       set_car(p, cadr(args));
     }
@@ -39655,7 +39655,7 @@ static inline s7_pointer list_set_p_pip_unchecked(s7_scheme *sc, s7_pointer lst,
     }
 #if !ORIG_LIST_SET
   if (is_immutable_pair(p))
-    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, p));
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't list-set! '~S (it is immutable)", 37), p));
 #endif
   set_car(p, value);
   return(value);
@@ -39694,7 +39694,7 @@ static s7_pointer g_list_set_i(s7_scheme *sc, s7_pointer args)
     s7_pointer val = caddr(args);
 #if !ORIG_LIST_SET
     if (is_immutable_pair(p))
-      immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->list_set_symbol, p));
+      immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't list-set! '~S (it is immutable)", 37), p));
 #endif
     set_car(p, val);
     return(val);
@@ -39840,8 +39840,15 @@ static s7_pointer g_set_cdr(s7_scheme *sc, s7_pointer args)
   #define Q_set_cdr s7_make_signature(sc, 3, sc->T, sc->is_pair_symbol, sc->T)
 
   s7_pointer lst = car(args);
+#if ORIG_LIST_SET
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->set_cdr_symbol, args, sc->type_names[T_PAIR], 1));
+#else
+  if (!is_pair(lst))
+    return(method_or_bust_pp(sc, lst, sc->set_cdr_symbol, lst, cadr(args), sc->type_names[T_PAIR], 1));
+  if ((is_immutable_pair(lst)) && (cdr(lst) != sc->nil))
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set-cdr! '~S (it is immutable)", 36), lst));
+#endif
   set_cdr(lst, cadr(args));
   /* (define (func) (set-cdr! ((lambda (x) (values x x)) (list-values 1)))) (func) (func) ; hung in fx_c_nc, need both func calls and list-value */
   return(cadr(args));
@@ -39849,8 +39856,15 @@ static s7_pointer g_set_cdr(s7_scheme *sc, s7_pointer args)
 
 static Inline s7_pointer inline_set_cdr(s7_scheme *sc, s7_pointer lst, s7_pointer value)
 {
+#if ORIG_LIST_SET
   if (!is_mutable_pair(lst))
     return(mutable_method_or_bust(sc, lst, sc->set_cdr_symbol, set_plist_2(sc, lst, value), sc->type_names[T_PAIR], 1));
+#else
+  if (!is_pair(lst))
+    return(method_or_bust_pp(sc, lst, sc->set_cdr_symbol, lst, value, sc->type_names[T_PAIR], 1));
+  if ((is_immutable_pair(lst)) && (cdr(lst) != sc->nil))
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set-cdr! '~S (it is immutable)", 36), lst));
+#endif
   set_cdr(lst, value);
   return(value);
 }
@@ -102716,10 +102730,10 @@ int main(int argc, char **argv)
  * s7test             1831   1829   1849   1914
  * dup                3788   2239   2012   2034
  * tread              2421   2408   2241   2250
- * tcopy              5546   2375   2352   2358  2368 [s7_fill]
+ * tcopy              5546   2375   2352   2368
  * trclo       8248   2782   2634   2499   2490
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2627  2634
+ * tmat               3042   2578   2522   2634
  * tload                     2404   2506   2700
  * tsort       3683   3104   2804   2858   2857
  * titer       4550   3349   2985   2917   2929
@@ -102731,7 +102745,7 @@ int main(int argc, char **argv)
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4449 [thunk_c]
+ * tlet        11.0   6974   5980   4470   4449
  * tfft               7729   4476   4538   4576
  * tshoot             5447   5055   4833   4836
  * tstar              7121   5565   5237   5260
@@ -102748,10 +102762,10 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7660
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9202 [g_substring_uncopied]
+ * thash              11.7   9479   9283   9202
  * cb          12.9   11.0   9564   9657   9662
  * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.6 [malloc?]
+ * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.6
  * tmv                21.9   20.7   16.6   17.7
@@ -102760,9 +102774,10 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.3
  * ----------------------------------------------
  *
- * see immutable! troubles, s7test 54789, also repl+(set! when if) etc -- need all repl to be unlet-relative? pcg random algorithm
- *   also let-temporarily troubles 54800
- * see t718 troubles: add set-car! and set-cdr! if quoted arg to tree_has_definer
+ * repl+(set! when if) etc -- need all repl to be unlet-relative?
+ * pcg random algorithm
+ * let-temporarily troubles 57900
+ * pair->port for immutable! is not right now
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
