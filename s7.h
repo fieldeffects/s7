@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.7"
-#define S7_DATE "3-Nov-2025"
+#define S7_DATE "5-Nov-2025"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 7
 
@@ -937,7 +937,7 @@ typedef s7_double s7_Double;
 #define s7_object_value       s7_c_object_value
 #define s7_make_object        s7_make_c_object
 #define s7_mark_object        s7_mark
-#define s7_UNSPECIFIED(Sc)    s7_unspecified(Sc)
+#define s7_UNSPECIFIED(Sc)    s7_unspecified(Sc) /* I assume this is still needed by Grace?? deprecated 15 years ago */
 #endif
 
 

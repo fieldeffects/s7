@@ -3982,7 +3982,8 @@ static s7_pointer make_permanent_integer(s7_int i)
   #error NUM_SMALL_INTS is less than Num_Chars which will not work
 #endif
 #endif
-/* if NUM_SMALL_INTS 256, tvect: +240 trclo +200 tfft +170 trec +300 etc -- mostly gc + various adds */
+/* if NUM_SMALL_INTS 256: tvect +240, trclo +200, tfft +170, trec +300, etc -- mostly gc + various adds */
+/*                 16384: tvect 0,    trclo -20,  tfft 0,    trec -50 */
 #define Num_Small_Ints NUM_SMALL_INTS
 
 static bool t_number_separator_p[Num_Chars];
@@ -6921,6 +6922,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
       if (!is_let(cadr(args))) /* (immutable! 1 2), but this error could be better (find_let etc) */
 	wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
       else error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
+      /* but isn't the let arg pointless? */
     }
   if ((is_string(obj)) && (is_wrapper(obj)))
     {
@@ -6937,7 +6939,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
   set_immutable(obj);
 
 #if !ORIG_LIST_SET
-  if (is_pair(obj))
+  if (is_pair(obj)) /* here we need a second arg saying how many pairs to set immutable, else object->string :readable of a circular patchwork list can't work in general */
     for (s7_pointer p = cdr(obj), slow = obj; (is_pair(p)) && (slow != p); p = cdr(p))
       {
 	set_immutable(p);
@@ -35077,6 +35079,12 @@ static void simple_list_readable_display(s7_scheme *sc, s7_pointer lst, s7_int t
 	port_write_character(port)(sc, ')', port);
     }
 }
+
+/* :readable: as now until immutable seen, continue as now until mutable
+ *    if none, were done
+ *    else place current output in <Ln>, start again from the top (counting <Lns>)
+ *         at end, stitch <Ln> vars together with set-cdr! within a let so output is similar to a circular list's
+ */
 
 static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_write_t use_write, shared_info_t *ci)
 {
@@ -81190,9 +81198,9 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	      return(false); /* goto Set_Unchecked */
 	    }
 	  slot = s7_t_slot(sc, settee);
-	  if (is_immutable_slot(slot))
-	    immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->let_temporarily_symbol, settee));
-	  if (slot_has_setter(slot))             /* maybe setter changed in let-temp body? else setter has already checked the init value */
+	  if (is_immutable_slot(slot))      /* (let ((x 1) (y 0)) (let-temporarily ((y x)) (immutable! 'y)) x) */
+	    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "let-temporarily can't restore ~S; it has become immutable!", 58), settee));
+	  if (slot_has_setter(slot))        /* maybe setter changed in let-temp body? else setter has already checked the init value */
 	    slot_set_value(slot, call_setter(sc, slot, sc->value));
 	  else slot_set_value(slot, sc->value);
 	}}
@@ -102776,8 +102784,14 @@ int main(int argc, char **argv)
  *
  * repl+(set! when if) etc -- need all repl to be unlet-relative?
  * pcg random algorithm
- * let-temporarily troubles 57900
- * pair->port for immutable! is not right now
+ * pair->port for immutable! is not right now (see circular too)
+ *   add second arg to g_immutable! for how many pairs to mark, else no way to get patchwork circular list from object->string+:readable [t891]
+ * init type check arrays could be compile-time, but init_types is almost free (.3); init_small_ints is 44, init_strings 12, init_rootlet 539
+ *     make_permanent_string malloc: 10 -- can these be block allocated?
+ *   small ints could be small_s7_cell and preset (small_floats can use same struct): 16 bytes, not 48, so default could be 16384
+ * should append retain immutable settings on pairs when copied? [it uses s7_copy_1?]
+ * Astro examples
+ * how to handle let-temp with things like random-state objects?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

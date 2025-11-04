@@ -150,15 +150,15 @@
 (define-constant _v_ (immutable! (hash-table 'a 2)))
 
 
-(set! (*s7* 'safety) 1) ; protect copy (in define-expansion evaluation) from circular lists
+(set! (*s7* 'safety) 2) ; protect copy (in define-expansion evaluation) from circular lists
 
 (set! (*s7* 'max-stack-size) (* 4 32768))
 (set! (*s7* 'max-heap-size) (ash 1 23)) ; 16M = 1.4Gbytes?
 (set! (*s7* 'max-string-port-length) (ash 1 28))
 (set! (*s7* 'print-length) 4096)
 (set! (*s7* 'max-string-length) 500000)
-(set! (*s7* 'max-list-length) 10000)
-(set! (*s7* 'max-vector-length) 10000)
+(set! (*s7* 'max-list-length) 100000)
+(set! (*s7* 'max-vector-length) 100000)
 (set! (*s7* 'max-vector-dimensions) 10)
 (set! (*s7* 'autoloading?) #f)
 (set! (*s7* 'muffle-warnings?) #t)
@@ -175,7 +175,7 @@
 (define error-info #f)
 (define error-code "")
 (define-constant false #f)
-(define-constant _undef_ (car (with-input-from-string "(#_asdf 1 2)" read)))
+(define-constant _undef_ 'a!s!d!f) ;(car (with-input-from-string "(#_asdf 1 2)" read)))
 (define (kar x) (car x)) ; not the same as (define kar car) -- subsequent setter below affects car in the latter case
 (set! (setter kar) (lambda (sym e) (error 'oops "kar not settable: ~A" ostr)))
 (define-constant _1234_ 1234)
@@ -797,6 +797,13 @@
 		       (hash-table-set! e (symbol "abc" (number->string i)) i)))
 		   (immutable! e)))
 
+(define-constant patchwork (let ((<L1> (immutable! (list 1))))
+			     (set-cdr! <L1> (cons 2 (immutable! (cons 3 ()))))
+			     (set-cdr! (list-tail <L1> 2) (list 4))
+			     (set-cdr! (list-tail <L1> 3) <L1>)
+					;(display (object->string <L1> :readable)) (newline))
+			     <L1>))
+
 (define-constant a1 (immutable! (let ((H (make-hash-table 8 #f (cons real? integer?)))) (set! (H +nan.0) 1) H)))
 (define-constant a2 (immutable! (inlet :a (hash-table 'b 1))))
 (define-constant a3 (openlet (immutable! (inlet :a 1))))
@@ -890,7 +897,7 @@
 			  'list-tail 'symbol->string 'string->symbol 'exact->inexact
 			  'object->string 'char>? 'symbol->value
 			  'cadar 'integer-decode-float 'string-copy 'cdddr 'logand 'cadddr
-			  'with-input-from-string 'substring 'string->list 'char-upper-case?
+			  'with-input-from-string 'substring 'substring-uncopied 'string->list 'char-upper-case?
 			  'hash-table-set! 'cddddr 'string<? 'dynamic-wind 'call-with-input-file 'error
 			  'lognot 'cdar 'char-ci>=? 'string>=?
 			  'dilambda 'string-ci<? 'char<=? 'logior 'char-ci<=? 'assv
@@ -967,7 +974,7 @@
 			  'close-input-port
 			  ;'current-input-port ;-- too many (read...)
 			  ;'set-current-input-port ; -- collides with rd8 etc
-                          ;'set-cdr! ; can create cyclic code
+                          ;'set-cdr! ; can create cyclic code and numerous other problems
                           ;'unlet ;-- spurious diffs
                           'port-line-number ;-- too many spurious diffs
 			  ;'load  ; -- (load (port-filename)) ;'current-error-port ;-- spurious output ; (load <any string>) etc
@@ -983,7 +990,7 @@
 			  ;'varlet ;-- error exits, chaos in rootlet (see local-varlet)
 			  ;'eval ; -- can't use if signature (circular program) or (make-list (max-list-len))
 			  'checked-eval
-			  ;'immutable! ;-- lots of complaints that are hard to reproduce
+			  ;'immutable!
 			  'checked-procedure-source 'procedure-arglist
 			  ;'owlet ;too many uninteresting diffs
 			  ;'gc  ; slower? and can be trouble if called within an expression
@@ -1323,6 +1330,8 @@
 		    ;"(let ((lst (list '+ 1))) (set-cdr! (cdr lst) (cdr lst)) (apply lambda () lst ()))"
 		    ;"(let ((lst (list '+ 1))) (set-cdr! (cdr lst) (cdr lst)) (apply lambda* () lst ()))"
 
+		    "patchwork"
+
 		    "(gensym \"g_123\")"
 		    "(make-list 256 1)" "(make-list 512 '(1))" "big-let" "big-hash"
 		    "(make-vector 256 #f)" "(make-byte-vector 256 0)" "(make-float-vector 256 0.0)" "(make-int-vector 256 0)" "(make-complex-vector 256 0.0)"
@@ -1535,16 +1544,16 @@
                     (lambda (s) (string-append "(_do5_ " s ")")))
 	      (list (lambda (s) (string-append "(_ft1_ " s ")"))
                     (lambda (s) (string-append "(_ft2_ " s ")")))
-	      (list (lambda (s) (string-append "(_rd3_ " s ")"))
-                    (lambda (s) (string-append "(_rd4_ " s ")")))
+;	      (list (lambda (s) (string-append "(_rd3_ " s ")"))
+;                   (lambda (s) (string-append "(_rd4_ " s ")")))
 ;	      (list (lambda (s) (string-append "(_rd5_ " s ")"))
-;                    (lambda (s) (string-append "(_rd6_ " s ")")))
+;                   (lambda (s) (string-append "(_rd6_ " s ")")))
 ;	      (list (lambda (s) (string-append "(_rd7_ " s ")"))
-;                    (lambda (s) (string-append "(_rd8_ " s ")")))
+;                   (lambda (s) (string-append "(_rd8_ " s ")")))
 ;	      (list (lambda (s) (string-append "(format #f \"~S\" (list " s "))"))
 ;		    (lambda (s) (string-append "(object->string (list " s "))")))
 ;	      (list (lambda (s) (string-append "(_wr1_ " s ")"))
-;                    (lambda (s) (string-append "(_wr2_ " s ")")))
+;                   (lambda (s) (string-append "(_wr2_ " s ")")))
 ;	      (list (lambda (s) (string-append "(_wr3_ " s ")"))
 ;                   (lambda (s) (string-append "(_wr4_ " s ")")))
 	      (list (lambda (s) (string-append "(vector " s ")"))
@@ -1554,7 +1563,7 @@
 	      (list (lambda (s) (string-append "(weak-hash-table 'a " s ")"))
                     (lambda (s) (string-append "(apply weak-hash-table (list 'a " s "))")))
 ;	      (list (lambda (s) (string-append "(byte-vector " s ")"))
-;                    (lambda (s) (string-append "(apply byte-vector (list " s "))")))
+;                   (lambda (s) (string-append "(apply byte-vector (list " s "))")))
 	      (list (lambda (s) (string-append "(values " s ")"))
                     (lambda (s) (string-append "(apply values (list " s "))")))
 	      (list (lambda (s) (string-append "(vector (values " s "))"))
@@ -1616,7 +1625,7 @@
 	      (list (lambda (s) (string-append "(list (let () (let-temporarily (((*s7* 'openlets) #f)) " s ")))"))
                     (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'openlets)) (set! (*s7* 'openlets) #f)) (lambda () " s ") (lambda () (set! (*s7* 'openlets) old)))))")))
 	      (list (lambda (s) (string-append "(list (let () (let-temporarily (((*s7* 'safety) 1)) " s ")))"))
-                    (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'safety))) (lambda () " s ") (lambda () (set! (*s7* 'safety) old)))))")))
+                    (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'safety)) (set! (*s7* 'safety) 1)) (lambda () " s ") (lambda () (set! (*s7* 'safety) old)))))")))
 	      (list (lambda (s) (string-append "(map Hk (list " s "))"))
 		    (lambda (s) (string-append "(map _dilambda_ (list " s "))")))
 	      (list (lambda (s) (string-append "(let ((cc (call/cc (lambda (c) c)))) (if (continuation? cc) (cc (list " s ")) cc))"))
@@ -1764,6 +1773,7 @@
       (if (string-position "ratio-var" str) (format *stderr* "ratio-var: ~W~%" ratio-var))
       (if (string-position "complex-var" str) (format *stderr* "complex-var: ~W~%" complex-var))
       (if (string-position "imi" str) (format *stderr* "imi: ~W~%" imi))
+      (if (string-position "_definee_" str) (format *stderr* "_definee_: ~W~%" _definee_))
 
       (if (string-position "a1" str) (format *stderr* "a1: ~W~%" a1))
       (if (string-position "a2" str) (format *stderr* "a2: ~W~%" a2))
@@ -1953,7 +1963,7 @@
 	(lambda (type info)
 	  (set! error-type (copy type))
 	  (set! error-info (copy info))
-	  (set! error-code (copy str))
+	  (set! error-code (string-copy str))
 	  (when (and last-error-type
 		     (not (eq? error-type last-error-type)))
 	    ;(format *stderr* "~S ~S~%" last-error-type error-type)

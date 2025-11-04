@@ -54811,6 +54811,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (object->string L1 :readable) "(immutable! (cons 1 (cons 32 (cons 3 (cons 64 ())))))")) ; this is not "readable" -- need the programatic recreation
 
+(let ((<L1> (immutable! (list 1)))) ; try same if circular
+  (set-cdr! <L1> (cons 2 (immutable! (cons 3 ()))))
+  (set-cdr! (list-tail <L1> 2) (list 4))
+  (set-cdr! (list-tail <L1> 3) <L1>)
+  (test (object->string <L1> :readable) "(let ((<1> (list 1 2 3 4)))\n  (set-cdr! (list-tail <1> 3) <1>)   (immutable! <1>))\n")) ; #1=(1 2 3 4 . #1#)
+
 ; some things ignore immutable! and raise a warning if safety>0:
 ;    (let ((RS (immutable! (random-state 1234)))) (display RS) (newline) (random 3 RS) RS)
 ;    (call-with-input-string "123" (lambda (p) (immutable! p) (read p)))
@@ -57895,7 +57901,10 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 ;;   similarly iterators and ports, and any sequence
 ;; (let ((x 1)) (let-temporarily ((x x)) (set! x 2)) x) -> 1
 ;;   but (let ((x (vector 1))) (let-temporarily ((x x)) (set! (x 0) 2)) x) -> #(2) -- should it be #(1)??
-;; but copying seems onerous. and would have to be a "deep" copy: vector of lists with list-set! etc
+;; but copying seems onerous, and would have to be a "deep" copy: vector of lists with list-set! etc.
+;; what happens if the shadow variable is made immutable?
+;;   (test (let ((x 1) (y 0)) (let-temporarily ((y x)) (immutable! 'y)) (immutable? 'x)) 'error)
+;;   (let ((x (vector 1)) (y 0)) (let-temporarily ((y x)) (immutable! y)) (immutable? x)): #t ; #f if (y (copy x))
 
 (let ((aaa 1)
       (bbb 0)
@@ -69502,6 +69511,8 @@ hi6: (string-app...
 (test (nan? +nan.123-nan.321i) #t)
 (test (nan-payload (real-part +nan.123-nan.321i)) 123)
 (test (nan-payload (imag-part +nan.123-nan.321i)) 321)
+
+(test (< (abs (- (nan-payload (quotient +inf.0 0.0)) 23109)) 1000) #t) ; maybe just > 0? line 23109 in s7 of 4-Nov-25
 
 (for-each
  (lambda (arg)
