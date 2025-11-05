@@ -51557,7 +51557,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature hash-table?) '(boolean? #t))
 (test (signature help) '((string? not) #t))
 (test (signature imag-part) '(real? number?))
-(test (signature immutable!) '(#t #t (let? c-object? c-pointer? procedure? macro?)))
+(test (signature immutable!) '(#t #t #t)) ; see note in s7.c
 (test (signature immutable?) '(boolean? #t (let? c-object? c-pointer? procedure? macro?)))
 (test (signature infinite?) '(boolean? #t)) ; was number? but we want to use this in signatures
 (test (signature inlet) (let ((L (list 'let? #t))) (set-cdr! (cdr L) (cdr L)) L))
@@ -55172,6 +55172,13 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((x 0)) (define (func) (do ((j 0 (+ j 1))) ((= j 1) x) (do ((i 0 (+ i 1))) ((= i 2)) (set! x (immutable! 'x))))) (func)) 'error) ; op_set1 79220
 (test (let ((x #f) (i 0)) (let-temporarily ((x (list (define xx (immutable! 'x)) (byte-vector)))) x)) 'error) ; op_set_from_let_temp 78803
 
+(test (immutable? (list-tail (immutable! (list 1 2 3) 2) 0)) #t)
+(test (immutable? (list-tail (immutable! (list 1 2 3) 2) 1)) #t)
+(test (immutable? (list-tail (immutable! (list 1 2 3) 2) 2)) #f)
+(test (immutable? (list-tail (immutable! (list 1 2 3) 1) 0)) #t)
+(test (immutable? (list-tail (immutable! (list 1 2 3) 1) 1)) #f)
+(test (immutable! (list 1 2 3) -1) 'error)
+(test (immutable! (list 1) (curlet)) 'error)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -69512,7 +69519,8 @@ hi6: (string-app...
 (test (nan-payload (real-part +nan.123-nan.321i)) 123)
 (test (nan-payload (imag-part +nan.123-nan.321i)) 321)
 
-(test (< (abs (- (nan-payload (quotient +inf.0 0.0)) 23109)) 1000) #t) ; maybe just > 0? line 23109 in s7 of 4-Nov-25
+(unless with-bignums
+  (test (< (abs (- (nan-payload (quotient +inf.0 0.0)) 23109)) 1000) #t)) ; maybe just > 0? line 23109 in s7 of 4-Nov-25
 
 (for-each
  (lambda (arg)

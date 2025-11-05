@@ -3998,6 +3998,10 @@ static void init_small_ints(void)
 {
   s7_cell *cells;
   small_ints = (s7_cell *)Malloc(Num_Small_Ints * sizeof(s7_cell)); /* was calloc 14-Apr-22, used a pointless intermediate s7_pointer array until 22-May-25 */
+  /* we only use 16 bytes of s7_cell for integers and floats, but if we used s7_small_cell here we'd need a ton of casts and repetitive
+   *   functions (using s7_small_pointer not s7_pointer, etc);  the gain in space might be 256k bytes -- not worth the complexity.
+   *   we could I suppose preset these built-in ints/floats at compile-time -- too ugly.
+   */
   for (int32_t i = 0; i < Num_Small_Ints; i++)
     {
       s7_pointer p;
@@ -6890,8 +6894,8 @@ static s7_pointer make_string_with_length(s7_scheme *sc, const char *str, s7_int
 static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 {
   #define H_immutable "(immutable! obj (env (curlet))) declares that the object obj (or obj in the environment env) can't be changed. obj is returned."
-  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, has_let_signature(sc))
-
+  #define Q_immutable s7_make_signature(sc, 3, sc->T, sc->T, sc->T)
+  /* the sig second argument should be has_let_signature if the first is a symbol, and is_integer_symbol if the first is a pair, else the second argument is unused */
   const s7_pointer obj = car(args);
   if (is_symbol(obj))
     {
@@ -6919,10 +6923,11 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
     }
   if (is_pair(cdr(args)))
     {
-      if (!is_let(cadr(args))) /* (immutable! 1 2), but this error could be better (find_let etc) */
-	wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_let_string);
-      else error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
-      /* but isn't the let arg pointless? */
+      s7_pointer let_int = cadr(args);
+      if ((is_let(let_int)) || (!is_pair(obj)))
+	error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
+      if (!s7_is_integer(let_int))
+	wrong_type_error_nr(sc, sc->immutable_symbol, 2, let_int, a_non_negative_integer_string);
     }
   if ((is_string(obj)) && (is_wrapper(obj)))
     {
@@ -6936,19 +6941,28 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
   if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
     s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article)); /* PERHAPS: include #f () et al? */
 
+#if ORIG_LIST_SET
   set_immutable(obj);
-
-#if !ORIG_LIST_SET
-  if (is_pair(obj)) /* here we need a second arg saying how many pairs to set immutable, else object->string :readable of a circular patchwork list can't work in general */
-    for (s7_pointer p = cdr(obj), slow = obj; (is_pair(p)) && (slow != p); p = cdr(p))
-      {
-	set_immutable(p);
-	if (is_pair(cdr(p)))
-	  {
-	    p = cdr(p);
-	    set_immutable(p);
-	    slow = cdr(slow);
-	  }}
+#else
+  if (is_pair(obj)) /* we need a second arg saying how many pairs to set immutable, else object->string :readable of a circular patchwork list can't work in general */
+    {
+      s7_int end = (is_pair(cdr(args))) ? s7_integer(cadr(args)) : sc->max_list_length;
+      s7_int i = 1;
+      if (end < 0)
+	wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), a_non_negative_integer_string);
+      if (end == 0) return(obj);
+      set_immutable(obj);
+      for (s7_pointer p = cdr(obj), slow = obj; (i < end) && (is_pair(p)) && (slow != p); p = cdr(p), i++)
+	{
+	  set_immutable(p);
+	  i++;
+	  if ((i < end) && (is_pair(cdr(p))))
+	    {
+	      p = cdr(p);
+	      set_immutable(p);
+	      slow = cdr(slow);
+	    }}}
+  else set_immutable(obj);
 #endif
   return(obj);
 }
@@ -28487,7 +28501,7 @@ static s7_pointer g_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer c
 
 static s7_pointer g_string_append(s7_scheme *sc, s7_pointer args) {return(g_string_append_1(sc, args, sc->string_append_symbol));}
 
-static inline s7_pointer string_append_1(s7_scheme *sc, s7_pointer s1, s7_pointer s2)
+static inline s7_pointer string_append_3(s7_scheme *sc, s7_pointer s1, s7_pointer s2)
 {
   if ((is_string(s1)) && (is_string(s2)))
     {
@@ -28511,9 +28525,9 @@ static inline s7_pointer string_append_1(s7_scheme *sc, s7_pointer s1, s7_pointe
   return(g_string_append_1(sc, list_2(sc, s1, s2), sc->string_append_symbol));
 }
 
-static s7_pointer string_append_p_pp(s7_scheme *sc, s7_pointer s1, s7_pointer s2) {return(string_append_1(sc, s1, s2));}
+static s7_pointer string_append_p_pp(s7_scheme *sc, s7_pointer s1, s7_pointer s2) {return(string_append_3(sc, s1, s2));}
 
-static s7_pointer g_string_append_2(s7_scheme *sc, s7_pointer args) {return(string_append_1(sc, car(args), cadr(args)));}
+static s7_pointer g_string_append_2(s7_scheme *sc, s7_pointer args) {return(string_append_3(sc, car(args), cadr(args)));}
 
 static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr);
 
@@ -41266,10 +41280,10 @@ static inline s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
   return(make_safe_list(sc, num_args));
 }
 
-static s7_pointer g_list_append(s7_scheme *sc, s7_pointer args)
+static s7_pointer list_append(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer tp = sc->nil, np = NULL, pp;
-
+  /* should append retain immutable settings on pairs when copied? */
   /* we know here that car(args) is a list and cdr(args) is not nil; this function does not check sc->max_list_length; called only in g_append */
   gc_protect_via_stack(sc, args);
   for (s7_pointer arglist = args; is_pair(arglist); arglist = cdr(arglist)) /* not dotted */
@@ -43871,7 +43885,7 @@ static no_return void multivector_error_nr(s7_scheme *sc, const char *message, s
 		       s7_make_string_wrapper(sc, message), data));
 }
 
-static s7_pointer g_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
+static s7_pointer multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 {
   /* get the dimension bounds from data, make the new vector, fill it from data
    * dims needs to be s7_int so we can at least give correct error messages.
@@ -43925,11 +43939,11 @@ static s7_pointer g_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   }
 }
 
-static s7_pointer g_int_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
+static s7_pointer int_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 {
   s7_pointer *src;
   s7_int len;
-  sc->value = g_multivector(sc, dims, data);
+  sc->value = multivector(sc, dims, data);
   src = (s7_pointer *)vector_elements(sc->value);
   len = vector_length(sc->value);
   for (s7_int i = 0; i < len; i++)
@@ -43939,11 +43953,11 @@ static s7_pointer g_int_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   return(s7_copy_1(sc, sc->int_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
-static s7_pointer g_byte_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
+static s7_pointer byte_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 {
   s7_pointer *src;
   s7_int len;
-  sc->value = g_multivector(sc, dims, data);
+  sc->value = multivector(sc, dims, data);
   src = (s7_pointer *)vector_elements(sc->value);
   len = vector_length(sc->value);
   for (s7_int i = 0; i < len; i++)
@@ -43953,11 +43967,11 @@ static s7_pointer g_byte_multivector(s7_scheme *sc, s7_int dims, s7_pointer data
   return(s7_copy_1(sc, sc->byte_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
-static s7_pointer g_float_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
+static s7_pointer float_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 {
   s7_pointer *src;
   s7_int len;
-  sc->value = g_multivector(sc, dims, data);
+  sc->value = multivector(sc, dims, data);
   src = (s7_pointer *)vector_elements(sc->value);
   len = vector_length(sc->value);
   for (s7_int i = 0; i < len; i++)
@@ -43967,11 +43981,11 @@ static s7_pointer g_float_multivector(s7_scheme *sc, s7_int dims, s7_pointer dat
   return(s7_copy_1(sc, sc->float_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
-static s7_pointer g_complex_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
+static s7_pointer complex_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 {
   s7_pointer *src;
   s7_int len;
-  sc->value = g_multivector(sc, dims, data);
+  sc->value = multivector(sc, dims, data);
   src = (s7_pointer *)vector_elements(sc->value);
   len = vector_length(sc->value);
   for (s7_int i = 0; i < len; i++)
@@ -53033,8 +53047,8 @@ static s7_pointer g_append(s7_scheme *sc, s7_pointer args)
   sc->value = args;
   switch (type(obj))
     {
-    case T_NIL:        return(g_list_append(sc, cdr(args)));
-    case T_PAIR:       return(g_list_append(sc, args));
+    case T_NIL:        return(list_append(sc, cdr(args)));
+    case T_PAIR:       return(list_append(sc, args));
     case T_STRING:     return(g_string_append_1(sc, args, sc->append_symbol));
       /* should this work in the generic append: (append "12" #\3) -- currently an error, (append (list 1 2) 3) -> '(1 2 . 3), but vector is error */
     case T_HASH_TABLE: return(hash_table_append(sc, args));
@@ -53058,7 +53072,7 @@ s7_pointer s7_append(s7_scheme *sc, s7_pointer a, s7_pointer b)
     {
       s7_pointer q, p, np;
       if ((!is_pair(b)) && (!is_null(b)))
-	return(g_list_append(sc, list_2(sc, a, b)));
+	return(list_append(sc, list_2(sc, a, b)));
       sc->temp9 = a; /* tempx? */
       q = list_1(sc, car(a));
       begin_temp(sc->temp6, q);
@@ -94530,7 +94544,7 @@ static bool op_read_unquote(s7_scheme *sc)
  */
 static bool op_read_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_vector(sc, sc->value) : g_multivector(sc, integer(sc->args), sc->value); /* sc->args was sc->read_dims earlier from read_sharp */
+  sc->value = (sc->args == int_one) ? g_vector(sc, sc->value) : multivector(sc, integer(sc->args), sc->value); /* sc->args was sc->read_dims earlier from read_sharp */
   /* here and below all of the sc->value list can be freed, but my tests showed no speed up even in large cases */
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
@@ -94538,7 +94552,7 @@ static bool op_read_vector(s7_scheme *sc)
 
 static bool op_read_int_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_int_vector(sc, sc->value) : g_int_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == int_one) ? g_int_vector(sc, sc->value) : int_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
@@ -94546,7 +94560,7 @@ static bool op_read_int_vector(s7_scheme *sc)
 static bool op_read_float_vector(s7_scheme *sc)
 {
   /* sc->value is the list of values, #r(...sc->value...), sc->args = dimensions */
-  sc->value = (sc->args == int_one) ? g_float_vector(sc, sc->value) : g_float_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == int_one) ? g_float_vector(sc, sc->value) : float_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
   /* should this be an error: #r(9223372036854775807): #r(9.223372036854776e+18)?
@@ -94563,14 +94577,14 @@ static bool op_read_float_vector(s7_scheme *sc)
 static bool op_read_complex_vector(s7_scheme *sc)
 {
   /* sc->value is the list of values, #c(...sc->value...), sc->args = dimensions */
-  sc->value = (sc->args == int_one) ? g_complex_vector(sc, sc->value) : g_complex_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == int_one) ? g_complex_vector(sc, sc->value) : complex_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
 
 static bool op_read_byte_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_byte_vector(sc, sc->value) : g_byte_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == int_one) ? g_byte_vector(sc, sc->value) : byte_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
@@ -102028,7 +102042,7 @@ s7_scheme *s7_init(void)
   sc->output_file_port_length = Output_File_Port_Length;
   {
     s7_int size = (Initial_Protected_Objects_Size > 0) ? Initial_Protected_Objects_Size : 2;
-    /* this has to precede s7_make_* allocations, need to protect against 0 here else segfault in g_multivector->gc_protect_2 */
+    /* this has to precede s7_make_* allocations, need to protect against 0 here else segfault in multivector->gc_protect_2 */
     sc->protected_setters_size = size;
     sc->protected_setters_loc = 0;
     sc->protected_setters = make_vector_1(sc, size, Vector_Filled, T_VECTOR);
@@ -102784,12 +102798,7 @@ int main(int argc, char **argv)
  *
  * repl+(set! when if) etc -- need all repl to be unlet-relative?
  * pcg random algorithm
- * pair->port for immutable! is not right now (see circular too)
- *   add second arg to g_immutable! for how many pairs to mark, else no way to get patchwork circular list from object->string+:readable [t891]
- * init type check arrays could be compile-time, but init_types is almost free (.3); init_small_ints is 44, init_strings 12, init_rootlet 539
- *     make_permanent_string malloc: 10 -- can these be block allocated?
- *   small ints could be small_s7_cell and preset (small_floats can use same struct): 16 bytes, not 48, so default could be 16384
- * should append retain immutable settings on pairs when copied? [it uses s7_copy_1?]
+ * pair->port for immutable! is not right now (see circular too), doc immutable! arg 2, append+patchwork list?
  * Astro examples
  * how to handle let-temp with things like random-state objects?
  *
