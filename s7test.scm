@@ -54713,6 +54713,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (object->string (immutable! '(1 2 . 3)) :readable)                              "(immutable! (cons 1 (cons 2 3)))")
 (test (object->string (cons 0 (immutable! (cons 1 (immutable! (cons 2 3))))) :readable) "(cons 0 (immutable! (cons 1 (cons 2 3))))")
 (test (object->string (list (list (immutable! (cons 1 2)))) :readable)                "(list (list (immutable! (cons 1 2))))")
+(test (object->string (immutable! (cons 1 (cons 2 (cons 3 (immutable! (cons 4 (cons 5 (cons 6 ()))) 2)))) 2) :readable)
+      "(immutable! (cons 1 (cons 2 (cons 3 (immutable! (cons 4 (cons 5 (cons 6 ()))) 2)))) 2)")
+(test (object->string (immutable! (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))) 1) :readable)
+      "(immutable! (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))) 1)" )
+(test (object->string (immutable! (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))) 1) :readable)
+      "(immutable! (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))) 1)" )
+(test (object->string (immutable! (cons 1 (cons 2 (cons 3 (cons 4 5))))) :readable)
+      "(immutable! (cons 1 (cons 2 (cons 3 (cons 4 5)))))")
 
 (test (let () (define (f str) (do ((i 0 (+ i 1))) ((= i 2)) (string-set! str 0 #\a)) str) (f (immutable! "1234"))) 'error)
 (test (let () (define (f str) (do ((i 0 (+ i 1))) ((= i 2)) (string-set! str 0 #\a)) str) (f (immutable! (vector 1 2 3)))) 'error)
@@ -54809,7 +54817,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
           <L1>)
         '(1 2 3 4)) ; equal? ignores immutable!
 
-  (test (object->string L1 :readable) "(immutable! (cons 1 (cons 32 (cons 3 (cons 64 ())))))")) ; this is not "readable" -- need the programatic recreation
+  (test (object->string L1 :readable) "(immutable! (cons 1 (cons 32 (immutable! (cons 3 (cons 64 ())) 1))) 1)"))
 
 (let ((<L1> (immutable! (list 1)))) ; try same if circular
   (set-cdr! <L1> (cons 2 (immutable! (cons 3 ()))))

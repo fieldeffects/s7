@@ -5040,6 +5040,11 @@ via <code>(varlet (curlet) *libgsl*)</code>.
 <em class="gray">;can't bind or set an immutable object: var, line 1</em>
 </pre>
 
+<p>To make immutable a binding in a particular let, pass the symbol (quoted) as the first argument and
+the let as the second.  If the first argument is a list, the entire list is set to be immutable.
+To set only the first n members of the list immutable, pass n as the second argument.
+</p>
+
 <p>There is one complication here.  <code>(immutable! let)</code> closes the let in the sense
 that you can't add locals to or delete locals from the let.  You can still set! the locals.  To make
 the locals themselves immutable:
@@ -6009,7 +6014,7 @@ name can normally only be handled by the <a href="#weirdsymbols">symbol</a> func
 <pre class="indented">
 (<em class=def id="cobject">c-object?</em> obj)
 (<em class=def id="cobjecttypew">c-object-type</em> obj)
-(<em class=def id="cobjectletw">c-object-let</em> obj)
+(<em class=def>c-object-let</em> obj)
 
 (<em class=def id="cpointer">c-pointer?</em> obj)
 (<em class=def id="cpoint">c-pointer</em> int type info weak1 weak2)
