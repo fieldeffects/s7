@@ -4424,7 +4424,8 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 
       OP_SAFE_C_P, HOP_SAFE_C_P, OP_SAFE_C_PP, HOP_SAFE_C_PP, OP_SAFE_C_FF, HOP_SAFE_C_FF, OP_SAFE_C_SP, HOP_SAFE_C_SP,
       OP_SAFE_C_CP, HOP_SAFE_C_CP, OP_SAFE_C_AP, HOP_SAFE_C_AP, OP_SAFE_C_PA, HOP_SAFE_C_PA, OP_SAFE_C_PS, HOP_SAFE_C_PS,
-      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
+      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_SAFE_C_SCP, HOP_SAFE_C_SCP, 
+      OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
 
       OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_C, HOP_THUNK_C, OP_THUNK_ANY, HOP_THUNK_ANY,
       OP_SAFE_THUNK, HOP_SAFE_THUNK, OP_SAFE_THUNK_A, HOP_SAFE_THUNK_A, OP_SAFE_THUNK_ANY, HOP_SAFE_THUNK_ANY,
@@ -4574,7 +4575,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_SAFE_C_3P_1, OP_SAFE_C_3P_2, OP_SAFE_C_3P_3, OP_SAFE_C_3P_1_MV, OP_SAFE_C_3P_2_MV, OP_SAFE_C_3P_3_MV,
       OP_SAFE_C_SP_1, OP_SAFE_CONS_SP_1, OP_SAFE_ADD_SP_1, OP_SAFE_MULTIPLY_SP_1, OP_SAFE_C_PS_1, OP_SAFE_C_PC_1,
       OP_EVAL_MACRO_MV, OP_MACROEXPAND_1, OP_APPLY_LAMBDA,
-      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SSP_1, OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
+      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SSP_1, OP_SAFE_C_SCP_1, OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
       OP_SET_WITH_LET_1, OP_SET_WITH_LET_2,
 
       OP_CLOSURE_AP_1, OP_CLOSURE_PA_1, OP_CLOSURE_PP_1, OP_CLOSURE_P_1,
@@ -4637,7 +4638,8 @@ static const char *op_names[Num_Ops] =
 
       "safe_c_p", "h_safe_c_p", "safe_c_pp", "h_safe_c_pp", "safe_c_ff", "h_safe_c_ff", "safe_c_sp", "h_safe_c_sp",
       "safe_c_cp", "h_safe_c_cp", "safe_c_ap", "h_safe_c_ap", "safe_c_pa", "h_safe_c_pa", "safe_c_ps", "h_safe_c_ps",
-      "safe_c_pc", "h_safe_c_pc", "safe_c_ssp", "h_safe_c_ssp", "any_c_np", "h_any_c_np", "safe_c_3p", "h_safe_c_3p",
+      "safe_c_pc", "h_safe_c_pc", "safe_c_ssp", "h_safe_c_ssp", "safe_c_scp", "h_safe_c_scp",
+      "any_c_np", "h_any_c_np", "safe_c_3p", "h_safe_c_3p",
 
       "thunk", "h_thunk", "thunk_o", "h_thunk_o", "thunk_c", "h_thunk_c", "thunk_any", "h_thunk_any",
       "safe_thunk", "h_safe_thunk", "safe_thunk_a", "h_safe_thunk_a", "safe_thunk_any", "h_safe_thunk_any",
@@ -4783,7 +4785,7 @@ static const char *op_names[Num_Ops] =
       "safe_c_3p_1", "safe_c_3p_2", "safe_c_3p_3", "safe_c_3p_1_mv", "safe_c_3p_2_mv", "safe_c_3p_3_mv",
       "safe_c_sp_1", "safe_cons_sp_1", "safe_add_sp_1", "safe_multiply_sp_1", "safe_c_ps_1", "safe_c_pc_1",
       "eval_macro_mv", "macroexpand_1", "apply_lambda",
-      "any_c_np_1", "any_c_np_mv", "safe_c_ssp_1", "c_p_1", "c_ap_1", "any_c_np_2", "safe_c_pa_1",
+      "any_c_np_1", "any_c_np_mv", "safe_c_ssp_1", "safe_c_scp_1", "c_p_1", "c_ap_1", "any_c_np_2", "safe_c_pa_1",
       "set_with_let_1", "set_with_let_2",
 
       "closure_ap_1", "closure_pa_1", "closure_pp_1", "closure_p_1",
@@ -72746,13 +72748,29 @@ static s7_pointer op_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
   return(apply_mv_no_safe_list(sc));
 }
 
+static s7_pointer op_safe_c_scp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
+{
+  sc->value = args;
+  pop_stack_no_op(sc);
+#if 0 /* is this worth the extra code? */
+  if (is_null(cddr(sc->value)))
+    sc->args = set_plist_4(sc, lookup(sc, cadr(sc->code)), caddr(sc->code), car(sc->value), cadr(sc->value));
+  else 
+#endif
+    sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, caddr(sc->code), sc->value)); /* not ulist here */
+  return(apply_mv_no_safe_list(sc));
+}
+
 static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
 {
   sc->value = args;
   pop_stack_no_op(sc);
+#if 0
   if (is_null(cddr(sc->value)))
     sc->args = set_plist_4(sc, lookup(sc, cadr(sc->code)), lookup(sc, caddr(sc->code)), car(sc->value), cadr(sc->value));
-  else sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, lookup(sc, caddr(sc->code)), sc->value)); /* not ulist here */
+  else
+#endif
+    sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, lookup(sc, caddr(sc->code)), sc->value)); /* not ulist here */
   return(apply_mv_no_safe_list(sc));
 }
 
@@ -72880,6 +72898,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_SAFE_C_PS_1:  return(op_safe_c_ps_mv(sc, args));    /* (define (f) (let ((d #\d)) (string (values #\a #\b #\c) d))) (f) */
     case OP_SAFE_C_PC_1:  return(op_safe_c_pc_mv(sc, args));    /* (define (f) (string (values #\a #\b #\c) #\d)) (f) */
     case OP_SAFE_C_PA_1:  return(op_safe_c_pa_mv(sc, args));
+    case OP_SAFE_C_SCP_1: return(op_safe_c_scp_mv(sc, args));
     case OP_SAFE_C_SSP_1: return(op_safe_c_ssp_mv(sc, args));
     case OP_SAFE_C_P_1:   return(op_safe_c_p_mv(sc, args));     /* (string (values #\a #\b #\c)) */
     case OP_C_P_1:        return(op_c_p_mv(sc, args));          /* (let () (define (ho a) (values a 1)) (define (hi) (- (ho 2))) (hi)) */
@@ -75987,13 +76006,29 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	{
 	  if (optimize_safe_c_func_three_args(sc, expr, func, hop, pairs, symbols, quotes, let_or_list) == Opt_Ok)
 	    return(Opt_Ok);
-	  if ((is_normal_symbol(arg1)) && (is_normal_symbol(arg2)))
+#if 0
+	  if ((is_normal_symbol(arg1)) && (!is_symbol(arg2))) fprintf(stderr, "%s\n", display(expr));
+	  /* scp tlist [-36], sqp thook cb [-112] */ /* sp?s tari */
+	  if (is_code_constant(sc, arg1)) fprintf(stderr, "%s\n", display(expr));
+	  /* cqp tmac s7test  [c=#_*] */
+	  /* so [scp] spp ccp? */
+#endif
+	  if ((is_normal_symbol(arg1)) && ((!is_pair(arg3)) || (!is_symbol(car(arg3))) || (!is_definer(car(arg3))))) /* arg3: (define ...) or (#_apply-values ...) */
 	    {
-	      set_opt3_pair(expr, arg3);
-	      set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SSP); /* vector-set! in tbig apparently */
-	      choose_c_function(sc, expr, func, 3);
-	      return(Opt_Bad);
-	    }
+	      if (is_normal_symbol(arg2))
+		{
+		  set_opt3_pair(expr, arg3);
+		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SSP); /* vector-set! in tbig apparently */
+		  choose_c_function(sc, expr, func, 3);
+		  return(Opt_Bad);
+		}
+	      if ((!is_normal_symbol(arg2)) && (!is_pair(arg2)))
+		{
+		  set_opt3_pair(expr, arg3);
+		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SCP);
+		  choose_c_function(sc, expr, func, 3);
+		  return(Opt_Bad);
+		}}
 	  return(set_any_c_np(sc, func, expr, let_or_list, 3, hop + OP_SAFE_C_3P));
 	}
       /* func is not safe */
@@ -92643,6 +92678,20 @@ static void op_safe_c_p(s7_scheme *sc)
 
 static void op_safe_c_p_1(s7_scheme *sc) {sc->value = fn_proc(sc->code)(sc, with_list_t1(sc, sc->value));}
 
+static void op_safe_c_scp(s7_scheme *sc)
+{
+  push_stack_no_args_direct(sc, OP_SAFE_C_SCP_1);
+  sc->code = opt3_pair(sc->code);
+}
+
+static void op_safe_c_scp_1(s7_scheme *sc)
+{
+  set_car(sc->t3_3, sc->value);
+  set_car(sc->t3_2, caddr(sc->code));
+  set_car(sc->t3_1, lookup(sc, cadr(sc->code)));
+  sc->value = fn_proc(sc->code)(sc, sc->t3_1);
+}
+
 static void op_safe_c_ssp(s7_scheme *sc)
 {
   check_stack_size(sc);
@@ -93041,6 +93090,11 @@ static void op_safe_c_3p(s7_scheme *sc)
   push_stack_no_args_direct(sc, OP_SAFE_C_3P_1);
   sc->code = cadr(sc->code);
 }
+
+/* safe_c_cpp -> sc->args = cadr(sc->code); push 3p_2; sc->code = caddr(sc->code)
+ * safe_c_spp -> sc->args = lookup(cadr); same as above
+ * ssp/sca exist
+ */
 
 static void op_safe_c_3p_1(s7_scheme *sc)
 {
@@ -95668,6 +95722,10 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_ANY_C_NP_1:  if (inline_op_any_c_np_1(sc)) goto Eval; continue;
 	case OP_ANY_C_NP_2:  op_any_c_np_2(sc); continue;
 	case OP_ANY_C_NP_MV: if (op_any_c_np_mv(sc)) goto Eval; goto Apply;
+
+	case OP_SAFE_C_SCP:    if (!c_function_is_ok(sc, sc->code)) break;
+	case HOP_SAFE_C_SCP:   op_safe_c_scp(sc); goto Eval;
+	case OP_SAFE_C_SCP_1:  op_safe_c_scp_1(sc); continue;
 
 	case OP_SAFE_C_SSP:    if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_SSP:   op_safe_c_ssp(sc); goto Eval;
@@ -102367,7 +102425,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 915) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 918) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -102767,7 +102825,7 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
  * s7test             1831   1829   1849   1914
- * dup                3788   2239   2012   2034
+ * dup                3788   2239   2012   2020
  * tread              2421   2408   2241   2250
  * tcopy              5546   2375   2352   2368
  * trclo       8248   2782   2634   2499   2490
@@ -102779,7 +102837,7 @@ int main(int argc, char **argv)
  * tio                3752   3620   3127   3135
  * tbit        3836   3305   3261   3181   3186
  * tobj               3970   3577   3434   3460
- * teq                4045   3486   3556   3556
+ * teq                4045   3486   3556   3553
  * tmac               4373   4193   4024   3948
  * tcomplex           3869   3844   4215   4212
  * tcase              4793   4430   4376   4387
@@ -102789,9 +102847,9 @@ int main(int argc, char **argv)
  * tshoot             5447   5055   4833   4836
  * tstar              7121   5565   5237   5260
  * tnum               6013   5396   5402   5394
- * concordance 10.0   6095   5165   5345   5436
- * tlist       9219   7546   6240   5770   5793  5809 [opt_p_pip_sff_lset]
- * tari        14.3   12.5   6662   6292   5997  6085 [gc opt_if_b7p opt_p_pi_ss_fvref_direct]
+ * concordance 10.0   6095   5165   5345   5433
+ * tlist       9219   7546   6240   5770   5765 [op_safe_c_scp]
+ * tari        14.3   12.5   6662   6292   6085
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
  * tset                      6260   6278   6305
@@ -102802,7 +102860,7 @@ int main(int argc, char **argv)
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
  * thash              11.7   9479   9283   9202
- * cb          12.9   11.0   9564   9657   9662
+ * cb          12.9   11.0   9564   9657   9547 [scp!]
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
@@ -102810,7 +102868,7 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.7
  * calls              37.5   37.5   37.1   38.3
  * sg                        55.8   55.3   56.3
- * tbig              175.8  148.1  145.5  145.3
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
@@ -102818,6 +102876,7 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * in r7rs, is eq hash-table eqv?
+ * op_safe_c_spp|cpp? fx_implict*?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

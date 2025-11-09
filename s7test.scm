@@ -34390,10 +34390,24 @@ in s7:
 (test (let ((x (list 1 2))) (set! (x 0) (define x #(2 3))) x) #(2 3))
 (test (let ((x (list 1 2))) (let ((y x)) (set! (x 0) (define x (list 2 3))) (list x y))) '((2 3) ((2 3) 2)))
 (test (let ((x (list 1 2))) (let ((y x)) (set! (x 0) (define x (vector 2 3))) (list x y))) '(#(2 3) (#(2 3) 2)))
+;;; safe_c_scp
 (test (let ((x (list 1 2))) (let ((y x)) (list-set! x 0 (define x (list 2 3))) (list x y))) '((2 3) ((2 3) 2)))
 (test (let ((x (list 1 2))) (let ((y x)) (vector-set! x 0 (define x (vector 2 3))) (list x y))) 'error)
 (test (let () (vector-set! x 0 (begin (define x (vector 2 3)))) x) 'error)
 (test (let ((f1 (lambda (x) "we're number 1"))) (f1 (let () (set! f1 (lambda (x) "we're number 2"))))) "we're number 1")
+(test (let ((x (list 1 2)) (z 0)) (set! (x z) (define x 31)) x) 31)
+(test (let ((x (list 1 2)) (z 0)) (set! (x z) (define x #(2 3))) x) #(2 3))
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (set! (x z) (define x (list 2 3))) (list x y))) '((2 3) ((2 3) 2)))
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (set! (x z) (define x (vector 2 3))) (list x y))) '(#(2 3) (#(2 3) 2)))
+;;; safe_c_ssp
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (list-set! x z (define x (list 2 3))) (list x y))) '((2 3) ((2 3) 2)))
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (vector-set! x z (define x (vector 2 3))) (list x y))) 'error)
+(test (let ((z 0)) (vector-set! x z (begin (define x (vector 2 3)))) x) 'error)
+
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (list-set! x z (values 3)) (list x y))) '((3 2) (3 2)))
+(test (let ((x (list 1 2)) (z 0)) (let ((y x)) (list-set! x z (values 2 3)) (list x y))) 'error)
+;;; safe_c_ssp_mv
+(test (let ((x 1)) (+ x 2 (values 3 4))) 10)
 
 (let() ; set_caller+catch+error bug, will cause early exit from s7test in older s7's
   (define (fc in)
