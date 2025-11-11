@@ -88,17 +88,13 @@
 				      (for-each 
 				       (lambda (a)
 					 (vector-set! wait (random (wait-size)) a)
-					 (dynamic-wind
-					     #f
-					     (lambda ()
-					       (catch #t
-						 (lambda ()
-						   (call-with-exit
-						    (lambda (r)
-						      (r a))))
-						 (lambda (type info)
-						   (format *stderr* "~A: ~A~%" type (apply format #f info)))))
-					     #f))
+					 (catch #t
+					   (lambda ()
+					     (call-with-exit
+					      (lambda (r)
+						(r a))))
+					   (lambda (type info)
+					     (format *stderr* "~A: ~A~%" type (apply format #f info)))))
 				       (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))))))))))))))))
 
 (tgc-cyclic 25000)
@@ -139,17 +135,13 @@
 	(for-each 
 	 (lambda (a)
 	   (vector-set! wait (random (wait-size)) a)
-	   (dynamic-wind
-	       #f
-	       (lambda ()
-		 (catch #t
-		   (lambda ()
-		     (call-with-exit
-		      (lambda (r)
-			(r a))))
-		   (lambda (type info)
-		     (format *stderr* "~A: ~A~%" type (apply format #f info)))))
-	       #f))
+	   (catch #t
+	     (lambda ()
+	       (call-with-exit
+		(lambda (r)
+		  (r a))))
+	     (lambda (type info)
+	       (format *stderr* "~A: ~A~%" type (apply format #f info)))))
 	 (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1))))))
 
 (if (defined? 'big-case)

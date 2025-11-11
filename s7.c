@@ -60495,7 +60495,6 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  return(fx_c_ac);
 
 	case HOP_SAFE_C_CA:
-
 	  if ((!With_Gmp) && (fx_proc(cddr(arg)) == fx_random_i)) set_fx_direct(cddr(arg), fx_random_i_wrapped);
 	  return((fn_proc(arg) == g_cons) ? fx_cons_ca : fx_c_ca);
 
@@ -72752,12 +72751,8 @@ static s7_pointer op_safe_c_scp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
 {
   sc->value = args;
   pop_stack_no_op(sc);
-#if 0 /* is this worth the extra code? */
-  if (is_null(cddr(sc->value)))
-    sc->args = set_plist_4(sc, lookup(sc, cadr(sc->code)), caddr(sc->code), car(sc->value), cadr(sc->value));
-  else 
-#endif
-    sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, caddr(sc->code), sc->value)); /* not ulist here */
+  sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, opt3_any(sc->code), sc->value));
+  /* opt3=caddr/cadr(caddr) -- constant of arg of quote, don't use ulist here -- should sc->value be copied? */
   return(apply_mv_no_safe_list(sc));
 }
 
@@ -72765,12 +72760,7 @@ static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
 {
   sc->value = args;
   pop_stack_no_op(sc);
-#if 0
-  if (is_null(cddr(sc->value)))
-    sc->args = set_plist_4(sc, lookup(sc, cadr(sc->code)), lookup(sc, caddr(sc->code)), car(sc->value), cadr(sc->value));
-  else
-#endif
-    sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, lookup(sc, caddr(sc->code)), sc->value)); /* not ulist here */
+  sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), cons(sc, lookup(sc, caddr(sc->code)), sc->value)); /* not ulist here */
   return(apply_mv_no_safe_list(sc));
 }
 
@@ -76006,13 +75996,6 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	{
 	  if (optimize_safe_c_func_three_args(sc, expr, func, hop, pairs, symbols, quotes, let_or_list) == Opt_Ok)
 	    return(Opt_Ok);
-#if 0
-	  if ((is_normal_symbol(arg1)) && (!is_symbol(arg2))) fprintf(stderr, "%s\n", display(expr));
-	  /* scp tlist [-36], sqp thook cb [-112] */ /* sp?s tari */
-	  if (is_code_constant(sc, arg1)) fprintf(stderr, "%s\n", display(expr));
-	  /* cqp tmac s7test  [c=#_*] */
-	  /* so [scp] spp ccp? */
-#endif
 	  if ((is_normal_symbol(arg1)) && ((!is_pair(arg3)) || (!is_symbol(car(arg3))) || (!is_definer(car(arg3))))) /* arg3: (define ...) or (#_apply-values ...) */
 	    {
 	      if (is_normal_symbol(arg2))
@@ -76022,9 +76005,9 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 		  choose_c_function(sc, expr, func, 3);
 		  return(Opt_Bad);
 		}
-	      if ((!is_normal_symbol(arg2)) && (!is_pair(arg2)))
+	      if (is_code_constant(sc, arg2)) /* opt1 and opt2 are in use */
 		{
-		  set_opt3_pair(expr, arg3);
+		  if (!is_pair(arg2)) set_opt3_any(expr, caddr(expr)); else set_opt3_any(expr, cadr(caddr(expr)));
 		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SCP);
 		  choose_c_function(sc, expr, func, 3);
 		  return(Opt_Bad);
@@ -80014,6 +79997,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 		else opt = OP_LET_UNCHECKED;
 	      }
 	    pair_set_syntax_op(form, opt);
+	    /* na_old_1|2 needed */
 	    if ((opt == OP_LET_NA_OLD) &&
 		(is_null(cddr(code))))        /* 1 form in body */
 	      {
@@ -92681,13 +92665,13 @@ static void op_safe_c_p_1(s7_scheme *sc) {sc->value = fn_proc(sc->code)(sc, with
 static void op_safe_c_scp(s7_scheme *sc)
 {
   push_stack_no_args_direct(sc, OP_SAFE_C_SCP_1);
-  sc->code = opt3_pair(sc->code);
+  sc->code = cadddr(sc->code);
 }
 
 static void op_safe_c_scp_1(s7_scheme *sc)
 {
   set_car(sc->t3_3, sc->value);
-  set_car(sc->t3_2, caddr(sc->code));
+  set_car(sc->t3_2, opt3_any(sc->code)); /* caddr or cadr(caddr) */
   set_car(sc->t3_1, lookup(sc, cadr(sc->code)));
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
 }
@@ -97119,7 +97103,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_LET_A_NA_NEW:      op_let_a_na_new(sc);        continue;
 	case OP_LET_NA_OLD: 	   op_let_na_old(sc);	       goto Begin;
 	case OP_LET_NA_NEW: 	   inline_op_let_na_new(sc);   goto Begin;
-	case OP_LET_2A_OLD: 	   op_let_2a_old(sc);	       goto Eval;
+	case OP_LET_2A_OLD: 	   op_let_2a_old(sc);	       goto Eval; /* 1 body expr here and below */
 	case OP_LET_2A_NEW: 	   op_let_2a_new(sc);	       goto Eval;
 	case OP_LET_3A_OLD: 	   op_let_3a_old(sc);	       goto Eval;
 	case OP_LET_3A_NEW: 	   op_let_3a_new(sc);	       goto Eval;
@@ -102820,7 +102804,7 @@ int main(int argc, char **argv)
  * index              1016    967    988    998
  * tmock              1145   1042   1031   1033
  * tvect       3408   2464   1669   1457   1482
- * thook       7651   ----   2030   1731   1744
+ * thook       7651   ----   2030   1731   1744 1688 [scp]
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
@@ -102849,18 +102833,18 @@ int main(int argc, char **argv)
  * tnum               6013   5396   5402   5394
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5765 [op_safe_c_scp]
+ * tgc                6720   5995   6092   6081
  * tari        14.3   12.5   6662   6292   6085
  * trec        19.6   6980   6656   6015   6074
  * tgsl               7802   6282   6208   6221
  * tset                      6260   6278   6305
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
- * tgc                10.4   7579   7619   7659
  * tclo               8025   8809   7627   7660
  * tlamb                     8003   7920   7926
  * tform                     9992   9626   9034
  * thash              11.7   9479   9283   9202
- * cb          12.9   11.0   9564   9657   9547 [scp!]
+ * cb          12.9   11.0   9564   9657   9547 [scp!] 9551 with cadddr
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1

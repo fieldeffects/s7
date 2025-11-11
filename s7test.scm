@@ -16843,7 +16843,7 @@ i" (lambda (p) (eval (read p)))) pi)
           (h2 (hash-table 'a 1)))
      (set! (h2 "a") 1)
      (set! (h2 'a) #f)
-     test (equal? h1 h2) #t)
+     (test (equal? h1 h2) #t))
 
   (let ((ht (make-hash-table)))
     (set! (ht (expt 2 40)) 40)
@@ -34408,6 +34408,8 @@ in s7:
 (test (let ((x (list 1 2)) (z 0)) (let ((y x)) (list-set! x z (values 2 3)) (list x y))) 'error)
 ;;; safe_c_ssp_mv
 (test (let ((x 1)) (+ x 2 (values 3 4))) 10)
+(test (let ((x 1)) (+ x '2 (values 3 4))) 10)
+(test (let ((x 2)) (let-set! (curlet) 'x 32) x) 32)
 
 (let() ; set_caller+catch+error bug, will cause early exit from s7test in older s7's
   (define (fc in)
