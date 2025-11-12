@@ -1509,7 +1509,6 @@ struct s7_scheme {
   #define Num_Safe_Lists 32               /* 36 is the biggest normally (lint.scm), 49 in s7test, 57 in snd-test, > 16 doesn't happen much */
   s7_pointer safe_lists[Num_Safe_Lists];
   int32_t current_safe_list;
-  int32_t **current_distance;
 #if s7_Debugging
   s7_int safe_list_uses[Num_Safe_Lists];
   int32_t *tc_rec_calls;
@@ -1519,6 +1518,7 @@ struct s7_scheme {
   s7_int string_wrapper_allocs, integer_wrapper_allocs, real_wrapper_allocs, complex_wrapper_allocs, c_pointer_wrapper_allocs, let_wrapper_allocs, slot_wrapper_allocs;
 #endif
 
+  int32_t **current_distance; /* levenshtein data */
   s7_pointer autoload_table, starlet, starlet_symbol, temp_error_hook;
   const char ***autoload_names;
   s7_int *autoload_names_sizes;
@@ -2294,8 +2294,14 @@ static void init_types(void)
 
 #define T_Safe_List_In_Use             T_Simple_Arg_Defaults  /* only on sc->safe_lists */
 #define safe_list_is_in_use(p)         has_low_type_bit(T_Pair(p), T_Safe_List_In_Use)
-#define set_safe_list_in_use(p)        set_low_type_bit(T_Pair(p), T_Safe_List_In_Use)
-#define clear_safe_list_in_use(Sc, p)  do {clear_low_type_bit(T_Pair(p), T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
+#if !s7_Debugging
+  #define set_safe_list_in_use(Sc, p)   set_low_type_bit(p, T_Safe_List_In_Use) /* TODO: clear the list contents via clear_safe_list */
+  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(p, T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
+#else
+  #define set_safe_list_in_use(Sc, p)   do {set_low_type_bit(T_Pair(p), T_Safe_List_In_Use); /* fprintf(stderr, "%s[%d]: safe_list[%d] in use\n", __func__, __LINE__, which_safe_list(Sc, p, __func__, __LINE__)); */ p->carrier_line = __LINE__;} while (0)
+  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(T_Pair(p), T_Safe_List_In_Use); p->carrier_line = 0; clear_safe_list(Sc, p, __func__, __LINE__); Sc->current_safe_list = 0;} while (0)
+#endif
+#define clear_safe_list_in_use_bit(Sc, p) do {clear_low_type_bit(p, T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
 
 #define T_One_Form                     T_Simple_Arg_Defaults
 #define set_closure_has_one_form(p)    set_low_type_bit(T_Clo(p), T_One_Form)
@@ -4005,6 +4011,34 @@ static s7_pointer make_permanent_integer(s7_int i)
   set_integer(p, i);
   return(p);
 }
+
+#if s7_Debugging
+static int32_t which_safe_list(s7_scheme *sc, s7_pointer p, const char *func, int line)
+{
+  int32_t list_num = -1;
+  for (int32_t i = 0; i < Num_Safe_Lists; i++)
+    if (sc->safe_lists[i] == p)
+      {
+	list_num = i;
+	break;
+      }
+  if (list_num == -1)
+    {
+      fprintf(stderr, "%s[%d]: %p is not a safe list\n", func, line, p);
+      if (sc->stop_at_error) abort();
+    }
+  return(list_num);
+}
+  
+static void clear_safe_list(s7_scheme *sc, s7_pointer p, const char *func, int line) 
+{
+  int32_t i, list_num = which_safe_list(sc, p, func, line);
+  /* fprintf(stderr, "%s[%d]: clear safe_lists[%d]\n", func, line, list_num); */
+  i = 0;
+  for (s7_pointer lst = p; is_pair(lst); lst = cdr(lst), i++) if (i < list_num) car(lst) = NULL;
+  if (i > list_num) fprintf(stderr, "safe list %d has %d trailing pairs\n", list_num, i - list_num);
+}
+#endif
 
 #define Num_Chars 256
 #ifndef NUM_SMALL_INTS
@@ -7471,7 +7505,12 @@ static void init_gc_caches(s7_scheme *sc)
   sc->setters = (s7_pointer *)Malloc(sc->setters_size * sizeof(s7_pointer));
 }
 
+#if s7_Debugging
+#define semipermanent_cons(Sc, A, B, Type) semipermanent_cons_1(Sc, A, B, Type, __func__, __LINE__)
+static s7_pointer semipermanent_cons_1(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type, const char *func, int line);
+#else
 static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type);
+#endif
 
 static void add_setter(s7_scheme *sc, s7_pointer func, s7_pointer setter)
 {
@@ -38877,20 +38916,35 @@ static s7_pointer cons_unchecked(s7_scheme *sc, s7_pointer a, s7_pointer b)
   return(p);
 }
 
+#if s7_Debugging
+static s7_pointer semipermanent_cons_1(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type, const char *func, int line)
+#else
 static s7_pointer semipermanent_cons(s7_scheme *sc, s7_pointer a, s7_pointer b, s7_uint type)
+#endif
 {
   s7_pointer p = alloc_pointer(sc);
   set_full_type(p, type | T_Unheap);
   set_car(p, a);
   set_cdr_unchecked(p, b);
+#if s7_Debugging
+  set_alloc_info(p, func, line);
+#endif
   return(p);
 }
 
+#if s7_Debugging
+#define semipermanent_list(Sc, Len) semipermanent_list_1(Sc, Len, __func__, __LINE__)
+static s7_pointer semipermanent_list_1(s7_scheme *sc, s7_int len, const char *func, int line)
+#else
 static s7_pointer semipermanent_list(s7_scheme *sc, s7_int len)
+#endif
 {
   s7_pointer p = sc->nil;
-  for (s7_int j = 0; j < len; j++)
-    p = semipermanent_cons(sc, sc->unused, p, T_PAIR | T_Immutable);
+#if s7_Debugging
+  for (s7_int j = 0; j < len; j++) p = semipermanent_cons_1(sc, sc->unused, p, T_PAIR | T_Immutable, func, line);
+#else
+  for (s7_int j = 0; j < len; j++) p = semipermanent_cons(sc, sc->unused, p, T_PAIR | T_Immutable);
+#endif
   return(p);
 }
 
@@ -41246,7 +41300,7 @@ static s7_pointer safe_list_1(s7_scheme *sc)
   if (!safe_list_is_in_use(sc->safe_lists[1]))
     {
       sc->current_safe_list = 1;
-      set_safe_list_in_use(sc->safe_lists[1]);
+      set_safe_list_in_use(sc, sc->safe_lists[1]);
 #if s7_Debugging
       sc->safe_list_uses[1]++;
 #endif
@@ -41260,7 +41314,7 @@ static s7_pointer safe_list_2(s7_scheme *sc)
   if (!safe_list_is_in_use(sc->safe_lists[2]))
     {
       sc->current_safe_list = 2;
-      set_safe_list_in_use(sc->safe_lists[2]);
+      set_safe_list_in_use(sc, sc->safe_lists[2]);
 #if s7_Debugging
       sc->safe_list_uses[2]++;
 #endif
@@ -41274,11 +41328,16 @@ static s7_pointer make_safe_list(s7_scheme *sc, s7_int num_args)
   if (num_args < Num_Safe_Lists)
     {
       if (!is_pair(sc->safe_lists[num_args]))
-	sc->safe_lists[num_args] = semipermanent_list(sc, num_args);
+	{
+	  sc->safe_lists[num_args] = semipermanent_list(sc, num_args);
+#if s7_Debugging
+	  set_alloc_info(sc->safe_lists[num_args], __func__, __LINE__);
+#endif
+	}
       if (!safe_list_is_in_use(sc->safe_lists[num_args]))
 	{
 	  sc->current_safe_list = num_args;
-	  set_safe_list_in_use(sc->safe_lists[num_args]);
+	  set_safe_list_in_use(sc, sc->safe_lists[num_args]);
 #if s7_Debugging
 	  sc->safe_list_uses[num_args]++;
 #endif
@@ -41293,9 +41352,8 @@ static inline s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
     {
       if (safe_list_is_in_use(sc->safe_lists[num_args]))
 	return(make_list(sc, num_args, sc->nil));
-
       sc->current_safe_list = num_args;
-      set_safe_list_in_use(sc->safe_lists[num_args]);
+      set_safe_list_in_use(sc, sc->safe_lists[num_args]);
 #if s7_Debugging
       sc->safe_list_uses[num_args]++;
 #endif
@@ -55158,7 +55216,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
   sc->value = info;               /* feeble GC protection (otherwise info is sometimes freed in this function), throw also protects type */
 
   if (sc->current_safe_list > 0)
-    clear_safe_list_in_use(sc, sc->safe_lists[sc->current_safe_list]); /* clears current_safe_list */
+    clear_safe_list_in_use_bit(sc, sc->safe_lists[sc->current_safe_list]); /* clears current_safe_list */
   slot_set_value(sc->error_type, type);
   slot_set_value(sc->error_data, info);
   if (type_unchecked(sc->curlet) != T_LET)
@@ -55824,7 +55882,7 @@ static s7_pointer g_apply(s7_scheme *sc, s7_pointer args)
       if (!s7_is_proper_list(sc, car(next_arg))) /* (apply + #f) etc, the cycle protection here is checked in s7test */
 	apply_list_error_nr(sc, args);
       set_cdr(arg, car(next_arg));        /* args affected, so don't depend on cdr(args) from above */
-
+                                          /* car(next_arg) can be a safe_list! */
       if (is_c_function(func))            /* handle in-place to get better error messages */
 	{
 	  s7_int len;
@@ -79997,7 +80055,6 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 		else opt = OP_LET_UNCHECKED;
 	      }
 	    pair_set_syntax_op(form, opt);
-	    /* na_old_1|2 needed */
 	    if ((opt == OP_LET_NA_OLD) &&
 		(is_null(cddr(code))))        /* 1 form in body */
 	      {
@@ -102860,7 +102917,7 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * in r7rs, is eq hash-table eqv?
- * op_safe_c_spp|cpp? fx_implict*?
+ * op_safe_c_spp|cpp?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
