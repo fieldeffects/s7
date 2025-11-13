@@ -4035,7 +4035,7 @@ static void clear_safe_list(s7_scheme *sc, s7_pointer p, const char *func, int l
   int32_t i, list_num = which_safe_list(sc, p, func, line);
   /* fprintf(stderr, "%s[%d]: clear safe_lists[%d]\n", func, line, list_num); */
   i = 0;
-  for (s7_pointer lst = p; is_pair(lst); lst = cdr(lst), i++) if (i < list_num) car(lst) = NULL;
+  for (s7_pointer lst = p; is_pair(lst); lst = cdr(lst), i++) if (i < list_num) car(lst) = sc->unused;
   if (i > list_num) fprintf(stderr, "safe list %d has %d trailing pairs\n", list_num, i - list_num);
 }
 #endif
@@ -8080,11 +8080,18 @@ static s7_int gc(s7_scheme *sc)
   gc_mark(car(sc->elist_6));
   gc_mark(car(sc->elist_7));
 
-  for (s7_int i = 1; i < Num_Safe_Lists; i++) /* see tgen.scm -- we can't just check sc->current_safe_list */
+  for (s7_int i = 1; i < Num_Safe_Lists; i++) /* see tgen.scm ([18] often in use) -- we can't just check sc->current_safe_list */
     if ((is_pair(sc->safe_lists[i])) &&
 	(safe_list_is_in_use(sc->safe_lists[i]))) /* safe_lists are semipermanent, so we have to mark contents by hand */
-      for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
-	gc_mark(car(p));
+      {
+#if s7_Debugging
+	for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
+	  if (car(p)) gc_mark(car(p));
+#else
+	for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
+	  gc_mark(car(p));
+#endif
+      }
 
   for (s7_int i = 0; i < sc->setters_loc; i++)
     gc_mark(cdr(sc->setters[i]));
@@ -9919,7 +9926,8 @@ static s7_pointer add_slot_at_end_no_local(s7_scheme *sc, s7_pointer last_slot, 
 
 static inline void make_let_with_three_slots(s7_scheme *sc, s7_pointer func, s7_pointer val1, s7_pointer val2, s7_pointer val3)
 {
-  s7_pointer last_slot, pars = closure_pars(func);
+  s7_pointer last_slot;
+  const s7_pointer pars = closure_pars(func);
   set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(pars), val1, cadr(pars), val2));
   last_slot = next_slot(let_slots(sc->curlet));
   add_slot_at_end(sc, let_id(sc->curlet), last_slot, caddr(pars), val3);
@@ -36307,9 +36315,9 @@ static void write_closure_readably(s7_scheme *sc, s7_pointer obj, s7_pointer por
       setter = closure_setter(obj);
       if (has_closure_let(setter))                 /* collect args etc so need the parameter list */
 	{
-	  parlist = closure_pars(setter);
-	  if (is_symbol(parlist)) parlist = set_dlist_1(sc, parlist);
-	  collect_locals(sc, closure_body(setter), pe, parlist, gc_loc);
+	  s7_pointer setter_parlist = closure_pars(setter);
+	  if (is_symbol(setter_parlist)) setter_parlist = set_dlist_1(sc, setter_parlist);
+	  collect_locals(sc, closure_body(setter), pe, setter_parlist, gc_loc);
 	}}
 
   local_slots = T_Lst(gc_protected_at(sc, gc_loc)); /* possibly a list of slots */
@@ -72677,7 +72685,7 @@ static Inline s7_pointer apply_mv_no_safe_list(s7_scheme *sc)
   return(sc->value);
 }
 
-static s7_pointer op_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
+static s7_pointer splice_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer p;
   bool use_safe = false;
@@ -72701,7 +72709,7 @@ static s7_pointer op_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
   return(apply_mv(sc, use_safe));
 }
 
-static s7_pointer op_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
+static s7_pointer splice_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
 {
   /* sc->value = mv vals from e.g. safe_c_pc_1 below, fn_proc = splice_in_values via values chooser synonym sc->values_uncopied */
   /* sc->args is the trailing constant arg (the "c" in "pc") */
@@ -72729,7 +72737,7 @@ static s7_pointer op_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
   return(apply_mv(sc, use_safe));
 }
 
-static s7_pointer op_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (hi a) (+ (values 1 2) a))  from safe_c_ps_1 */
+static s7_pointer splice_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (hi a) (+ (values 1 2) a))  from safe_c_ps_1 */
 {
   /* old form: sc->args = pair_append(sc, sc->value, list_1(sc, lookup(sc, caddr(sc->code)))); */ /* don't assume sc->value can be used as sc->args here! */
   s7_pointer p, val;
@@ -72756,7 +72764,7 @@ static s7_pointer op_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (h
   return(apply_mv(sc, use_safe));
 }
 
-static s7_pointer op_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
+static s7_pointer splice_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
 { /* (let () (define (func) (do ((x 0.0 (+ x 0.1)) (i 0 (+ i 1))) ((>= x 0.1) (#_with-baffle (inlet (values 1 2) (symbol? x)))))) (func)) */
   s7_pointer p;
   bool use_safe = false;
@@ -72789,7 +72797,7 @@ static s7_pointer op_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
   return(apply_mv(sc, use_safe));
 }
 
-static s7_pointer op_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
+static s7_pointer splice_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
 { /* (let () (define (ho a) (+ a 2)) (define (hi) (+ (ho 1) (values 3 4))) (hi)) safe_add_sp_1 */
   s7_pointer p;
   sc->value = args;
@@ -72805,7 +72813,7 @@ static s7_pointer op_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
   return(apply_mv_no_safe_list(sc));
 }
 
-static s7_pointer op_safe_c_scp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
+static s7_pointer splice_safe_c_scp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
 {
   sc->value = args;
   pop_stack_no_op(sc);
@@ -72814,7 +72822,7 @@ static s7_pointer op_safe_c_scp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
   return(apply_mv_no_safe_list(sc));
 }
 
-static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
+static s7_pointer splice_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (+ pi pi (values 1 2))  sc->value: '(1 2) */
 {
   sc->value = args;
   pop_stack_no_op(sc);
@@ -72822,14 +72830,14 @@ static s7_pointer op_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->code: (
   return(apply_mv_no_safe_list(sc));
 }
 
-static s7_pointer op_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
+static s7_pointer splice_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
 {
   begin_temp(sc->x, copy_proper_list(sc, args));
   sc->x = cons(sc, sc->unused, sc->x);
   return_with_end_temp(sc->x);
 }
 
-static s7_pointer op_c_p_mv(s7_scheme *sc, s7_pointer args) /* (values (values 1 2)) or (apply (values + '(2))) */
+static s7_pointer splice_c_p_mv(s7_scheme *sc, s7_pointer args) /* (values (values 1 2)) or (apply (values + '(2))) */
 {
   sc->value = args;
   pop_stack_no_op(sc);
@@ -72841,7 +72849,7 @@ static s7_pointer op_c_p_mv(s7_scheme *sc, s7_pointer args) /* (values (values 1
   return(sc->value);
 }
 
-static s7_pointer op_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (values 3 4)) or (apply + (values 5 '(1 2))) */
+static s7_pointer splice_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (values 3 4)) or (apply + (values 5 '(1 2))) */
 {
   sc->value = args;
   pop_stack_no_op(sc);
@@ -72850,7 +72858,7 @@ static s7_pointer op_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (value
   return(apply_mv_no_safe_list(sc));
 }
 
-static s7_pointer op_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both args mv */
+static s7_pointer splice_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both args mv */
 {
   s7_pointer p;
   sc->value = args;
@@ -72941,26 +72949,26 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       /* in the next set, the main evaluator branches blithely assume no multiple-values, and if it happens anyway, we go to a different branch here */
     case OP_SAFE_C_SP_1: case OP_SAFE_CONS_SP_1: case OP_SAFE_ADD_SP_1: case OP_SAFE_MULTIPLY_SP_1:
       /* (let () (define (ho a) (+ a 2)) (define (hi) (+ (ho 1) (values 3 4))) (hi)) from safe_c_pp->h_c_aa? */
-      return(op_safe_c_sp_mv(sc, args));
+      return(splice_safe_c_sp_mv(sc, args));
 
-    case OP_SAFE_C_PS_1:  return(op_safe_c_ps_mv(sc, args));    /* (define (f) (let ((d #\d)) (string (values #\a #\b #\c) d))) (f) */
-    case OP_SAFE_C_PC_1:  return(op_safe_c_pc_mv(sc, args));    /* (define (f) (string (values #\a #\b #\c) #\d)) (f) */
-    case OP_SAFE_C_PA_1:  return(op_safe_c_pa_mv(sc, args));
-    case OP_SAFE_C_SCP_1: return(op_safe_c_scp_mv(sc, args));
-    case OP_SAFE_C_SSP_1: return(op_safe_c_ssp_mv(sc, args));
-    case OP_SAFE_C_P_1:   return(op_safe_c_p_mv(sc, args));     /* (string (values #\a #\b #\c)) */
-    case OP_C_P_1:        return(op_c_p_mv(sc, args));          /* (let () (define (ho a) (values a 1)) (define (hi) (- (ho 2))) (hi)) */
-    case OP_C_AP_1:       return(op_c_ap_mv(sc, args));
-    case OP_SAFE_C_PP_5:  return(op_safe_c_pp_6_mv(sc, args));  /* (let () (define (hi) (+ (values 1 2) (values 3 4))) (hi)) (also safe_c_pp_1) */
+    case OP_SAFE_C_PS_1:  return(splice_safe_c_ps_mv(sc, args));    /* (define (f) (let ((d #\d)) (string (values #\a #\b #\c) d))) (f) */
+    case OP_SAFE_C_PC_1:  return(splice_safe_c_pc_mv(sc, args));    /* (define (f) (string (values #\a #\b #\c) #\d)) (f) */
+    case OP_SAFE_C_PA_1:  return(splice_safe_c_pa_mv(sc, args));
+    case OP_SAFE_C_SCP_1: return(splice_safe_c_scp_mv(sc, args));
+    case OP_SAFE_C_SSP_1: return(splice_safe_c_ssp_mv(sc, args));
+    case OP_SAFE_C_P_1:   return(splice_safe_c_p_mv(sc, args));     /* (string (values #\a #\b #\c)) */
+    case OP_C_P_1:        return(splice_c_p_mv(sc, args));          /* (let () (define (ho a) (values a 1)) (define (hi) (- (ho 2))) (hi)) */
+    case OP_C_AP_1:       return(splice_c_ap_mv(sc, args));
+    case OP_SAFE_C_PP_5:  return(splice_safe_c_pp_6_mv(sc, args));  /* (let () (define (hi) (+ (values 1 2) (values 3 4))) (hi)) (also safe_c_pp_1) */
 
-    case OP_SAFE_C_PP_1:                                        /* (define (f) (list (values 1 2) (values 3 4))) (f): args='(1 2), top_args=#<unused> */
+    case OP_SAFE_C_PP_1:                                            /* (define (f) (list (values 1 2) (values 3 4))) (f): args='(1 2), top_args=#<unused> */
       set_stack_top_op(sc, OP_SAFE_C_PP_3_MV);
       return(args);
 
     case OP_SAFE_C_3P_1: case OP_SAFE_C_3P_2: case OP_SAFE_C_3P_3:          /* (let ((g-1 (lambda (x a b c) (x (+ a 1) (- b 1) (values c 2))))) (g-1 + 2 3 5)) */
       set_stack_top_op(sc, stack_top_op(sc) +  3); /* change op to parallel mv case */
     case OP_SAFE_C_3P_1_MV: case OP_SAFE_C_3P_2_MV: case OP_SAFE_C_3P_3_MV: /* (list-values '+ 1 (apply-values (list 2 3))) */
-      return(op_safe_c_3p_mv(sc, args));
+      return(splice_safe_c_3p_mv(sc, args));
 
     case OP_SAFE_CLOSURE_P_1:  case OP_CLOSURE_P_1: case OP_SAFE_CLOSURE_P_A_1:
     case OP_SAFE_CLOSURE_AP_1: case OP_CLOSURE_AP_1:
@@ -95906,7 +95914,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
  	case OP_SAFE_C_CP: if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_CP: op_safe_c_cp(sc); goto Eval;
-	  /* mv case goes through opt_sp_1 to op_safe_c_sp_mv */
+	  /* mv case goes through opt_sp_1 to splice_safe_c_sp_mv */
 
 	case OP_SAFE_C_PP:      if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_PP:     op_safe_c_pp(sc);      goto Eval;
@@ -102918,6 +102926,7 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * in r7rs, is eq hash-table eqv?
  * op_safe_c_spp|cpp?
+ * named_let_aa -> sc?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

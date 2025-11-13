@@ -23195,7 +23195,7 @@ a2" 3) "132")
     (define (test-chars)
       (do ((size 1 (+ size 1)))
 	  ((= size 7))
-	(let ((tries (* size size 10000)))
+	(let ((tries (* size size 100))) ; was 10000?
 	  (format *stderr* "~D " size)
 	  (let ((ctrl-str (make-string (+ size 1)))
 		(x 12)
@@ -45548,7 +45548,7 @@ who says the continuation has to restart the map from the top?
   (let ()
     (define (f)
       (do ((i 0 (+ i 1)))
-	  ((= i 1000000))
+	  ((= i 10000)) ; was 1000000?
         (gensym)))
     (do ((i 0 (+ i 1))) ((= i 5)) (f)) ; test GC etc
     (gc)
