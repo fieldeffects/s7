@@ -2294,14 +2294,13 @@ static void init_types(void)
 
 #define T_Safe_List_In_Use             T_Simple_Arg_Defaults  /* only on sc->safe_lists */
 #define safe_list_is_in_use(p)         has_low_type_bit(T_Pair(p), T_Safe_List_In_Use)
-#if !s7_Debugging
-  #define set_safe_list_in_use(Sc, p)   set_low_type_bit(p, T_Safe_List_In_Use) /* TODO: clear the list contents via clear_safe_list */
-  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(p, T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
+#if s7_Debugging
+  #define set_safe_list_in_use(Sc, p)   do {set_low_type_bit(T_Pair(p), T_Safe_List_In_Use); p->carrier_line = __LINE__;} while (0)
+  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(T_Pair(p), T_Safe_List_In_Use); p->carrier_line = 0; Sc->current_safe_list = 0;} while (0)
 #else
-  #define set_safe_list_in_use(Sc, p)   do {set_low_type_bit(T_Pair(p), T_Safe_List_In_Use); /* fprintf(stderr, "%s[%d]: safe_list[%d] in use\n", __func__, __LINE__, which_safe_list(Sc, p, __func__, __LINE__)); */ p->carrier_line = __LINE__;} while (0)
-  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(T_Pair(p), T_Safe_List_In_Use); p->carrier_line = 0; clear_safe_list(Sc, p, __func__, __LINE__); Sc->current_safe_list = 0;} while (0)
+  #define set_safe_list_in_use(Sc, p)   set_low_type_bit(p, T_Safe_List_In_Use)
+  #define clear_safe_list_in_use(Sc, p) do {clear_low_type_bit(p, T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
 #endif
-#define clear_safe_list_in_use_bit(Sc, p) do {clear_low_type_bit(p, T_Safe_List_In_Use); Sc->current_safe_list = 0;} while (0)
 
 #define T_One_Form                     T_Simple_Arg_Defaults
 #define set_closure_has_one_form(p)    set_low_type_bit(T_Clo(p), T_One_Form)
@@ -3292,16 +3291,17 @@ static void init_types(void)
 #define set_unsafe_optimize_op(P, Q)   do {set_unsafely_optimized(P); set_optimize_op(P, Q);} while (0)
 
 #if s7_Debugging
-#define s7_t_slot(Sc, P) s7_t_slot_1(Sc, P, __func__, __LINE__)
+#define s7_t_slot(Sc, Slot) s7_t_slot_1(Sc, Slot, __func__, __LINE__)
+const char *display(s7_pointer obj);
 static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func, int line)
 {
-  s7_pointer p = s7_slot(sc, symbol);
-  if (type(p) == T_SLOT) return(p);
-  fprintf(stderr, "%s[%d]: slot: %d\n", func, line, (p == sc->undefined));
-  return(p);
+  s7_pointer slot = s7_slot(sc, symbol);
+  if (type(slot) == T_SLOT) return(slot);
+  fprintf(stderr, "%s[%d] (via s7_t_slot): symbol: %s, slot: %s\n", func, line, display(symbol), display(slot));
+  return(slot);
 }
 #else
-#define s7_t_slot(Sc, P) s7_slot(Sc, P)
+#define s7_t_slot(Sc, Slot) s7_slot(Sc, Slot)
 #endif
 
 #define is_symbol(p)                   (type(p) == T_SYMBOL)
@@ -3919,7 +3919,6 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, s7_pointer val, const char
 #endif
 
 #if s7_Debugging
-const char *display(s7_pointer obj);
 const char *display(s7_pointer obj)
 {
   const char *result;
@@ -4011,34 +4010,6 @@ static s7_pointer make_permanent_integer(s7_int i)
   set_integer(p, i);
   return(p);
 }
-
-#if s7_Debugging
-static int32_t which_safe_list(s7_scheme *sc, s7_pointer p, const char *func, int line)
-{
-  int32_t list_num = -1;
-  for (int32_t i = 0; i < Num_Safe_Lists; i++)
-    if (sc->safe_lists[i] == p)
-      {
-	list_num = i;
-	break;
-      }
-  if (list_num == -1)
-    {
-      fprintf(stderr, "%s[%d]: %p is not a safe list\n", func, line, p);
-      if (sc->stop_at_error) abort();
-    }
-  return(list_num);
-}
-  
-static void clear_safe_list(s7_scheme *sc, s7_pointer p, const char *func, int line) 
-{
-  int32_t i, list_num = which_safe_list(sc, p, func, line);
-  /* fprintf(stderr, "%s[%d]: clear safe_lists[%d]\n", func, line, list_num); */
-  i = 0;
-  for (s7_pointer lst = p; is_pair(lst); lst = cdr(lst), i++) if (i < list_num) car(lst) = sc->unused;
-  if (i > list_num) fprintf(stderr, "safe list %d has %d trailing pairs\n", list_num, i - list_num);
-}
-#endif
 
 #define Num_Chars 256
 #ifndef NUM_SMALL_INTS
@@ -4458,7 +4429,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 
       OP_SAFE_C_P, HOP_SAFE_C_P, OP_SAFE_C_PP, HOP_SAFE_C_PP, OP_SAFE_C_FF, HOP_SAFE_C_FF, OP_SAFE_C_SP, HOP_SAFE_C_SP,
       OP_SAFE_C_CP, HOP_SAFE_C_CP, OP_SAFE_C_AP, HOP_SAFE_C_AP, OP_SAFE_C_PA, HOP_SAFE_C_PA, OP_SAFE_C_PS, HOP_SAFE_C_PS,
-      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_SAFE_C_SCP, HOP_SAFE_C_SCP, 
+      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_SAFE_C_SCP, HOP_SAFE_C_SCP,
       OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
 
       OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_C, HOP_THUNK_C, OP_THUNK_ANY, HOP_THUNK_ANY,
@@ -8083,15 +8054,8 @@ static s7_int gc(s7_scheme *sc)
   for (s7_int i = 1; i < Num_Safe_Lists; i++) /* see tgen.scm ([18] often in use) -- we can't just check sc->current_safe_list */
     if ((is_pair(sc->safe_lists[i])) &&
 	(safe_list_is_in_use(sc->safe_lists[i]))) /* safe_lists are semipermanent, so we have to mark contents by hand */
-      {
-#if s7_Debugging
-	for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
-	  if (car(p)) gc_mark(car(p));
-#else
-	for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
-	  gc_mark(car(p));
-#endif
-      }
+      for (s7_pointer p = sc->safe_lists[i]; is_pair(p); p = cdr(p))
+	gc_mark(car(p));
 
   for (s7_int i = 0; i < sc->setters_loc; i++)
     gc_mark(cdr(sc->setters[i]));
@@ -24459,7 +24423,7 @@ static s7_pointer num_eq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 static bool lt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->lt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+    return(find_and_apply_method(sc, x, sc->lt_symbol, set_mlist_2(sc, x, y)) != sc->F); /* not plist */
   wrong_type_error_nr(sc, sc->lt_symbol, 1, x, sc->type_names[T_REAL]);
   return(false);
 }
@@ -24467,7 +24431,7 @@ static bool lt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 static bool lt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->lt_symbol, list_2(sc, x, y)) != sc->F);
+    return(find_and_apply_method(sc, y, sc->lt_symbol, set_mlist_2(sc, x, y)) != sc->F);
   wrong_type_error_nr(sc, sc->lt_symbol, 2, y, sc->type_names[T_REAL]);
   return(false);
 }
@@ -24750,7 +24714,7 @@ static s7_pointer less_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_
 static bool leq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+    return(find_and_apply_method(sc, x, sc->leq_symbol, set_mlist_2(sc, x, y)) != sc->F); /* not plist */
   wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
   return(false);
 }
@@ -24758,7 +24722,7 @@ static bool leq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 static bool leq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->leq_symbol, list_2(sc, x, y)) != sc->F);
+    return(find_and_apply_method(sc, y, sc->leq_symbol, set_mlist_2(sc, x, y)) != sc->F);
   wrong_type_error_nr(sc, sc->leq_symbol, 2, y, sc->type_names[T_REAL]);
   return(false);
 }
@@ -24974,7 +24938,7 @@ static bool leq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
     return(mpq_cmp_si(big_ratio(x), y, 1) <= 0);
 #endif
   if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->leq_symbol, list_2(sc, x, make_integer(sc, y)))); /* not plist */
+    return(find_and_apply_method(sc, x, sc->leq_symbol, set_mlist_2(sc, x, make_integer(sc, y)))); /* not plist */
   wrong_type_error_nr(sc, sc->leq_symbol, 1, x, sc->type_names[T_REAL]);
 #ifdef __TINYC__
   return(false);
@@ -25019,7 +24983,7 @@ static s7_pointer leq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 static bool gt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, x))
-    return(find_and_apply_method(sc, x, sc->gt_symbol, list_2(sc, x, y)) != sc->F); /* not plist */
+    return(find_and_apply_method(sc, x, sc->gt_symbol, set_mlist_2(sc, x, y)) != sc->F); /* not plist */
   wrong_type_error_nr(sc, sc->gt_symbol, 1, x, sc->type_names[T_REAL]);
   return(false);
 }
@@ -25027,7 +24991,7 @@ static bool gt_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 static bool gt_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (has_active_methods(sc, y))
-    return(find_and_apply_method(sc, y, sc->gt_symbol, list_2(sc, x, y)) != sc->F);
+    return(find_and_apply_method(sc, y, sc->gt_symbol, set_mlist_2(sc, x, y)) != sc->F);
   wrong_type_error_nr(sc, sc->gt_symbol, 2, y, sc->type_names[T_REAL]);
   return(false);
 }
@@ -25330,14 +25294,14 @@ static bool geq_out_x(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (!has_active_methods(sc, x))
     wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
+  return(find_and_apply_method(sc, x, sc->geq_symbol, set_mlist_2(sc, x, y)) != sc->F);   /* not plist */
 }
 
 static bool geq_out_y(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
   if (!has_active_methods(sc, y))
     wrong_type_error_nr(sc, sc->geq_symbol, 2, y, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, y, sc->geq_symbol, list_2(sc, x, y)) != sc->F);   /* not plist */
+  return(find_and_apply_method(sc, y, sc->geq_symbol, set_mlist_2(sc, x, y)) != sc->F);   /* not plist */
 }
 
 static bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
@@ -25550,7 +25514,7 @@ static bool geq_b_pi(s7_scheme *sc, s7_pointer x, s7_int y)
 #endif
   if (!has_active_methods(sc, x))
     wrong_type_error_nr(sc, sc->geq_symbol, 1, x, sc->type_names[T_REAL]);
-  return(find_and_apply_method(sc, x, sc->geq_symbol, list_2(sc, x, make_integer(sc, y))));   /* not plist */
+  return(find_and_apply_method(sc, x, sc->geq_symbol, set_mlist_2(sc, x, make_integer(sc, y))));   /* not plist */
 }
 
 static s7_pointer geq_p_pi(s7_scheme *sc, s7_pointer x, s7_int y) {return(make_boolean(sc, geq_b_pi(sc, x, y)));}
@@ -33289,7 +33253,7 @@ static s7_pointer c_object_iterate(s7_scheme *sc, s7_pointer iter)
   p = iterator_sequence(iter);
   cur = iterator_carrier(iter);
   set_car(cur, p);
-  set_car(cdr(cur), wrap_integer(sc, iterator_position(iter))); /* was make_integer 7-May-25, c_object_ref->c_object_getter is c_function in scheme? */
+  set_cadr(cur, wrap_integer(sc, iterator_position(iter))); /* was make_integer 7-May-25, c_object_ref->c_object_getter is c_function in scheme? */
   result = (*(c_object_ref(sc, p)))(sc, cur);
   iterator_position(iter)++;
   if (result == sc->iterator_at_end_value)
@@ -35166,7 +35130,7 @@ static void simple_list_readable_display(s7_scheme *sc, s7_pointer lst, s7_int t
 		  true_len = 1; /* outer is not dotted */
 		  goto Close_Cons;
 		}}
-	  else 
+	  else
 	    {
 	      mutables++;
 	      last_immutable = false;
@@ -38444,7 +38408,7 @@ is #t, the string is also sent to the current-output-port."
     {
       port = current_output_port(sc);          /* () -> (current-output-port) */
       if (port == sc->F)                       /*   otherwise () -> #f so we get a returned string, which is confusing */
-	return(nil_string);                  /*   was #f 18-Mar-24 */
+	return(nil_string);                    /*   was #f 18-Mar-24 */
     }
   sc->format_column = 0;
   if (!((is_boolean(port)) ||                  /* #f or #t */
@@ -41358,7 +41322,7 @@ static inline s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
 {
   if (num_args < Num_Safe_Prelists)
     {
-      if (safe_list_is_in_use(sc->safe_lists[num_args]))
+      if (safe_list_is_in_use(sc->safe_lists[num_args])) /* this is nearly always successful (i.e. not in use) */
 	return(make_list(sc, num_args, sc->nil));
       sc->current_safe_list = num_args;
       set_safe_list_in_use(sc, sc->safe_lists[num_args]);
@@ -42171,23 +42135,42 @@ static s7_pointer g_vector_append(s7_scheme *sc, s7_pointer args)
   return(vector_append(sc, args, type(car(args)), sc->vector_append_symbol));
 }
 
-static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2)
+static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2)  /* this never happens (one call in s7test) */
 {
   s7_pointer val;
+#if 1
+  s7_pointer args = safe_list_if_possible(sc, 2);
+  if (in_heap(args)) gc_protect_via_stack(sc, args);
+  set_car(args, v1);
+  set_cadr(args, v2);
+  val = g_vector_append(sc, args);
+  if (in_heap(args)) unstack_gc_protect(sc);
+  if (!in_heap(args)) clear_safe_list_in_use(sc, args);
+#else
   sc->temp7 = list_2(sc, v1, v2); /* ideally this list would be gc_protected, avoiding temp7 (method call above) */
   val = g_vector_append(sc, sc->temp7);
-  if ((s7_Debugging) && (!is_pair(sc->temp7))) fprintf(stderr, "%s[%d]: temp7: %s\n", __func__, __LINE__, display(sc->temp7));
   sc->temp7 = sc->unused;
+#endif
   return(val);
 }
 
 static s7_pointer vector_append_p_ppp(s7_scheme *sc, s7_pointer v1, s7_pointer v2, s7_pointer v3)
 {
   s7_pointer val;
+#if 1
+  s7_pointer args = safe_list_if_possible(sc, 3);
+  if (in_heap(args)) gc_protect_via_stack(sc, args);
+  set_car(args, v1);
+  set_cadr(args, v2);
+  set_caddr(args, v3);
+  val = g_vector_append(sc, args);
+  if (in_heap(args)) unstack_gc_protect(sc);
+  if (!in_heap(args)) clear_safe_list_in_use(sc, args);
+#else
   sc->temp7 = list_3(sc, v1, v2, v3);
   val = g_vector_append(sc, sc->temp7);
-  if ((s7_Debugging) && (!is_pair(sc->temp7))) fprintf(stderr, "%s[%d]: temp7: %s\n", __func__, __LINE__, display(sc->temp7));
   sc->temp7 = sc->unused;
+#endif
   return(val);
 }
 #endif
@@ -48332,21 +48315,21 @@ s7_pointer s7_define_typed_function(s7_scheme *sc, const char *name, s7_function
 				    s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_safe);
-  return(c_function_symbol(func));  
+  return(c_function_symbol(func));
 }
 
 s7_pointer s7_define_unsafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg,
 					   const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_unsafe);
-  return(c_function_symbol(func));  
+  return(c_function_symbol(func));
 }
 
 s7_pointer s7_define_semisafe_typed_function(s7_scheme *sc, const char *name, s7_function fnc, s7_int required_args, s7_int optional_args, bool rest_arg,
 					     const char *doc, s7_pointer signature)
 {
   s7_pointer func = s7_defun(sc, name, fnc, required_args, optional_args, rest_arg, doc, signature, sc->rootlet, s7_semisafe);
-  return(c_function_symbol(func));  
+  return(c_function_symbol(func));
 }
 
 static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_function fnc,
@@ -54407,13 +54390,13 @@ static s7_pointer profile_info_out(s7_scheme *sc)
   new_list = make_list(sc, 7, sc->F);
   set_car(sc->elist_7, new_list); /* protect new_list */
   set_car(new_list, vs = make_simple_vector(sc, pd->top));
-  set_car(cdr(new_list), vi = make_simple_int_vector(sc, pd->top * Pd_Block_Size));
-  set_car(cddr(new_list), make_integer(sc, ticks_per_second()));
+  set_cadr(new_list, vi = make_simple_int_vector(sc, pd->top * Pd_Block_Size));
+  set_caddr(new_list, make_integer(sc, ticks_per_second()));
   {
     s7_pointer mid_list = cdddr(new_list);
     set_car(mid_list, vn = make_simple_vector(sc, pd->top));
-    set_car(cdr(mid_list), vf = make_simple_vector(sc, pd->top));
-    set_car(cddr(mid_list), vl = make_simple_int_vector(sc, pd->top));
+    set_cadr(mid_list, vf = make_simple_vector(sc, pd->top));
+    set_caddr(mid_list, vl = make_simple_int_vector(sc, pd->top));
     matches = cdddr(mid_list);
   }
   set_car(matches, sc->nil);
@@ -55224,7 +55207,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
   sc->value = info;               /* feeble GC protection (otherwise info is sometimes freed in this function), throw also protects type */
 
   if (sc->current_safe_list > 0)
-    clear_safe_list_in_use_bit(sc, sc->safe_lists[sc->current_safe_list]); /* clears current_safe_list */
+    clear_safe_list_in_use(sc, sc->safe_lists[sc->current_safe_list]); /* clears current_safe_list */
   slot_set_value(sc->error_type, type);
   slot_set_value(sc->error_data, info);
   if (type_unchecked(sc->curlet) != T_LET)
@@ -59372,7 +59355,7 @@ static s7_pointer fx_c_all_ca(s7_scheme *sc, s7_pointer code)
     {
       set_car(p, opt2_con(args));
       args = cdr(args);
-      set_car(cdr(p), fx_call(sc, args));
+      set_cadr(p, fx_call(sc, args));
     }
   result = fn_proc(code)(sc, lst);
   if (in_heap(lst)) unstack_gc_protect(sc);
@@ -66232,7 +66215,7 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
   if (ppf)
     {
       opt_info *o1;
-      
+
       q_func1(opc).p_p_f = ppf;
       if ((ppf == symbol_to_string_p_p) &&
 	  (is_optimized(expr)) &&
@@ -77673,7 +77656,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		      (var_name == func))
 		    return(Unsafe_Body);
 		  add_symbol_to_small_symbol_set(sc, var_name);
-		  
+
 		  if (is_pair(cadr(let_var)))
 		    {
 		      result = min_body(result, form_is_safe(sc, let_name, cadr(let_var), false));
@@ -99572,10 +99555,10 @@ static void r7rs_init(s7_scheme *sc)
             s7_make_typed_function_with_environment(sc, "getenvs", g_getenvs, 0, 0, false, "(getenvs) returns all the environment variables in an alist",
 						    s7_make_signature(sc, 1, sc->is_pair_symbol), sc->curlet));
   s7_define(sc, sc->curlet, sc->clock_gettime_symbol,
-            s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime", 
+            s7_make_typed_function_with_environment(sc, "clock_gettime", g_clock_gettime, 1, 0, false, "clock_gettime",
 						    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_integer_symbol), sc->curlet));
   s7_define(sc, sc->curlet, sc->uname_symbol,
-            s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname", 
+            s7_make_typed_function_with_environment(sc, "uname", g_uname, 0, 0, false, "uname",
 						    s7_make_signature(sc, 1, sc->is_pair_symbol), sc->curlet));
   s7_define(sc, sc->curlet, sc->unlink_symbol,
             s7_make_typed_function_with_environment(sc, "unlink", g_unlink, 1, 0, false, "int unlink(char*)",
@@ -102927,6 +102910,7 @@ int main(int argc, char **argv)
  * in r7rs, is eq hash-table eqv?
  * op_safe_c_spp|cpp?
  * named_let_aa -> sc?
+ * fallback(s) for current_safe_list?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
