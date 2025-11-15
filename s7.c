@@ -2016,12 +2016,11 @@ static void init_types(void)
     for (int32_t i = 0; i < 12; i++) t_simple_p[simps[i]] = true;
   }
 
-  t_ignores_immutable_p[T_RANDOM_STATE] = true;
   t_ignores_immutable_p[T_ITERATOR] = true;
-  t_ignores_immutable_p[T_CLOSURE] = true;  /* TODO: is this true? what about macros? */
-  t_ignores_immutable_p[T_CLOSURE_STAR] = true;
-  t_ignores_immutable_p[T_INPUT_PORT] = true;
-  t_ignores_immutable_p[T_OUTPUT_PORT] = true;
+  for (int32_t i = T_OUTPUT_PORT; i < Num_Types; i++) t_ignores_immutable_p[i] = true;
+  /* (define (f x) (+ x 1)) (immutable! f) (set! f 3), now f is 3. (immutable! 'f) to block (set! f 3)
+   *   maybe this is a bug, but what about generators?  random-state objects and iterators ignore it...
+   */
 
 #if s7_Debugging
   t_ext_p[T_UNUSED] = true;
@@ -7859,6 +7858,7 @@ static void mark_output_port(s7_pointer port)
 }
 
 static void mark_free(s7_pointer p) {if (s7_Debugging) {fprintf(stderr, "mark_free!\n"); abort();}} /* set_mark also checks */
+/* this can happen if safe_list partially filled when GC called etc -- how to catch these cases and not abort? */
 
 static void init_mark_functions(void)
 {
@@ -53773,6 +53773,40 @@ static s7_pointer goto_to_let(s7_scheme *sc, s7_pointer go)
 			sc->active_symbol, make_boolean(sc, call_exit_active(go))));
 }
 
+static s7_pointer continuation_to_let(s7_scheme *sc, s7_pointer cont)
+{
+  s7_pointer let = internal_inlet(sc, 4, sc->value_symbol, cont, sc->type_symbol, sc->is_continuation_symbol);
+  gc_protect_via_stack(sc, let);
+  if (is_symbol(continuation_name(cont)))
+    s7_varlet(sc, let, sc->name_symbol, continuation_name(cont));
+  if (continuation_key(cont) != Not_Baffled)
+    s7_varlet(sc, let, make_symbol(sc, "key", 3), make_integer(sc, continuation_key(cont)));
+  unstack_gc_protect(sc);
+  return(let);
+}
+
+static s7_pointer string_to_let(s7_scheme *sc, s7_pointer obj)
+{
+  return(internal_inlet(sc, 8, sc->value_symbol, obj,
+			sc->type_symbol, sc->is_string_symbol,
+			sc->size_symbol, str_length(sc, obj),
+			sc->is_mutable_symbol, make_boolean(sc, !is_immutable_string(obj))));
+}
+
+static s7_pointer pair_to_let(s7_scheme *sc, s7_pointer obj)
+{
+  return(internal_inlet(sc, 6, sc->value_symbol, obj,
+			sc->type_symbol, sc->is_pair_symbol,
+			sc->size_symbol, pair_length(sc, obj)));
+}
+
+static s7_pointer syntax_to_let(s7_scheme *sc, s7_pointer obj)
+{
+  return(internal_inlet(sc, 6, sc->value_symbol, obj,
+			sc->type_symbol, sc->is_syntax_symbol,
+			sc->documentation_symbol, s7_make_string(sc, syntax_documentation(obj))));
+}
+
 static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
 {
   switch (type(obj))
@@ -53782,10 +53816,14 @@ static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
     case T_UNDEFINED:    return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_undefined_symbol));
     case T_EOF:          return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_eof_object_symbol));
     case T_BOOLEAN:      return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_boolean_symbol));
+    case T_PAIR:         return(pair_to_let(sc, obj));
     case T_CHARACTER:    return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_char_symbol));
+    case T_STRING:       return(string_to_let(sc, obj));
     case T_SYMBOL:       return(symbol_to_let(sc, obj));
+    case T_SYNTAX:       return(syntax_to_let(sc, obj));
     case T_RANDOM_STATE: return(random_state_to_let(sc, obj));
     case T_GOTO:         return(goto_to_let(sc, obj));
+    case T_CONTINUATION: return(continuation_to_let(sc, obj));
     case T_C_POINTER:    return(c_pointer_to_let(sc, obj));
     case T_ITERATOR:     return(iterator_to_let(sc, obj));
     case T_HASH_TABLE:   return(hash_table_to_let(sc, obj));
@@ -53799,27 +53837,8 @@ static s7_pointer object_to_let_p_p(s7_scheme *sc, s7_pointer obj)
     case T_REAL:    case T_BIG_REAL:    return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_real_symbol));
     case T_COMPLEX: case T_BIG_COMPLEX: return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_complex_symbol));
 
-    case T_STRING:
-      return(internal_inlet(sc, 8, sc->value_symbol, obj,
-			    sc->type_symbol, sc->is_string_symbol,
-			    sc->size_symbol, str_length(sc, obj),
-			    sc->is_mutable_symbol, make_boolean(sc, !is_immutable_string(obj))));
-    case T_PAIR:
-      return(internal_inlet(sc, 6, sc->value_symbol, obj,
-			    sc->type_symbol, sc->is_pair_symbol,
-			    sc->size_symbol, pair_length(sc, obj)));
-    case T_SYNTAX:
-      return(internal_inlet(sc, 6, sc->value_symbol, obj,
-			    sc->type_symbol, sc->is_syntax_symbol,
-			    sc->documentation_symbol, s7_make_string(sc, syntax_documentation(obj))));
-
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_VECTOR: case T_COMPLEX_VECTOR:
       return(vector_to_let(sc, obj));
-
-    case T_CONTINUATION:  /* perhaps include the continuation-key */
-      if (is_symbol(continuation_name(obj)))
-	return(internal_inlet(sc, 6, sc->value_symbol, obj, sc->type_symbol, sc->is_continuation_symbol, sc->name_symbol, continuation_name(obj)));
-      return(internal_inlet(sc, 4, sc->value_symbol, obj, sc->type_symbol, sc->is_continuation_symbol));
 
     case T_CLOSURE: case T_CLOSURE_STAR: case T_MACRO: case T_MACRO_STAR: case T_BACRO: case T_BACRO_STAR:
       return(closure_to_let(sc, obj));
@@ -56223,9 +56242,6 @@ static s7_pointer set_c_function_star_defaults(s7_scheme *sc, int32_t num)
   return(call_args);
 }
 
-#define apply_c_function_star(Sc) Sc->value = c_function_call(Sc->code)(Sc, set_c_function_star_args(Sc))
-#define apply_c_function_star_fill_defaults(Sc, Num) Sc->value = c_function_call(Sc->code)(Sc, set_c_function_star_defaults(Sc, Num))
-
 s7_pointer s7_apply_function_star(s7_scheme *sc, s7_pointer fnc, s7_pointer args)
 {
   Track(sc);
@@ -56235,7 +56251,7 @@ s7_pointer s7_apply_function_star(s7_scheme *sc, s7_pointer fnc, s7_pointer args
       sc->z = sc->code;
       sc->args = T_Ext(args);
       sc->code = fnc;
-      apply_c_function_star(sc);
+      sc->value = c_function_call(sc->code)(sc, set_c_function_star_args(sc));
       sc->args = sc->w;
       sc->code = sc->z;
       sc->z = sc->unused;
@@ -67992,7 +68008,7 @@ static bool p_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 		{
 		  if (!is_t_integer(slot_value(arg1_slot)))
 		    return_false(sc, expr); /* I think this reflects that a non-int index is an error for list-ref et al */
-		  q_call(opc).fp = opt_p_pi_ss; /* TODO: this now uses 1/2 not 2/1 */
+		  q_call(opc).fp = opt_p_pi_ss;
 		  if (has_loop_end(q_arg2(opc).p))
 		    check_unchecked(sc, obj, q_arg2(opc).p, opc, NULL);
 		  fixup_p_pi_ss(opc);
@@ -72647,14 +72663,12 @@ static Inline void inline_op_map_gather(s7_scheme *sc) /* called thrice in eval,
 /* #define stack_top4_let(Sc)         (Sc->stack_end[-7]) */
 /* #define stack_top4_code(Sc)        (Sc->stack_end[-8]) */
 
-static void apply_c_rst_no_req_function(s7_scheme *sc);
-
 static Inline s7_pointer apply_mv(s7_scheme *sc, bool use_safe)
 {
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
     sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
+  else sc->value = c_function_call(sc->code)(sc, sc->args);
   if (use_safe) clear_safe_list_in_use(sc, sc->args);
   return(sc->value);
 }
@@ -72663,9 +72677,8 @@ static Inline s7_pointer apply_mv_no_safe_list(s7_scheme *sc)
 {
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+    return(apply_c_function_unopt(sc, sc->code, sc->args));
+  return(c_function_call(sc->code)(sc, sc->args));
 }
 
 static s7_pointer splice_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
@@ -72827,9 +72840,8 @@ static s7_pointer splice_c_p_mv(s7_scheme *sc, s7_pointer args) /* (values (valu
   sc->code = c_function_base(opt1_cfunc(sc->code));
   sc->args = copy_proper_list(sc, sc->value);
   if (type(sc->code) == T_C_FUNCTION)
-    sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
-  return(sc->value);
+    return(apply_c_function_unopt(sc, sc->code, sc->args));
+  return(c_function_call(sc->code)(sc, sc->args));
 }
 
 static s7_pointer splice_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (values 3 4)) or (apply + (values 5 '(1 2))) */
@@ -88142,11 +88154,6 @@ static s7_pointer apply_c_function_unopt(s7_scheme *sc, s7_pointer func, s7_poin
   return(c_function_call(func)(sc, args));
 }
 
-static void apply_c_rst_no_req_function(s7_scheme *sc)      /* -------- C-based function that can take any number of arguments -------- */
-{
-  sc->value = c_function_call(sc->code)(sc, sc->args);
-}
-
 static void apply_c_macro(s7_scheme *sc)  	            /* -------- C-based macro -------- */
 {
   check_c_macro_args(sc, sc->code, sc->args);
@@ -92886,14 +92893,14 @@ static void op_safe_c_star_na(s7_scheme *sc)
   for (s7_pointer args = cdr(sc->code), p = sc->args; is_pair(args); args = cdr(args), p = cdr(p))
     set_car(p, fx_call(sc, args));
   sc->code = opt1_cfunc(sc->code);
-  apply_c_function_star(sc);
+  sc->value = c_function_call(sc->code)(sc, set_c_function_star_args(sc));
   if (!in_heap(sc->args)) clear_safe_list_in_use(sc, sc->args);
 }
 
 static void op_safe_c_star(s7_scheme *sc)
 {
   sc->code = opt1_cfunc(sc->code);
-  apply_c_function_star_fill_defaults(sc, 0);
+  sc->value = c_function_call(sc->code)(sc, set_c_function_star_defaults(sc, 0)); /* no args passed, so all default */
 }
 
 static void op_safe_c_star_a(s7_scheme *sc)
@@ -92906,7 +92913,7 @@ static void op_safe_c_star_a(s7_scheme *sc)
   sc->args = list_1(sc, sc->args);
   sc->code = opt1_cfunc(sc->code);
   /* one arg, so it's not a keyword; all we need to do is fill in the defaults */
-  apply_c_function_star_fill_defaults(sc, 1);
+  sc->value = c_function_call(sc->code)(sc, set_c_function_star_defaults(sc, 1));
 }
 
 static void op_safe_c_star_aa(s7_scheme *sc)
@@ -92916,7 +92923,7 @@ static void op_safe_c_star_aa(s7_scheme *sc)
   set_car(sc->t2_1, sc->args);
   sc->args = sc->t2_1;
   sc->code = opt1_cfunc(sc->code);
-  apply_c_function_star(sc);
+  sc->value = c_function_call(sc->code)(sc, set_c_function_star_args(sc));
 }
 
 
@@ -93113,7 +93120,7 @@ static void op_safe_c_pp_5(s7_scheme *sc)
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
     sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
+  else sc->value = c_function_call(sc->code)(sc, sc->args);
 }
 
 static void op_safe_c_3p(s7_scheme *sc)
@@ -93182,7 +93189,7 @@ static void op_safe_c_3p_3_mv(s7_scheme *sc)
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
     sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
-  else apply_c_rst_no_req_function(sc);
+  else sc->value = c_function_call(sc->code)(sc, sc->args);
 }
 
 static Inline bool inline_collect_np_args(s7_scheme *sc, opcode_t op, s7_pointer args) /* called (all hits:)op_any_c_np_1/mv and eval, tlet (cb/set) */
@@ -95525,7 +95532,7 @@ static bool op_unknown_np(s7_scheme *sc) /* we assume in eval that this always r
 	}
       break;
 
-      /* PERHAPS: T_CLOSURE_STAR? */
+      /* T_CLOSURE_STAR almost never happens (9 in s7test.scm, very few others) */
     case T_BACRO: case T_MACRO:           return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_D, func)));
     case T_BACRO_STAR: case T_MACRO_STAR: return(fixup_unknown_op(sc, code, func, fixup_macro_d(sc, OP_MACRO_STAR_D, func)));
     }
@@ -96588,28 +96595,28 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  /* pulling out T_C_FUNCTION (to avoid the switch) does not gain anything in the timing tests */
 	  switch (type(sc->code))
 	    {
-	    case T_C_FUNCTION:          sc->value = apply_c_function(sc, sc->code, sc->args); continue; /* only call so it does get inlined */
-	    case T_C_RST_NO_REQ_FUNCTION: apply_c_rst_no_req_function(sc); continue;
-	    case T_C_FUNCTION_STAR:     apply_c_function_star(sc);      continue;
-	    case T_CONTINUATION:        call_with_current_continuation(sc); continue;
-	    case T_GOTO:	        call_with_exit(sc);	        continue;
-	    case T_C_OBJECT:	        apply_c_object(sc);	        continue;
-	    case T_STRING:	        apply_string(sc);	        continue;
-	    case T_HASH_TABLE:	        apply_hash_table(sc);           continue;
-	    case T_ITERATOR:	        apply_iterator(sc);	        continue;
-	    case T_LET:	                apply_let(sc);	                continue;
+	    case T_C_FUNCTION:            sc->value = apply_c_function(sc, sc->code, sc->args); continue; /* only call so it does get inlined */
+	    case T_C_RST_NO_REQ_FUNCTION: sc->value = c_function_call(sc->code)(sc, sc->args);  continue;
+	    case T_C_FUNCTION_STAR:       sc->value = c_function_call(sc->code)(sc, set_c_function_star_args(sc)); continue;
+	    case T_CONTINUATION:          call_with_current_continuation(sc); continue;
+	    case T_GOTO:	          call_with_exit(sc);	        continue;
+	    case T_C_OBJECT:	          apply_c_object(sc);	        continue;
+	    case T_STRING:	          apply_string(sc);	        continue;
+	    case T_HASH_TABLE:	          apply_hash_table(sc);         continue;
+	    case T_ITERATOR:	          apply_iterator(sc);	        continue;
+	    case T_LET:	                  apply_let(sc);	        continue;
 	    case T_INT_VECTOR: case T_BYTE_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
-	    case T_VECTOR: 	        apply_vector(sc);	        continue;
-	    case T_SYNTAX:	        apply_syntax(sc); 	        goto Top_No_Pop;
-	    case T_PAIR:	        if (apply_pair(sc)) continue;   goto Apply;
-	    case T_CLOSURE:             apply_closure(sc);              goto Apply_Lambda;
-	    case T_CLOSURE_STAR:        if (apply_closure_star(sc)) goto Eval; goto Begin;
-	    case T_C_MACRO:  	        apply_c_macro(sc);	        goto Eval;
-	    case T_MACRO:               apply_macro(sc);                goto Apply_Lambda;
-	    case T_BACRO:               apply_bacro(sc);                goto Apply_Lambda;
-	    case T_MACRO_STAR:          apply_macro_star(sc);           goto Begin;
-	    case T_BACRO_STAR:          apply_bacro_star(sc);           goto Begin;
-	    default:                    eval_apply_error_nr(sc);
+	    case T_VECTOR: 	          apply_vector(sc);	        continue;
+	    case T_SYNTAX:	          apply_syntax(sc); 	        goto Top_No_Pop;
+	    case T_PAIR:	          if (apply_pair(sc)) continue; goto Apply;
+	    case T_CLOSURE:               apply_closure(sc);            goto Apply_Lambda;
+	    case T_CLOSURE_STAR:          if (apply_closure_star(sc)) goto Eval; goto Begin;
+	    case T_C_MACRO:  	          apply_c_macro(sc);	        goto Eval;
+	    case T_MACRO:                 apply_macro(sc);              goto Apply_Lambda;
+	    case T_BACRO:                 apply_bacro(sc);              goto Apply_Lambda;
+	    case T_MACRO_STAR:            apply_macro_star(sc);         goto Begin;
+	    case T_BACRO_STAR:            apply_bacro_star(sc);         goto Begin;
+	    default:                      eval_apply_error_nr(sc);
 	    }
 
 	case OP_MACRO_STAR_D: if (op_macro_star_d(sc))     goto Eval_Args_Top; goto Begin;
@@ -102907,10 +102914,9 @@ int main(int argc, char **argv)
  * immutable! + circular list + readable:
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
- * in r7rs, is eq hash-table eqv?
- * op_safe_c_spp|cpp?
- * named_let_aa -> sc?
- * fallback(s) for current_safe_list?
+ * op_safe_c_spp|cpp? get stats also ccp
+ * named_let_aa -> sc? [much code, only cb/mv affected, 7?]
+ * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

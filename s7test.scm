@@ -55604,6 +55604,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (equivalent? (sublet (inlet) 'a 1 (inlet 'b 2) 'c 3) (inlet 'b 2 'a 1 'c 3)) #t)
 (test (equivalent? (sublet (inlet) 'a 1 'c 3 (inlet 'b 2)) (inlet 'b 2 'a 1 'c 3)) #t)
 
+(let ()
+  (define x1 (openlet (inlet 'value 3 '< (lambda (x y) (not (>= x y))) '>= (lambda (x y) (not (< (x 'value) (y 'value)))))))
+  (define y1 (openlet (inlet 'value 4 '< (lambda (x y) (not (>= x y))) '>= (lambda (x y) (not (< (x 'value) (y 'value)))))))
+  (define (f x y) (< x y))
+  (test (f x1 y1) #t))
+
 (let ((f (inlet 'sym 'sam 'sam 'sym))
       (g (inlet 'sam 'sym 'sym 'sam)))
   (test (f (g 'sym)) 'sym)
