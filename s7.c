@@ -1109,7 +1109,7 @@ typedef struct s7_cell {
   } object;
 
 #if s7_Debugging
-  int32_t alloc_line, uses, explicit_free_line, gc_line, holders, carrier_line;
+  int32_t alloc_line, explicit_free_line, gc_line, holders, carrier_line;
   s7_int alloc_type, debugger_bits;
   const char *alloc_func, *gc_func, *root;
   s7_pointer holder;
@@ -3945,7 +3945,6 @@ static void set_alloc_info(s7_pointer p, const char *func, int32_t line)
   p->alloc_line = line;
   p->alloc_func = func;
   p->explicit_free_line = 0;
-  p->uses++;
 }
 
 static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line)
@@ -3954,7 +3953,6 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
   p->alloc_func = func;
   p->alloc_type = typ;
   p->explicit_free_line = 0;
-  p->uses++;
   if (((typ) & Type_Mask) == T_FREE)
     fprintf(stderr, "%d: set free, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(typ));
   else
@@ -5635,10 +5633,10 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
 	full_type(obj) = free_type;
 	if (obj->explicit_free_line > 0)
 	  snprintf(fline, Info_Bufsize, ", freed at %d, ", obj->explicit_free_line);
-	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d], uses: %d%s",
+	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d]%s",
 		Bold_Text, obj, func, line, s7_type_names[obj->alloc_type & 0xff], obj->alloc_type, obj->alloc_type,
 		bits, obj->alloc_func, obj->alloc_line,
-		(obj->explicit_free_line > 0) ? fline : "", obj->gc_func, obj->gc_line,	obj->uses, Unbold_Text);
+		(obj->explicit_free_line > 0) ? fline : "", obj->gc_func, obj->gc_line,	Unbold_Text);
 	fprintf(stderr, "\n");
 	free(bits);
       }
@@ -6088,9 +6086,7 @@ static void print_debugging_state(s7_scheme *sc, s7_pointer obj, s7_pointer port
   len = safe_strlen(excl_name) + safe_strlen(current_bits) + safe_strlen(allocated_bits) + safe_strlen(obj->alloc_func) + 512;
   b = mallocate(sc, len);
   str = (char *)block_data(b);
-  nlen = snprintf(str, len,
-		  "\n<%s %s,\n  alloc: %s[%d] %s, %d uses>", excl_name, current_bits,
-		  obj->alloc_func, obj->alloc_line, allocated_bits, obj->uses);
+  nlen = snprintf(str, len, "\n<%s %s,\n  alloc: %s[%d] %s>", excl_name, current_bits, obj->alloc_func, obj->alloc_line, allocated_bits);
   free(current_bits);
   free(allocated_bits);
   if (is_null(port))
@@ -35102,7 +35098,7 @@ static void simple_list_readable_display(s7_scheme *sc, s7_pointer lst, s7_int t
   else
     {
       s7_pointer p;
-      s7_int i = 1, mutables = 0;;
+      s7_int i = 1, mutables = 0;
       bool sent_immutable = false, last_immutable = false;
       if (is_immutable_pair(lst))
 	{
@@ -38806,8 +38802,10 @@ static s7_pointer g_clock_gettime(s7_scheme *sc, s7_pointer args)
   s7_pointer clock_id = car(args); /* CLOCK_REALTIME probably */
   if (!s7_is_integer(clock_id))
     return(sole_arg_method_or_bust(sc, clock_id, sc->clock_gettime_symbol, args, sc->type_names[T_INTEGER]));
-  int res = clock_gettime(integer(clock_id), &t0);
-  return(list_3(sc, make_integer(sc, res), make_integer(sc, t0.tv_sec), make_integer(sc, t0.tv_nsec)));
+  {
+    int res = clock_gettime(integer(clock_id), &t0);
+    return(list_3(sc, make_integer(sc, res), make_integer(sc, t0.tv_sec), make_integer(sc, t0.tv_nsec)));
+  }
 #else
   return(minus_one);
 #endif
@@ -97461,15 +97459,12 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 		  default:                continue;
 		  }
 	      break;
-#if s7_Debugging
-	    case Token_Eof:
-	      if (s7_Debugging) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
-	      missing_close_paren_error_nr(sc);       /* can't happen, I believe */
-#endif
+
 	    case Token_Atom:         sc->value = port_read_name(current_input_port(sc))(sc, current_input_port(sc)); goto Read_List;
 	    case Token_Sharp_Const:  if (read_sharp_const(sc)) goto Read_Tok; goto Read_List;
 	    case Token_Double_Quote: read_double_quote(sc); goto Read_List;
 	    case Token_Dot:          read_dot_and_expression(sc); break;
+	    case Token_Eof:          missing_close_paren_error_nr(sc); /* this can happen! (let () #||#<end-of-file> */
 	    default:                 read_tok_default(sc); break;
 	    }
 	  if (stack_top_op(sc) == OP_READ_LIST) goto Pop_Read_List;
@@ -102118,14 +102113,14 @@ s7_scheme *s7_init(void)
 	sc->heap[i] = &cells[i];
  	sc->free_heap[i] = sc->heap[i];
 #if s7_Debugging
-	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL; sc->heap[i]->uses = 0;
+	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL;
 #endif
 	clear_type(sc->heap[i]);              /* type(sc->heap[i]) = T_FREE */
 	i++;
 	sc->heap[i] = &cells[i];
  	sc->free_heap[i] = sc->heap[i];
 #if s7_Debugging
-	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL; sc->heap[i]->uses = 0;
+	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL;
 #endif
 	clear_type(sc->heap[i]);
      }
@@ -102917,6 +102912,7 @@ int main(int argc, char **argv)
  * op_safe_c_spp|cpp? get stats also ccp
  * named_let_aa -> sc? [much code, only cb/mv affected, 7?]
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
+ * (random 1/2) -> -2548294438/? s7test 93400 -- also where's the denominator?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
