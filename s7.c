@@ -4426,8 +4426,8 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 
       OP_SAFE_C_P, HOP_SAFE_C_P, OP_SAFE_C_PP, HOP_SAFE_C_PP, OP_SAFE_C_FF, HOP_SAFE_C_FF, OP_SAFE_C_SP, HOP_SAFE_C_SP,
       OP_SAFE_C_CP, HOP_SAFE_C_CP, OP_SAFE_C_AP, HOP_SAFE_C_AP, OP_SAFE_C_PA, HOP_SAFE_C_PA, OP_SAFE_C_PS, HOP_SAFE_C_PS,
-      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_SAFE_C_SCP, HOP_SAFE_C_SCP,
-      OP_ANY_C_NP, HOP_ANY_C_NP, OP_SAFE_C_3P, HOP_SAFE_C_3P,
+      OP_SAFE_C_PC, HOP_SAFE_C_PC, OP_SAFE_C_SSP, HOP_SAFE_C_SSP, OP_SAFE_C_SPS, HOP_SAFE_C_SPS, OP_SAFE_C_SCP, HOP_SAFE_C_SCP,
+      OP_SAFE_C_3P, HOP_SAFE_C_3P, OP_ANY_C_NP, HOP_ANY_C_NP,
 
       OP_THUNK, HOP_THUNK, OP_THUNK_O, HOP_THUNK_O, OP_THUNK_C, HOP_THUNK_C, OP_THUNK_ANY, HOP_THUNK_ANY,
       OP_SAFE_THUNK, HOP_SAFE_THUNK, OP_SAFE_THUNK_A, HOP_SAFE_THUNK_A, OP_SAFE_THUNK_ANY, HOP_SAFE_THUNK_ANY,
@@ -4577,7 +4577,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_SAFE_C_3P_1, OP_SAFE_C_3P_2, OP_SAFE_C_3P_3, OP_SAFE_C_3P_1_MV, OP_SAFE_C_3P_2_MV, OP_SAFE_C_3P_3_MV,
       OP_SAFE_C_SP_1, OP_SAFE_CONS_SP_1, OP_SAFE_ADD_SP_1, OP_SAFE_MULTIPLY_SP_1, OP_SAFE_C_PS_1, OP_SAFE_C_PC_1,
       OP_EVAL_MACRO_MV, OP_MACROEXPAND_1, OP_APPLY_LAMBDA,
-      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SSP_1, OP_SAFE_C_SCP_1, OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
+      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SSP_1, OP_SAFE_C_SPS_1, OP_SAFE_C_SCP_1, OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
       OP_SET_WITH_LET_1, OP_SET_WITH_LET_2,
 
       OP_CLOSURE_AP_1, OP_CLOSURE_PA_1, OP_CLOSURE_PP_1, OP_CLOSURE_P_1,
@@ -4640,8 +4640,8 @@ static const char *op_names[Num_Ops] =
 
       "safe_c_p", "h_safe_c_p", "safe_c_pp", "h_safe_c_pp", "safe_c_ff", "h_safe_c_ff", "safe_c_sp", "h_safe_c_sp",
       "safe_c_cp", "h_safe_c_cp", "safe_c_ap", "h_safe_c_ap", "safe_c_pa", "h_safe_c_pa", "safe_c_ps", "h_safe_c_ps",
-      "safe_c_pc", "h_safe_c_pc", "safe_c_ssp", "h_safe_c_ssp", "safe_c_scp", "h_safe_c_scp",
-      "any_c_np", "h_any_c_np", "safe_c_3p", "h_safe_c_3p",
+      "safe_c_pc", "h_safe_c_pc", "safe_c_ssp", "h_safe_c_ssp", "safe_c_sps", "h_safe_c_sps", "safe_c_scp", "h_safe_c_scp",
+       "safe_c_3p", "h_safe_c_3p", "any_c_np", "h_any_c_np",
 
       "thunk", "h_thunk", "thunk_o", "h_thunk_o", "thunk_c", "h_thunk_c", "thunk_any", "h_thunk_any",
       "safe_thunk", "h_safe_thunk", "safe_thunk_a", "h_safe_thunk_a", "safe_thunk_any", "h_safe_thunk_any",
@@ -4787,7 +4787,7 @@ static const char *op_names[Num_Ops] =
       "safe_c_3p_1", "safe_c_3p_2", "safe_c_3p_3", "safe_c_3p_1_mv", "safe_c_3p_2_mv", "safe_c_3p_3_mv",
       "safe_c_sp_1", "safe_cons_sp_1", "safe_add_sp_1", "safe_multiply_sp_1", "safe_c_ps_1", "safe_c_pc_1",
       "eval_macro_mv", "macroexpand_1", "apply_lambda",
-      "any_c_np_1", "any_c_np_mv", "safe_c_ssp_1", "safe_c_scp_1", "c_p_1", "c_ap_1", "any_c_np_2", "safe_c_pa_1",
+      "any_c_np_1", "any_c_np_mv", "safe_c_ssp_1", "safe_c_sps_1", "safe_c_scp_1", "c_p_1", "c_ap_1", "any_c_np_2", "safe_c_pa_1",
       "set_with_let_1", "set_with_let_2",
 
       "closure_ap_1", "closure_pa_1", "closure_pp_1", "closure_p_1",
@@ -7132,7 +7132,7 @@ static void process_input_string_port(s7_scheme *sc, s7_pointer port)
   if (port_filename(port))
     fprintf(stderr, "%s[%d]: string input port has a filename: %s\n", __func__, __LINE__, port_filename(port));
   if (port_needs_free(port))
-    fprintf(stderr, "%s[%d]: string input port needs data release\n", __func__, __LINE__);
+    {fprintf(stderr, "%s[%d]: string input port needs data release\n", __func__, __LINE__); if (sc->stop_at_error) abort();}
 #endif
   liberate(sc, port_block(port));
 }
@@ -11058,7 +11058,7 @@ static s7_pointer fx_implicit_let_ref_c(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer let = lookup_checked(sc, car(arg)); /* the let */
   if (!is_let(let))
-    return(s7_apply_function(sc, let, list_1(sc, opt3_con(arg))));
+    return(s7_apply_function(sc, let, set_mlist_1(sc, opt3_con(arg))));
   return(let_ref_p_pp(sc, let, opt3_con(arg)));
 }
 
@@ -32287,10 +32287,6 @@ static s7_pointer g_load_path_set(s7_scheme *sc, s7_pointer args)
     if (!is_string(car(strs)))
       error_nr(sc, sc->wrong_type_arg_symbol, set_elist_3(sc, wrap_string(sc, "can't set *load-path* to ~S, ~S is not a string", 47), cadr(args), car(strs)));
   if ((s7_Debugging) && (!is_null(strs))) fprintf(stderr, "%s[%d]: strs: %s\n", __func__, __LINE__, display(args));
-#if 0
-  if (!is_null(strs))
-    error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "can't set *load-path* to ~S, it is not a proper list", 52), cadr(args)));
-#endif
   return(cadr(args));
 }
 
@@ -32937,7 +32933,7 @@ static void op_with_io_1_method(s7_scheme *sc)
       push_stack(sc, OP_GC_PROTECT, let, sc->code);
       sc->code = caddr(sc->code);
       sc->value = op_lambda(sc, sc->code);  /* don't unstack */
-      sc->value = find_and_apply_method(sc, let, method, list_2(sc, let, sc->value));
+      sc->value = find_and_apply_method(sc, let, method, set_mlist_2(sc, let, sc->value)); /* was list_2 20-Nov-25 */
     }
   else
     if (is_symbol(car(sc->code)))           /* might be e.g. #_call-with-input-string so use c_function_name */
@@ -37496,7 +37492,25 @@ static s7_pointer g_with_output_to_file(s7_scheme *sc, s7_pointer args)
 
 
 /* -------------------------------- format -------------------------------- */
-static /* inline */ s7_pointer copy_proper_list(s7_scheme *sc, s7_pointer lst);
+static s7_pointer copy_proper_list(s7_scheme *sc, s7_pointer lst)
+{
+  s7_pointer tp;
+  if (!is_pair(lst)) return(sc->nil); /* avoiding this check saves no time */
+  begin_temp(sc->x, lst);
+  tp = list_1(sc, car(lst));
+  begin_temp(sc->temp6, tp);
+  for (s7_pointer p = cdr(lst), np = tp; is_pair(p); p = cdr(p), np = cdr(np))
+    {
+      set_cdr(np, list_1_unchecked(sc, car(p)));
+      p = cdr(p);
+      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1_unchecked(sc, car(p)));} else break;
+      p = cdr(p);
+      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1(sc, car(p)));} else break;
+    }
+  end_temp(sc->temp6);
+  end_temp(sc->x);
+  return(tp);
+}
 
 static no_return void format_error_nr(s7_scheme *sc, const char *ur_msg, s7_int msg_len, const char *str, s7_pointer ur_args, format_data_t *fdat)
 {
@@ -39401,26 +39415,6 @@ s7_int s7_list_length(s7_scheme *sc, s7_pointer a) /* returns -len if list is do
 
 
 /* -------------------------------- proper-list? -------------------------------- */
-static /* inline */ s7_pointer copy_proper_list(s7_scheme *sc, s7_pointer lst)
-{
-  s7_pointer tp;
-  if (!is_pair(lst)) return(sc->nil);
-  begin_temp(sc->x, lst);
-  tp = list_1(sc, car(lst));
-  begin_temp(sc->temp6, tp);
-  for (s7_pointer p = cdr(lst), np = tp; is_pair(p); p = cdr(p), np = cdr(np))
-    {
-      set_cdr(np, list_1_unchecked(sc, car(p)));
-      p = cdr(p);
-      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1_unchecked(sc, car(p)));} else break;
-      p = cdr(p);
-      if (is_pair(p)) {np = cdr(np); set_cdr(np, list_1(sc, car(p)));} else break;
-    }
-  end_temp(sc->temp6);
-  end_temp(sc->x);
-  return(tp);
-}
-
 bool s7_is_proper_list(s7_scheme *sc, s7_pointer lst)
 {
   /* #t if () or undotted/non-circular pair */
@@ -39579,7 +39573,7 @@ static s7_pointer fx_implicit_pair_ref_a(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer lst = lookup_checked(sc, car(arg));
   if (!is_pair(lst))
-    return(s7_apply_function(sc, lst, list_1(sc, fx_call(sc, cdr(arg)))));
+    return(s7_apply_function(sc, lst, set_mlist_1(sc, fx_call(sc, cdr(arg)))));
   return(list_ref_1(sc, lst, fx_call(sc, cdr(arg))));
 }
 
@@ -42136,7 +42130,7 @@ static s7_pointer g_vector_append(s7_scheme *sc, s7_pointer args)
 static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2)  /* this never happens (one call in s7test) */
 {
   s7_pointer val;
-#if 1
+#if 0
   s7_pointer args = safe_list_if_possible(sc, 2);
   if (in_heap(args)) gc_protect_via_stack(sc, args);
   set_car(args, v1);
@@ -42145,9 +42139,8 @@ static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2
   if (in_heap(args)) unstack_gc_protect(sc);
   if (!in_heap(args)) clear_safe_list_in_use(sc, args);
 #else
-  sc->temp7 = list_2(sc, v1, v2); /* ideally this list would be gc_protected, avoiding temp7 (method call above) */
-  val = g_vector_append(sc, sc->temp7);
-  sc->temp7 = sc->unused;
+  set_mlist_2(sc, v1, v2); /* 20-Nov-25 */
+  val = g_vector_append(sc, sc->mlist_2);
 #endif
   return(val);
 }
@@ -42155,7 +42148,7 @@ static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2
 static s7_pointer vector_append_p_ppp(s7_scheme *sc, s7_pointer v1, s7_pointer v2, s7_pointer v3)
 {
   s7_pointer val;
-#if 1
+#if 0
   s7_pointer args = safe_list_if_possible(sc, 3);
   if (in_heap(args)) gc_protect_via_stack(sc, args);
   set_car(args, v1);
@@ -42165,9 +42158,8 @@ static s7_pointer vector_append_p_ppp(s7_scheme *sc, s7_pointer v1, s7_pointer v
   if (in_heap(args)) unstack_gc_protect(sc);
   if (!in_heap(args)) clear_safe_list_in_use(sc, args);
 #else
-  sc->temp7 = list_3(sc, v1, v2, v3);
-  val = g_vector_append(sc, sc->temp7);
-  sc->temp7 = sc->unused;
+  set_qlist_3(sc, v1, v2, v3);
+  val = g_vector_append(sc, sc->qlist_3);
 #endif
   return(val);
 }
@@ -47431,7 +47423,7 @@ static s7_pointer fx_implicit_hash_table_ref_a(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer table = lookup_checked(sc, car(arg));
   if (!is_hash_table(table))
-    return(s7_apply_function(sc, table, list_1(sc, fx_call(sc, cdr(arg)))));
+    return(s7_apply_function(sc, table, set_mlist_1(sc, fx_call(sc, cdr(arg)))));
   return(s7_hash_table_ref(sc, table, fx_call(sc, cdr(arg))));
 }
 
@@ -49252,7 +49244,7 @@ static s7_pointer fx_implicit_c_object_ref_a(s7_scheme *sc, s7_pointer arg)
 {
   const s7_pointer cobj = lookup_checked(sc, car(arg));
   if (!is_c_object(cobj))
-    return(s7_apply_function(sc, cobj, list_1(sc, fx_call(sc, cdr(arg)))));
+    return(s7_apply_function(sc, cobj, set_mlist_1(sc, fx_call(sc, cdr(arg)))));
   set_car(sc->t2_2, fx_call(sc, cdr(arg)));
   set_car(sc->t2_1, cobj);        /* fx_call above might use sc->t2* */
   return((*(c_object_ref(sc, cobj)))(sc, sc->t2_1));
@@ -72824,6 +72816,17 @@ static s7_pointer splice_safe_c_ssp_mv(s7_scheme *sc, s7_pointer args) /*sc->cod
   return(apply_mv_no_safe_list(sc));
 }
 
+static s7_pointer splice_safe_c_sps_mv(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer p;
+  sc->value = args;
+  pop_stack_no_op(sc);
+  sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), copy_proper_list(sc, sc->value));
+  for (p = sc->args; is_pair(cdr(p)); p = cdr(p));
+  set_cdr(p, cons(sc, lookup(sc, cadddr(sc->code)), sc->nil));
+  return(apply_mv_no_safe_list(sc));
+}
+
 static s7_pointer splice_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
 {
   begin_temp(sc->x, copy_proper_list(sc, args));
@@ -72949,6 +72952,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_SAFE_C_PA_1:  return(splice_safe_c_pa_mv(sc, args));
     case OP_SAFE_C_SCP_1: return(splice_safe_c_scp_mv(sc, args));
     case OP_SAFE_C_SSP_1: return(splice_safe_c_ssp_mv(sc, args));
+    case OP_SAFE_C_SPS_1: return(splice_safe_c_sps_mv(sc, args));
     case OP_SAFE_C_P_1:   return(splice_safe_c_p_mv(sc, args));     /* (string (values #\a #\b #\c)) */
     case OP_C_P_1:        return(splice_c_p_mv(sc, args));          /* (let () (define (ho a) (values a 1)) (define (hi) (- (ho 2))) (hi)) */
     case OP_C_AP_1:       return(splice_c_ap_mv(sc, args));
@@ -73178,7 +73182,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
    */
   if (is_immutable(args))
     args = copy_proper_list(sc, args); /* copy needed else (apply values x) where x is a list can leave the mv bit on for x's value */
-  if (needs_copied_args(args))
+  else if (needs_copied_args(args))
     {
       clear_needs_copied_args(args);
       args = copy_proper_list(sc, args);
@@ -76068,6 +76072,13 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 		{
 		  if (!is_pair(arg2)) set_opt3_any(expr, caddr(expr)); else set_opt3_any(expr, cadr(caddr(expr)));
 		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SCP);
+		  choose_c_function(sc, expr, func, 3);
+		  return(Opt_Bad);
+		}
+	      if (is_normal_symbol(arg3))
+		{
+		  set_opt3_sym(expr, arg3);
+		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SPS);
 		  choose_c_function(sc, expr, func, 3);
 		  return(Opt_Bad);
 		}}
@@ -84250,7 +84261,7 @@ static s7_pointer fx_implicit_vector_ref_a(s7_scheme *sc, s7_pointer arg)
   s7_pointer ind;
   const s7_pointer vec = lookup_checked(sc, car(arg));
   if (!is_any_vector(vec))
-    return(s7_apply_function(sc, vec, list_1(sc, fx_call(sc, cdr(arg)))));
+    return(s7_apply_function(sc, vec, set_mlist_1(sc, fx_call(sc, cdr(arg)))));
   ind = fx_call(sc, cdr(arg));
   if ((s7_is_integer(ind)) && (vector_rank(vec) == 1))
     {
@@ -85023,19 +85034,11 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
       if ((vec) && ((is_int_vector(vec)) || (is_byte_vector(vec)))) return(true);
     }
   sig = c_function_signature(func);
-#if 0
-  if ((is_pair(sig)) &&
-      ((car(sig) == sc->is_integer_symbol) || (car(sig) == sc->is_byte_symbol)))
-#else
-    /* tvect tshoot tbig */
   if ((is_pair(sig)) &&
       ((car(sig) == sc->is_integer_symbol) || (car(sig) == sc->is_byte_symbol) ||
-       ((is_pair(car(sig))) &&
+       ((is_pair(car(sig))) && /* tvect tshoot tbig */
 	((direct_memq(sc->is_integer_symbol, car(sig))) || (direct_memq(sc->is_byte_symbol, car(sig)))))))
-    /* maybe make int|byte_vector_ref|set explicit, or check indices=rank?
-     *   or just use (func == sc->int_vector_ref) etc
-     */
-#endif
+    /* maybe make int|byte_vector_ref|set explicit, or check indices=rank? or just use (func == sc->int_vector_ref) etc */
     return(true);
   if (!is_all_integer(car(expr)))
     do_return_false(expr);
@@ -92731,9 +92734,9 @@ static void op_safe_c_scp_1(s7_scheme *sc)
 
 static void op_safe_c_ssp(s7_scheme *sc)
 {
-  check_stack_size(sc);
+  /* check_stack_size(sc); */ /* 21-Nov-25 */
   push_stack_no_args_direct(sc, OP_SAFE_C_SSP_1);
-  sc->code = opt3_pair(sc->code);
+  sc->code = opt3_pair(sc->code); /* cadddr */
 }
 
 static void op_safe_c_ssp_1(s7_scheme *sc)
@@ -92741,6 +92744,21 @@ static void op_safe_c_ssp_1(s7_scheme *sc)
   set_car(sc->t3_3, sc->value);
   set_car(sc->t3_1, lookup(sc, cadr(sc->code)));
   set_car(sc->t3_2, lookup(sc, caddr(sc->code)));
+  sc->value = fn_proc(sc->code)(sc, sc->t3_1);
+}
+
+static void op_safe_c_sps(s7_scheme *sc)
+{
+  /* check_stack_size(sc); */
+  push_stack_no_args_direct(sc, OP_SAFE_C_SPS_1);
+  sc->code = caddr(sc->code);
+}
+
+static void op_safe_c_sps_1(s7_scheme *sc)
+{
+  set_car(sc->t3_2, sc->value);
+  set_car(sc->t3_1, lookup(sc, cadr(sc->code)));
+  set_car(sc->t3_3, lookup(sc, opt3_sym(sc->code)));
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
 }
 
@@ -93460,7 +93478,7 @@ static bool op_pair_pair(s7_scheme *sc)
   if (!is_pair(car(sc->code))) /* (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list '(values +) -1)) sc->code is (-1) */
     {
       clear_optimize_op(sc->code);
-      return(false);
+      return(false); /* continue */
     }
   if (sc->stack_end >= sc->stack_resize_trigger - 8) /* -8 so the next two push_stacks don't hit the resize_trigger before we can check for cyclic code */
     check_for_cyclic_code(sc, sc->code);             /* calls resize_stack */
@@ -93468,7 +93486,7 @@ static bool op_pair_pair(s7_scheme *sc)
   /* don't put check_stack_size here! */
   push_stack_no_args(sc, OP_EVAL_ARGS, car(sc->code));
   sc->code = caar(sc->code);
-  return(true);
+  return(true); /* goto Eval */
 }
 
 static bool op_pair_sym(s7_scheme *sc)
@@ -95767,6 +95785,10 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_C_SSP:    if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_SSP:   op_safe_c_ssp(sc); goto Eval;
 	case OP_SAFE_C_SSP_1:  op_safe_c_ssp_1(sc); continue;
+
+	case OP_SAFE_C_SPS:    if (!c_function_is_ok(sc, sc->code)) break;
+	case HOP_SAFE_C_SPS:   op_safe_c_sps(sc); goto Eval;
+	case OP_SAFE_C_SPS_1:  op_safe_c_sps_1(sc); continue;
 
 	case OP_SAFE_C_A: if (!c_function_is_ok(sc, sc->code)) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_C_A: sc->value = fx_c_a(sc, sc->code); continue;
@@ -102459,7 +102481,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 918) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 921) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -102846,55 +102868,55 @@ int main(int argc, char **argv)
 #endif
 
 /* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   25.9
+ *             19.0   21.0   23.0   25.0   26.0
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    998
+ * index              1016    967    988    992
  * tmock              1145   1042   1031   1033
- * tvect       3408   2464   1669   1457   1482
- * thook       7651   ----   2030   1731   1744 1688 [scp]
+ * tvect       3408   2464   1669   1457   1483
+ * thook       7651   ----   2030   1731   1688
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1914
- * dup                3788   2239   2012   2020
+ * s7test             1831   1829   1849   1934
+ * dup                3788   2239   2012   1981
  * tread              2421   2408   2241   2250
  * tcopy              5546   2375   2352   2368
- * trclo       8248   2782   2634   2499   2490
+ * trclo       8248   2782   2634   2499   2483
  * fbench      2933   2583   2430   2536   2545
- * tmat               3042   2578   2522   2634
+ * tmat               3042   2578   2522   2632
  * tload                     2404   2506   2700
- * tsort       3683   3104   2804   2858   2857
+ * tsort       3683   3104   2804   2858   2850
  * titer       4550   3349   2985   2917   2929
- * tio                3752   3620   3127   3135
+ * tio                3752   3620   3127   3134
  * tbit        3836   3305   3261   3181   3186
  * tobj               3970   3577   3434   3460
- * teq                4045   3486   3556   3553
+ * teq                4045   3486   3556   3552
  * tmac               4373   4193   4024   3948
- * tcomplex           3869   3844   4215   4212
+ * tcomplex           3869   3844   4215   4193
  * tcase              4793   4430   4376   4387
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4449
- * tfft               7729   4476   4538   4576
- * tshoot             5447   5055   4833   4836
+ * tfft               7729   4476   4538   4550
+ * tshoot             5447   5055   4833   4807  4771 [sps]
  * tstar              7121   5565   5237   5260
- * tnum               6013   5396   5402   5394
- * concordance 10.0   6095   5165   5345   5433
- * tlist       9219   7546   6240   5770   5765 [op_safe_c_scp]
- * tgc                6720   5995   6092   6081
- * tari        14.3   12.5   6662   6292   6085
+ * tnum               6013   5396   5402   5354
+ * concordance 10.0   6095   5165   5345   5438
+ * tlist       9219   7546   6240   5770   5765
  * trec        19.6   6980   6656   6015   6074
+ * tgc                6720   5995   6092   6081
+ * tari        14.3   12.5   6662   6292   6085  6030 [sps]
  * tgsl               7802   6282   6208   6221
  * tset                      6260   6278   6305
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7131
  * tclo               8025   8809   7627   7660
  * tlamb                     8003   7920   7926
- * tform                     9992   9626   9034
- * thash              11.7   9479   9283   9202
- * cb          12.9   11.0   9564   9657   9547 [scp!] 9551 with cadddr
+ * tform                     9992   9626   9044
+ * thash              11.7   9479   9283   9194
+ * cb          12.9   11.0   9564   9657   9542
  * tmap-hash                        10.3   10.2
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
@@ -102902,17 +102924,18 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.7
  * calls              37.5   37.5   37.1   38.3
  * sg                        55.8   55.3   56.3
- * tbig              175.8  148.1  145.5  145.2
+ * tbig              175.8  148.1  145.5  145.1
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
  * immutable! + circular list + readable:
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
- * op_safe_c_spp|cpp? get stats also ccp
  * named_let_aa -> sc? [much code, only cb/mv affected, 7?]
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
- * (random 1/2) -> -2548294438/? s7test 93400 -- also where's the denominator?
+ * t892 comparison code? is this faster than using long doubles?
+ * clear mlist after use?
+ * process_input_string_port[7135]: string input port needs data release
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

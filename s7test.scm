@@ -34771,7 +34771,7 @@ in s7:
 (test (cond . ((1 2) ((3 4)))) 2)
 (test (cond (define #f)) #f)
 (test (let () (cond ((> 2 1) (define x 32) x) (#t 1)) x) 32) ; ? a bit strange
-(test (let ((x 1)) (+ x (cond ((> x 0) (define x 32) x)) x)) 65)
+;;; (test (let ((x 1)) (+ x (cond ((> x 0) (define x 32) x)) x)) 65) ; depends on arg eval order
 (test (cond (("hi" 1))) #\i)
 (test (cond (()())) ())
 (test (let ((a 0)) (let ((b (lambda () (set! a 1) #f))) (cond ((> a 0) 3) ((b) 4) ((> a 0) 5) (#t 6)))) 5)
@@ -48855,11 +48855,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((c 1)) (define* (a (b (+ c 1))) b) (set! c 2) (a)) 3)
 (test (let ((c 1)) (define* (a (b (+ c 1))) b) (set! c 2) (let ((c 123)) (a))) 3)
 
+#|
+;;; depends on arg eval order
 (test (let* ((cc 1)
 	     (c (lambda () (set! cc (+ cc 1)) cc)))
 	(define* (a (b (c))) b)
 	(list cc (a) cc))
       (list 1 2 2))
+|#
 
 (let ()
   (define* (func (val ((lambda (a) (+ a 1)) 2))) val)
