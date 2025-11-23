@@ -4485,7 +4485,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_IMPLICIT_LET_REF_C, OP_IMPLICIT_LET_REF_A, OP_IMPLICIT_STARLET_REF_S, OP_IMPLICIT_STARLET_SET_S,
       OP_UNKNOWN, OP_UNKNOWN_NS, OP_UNKNOWN_NA, OP_UNKNOWN_S, OP_UNKNOWN_GG, OP_UNKNOWN_A, OP_UNKNOWN_AA, OP_UNKNOWN_NP,
 
-      OP_SYMBOL, OP_CONSTANT, OP_PAIR_SYM, OP_PAIR_PAIR, OP_PAIR_ANY, HOP_HASH_TABLE_INCREMENT, OP_CLEAR_OPTS,
+      OP_SYMBOL, OP_CONSTANT, OP_PAIR_SYM, OP_PAIR_PAIR, OP_PAIR_PAIR_S, OP_PAIR_ANY, HOP_HASH_TABLE_INCREMENT, OP_CLEAR_OPTS,
 
       OP_READ_INTERNAL, OP_EVAL, OP_EVAL_ARGS, OP_EVAL_ARGS1, OP_EVAL_ARGS2, OP_EVAL_ARGS3, OP_EVAL_ARGS4, OP_EVAL_ARGS5,
       OP_EVAL_SET1_NO_MV, OP_EVAL_SET2, OP_EVAL_SET2_MV, OP_EVAL_SET2_NO_MV, OP_EVAL_SET3, OP_EVAL_SET3_MV, OP_EVAL_SET3_NO_MV,
@@ -4698,7 +4698,7 @@ static const char *op_names[Num_Ops] =
       "implicit_let_ref_c", "implicit_let_ref_a", "implicit_*s7*_ref_s", "implicit_*s7*_set_s",
       "unknown_thunk", "unknown_ns", "unknown_na", "unknown_s", "unknown_gg", "unknown_a", "unknown_aa", "unknown_np",
 
-      "symbol", "constant", "pair_sym", "pair_pair", "pair_any", "h_hash_table_increment", "clear_opts",
+      "symbol", "constant", "pair_sym", "pair_pair", "pair_pair_s", "pair_any", "h_hash_table_increment", "clear_opts",
 
       "read_internal", "eval", "eval_args", "eval_args1", "eval_args2", "eval_args3", "eval_args4", "eval_args5",
       "eval_set1_no_mv", "eval_set2", "eval_set2_mv", "eval_set2_no_mv", "eval_set3", "eval_set3_mv", "eval_set3_no_mv",
@@ -93489,15 +93489,29 @@ static bool op_pair_pair(s7_scheme *sc)
   return(true); /* goto Eval */
 }
 
+static bool op_pair_pair_s(s7_scheme *sc)
+{
+  if (!is_pair(car(sc->code)))
+    {
+      if (s7_Debugging) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(sc->code));
+      clear_optimize_op(sc->code);
+      return(false); /* continue */
+    }
+  push_stack_no_args_direct(sc, OP_EVAL_ARGS);       /* eval args goes immediately to cdr(sc->code) */
+  sc->value = lookup(sc, caar(sc->code));
+  sc->code = car(sc->code);
+  return(true); /* goto Eval_Args_Top */
+}
+
 static bool op_pair_sym(s7_scheme *sc)
 {
   if (!is_symbol(car(sc->code)))  /* (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list `+ -1)) ! sc->code is (-1) */
     {
       clear_optimize_op(sc->code);
-      return(false);
+      return(false); /* continue */
     }
   sc->value = lookup_global(sc, car(sc->code));
-  return(true);
+  return(true); /* goto Eval_Args_Top = op_eval_args */
 }
 
 static void op_eval_set3(s7_scheme *sc)
@@ -93777,9 +93791,9 @@ static bool eval_car_pair(s7_scheme *sc)
 	  set_opt3_sym(code, cadr(code));
 	}
       /* possible op OP_P_ALL_A runs into opt2 fx overwrites in a case like ((values set!) x 32) */
-      else set_optimize_op(code, OP_PAIR_PAIR);
+      else set_optimize_op(code, (is_normal_symbol(car(head))) ? OP_PAIR_PAIR_S : OP_PAIR_PAIR);
     }
-  else set_optimize_op(code, OP_PAIR_PAIR);
+  else set_optimize_op(code, (is_normal_symbol(car(head))) ? OP_PAIR_PAIR_S : OP_PAIR_PAIR);
   push_stack_no_args(sc, OP_EVAL_ARGS, head);
   sc->code = car(head);
   return(false);
@@ -96492,6 +96506,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SYMBOL:      sc->value = lookup_checked(sc, sc->code);     continue;
 	case OP_CONSTANT:    sc->value = sc->code;                         continue;
 	case OP_PAIR_PAIR:   if (op_pair_pair(sc)) goto Eval;              continue;         /* car is pair ((if x car cadr) ...) */
+	case OP_PAIR_PAIR_S: if (op_pair_pair_s(sc)) goto Eval_Args_Top;   continue;
 	case OP_PAIR_ANY:    sc->value = car(sc->code);                    goto Eval_Args_Top;
 	case OP_PAIR_SYM:    if (op_pair_sym(sc)) goto Eval_Args_Top;      continue;
 
@@ -102481,7 +102496,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 921) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 922) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -102874,18 +102889,18 @@ int main(int argc, char **argv)
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    992
- * tmock              1145   1042   1031   1033
+ * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1483
  * thook       7651   ----   2030   1731   1688
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1831
  * lt          2222   2172   2185   1892   1896
- * s7test             1831   1829   1849   1934
+ * s7test             1831   1829   1849   1925
  * dup                3788   2239   2012   1981
- * tread              2421   2408   2241   2250
+ * tread              2421   2408   2241   2249
  * tcopy              5546   2375   2352   2368
  * trclo       8248   2782   2634   2499   2483
- * fbench      2933   2583   2430   2536   2545
+ * fbench      2933   2583   2430   2536   2544
  * tmat               3042   2578   2522   2632
  * tload                     2404   2506   2700
  * tsort       3683   3104   2804   2858   2850
@@ -102900,31 +102915,31 @@ int main(int argc, char **argv)
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4449
  * tfft               7729   4476   4538   4550
- * tshoot             5447   5055   4833   4807  4771 [sps]
+ * tshoot             5447   5055   4833   4771
  * tstar              7121   5565   5237   5260
- * tnum               6013   5396   5402   5354
+ * tnum               6013   5396   5402   5350
  * concordance 10.0   6095   5165   5345   5438
  * tlist       9219   7546   6240   5770   5765
+ * tari        14.3   12.5   6662   6292   6030
  * trec        19.6   6980   6656   6015   6074
  * tgc                6720   5995   6092   6081
- * tari        14.3   12.5   6662   6292   6085  6030 [sps]
  * tgsl               7802   6282   6208   6221
  * tset                      6260   6278   6305
  * tleft       12.2   9753   7331   6393   6419
- * tmisc                     7614   7130   7131
+ * tmisc                     7614   7130   7097
  * tclo               8025   8809   7627   7660
  * tlamb                     8003   7920   7926
- * tform                     9992   9626   9044
+ * tform                     9992   9626   9037
  * thash              11.7   9479   9283   9194
- * cb          12.9   11.0   9564   9657   9542
+ * cb          12.9   11.0   9564   9657   9540
  * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.6
+ * tgen               11.4   12.1   12.4   12.6  12.7 [optimize_func_two_args]
  * tall        15.9   15.6   15.6   15.1   15.1
- * timp               24.4   19.6   15.5   15.6
+ * timp               24.4   19.6   15.5   15.3
  * tmv                21.9   20.7   16.6   17.7
- * calls              37.5   37.5   37.1   38.3
- * sg                        55.8   55.3   56.3
- * tbig              175.8  148.1  145.5  145.1
+ * calls              37.5   37.5   37.1   38.2
+ * sg                        55.8   55.3   56.2
+ * tbig              175.8  148.1  145.5  145.0
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
@@ -102933,7 +102948,7 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * named_let_aa -> sc? [much code, only cb/mv affected, 7?]
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
- * t892 comparison code? is this faster than using long doubles?
+ * t892 comparison code? is this faster than using long doubles? use these in arith int limit cases?
  * clear mlist after use?
  * process_input_string_port[7135]: string input port needs data release
  *
