@@ -144,7 +144,6 @@
 
 
 ;;; --------------------------------------------------------------------------------
-;;; these tests are not currently used, callgrind stats based on size = 1000000
 
 (define size 500000)
 

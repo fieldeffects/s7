@@ -27640,10 +27640,16 @@ c"
   (define (func) (let () (for-each display (list ((let () msym1) cond (_fnc_ (c-pointer-weak1 0+0/0i))))))) ; cruel and unusual!
   (test (func) 'error))
 
-(test (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list `+ -1)) #<unspecified>)          ; op_pair_sym initial (pair? (car code)) check
-(test (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list '(values +) -1)) #<unspecified>) ; op_pair_pair case
+(test (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list `+ -1)) 'error)           ; op_pair_sym initial (pair? (car code)) check (was #<unspecified>)
+(test (for-each (macro* (a . b) `(cons ,a ,b)) #(0 1) (list '(values +) -1)) 'error)  ; op_pair_pair case (was #<unspecified>)
 (test (map (macro* (a . b) `(cons ,a ,b)) #(0 1) (list `+ -1)) 'error) ; attempt to apply an integer -1 in (-1)
 (test (map (lambda* (a . b) `(cons ,a ,b)) #(0 1) (list `+ -1)) '((cons 0 (+)) (cons 1 (-1))))
+(define-expansion (_ct11_ . args) `(catch #t (lambda () (call-with-exit (lambda (goto) (values ,@args)))) (lambda args 'error)))
+(let ()
+  (define-macro (tsym3 a b . c) `(list ,a ,b (copy ,c)))
+  (define (func) (_ct11_ (tsym3 (inlet 'a 1) #i(101) (continuer))))
+  (func)
+  (test (func) 'error)) ; lookup_checked in pair_pair_s
 
 (let ()
   (define (hi)
