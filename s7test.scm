@@ -52371,6 +52371,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (+ 1 (values (eval-string "(catch #t (lambda () asdf) (lambda args 2))") (eval-string "(catch #t (lambda () asdf) (lambda args 3))"))) 6)
 (test (call-with-exit (lambda (go) (eval-string "(go 3)"))) 3)
 (test (let () (define (func) (eval-string (substring  "ho" 0 0))) (func)) #f)
+(test (eval-string (substring-uncopied "asdf" 0 2)) 'error) ; unbound variable 'as
 
 (let () (define e1 (let ((a 10)) (curlet))) (test (eval 'a e1) 10)) ; from andy wingo
 (let () (define e1 (let ((a 10)) (curlet))) (eval '(set! a 32) e1) (test (eval 'a e1) 32))

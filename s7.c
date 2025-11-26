@@ -16240,12 +16240,15 @@ static s7_double string_to_double_with_radix(const char *ur_str, int32_t radix)
     }
 
 #if With_Gmp
-  /* 9007199254740995.0 */
+  /* 9007199254740995.0 since 2^53=9007199254740992 */
   if (int_len + frac_len >= max_len)
     {
       (*overflow) = true;
       return(0.0);
     }
+  /* trouble in non-gmp case if int_len>19 (9223372036854775808), or frac_len>0 and int_len>16 (2^53 above) -- should we warn
+   *   about this if sc->safety != No_Safety? (need to ignore leading and (in frac case) trailing zeros, of course).
+   */
 #endif
   str = ipart;
   if ((int_len + exponent) > max_len)
@@ -16276,8 +16279,7 @@ static s7_double string_to_double_with_radix(const char *ur_str, int32_t radix)
 	  else break;
 	}
 
-      /* if the exponent is huge, check for 0 int_part and frac_part before complaining (0e1000 or 0.0e1000)
-       */
+      /* if the exponent is huge, check for 0 int_part and frac_part before complaining (0e1000 or 0.0e1000) */
       if ((int_part == 0) &&
 	  (exponent > max_len))
 	{
@@ -24459,7 +24461,7 @@ static bool lt_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
       switch (type(y))
 	{
 	case T_RATIO:	return(integer(x) < fraction(y)); /* ?? */
-	case T_REAL:	return(integer(x) < real(y));
+	case T_REAL:    return((long_double)integer(x) < real(y));
 #if With_Gmp
 	case T_BIG_INTEGER: return(mpz_cmp_si(big_integer(y), integer(x)) > 0);
 	case T_BIG_RATIO:   return(mpq_cmp_si(big_ratio(y), integer(x), 1) > 0);
@@ -31093,7 +31095,12 @@ static s7_pointer open_input_string(s7_scheme *sc, const char *input_string, s7_
 
 static /* inline */ s7_pointer open_and_protect_input_string(s7_scheme *sc, s7_pointer str)
 {
-  s7_pointer port = open_input_string(sc, string_value(str), string_length(str));
+  const char *str_val = string_value(str);
+  const s7_int len = string_length(str);
+  s7_pointer port;
+  if (str_val[len] != '\0') /* (eval-string|open-input-string (substring-uncopied "asdf" 0 2)) -- open_input_string will complain that the string is unterminated */
+    str = make_string_with_length(sc, str_val, len);
+  port = open_input_string(sc, string_value(str), string_length(str));
   port_set_string_or_function(port, str);
   return(port);
 }
@@ -32691,7 +32698,16 @@ static s7_pointer g_eval_string(s7_scheme *sc, s7_pointer args)
   begin_temp(sc->temp6, sc->args); /* see t101-17.scm */
   push_stack(sc, OP_EVAL_STRING, args, sc->code);
   {
+#if 0
+    const char *str_val = string_value(str);
+    const s7_int len = string_length(str);
+    s7_pointer port;
+    if (str_val[len] != '\0') /* (eval-string (substring-uncopied "asdf" 0 2)) -- open_input_string will complain that the string is unterminated */
+      port = open_and_protect_input_string(sc, make_string_with_length(sc, str_val, len));
+    else port = open_and_protect_input_string(sc, str);
+#else
     s7_pointer port = open_and_protect_input_string(sc, str);
+#endif
     push_input_port(sc, port);
   }
   push_stack_op_let(sc, OP_READ_INTERNAL);
@@ -59632,6 +59648,8 @@ static s7_pointer fx_safe_closure_s_a(s7_scheme *sc, s7_pointer code) /* also ca
   return(result);
 }
 
+static s7_pointer fx_safe_closure_s_direct(s7_scheme *sc, s7_pointer code) {return(lookup(sc, opt2_sym(code)));}
+
 static s7_pointer op_safe_closure_s_a(s7_scheme *sc, s7_pointer code) /* also called from h_safe_closure_s_a in eval */
 {
   const s7_pointer func = opt1_lambda(code);
@@ -60594,7 +60612,8 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 
 	case HOP_SAFE_CLOSURE_S_A:
 	  {
-	    const s7_pointer body = car(closure_body(opt1_lambda(arg)));
+	    const s7_pointer pbody = closure_body(opt1_lambda(arg));
+	    const s7_pointer body = car(pbody);
 	    const s7_pointer par = car(closure_pars(opt1_lambda(arg)));
 	    if (is_pair(body))
 	      {
@@ -60608,12 +60627,13 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		if (optimize_op(body) == HOP_SAFE_C_opSq_C)
 		  {
 		    if ((fn_proc(body) == g_cdr_let_ref) &&
-			(cadadr(body) == par))                  /* (lambda (v) (cdr v)) -- many cases in lint.scm */
+			(cadadr(body) == par))                  /* many cases in lint.scm */
 		      {
 			set_opt2_sym(cdr(arg), cadaddr(body));
 			return(fx_cdr_let_ref_s); /* (var-ref local-var) -> (let-ref (cdr v=local_var) 'ref) */
 		      }}}
-	    return((fx_proc(closure_body(opt1_lambda(arg))) == fx_sqr_t) ? fx_safe_closure_s_sqr : fx_safe_closure_s_a);
+	    if ((fx_proc(pbody) == fx_t) && (body == par)) return(fx_safe_closure_s_direct);
+	    return((fx_proc(pbody) == fx_sqr_t) ? fx_safe_closure_s_sqr : fx_safe_closure_s_a);
 	  }
 
 	case HOP_SAFE_CLOSURE_S_TO_SC:
@@ -93771,7 +93791,7 @@ static bool eval_car_pair(s7_scheme *sc)
 	}
       sc->cur_op = (opcode_t)symbol_syntax_op_checked(sc->code);
       pair_set_syntax_op(sc->code, sc->cur_op);
-      return(true); /* goto Op_No_Pop */
+      return(true); /* goto Top_No_Pop */
     }
   push_stack_no_args(sc, OP_EVAL_ARGS, code);
   if ((is_pair(cdr(code))) && (is_optimized(head)))
@@ -102952,11 +102972,9 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * named_let_aa -> sc? [much code, only cb/mv affected, 7?]
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
- * t892 comparison code? is this faster than using long doubles? use these in arith int limit cases?
  * clear mlist after use?
  * process_input_string_port[7135]: string input port needs data release
- * need tick data analyzer, check -> Unopts
- * t718 eval-string -- add chooser to catch substring-uncopied, change as in check_for_substring_temp
+ * need tick data analyzer
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
