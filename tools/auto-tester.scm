@@ -1301,9 +1301,9 @@
 		      "(mock-random-state 1234)"))
 		    "'value"
 
-		    "(subvector 0 3 (vector 0 1 2 3 4))" "(substring \"0123\" 2)" "(vector (lambda (a . b) a))"
+		    "(subvector 0 3 (vector 0 1 2 3 4))" "(substring \"0123\" 2)" "(vector (lambda (a . b) a))" "(substring-uncopied \"abcdefg\" 0 2)"
 		    "(let-temporarily ((x 1234)) (+ x 1))"
-		    "(error 'oops \"an error!\")"
+		    "(error 'oops \"an error!\")" "(a_sdf)" "(a_sdf 1)"
 		    "(define b2 32)"
 
 		    ;"quote" "'" "(quote)"
