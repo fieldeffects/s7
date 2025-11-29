@@ -3178,9 +3178,9 @@ static void init_types(void)
 
 #if WITH_GCC
 #if s7_Debugging
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_; _P_ = F; _C_ = Sc->code; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); _V_;})
-  /* this warning can happen when calling apply_mv from splice_in_values -- it appears to be innocuous */
+  /* make sure sc->code and sc->args are not changed by fx_call or fn_call */
+  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_, _A_; _P_ = F; _C_ = Sc->code; _A_ = sc->args; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_, _A_; _P_ = F; _C_ = Sc->code; _A_ = sc->args; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
 #else
   #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
   #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
@@ -76065,24 +76065,24 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	  if (optimize_safe_c_func_three_args(sc, expr, func, hop, pairs, symbols, quotes, let_or_list) == Opt_Ok)
 	    return(Opt_Ok);
 	  if ((is_normal_symbol(arg1)) && ((!is_pair(arg3)) || (!is_symbol(car(arg3))) || (!is_definer(car(arg3))))) /* arg3: (define ...) or (#_apply-values ...) */
-	    { /* TODO: this can be simplified */
-	      if ((is_normal_symbol(arg2)) || (is_code_constant(sc, arg2)))
+	    {
+	      if (((is_normal_symbol(arg2)) || (is_code_constant(sc, arg2))) && (is_pair(arg3)))
 		{
 		  set_opt3_pair(expr, arg3);
-		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_AAP); /* vector-set! in tbig apparently */
+		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_AAP);
 		  fx_annotate_arg(sc, arg1p, let_or_list);
 		  fx_annotate_arg(sc, cddr(expr), let_or_list);
 		  choose_c_function(sc, expr, func, 3);
 		  return(Opt_Bad);
 		}
-	      if ((is_normal_symbol(arg3)) && ((!is_symbol(car(arg2))) || (!is_definer(car(arg2)))))
+	      if ((is_normal_symbol(arg3)) && (is_pair(arg2)) && ((!is_symbol(car(arg2))) || (!is_definer(car(arg2)))))
 		{
 		  set_opt3_sym(expr, arg3);
 		  set_unsafe_optimize_op(expr, hop + OP_SAFE_C_SPS);
 		  choose_c_function(sc, expr, func, 3);
 		  return(Opt_Bad);
 		}}
-	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && ((!is_symbol(car(arg3))) || (!is_definer(car(arg3)))))
+	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) && ((!is_symbol(car(arg3))) || (!is_definer(car(arg3)))))
 	    {
 	      set_opt3_pair(expr, arg3);
 	      set_unsafe_optimize_op(expr, hop + OP_SAFE_C_AAP);
@@ -92735,13 +92735,12 @@ static void op_safe_c_aap(s7_scheme *sc)
 
 static void op_safe_c_aap_1(s7_scheme *sc)
 {
-  set_car(sc->elist_7, fx_call(sc, cdr(sc->code)));
+  sc->args = fx_call(sc, cdr(sc->code));
   sc->z = fx_call(sc, cddr(sc->code));
-  set_car(sc->t3_1, car(sc->elist_7));
+  set_car(sc->t3_1, sc->args);
   set_car(sc->t3_2, sc->z);
   set_car(sc->t3_3, sc->value);
   sc->z = sc->unused;
-  set_car(sc->elist_7, sc->F);
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
 }
 
@@ -92858,16 +92857,15 @@ static bool op_x_aa(s7_scheme *sc, s7_pointer func)
     {
       if (!needs_copied_args(func))
 	{
-	  set_car(sc->elist_7, fx_call(sc, cdr(code))); /* heh heh... (I'm going to regret this someday) */
+	  sc->args = fx_call(sc, cdr(code)); /* was using car(sc->elist_7) here? */
 	  sc->value = fx_call(sc, cddr(code));
-	  sc->value = c_function_call(func)(sc, with_list_t2(sc, car(sc->elist_7), sc->value));
-	  set_car(sc->elist_7, sc->F);
+	  sc->value = c_function_call(func)(sc, with_list_t2(sc, sc->args, sc->value));
 	  return(true);
 	}
       sc->args = fx_call(sc, cddr(code));
       sc->args = list_2(sc, sc->value = fx_call(sc, cdr(code)), sc->args);
       sc->value = c_function_call(func)(sc, sc->args);
-      return(true);
+      return(true); /* continue */
     }
   if (!is_applicable(func))
     apply_error_nr(sc, func, cdr(code));
@@ -102913,7 +102911,7 @@ int main(int argc, char **argv)
  * tfft               7729   4476   4538   4541
  * tshoot             5447   5055   4833   4768
  * tstar              7121   5565   5237   5235
- * tnum               6013   5396   5402   5326
+ * tnum               6013   5396   5402   5350
  * concordance 10.0   6095   5165   5345   5427
  * tlist       9219   7546   6240   5770   5766
  * tari        14.3   12.5   6662   6292   6032
@@ -102945,7 +102943,7 @@ int main(int argc, char **argv)
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
  * need tick data analyzer
- * apa? paa? does lookup cause eval to slow down?
+ * apa? paa?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
