@@ -100115,6 +100115,8 @@ etc
     (define (_f8_ x) (let-temporarily ((x (+ x 1))) (values x x)))
     (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (pretty-print (list-values #t (_f8_ 1)) #f))))
     (test (func) #t)) ; #t = do loop value
+  (test (let () (define (func) (list (values (vector a: (make-vector 3 #f) (call/cc (lambda (return) (let ((x 1) (y 2)) (return x y)))))))) (func) (func))
+        '(#(a: #(#f #f #f) 1 2))) ; splice_safe_c_aap_mv
 
   (test (pp (list #_if (list '> 3 2) #_case abs)) "(#_if (> 3 2) #_case abs)")
   (test (pp (list #_set! 'sym 32)) "(#_set! sym 32)")
