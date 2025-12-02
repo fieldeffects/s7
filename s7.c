@@ -71502,7 +71502,7 @@ static s7_pointer clear_for_each(s7_scheme *sc)
   return(sc->unspecified);
 }
 
-static s7_pointer g_for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* one sequence arg */
+static s7_pointer for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* one sequence arg */
 {
   const s7_pointer body = closure_body(clo);
   if (!no_cell_opt(body)) /* if at top level we often get an unoptimized (not safe) function here that can be cell_optimized below */
@@ -71769,7 +71769,7 @@ static void map_or_for_each_closure_string_2(s7_scheme *sc, s7_pfunc func, s7_po
 	}}
 }
 
-static s7_pointer g_for_each_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1, s7_pointer seq2)
+static s7_pointer for_each_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1, s7_pointer seq2)
 {
   s7_pointer body = closure_body(clo);
   if (!no_cell_opt(body))
@@ -71924,15 +71924,13 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
 		  end_temp(sc->x);
 		}
 	      else
-		if (is_int_vector(vec))
+		if ((is_int_vector(vec)) || (is_byte_vector(vec)))
 		  {
 		    s7_pointer iv = wrap_mutable_integer(sc, 0); /* make_mutable_integer? */
 		    begin_temp(sc->x, iv);
-		    for (s7_int i = 0; i < vlen; i++)
-		      {
-			set_integer(iv, int_vector(vec, i));
-			fp(sc, iv);
-		      }
+		    if (is_int_vector(vec))
+		      for (s7_int i = 0; i < vlen; i++) {set_integer(iv, int_vector(vec, i)); fp(sc, iv);}
+		    else for (s7_int i = 0; i < vlen; i++) {set_integer(iv, byte_vector(vec, i)); fp(sc, iv);}
 		    end_temp(sc->x);
 		  }
 		else
@@ -71995,7 +71993,7 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
        ((is_closure_star(clo)) &&
 	(closure_star_arity_to_int(sc, clo) == 1) &&
 	(!is_constant_symbol(sc, (is_pair(car(closure_pars(clo)))) ? caar(closure_pars(clo)) : car(closure_pars(clo)))))))
-    return(g_for_each_closure(sc, clo, cadr(args)));
+    return(for_each_closure(sc, clo, cadr(args)));
 
   push_stack(sc, OP_FOR_EACH, cons_unchecked(sc, make_iterators(sc, sc->for_each_symbol, args), make_list(sc, len, sc->nil)), clo);
   sc->z = sc->unused;
@@ -72103,7 +72101,7 @@ static Inline bool inline_op_for_each_2(s7_scheme *sc) /* called once in eval, l
 
 /* ---------------------------------------- map ---------------------------------------- */
 
-static s7_pointer g_map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* one sequence argument */
+static s7_pointer map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* one sequence argument */
 {
   const s7_pointer body = closure_body(clo);
   sc->value = clo;
@@ -72192,33 +72190,47 @@ static s7_pointer g_map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /
 		    result = proper_list_reverse_in_place(sc, map_unwind_list(sc));
 		  }
 		else
-		  if (is_t_vector(seq))
+		  if (is_byte_vector(seq))
 		    {
-		      const s7_pointer *vals = vector_elements(seq);
+		      const uint8_t *vals = byte_vector_bytes(seq);
 		      const s7_int len = vector_length(seq);
 		      set_map_unwind_list(sc, sc->nil);
 		      for (s7_int i = 0; i < len; i++)
 			{
-			  slot_set_value(slot, vals[i]);
+			  slot_set_value(slot, make_integer(sc, vals[i]));
 			  val = func(sc);
 			  if (val != sc->no_value) set_map_unwind_list(sc, cons(sc, val, map_unwind_list(sc)));
 			}
 		      result = proper_list_reverse_in_place(sc, map_unwind_list(sc));
 		    }
 		  else
-		    if (is_string(seq))
+		    if (is_t_vector(seq))
 		      {
-			const s7_int len = string_length(seq);
-			const char *str = string_value(seq);
+			const s7_pointer *vals = vector_elements(seq);
+			const s7_int len = vector_length(seq);
 			set_map_unwind_list(sc, sc->nil);
 			for (s7_int i = 0; i < len; i++)
 			  {
-			    slot_set_value(slot, chars[(uint8_t)(str[i])]);
+			    slot_set_value(slot, vals[i]);
 			    val = func(sc);
 			    if (val != sc->no_value) set_map_unwind_list(sc, cons(sc, val, map_unwind_list(sc)));
 			  }
 			result = proper_list_reverse_in_place(sc, map_unwind_list(sc));
 		      }
+		    else
+		      if (is_string(seq))
+			{
+			  const s7_int len = string_length(seq);
+			  const char *str = string_value(seq);
+			  set_map_unwind_list(sc, sc->nil);
+			  for (s7_int i = 0; i < len; i++)
+			    {
+			      slot_set_value(slot, chars[(uint8_t)(str[i])]);
+			      val = func(sc);
+			      if (val != sc->no_value) set_map_unwind_list(sc, cons(sc, val, map_unwind_list(sc)));
+			    }
+			  result = proper_list_reverse_in_place(sc, map_unwind_list(sc));
+			}
 	  sc->map_call_ctr--;
 	  unstack_with(sc, OP_MAP_UNWIND);
 	  if ((s7_Debugging) && (sc->map_call_ctr < 0)) {fprintf(stderr, "%s[%d]: map ctr: %" ld64 "\n", __func__, __LINE__, sc->map_call_ctr); sc->map_call_ctr = 0;}
@@ -72248,7 +72260,7 @@ static s7_pointer g_map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /
   return(sc->nil);
 }
 
-static s7_pointer g_map_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1, s7_pointer seq2) /* two sequences */
+static s7_pointer map_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1, s7_pointer seq2) /* two sequences */
 {
   const s7_pointer body = closure_body(clo);
   if (!no_cell_opt(body))
@@ -72485,7 +72497,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 	  {
 	    if (got_nil) return(sc->nil);
 	    if (is_closure_star(clo))
-	      return(g_map_closure(sc, clo, cadr(args)));
+	      return(map_closure(sc, clo, cadr(args)));
 
 	    begin_temp(sc->v, (!is_iterator(cadr(args))) ? s7_make_iterator(sc, cadr(args)) : cadr(args));
 	    push_stack(sc, OP_MAP_1, inline_make_counter(sc, sc->v), clo);
@@ -72553,7 +72565,7 @@ static bool op_map_1(s7_scheme *sc)
   if (iterator_is_at_end(p))
     {
       sc->value = proper_list_reverse_in_place(sc, counter_result(args));
-      return(true);
+      return(true); /* continue */
     }
   push_stack_direct(sc, OP_MAP_GATHER_1);
   if (counter_capture(args) != sc->capture_let_counter)
@@ -72578,7 +72590,7 @@ static bool op_map_1(s7_scheme *sc)
       set_curlet(sc, update_let_with_slot(sc, counter_let(args), val));
     }
   sc->code = T_Pair(closure_body(code));
-  return(false);
+  return(false); /* goto Begin */
 }
 
 static bool op_map_2(s7_scheme *sc) /* possibly inline lg */
@@ -72590,7 +72602,7 @@ static bool op_map_2(s7_scheme *sc) /* possibly inline lg */
     if (!is_pair(p))
       {
 	sc->value = proper_list_reverse_in_place(sc, counter_result(counter));
-	return(true);
+	return(true); /* continue */
       }
     cur_args = car(p);
     counter_set_list(counter, cdr(p));
@@ -72602,7 +72614,7 @@ static bool op_map_2(s7_scheme *sc) /* possibly inline lg */
       if (closure_map_list(code) == counter_list(counter))
 	{
 	  sc->value = proper_list_reverse_in_place(sc, counter_result(counter));
-	  return(true);
+	  return(true); /* continue */
 	}
       push_stack_direct(sc, OP_MAP_GATHER_2);
     }
@@ -72622,7 +72634,7 @@ static bool op_map_2(s7_scheme *sc) /* possibly inline lg */
       set_curlet(sc, update_let_with_slot(sc, counter_let(counter), cur_args));
     }
   sc->code = car(closure_body(code));
-  return(false);
+  return(false); /* goto Eval */
 }
 
 static s7_pointer revappend(s7_scheme *sc, s7_pointer a, s7_pointer b)
@@ -72823,9 +72835,9 @@ static s7_pointer splice_safe_c_sps_mv(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer p;
   pop_stack_no_op(sc);
-  sc->args = cons_unchecked(sc, lookup(sc, cadr(sc->code)), copy_proper_list(sc, args));
+  sc->args = cons(sc, lookup(sc, cadr(sc->code)), copy_proper_list(sc, args));
   for (p = sc->args; is_pair(cdr(p)); p = cdr(p));
-  set_cdr(p, cons(sc, lookup(sc, cadddr(sc->code)), sc->nil));
+  set_cdr(p, cons_unchecked(sc, lookup(sc, cadddr(sc->code)), sc->nil));
   return(apply_mv_no_safe_list(sc));
 }
 
@@ -72972,17 +72984,17 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_SAFE_CLOSURE_AP_1: case OP_CLOSURE_AP_1:
     case OP_SAFE_CLOSURE_PP_1: case OP_CLOSURE_PP_1:
     case OP_SAFE_CLOSURE_PA_1: case OP_CLOSURE_PA_1:      /* arity is 2, we have 2 args, this has to be an error (see optimize_closure_sym) */
-    case OP_ANY_CLOSURE_3P_1: case OP_ANY_CLOSURE_3P_2: case OP_ANY_CLOSURE_3P_3:
-    case OP_ANY_CLOSURE_4P_1: case OP_ANY_CLOSURE_4P_2: case OP_ANY_CLOSURE_4P_3: case OP_ANY_CLOSURE_4P_4:
+    case OP_ANY_CLOSURE_3P_1:  case OP_ANY_CLOSURE_3P_2: case OP_ANY_CLOSURE_3P_3:
+    case OP_ANY_CLOSURE_4P_1:  case OP_ANY_CLOSURE_4P_2: case OP_ANY_CLOSURE_4P_3: case OP_ANY_CLOSURE_4P_4:
       /* (let () (define (func) (do ((x 0.0 (+ x 0.1)) (i 0 (+ i 1))) ((>= x 0.1) (#_with-baffle (inlet (values 1 2) (symbol? x)))))) (func)) */
       if (is_multiple_value(sc->value)) clear_multiple_value(sc->value);
       error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, too_many_arguments_string, stack_top_code(sc), sc->value));
 
       /* look for errors here rather than glomming up the set! and let code */
-    case OP_SET_SAFE:                         /* symbol is sc->code after pop */
+    case OP_SET_SAFE:             /* symbol is sc->code after pop */
     case OP_SET1:
-    case OP_SET_FROM_LET_TEMP:                /* (let-temporarily ((var (values 1 2 3))) var) */
-    case OP_SET_FROM_SETTER:                  /* stack_top_code(sc) is slot if (set! x (set! (setter 'x) g)) s7test.scm */
+    case OP_SET_FROM_LET_TEMP:    /* (let-temporarily ((var (values 1 2 3))) var) */
+    case OP_SET_FROM_SETTER:      /* stack_top_code(sc) is slot if (set! x (set! (setter 'x) g)) s7test.scm */
       syntax_error_with_caller_nr(sc, "set!: can't set ~A to ~S", 24,
 				  (is_slot(stack_top_code(sc))) ? slot_symbol(stack_top_code(sc)) : stack_top_code(sc),
 				  set_ulist_1(sc, sc->values_symbol, args));
@@ -75668,7 +75680,7 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 		   (!is_possibly_constant(caadr(arg1)))))    /* parameter name not trouble */
 		{
 		  /* built-in permanent closure here was not much faster */
-		  set_fn(expr, (fn_proc(expr) == g_for_each) ? g_for_each_closure : NULL);
+		  set_fn(expr, (fn_proc(expr) == g_for_each) ? for_each_closure : NULL);
 		  set_opt3_pair(expr, cdr(arg1));
 		  set_unsafe_optimize_op(expr, OP_MAP_FOR_EACH_FA);
 		}
@@ -76067,7 +76079,10 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      choose_c_function(sc, expr, func, 3);
 	      return(Opt_Bad);
 	    }
-	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) && ((!is_symbol(car(arg3))) || (!is_definer(car(arg3)))))
+	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) &&
+	      ((!is_symbol(car(arg3))) || 
+	       ((!is_definer(car(arg3))) && 
+		(car(arg3) != sc->quote_symbol)))) /* if quote -- not "P" in eval terms but "C" */
 	    {
 	      set_opt3_pair(expr, arg3);
 	      set_unsafe_optimize_op(expr, hop + OP_SAFE_C_AAP);
@@ -76174,7 +76189,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	    {
 	      fx_annotate_args(sc, cddr(expr), let_or_list);
 	      check_lambda(sc, arg1, true);        /* this changes small_symbol_set */
-	      set_fn(expr, (fn_proc(expr) == g_for_each) ? g_for_each_closure_2 : NULL);
+	      set_fn(expr, (fn_proc(expr) == g_for_each) ? for_each_closure_2 : NULL);
 	      set_opt3_pair(expr, cdr(arg1));
 	      set_unsafe_optimize_op(expr, OP_MAP_FOR_EACH_FAA);
 	      return(Opt_Bad);
@@ -88276,6 +88291,24 @@ static void apply_iterator(s7_scheme *sc)                  /* -------- iterator 
   sc->value = s7_iterate(sc, sc->code);
 }
 
+static no_return void apply_lambda_arg_error_1_nr(s7_scheme *sc)
+{
+  error_nr(sc, sc->wrong_number_of_args_symbol,
+	   set_elist_5(sc, wrap_string(sc, "~S: not enough arguments: ((~S ~S ...)~{~^ ~S~})", 48),
+		       closure_name(sc, sc->code),
+		       (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
+		       closure_pars(sc->code), sc->args));
+}
+
+static no_return void apply_lambda_arg_error_2_nr(s7_scheme *sc)
+{
+  error_nr(sc, sc->wrong_number_of_args_symbol,
+	   set_elist_5(sc, wrap_string(sc, "~S: too many arguments: ((~S ~S ...)~{~^ ~S~})", 46),
+		       closure_name(sc, sc->code),
+		       (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
+		       closure_pars(sc->code), sc->args));
+}
+
 static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal function (lambda), or macro --------, called once in eval */
 {             /* load up the current args into the ((args) (lambda)) layout [via the current environment] */
   s7_pointer pars, args, last_slot = Slot_End;
@@ -88286,12 +88319,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
     {
       const s7_pointer sym = car(pars);
       s7_pointer slot;
-      if (is_null(args))
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_5(sc, wrap_string(sc, "~S: not enough arguments: ((~S ~S ...)~{~^ ~S~})", 48),
-			     closure_name(sc, sc->code),
-			     (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
-			     closure_pars(sc->code), sc->args));
+      if (is_null(args)) apply_lambda_arg_error_1_nr(sc);
       slot = make_slot(sc, sym, T_Ext(car_unchecked(args)));
       symbol_set_local_slot(sym, id, slot);
       if (is_not_slot_end(last_slot))
@@ -88302,12 +88330,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
     }
   if (is_null(pars))
     {
-      if (is_not_null(args))
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_5(sc, wrap_string(sc, "~S: too many arguments: ((~S ~S ...)~{~^ ~S~})", 46),
-			     closure_name(sc, sc->code),
-			     (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
-			     closure_pars(sc->code), sc->args));
+      if (is_not_null(args)) apply_lambda_arg_error_2_nr(sc);
     }
   else
     {
@@ -93039,7 +93062,7 @@ static inline void op_map_for_each_fa(s7_scheme *sc)
     {
       sc->code = opt3_pair(code); /* cdadr(code); */
       sc->temp8 = make_closure_gc_checked(sc, car(sc->code), cdr(sc->code), T_CLOSURE, 1); /* arity=1 checked in optimizer */
-      sc->value = (fn_proc_unchecked(code)) ? g_for_each_closure(sc, sc->temp8, sc->value) : g_map_closure(sc, sc->temp8, sc->value);
+      sc->value = (fn_proc_unchecked(code)) ? for_each_closure(sc, sc->temp8, sc->value) : map_closure(sc, sc->temp8, sc->value);
       sc->temp8 = sc->unused;
     }
 }
@@ -93055,7 +93078,7 @@ static void op_map_for_each_faa(s7_scheme *sc)
     {
       sc->code = opt3_pair(code); /* cdadr(code); */
       sc->temp8 = make_closure_gc_checked(sc, car(sc->code), cdr(sc->code), T_CLOSURE, 2); /* arity=2 checked in optimizer */
-      sc->value = (fn_proc_unchecked(code)) ? g_for_each_closure_2(sc, sc->temp8, sc->value, sc->args) : g_map_closure_2(sc, sc->temp8, sc->value, sc->args);
+      sc->value = (fn_proc_unchecked(code)) ? for_each_closure_2(sc, sc->temp8, sc->value, sc->args) : map_closure_2(sc, sc->temp8, sc->value, sc->args);
       sc->temp8 = sc->unused;
     }
 }
@@ -102902,7 +102925,7 @@ int main(int argc, char **argv)
  * tgsl               7802   6282   6208   6219
  * tset                      6260   6278   6269
  * tleft       12.2   9753   7331   6393   6413
- * tmisc                     7614   7130   7083
+ * tmisc                     7614   7130   7083  7033
  * tclo               8025   8809   7627   7624
  * tlamb                     8003   7920   7885
  * tform                     9992   9626   9037
@@ -102924,7 +102947,7 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
- * apa? paa?
+ * apa? paa? split apply_lambda -> 0/1/2 args expected cases?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
