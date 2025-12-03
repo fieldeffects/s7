@@ -4527,7 +4527,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 
       OP_SET_UNCHECKED, OP_SET_S_C, OP_SET_S_S, OP_SET_S_P, OP_SET_S_A,
       OP_SET_NORMAL, OP_SET_opSq_A, OP_SET_opSAq_A, OP_SET_opSAq_P, OP_SET_opSAq_P_1, OP_SET_opSAAq_A, OP_SET_opSAAq_P, OP_SET_opSAAq_P_1,
-      OP_SET_FROM_SETTER, OP_SET_FROM_LET_TEMP, OP_SET_SAFE,
+      OP_SET_FROM_SETTER, OP_SET_FROM_LET_TEMP, OP_SET_SP_1,
       OP_INCREMENT_BY_1, OP_DECREMENT_BY_1, OP_INCREMENT_SS, OP_INCREMENT_SA, OP_INCREMENT_SAA, OP_SET_CONS,
 
       OP_LETREC_UNCHECKED, OP_LETREC_STAR_UNCHECKED, OP_COND_UNCHECKED,
@@ -4579,7 +4579,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_SAFE_C_3P_1, OP_SAFE_C_3P_2, OP_SAFE_C_3P_3, OP_SAFE_C_3P_1_MV, OP_SAFE_C_3P_2_MV, OP_SAFE_C_3P_3_MV,
       OP_SAFE_C_SP_1, OP_SAFE_CONS_SP_1, OP_SAFE_ADD_SP_1, OP_SAFE_MULTIPLY_SP_1, OP_SAFE_C_PS_1, OP_SAFE_C_PC_1,
       OP_EVAL_MACRO_MV, OP_MACROEXPAND_1, OP_APPLY_LAMBDA,
-      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SPS_1, OP_SAFE_C_AAP_1, 
+      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SPS_1, OP_SAFE_C_AAP_1,
       OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
       OP_SET_WITH_LET_1, OP_SET_WITH_LET_2,
 
@@ -4739,7 +4739,7 @@ static const char *op_names[Num_Ops] =
       "lambda_unchecked", "let_unchecked", "catch_1", "catch_2", "catch_all",
       "set_unchecked", "set_s_c", "set_s_s", "set_s_p", "set_s_a",
       "set_normal", "set_opsq_a", "set_opsaq_a", "set_opsaq_p", "set_opsaq_p_1", "set_opsaaq_a", "set_opsaaq_p", "set_opsaaq_p_1",
-      "set_from_setter", "set_from_let_temp", "set_safe",
+      "set_from_setter", "set_from_let_temp", "set_sp_1",
       "increment_1", "decrement_1", "increment_ss", "increment_sa", "increment_saa", "set_cons",
       "letrec_unchecked", "letrec*_unchecked", "cond_unchecked",
       "lambda*_unchecked", "do_unchecked", "define_unchecked", "define*_unchecked", "define_funchecked", "define_constant_unchecked",
@@ -48511,7 +48511,7 @@ static s7_pointer s7_macroexpand(s7_scheme *sc, s7_pointer mac, s7_pointer args)
   sc->code = mac;
   sc->args = args;
   set_curlet(sc, make_let(sc, closure_let(sc->code)));
-  eval(sc, OP_APPLY_LAMBDA);
+  eval(sc, OP_APPLY_LAMBDA); /* PERHAPS: could be apply_lambda unchecked */
   return(sc->value);
 }
 
@@ -55311,7 +55311,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
        *   OP_ERROR_HOOK_QUIT performs the longjmp, so it should be safe to go to eval.
        */
       set_curlet(sc, make_let(sc, closure_let(sc->code)));
-      eval(sc, OP_APPLY_LAMBDA);
+      eval(sc, OP_APPLY_LAMBDA); /* PERHAPS: apply_lambda unchecked or apply_lambda_2 */
       /* we'll longjmp below -- is that really what we want? */
     }
   else
@@ -72675,7 +72675,7 @@ static Inline void inline_op_map_gather(s7_scheme *sc) /* called thrice in eval,
 /* #define stack_top4_let(Sc)         (Sc->stack_end[-7]) */
 /* #define stack_top4_code(Sc)        (Sc->stack_end[-8]) */
 
-static Inline s7_pointer apply_mv(s7_scheme *sc, bool use_safe)
+static Inline s7_pointer inline_apply_mv(s7_scheme *sc, bool use_safe) /* Inline here and below for .4 in tmv = ca 2.3% ?? inline isn't much better */
 {
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
@@ -72685,7 +72685,7 @@ static Inline s7_pointer apply_mv(s7_scheme *sc, bool use_safe)
   return(sc->value);
 }
 
-static Inline s7_pointer apply_mv_no_safe_list(s7_scheme *sc)
+static Inline s7_pointer inline_apply_mv_no_safe_list(s7_scheme *sc)
 {
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
@@ -72714,7 +72714,7 @@ static s7_pointer splice_safe_c_p_mv(s7_scheme *sc, s7_pointer args)
 	lst = sc->args;
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
       }
-  return(apply_mv(sc, use_safe));
+  return(inline_apply_mv(sc, use_safe));
 }
 
 static s7_pointer splice_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
@@ -72742,7 +72742,7 @@ static s7_pointer splice_safe_c_pc_mv(s7_scheme *sc, s7_pointer args)
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, val);
       }
-  return(apply_mv(sc, use_safe));
+  return(inline_apply_mv(sc, use_safe));
 }
 
 static s7_pointer splice_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (define (hi a) (+ (values 1 2) a))  from safe_c_ps_1 */
@@ -72769,7 +72769,7 @@ static s7_pointer splice_safe_c_ps_mv(s7_scheme *sc, s7_pointer args)  /* (defin
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, val);
       }
-  return(apply_mv(sc, use_safe));
+  return(inline_apply_mv(sc, use_safe));
 }
 
 static s7_pointer splice_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
@@ -72802,7 +72802,7 @@ static s7_pointer splice_safe_c_pa_mv(s7_scheme *sc, s7_pointer args)
 	for (s7_pointer p1 = sc->value; is_pair(p1); p1 = cdr(p1), lst = cdr(lst)) set_car(lst, car(p1));
 	set_car(lst, fx_call(sc, cddr(sc->code)));
       }
-  return(apply_mv(sc, use_safe));
+  return(inline_apply_mv(sc, use_safe));
 }
 
 static s7_pointer splice_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
@@ -72818,7 +72818,7 @@ static s7_pointer splice_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
     if (is_null(cdr(p)))
       sc->args = set_plist_4(sc, sc->args, car(sc->value), cadr(sc->value), car(p));
     else sc->args = cons(sc, sc->args, sc->value); /* not ulist */
-  return(apply_mv_no_safe_list(sc));
+  return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_safe_c_aap_mv(s7_scheme *sc, s7_pointer args)
@@ -72828,7 +72828,7 @@ static s7_pointer splice_safe_c_aap_mv(s7_scheme *sc, s7_pointer args)
   sc->args = cons(sc, sc->z, copy_proper_list(sc, args));
   sc->z = sc->unused;
   sc->args = cons_unchecked(sc, fx_call(sc, cdr(sc->code)), sc->args);
-  return(apply_mv_no_safe_list(sc));
+  return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_safe_c_sps_mv(s7_scheme *sc, s7_pointer args)
@@ -72838,7 +72838,7 @@ static s7_pointer splice_safe_c_sps_mv(s7_scheme *sc, s7_pointer args)
   sc->args = cons(sc, lookup(sc, cadr(sc->code)), copy_proper_list(sc, args));
   for (p = sc->args; is_pair(cdr(p)); p = cdr(p));
   set_cdr(p, cons_unchecked(sc, lookup(sc, cadddr(sc->code)), sc->nil));
-  return(apply_mv_no_safe_list(sc));
+  return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_safe_c_3p_mv(s7_scheme *sc, s7_pointer args)
@@ -72865,7 +72865,7 @@ static s7_pointer splice_c_ap_mv(s7_scheme *sc, s7_pointer args) /* (values 2 (v
   pop_stack_no_op(sc);
   clear_multiple_value(sc->value); /* sc->value not copied? */
   sc->args = cons(sc, sc->args, sc->value);
-  return(apply_mv_no_safe_list(sc));
+  return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both args mv */
@@ -72879,7 +72879,7 @@ static s7_pointer splice_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both 
    *   the original (unoptimized) function is c_function_base(opt1_cfunc(sc->code))
    *   (let () (define (hi) (+ (values 1 2) (values 3 4))) (hi)) -> 10
    */
-  return(apply_mv_no_safe_list(sc));
+  return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
@@ -72991,7 +72991,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
       error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, too_many_arguments_string, stack_top_code(sc), sc->value));
 
       /* look for errors here rather than glomming up the set! and let code */
-    case OP_SET_SAFE:             /* symbol is sc->code after pop */
+    case OP_SET_SP_1:             /* symbol is sc->code after pop */
     case OP_SET1:
     case OP_SET_FROM_LET_TEMP:    /* (let-temporarily ((var (values 1 2 3))) var) */
     case OP_SET_FROM_SETTER:      /* stack_top_code(sc) is slot if (set! x (set! (setter 'x) g)) s7test.scm */
@@ -76080,8 +76080,8 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      return(Opt_Bad);
 	    }
 	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) &&
-	      ((!is_symbol(car(arg3))) || 
-	       ((!is_definer(car(arg3))) && 
+	      ((!is_symbol(car(arg3))) ||
+	       ((!is_definer(car(arg3))) &&
 		(car(arg3) != sc->quote_symbol)))) /* if quote -- not "P" in eval terms but "C" */
 	    {
 	      set_opt3_pair(expr, arg3);
@@ -82714,7 +82714,7 @@ static goto_t op_expansion(s7_scheme *sc)
 	    }
 	  set_curlet(sc, make_let(sc, closure_let(sc->code)));
 	  transfer_macro_info(sc, sc->code);
-	  if (!is_macro_star(sc->code)) return(Goto_Apply_Lambda);
+	  if (!is_macro_star(sc->code)) return(Goto_Apply_Lambda); /* PERHAPS: apply_lambda_unchecked */
 	  apply_macro_star_1(sc); /* apply_lambda probably handles arg number checks */
 	  return(Goto_Begin);
 	  /* bacros don't seem to make sense here -- they are tied to the run-time environment,
@@ -83593,7 +83593,7 @@ static void op_set_s_c(s7_scheme *sc)
   slot_set_value(slot, sc->value = opt1_con(cdr(sc->code)));
 }
 
-static inline void op_set_s_s(s7_scheme *sc)
+static /* inline */ void op_set_s_s(s7_scheme *sc)
 {
   s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   if (is_immutable(slot))
@@ -83601,7 +83601,7 @@ static inline void op_set_s_s(s7_scheme *sc)
   slot_set_value(slot, sc->value = lookup(sc, opt2_sym(cdr(sc->code))));
 }
 
-static Inline void op_set_s_a(s7_scheme *sc)
+static /* Inline */ void op_set_s_a(s7_scheme *sc) /* without Inline num and fbench are faster! (also op_set_s_s above) */
 {
   s7_pointer slot = T_Slt(s7_t_slot(sc, cadr(sc->code)));
   if (is_immutable(slot))
@@ -83612,11 +83612,11 @@ static Inline void op_set_s_a(s7_scheme *sc)
 static void op_set_s_p(s7_scheme *sc)
 {
   check_stack_size(sc);
-  push_stack_no_args(sc, OP_SET_SAFE, cadr(sc->code)); /* only path to op_set_safe, but we're not safe! cadr(sc->code) might be immutable */
+  push_stack_no_args(sc, OP_SET_SP_1, cadr(sc->code)); /* only path to op_set_sp_1, cadr(sc->code) might be immutable */
   sc->code = caddr(sc->code);
 }
 
-static void op_set_safe(s7_scheme *sc) /* name is misleading -- we need to check for immutable slot, but no setter */
+static void op_set_sp_1(s7_scheme *sc)
 {
   s7_pointer slot = s7_t_slot(sc, sc->code);
   if (is_slot(slot))
@@ -96904,8 +96904,8 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET_S_S:        op_set_s_s(sc);  continue;
 	case OP_SET_S_A:        op_set_s_a(sc);  continue;
 	case OP_SET_S_P:        op_set_s_p(sc);  goto Eval;
+ 	case OP_SET_SP_1:	op_set_sp_1(sc); continue;
 	case OP_SET_CONS:       op_set_cons(sc); continue;
- 	case OP_SET_SAFE:	op_set_safe(sc); continue;
 
 	case OP_SET_FROM_SETTER: slot_set_value(sc->code, sc->value); continue; /* mv caught in splice_in_values */
 	case OP_SET_FROM_LET_TEMP: op_set_from_let_temp(sc); continue;
@@ -102916,7 +102916,7 @@ int main(int argc, char **argv)
  * tfft               7729   4476   4538   4541
  * tshoot             5447   5055   4833   4768
  * tstar              7121   5565   5237   5235
- * tnum               6013   5396   5402   5350
+ * tnum               6013   5396   5402   5350  5330
  * concordance 10.0   6095   5165   5345   5427
  * tlist       9219   7546   6240   5770   5766
  * tari        14.3   12.5   6662   6292   6032
