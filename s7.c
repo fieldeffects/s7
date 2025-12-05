@@ -92591,12 +92591,14 @@ static void op_safe_c_aap(s7_scheme *sc)
 
 static void op_safe_c_aap_1(s7_scheme *sc)
 {
+  set_car(sc->elist_7, sc->value); /* sc->value (and other temps) can be changed by fx call, but aap itself can't be fxified */
   sc->args = fx_call(sc, cdr(sc->code));
   sc->z = fx_call(sc, cddr(sc->code));
   set_car(sc->t3_1, sc->args);
   set_car(sc->t3_2, sc->z);
-  set_car(sc->t3_3, sc->value);
+  set_car(sc->t3_3, car(sc->elist_7));
   sc->z = sc->unused;
+  set_car(sc->elist_7, sc->unused);
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
 }
 
