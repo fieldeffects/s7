@@ -1111,7 +1111,7 @@ typedef struct s7_cell {
   } object;
 
 #if s7_Debugging
-  int32_t alloc_line, explicit_free_line, gc_line, holders, carrier_line;
+  int32_t alloc_line, uses, explicit_free_line, gc_line, holders, carrier_line;
   s7_int alloc_type, debugger_bits;
   const char *alloc_func, *gc_func, *root;
   s7_pointer holder;
@@ -3193,13 +3193,14 @@ static void init_types(void)
 
 #define car(p)                         (T_Pair(p))->object.cons.car
 #define car_unchecked(p)               (T_Pos(p))->object.cons.car
-#define set_car(p, Val)                car(p) = Val                   /* can be a slot or #<unused> or #<catch> etc */
+#define set_car(p, Val)                car(p) = T_Pos(Val)            /* Val can be a slot or #<unused> or #<catch> etc */
+
 #define cdr(p)                         (T_Pair(p))->object.cons.cdr
 #define set_cdr_unchecked(p, Val)      cdr(p) = T_Exs(Val)            /* #<unused> in g_gc */
 #define cdr_unchecked(p)               (T_Exs(p))->object.cons.cdr
 #if s7_Debugging
-  static void check_set_cdr(s7_pointer p, s7_pointer Val, const char *func, int32_t line);
-  #define set_cdr(p, Val)              check_set_cdr(p, Val, __func__, __LINE__)
+  static void checked_set_cdr(s7_pointer p, s7_pointer Val, const char *func, int32_t line);
+  #define set_cdr(p, Val)              checked_set_cdr(p, Val, __func__, __LINE__)
 #else
   #define set_cdr(p, Val)              cdr(p) = T_Ext(Val)
 #endif
@@ -3321,10 +3322,7 @@ static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func
 static void symbol_set_id(s7_pointer sym, s7_int id)
 {
   if (id < symbol_id(sym))
-    {
-      fprintf(stderr, "%s[%d]: id mismatch: sym: %s %" ld64 ", let: %" ld64 "\n", __func__, __LINE__, symbol_name(sym), symbol_id(sym), id);
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: id mismatch: sym: %s %" ld64 ", let: %" ld64 "\n", __func__, __LINE__, symbol_name(sym), symbol_id(sym), id); abort();}
   (T_Sym(sym))->object.sym.id = id;
 }
 #else
@@ -3955,6 +3953,7 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
   p->alloc_func = func;
   p->alloc_type = typ;
   p->explicit_free_line = 0;
+  p->uses++;
   if (((typ) & Type_Mask) == T_FREE)
     fprintf(stderr, "%d: set free, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(typ));
   else
@@ -3963,10 +3962,7 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
     else
       {
 	if (((full_type(p) & T_Immutable) != 0) && ((full_type(p) != (s7_uint)(typ))))
-	  {
-	    fprintf(stderr, "%s[%d]: set immutable %p type %d to %" ld64 "\n", __func__, __LINE__, p, type_unchecked(p), (s7_int)(typ));
-	    abort();
-	  }
+	  {fprintf(stderr, "%s[%d]: set immutable %p type %d to %" ld64 "\n", __func__, __LINE__, p, type_unchecked(p), (s7_int)(typ)); abort();}
 	if (((full_type(p) & T_Unheap) != 0) && (((typ) & T_Unheap) == 0))
 	  fprintf(stderr, "%s[%d]: clearing unheap in set type!\n", __func__, __LINE__);
       }
@@ -5405,30 +5401,23 @@ static char *show_debugger_bits(s7_pointer p)
 static s7_pointer check_ref_one(s7_pointer p, uint8_t expected_type, const char *func, int32_t line, const char *func1, const char *func2)
 {
   if (!p)
-    {
-      fprintf(stderr, "%s%s[%d]: null pointer passed to check_ref_one%s\n", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
-  else
-    {
-      const uint8_t typ = type_unchecked(p);
-      if (typ != expected_type)
-	{
-	  if ((!func1) || (typ != T_FREE))
-	    {
-	      fprintf(stderr, "%s%s[%d]: not %s, but %s (%s)%s\n",
-		      Bold_Text,
-		      func, line, checked_type_name(cur_sc, expected_type), checked_type_name(cur_sc, typ), object_raw_type_to_string(p),
-		      Unbold_Text);
-	      abort();
-	    }
-	  else
-	    if ((strcmp(func, func1) != 0) &&
-		((!func2) || (strcmp(func, func2) != 0)))
-	      {
-		fprintf(stderr, "%s%s[%d]: free cell, not %s%s\n", Bold_Text, func, line, checked_type_name(cur_sc, expected_type), Unbold_Text);
-		abort();
-	      }}}
+    {fprintf(stderr, "%s%s[%d]: null pointer passed to check_ref_one%s\n", Bold_Text, func, line, Unbold_Text); abort();}
+  {
+    const uint8_t typ = type_unchecked(p);
+    if (typ != expected_type)
+      {
+	if ((!func1) || (typ != T_FREE))
+	  {
+	    fprintf(stderr, "%s%s[%d]: not %s, but %s (%s)%s\n",
+		    Bold_Text,
+		    func, line, checked_type_name(cur_sc, expected_type), checked_type_name(cur_sc, typ), object_raw_type_to_string(p),
+		    Unbold_Text);
+	    abort();
+	  }
+	if ((strcmp(func, func1) != 0) &&
+	    ((!func2) || (strcmp(func, func2) != 0)))
+	  {fprintf(stderr, "%s%s[%d]: free cell, not %s%s\n", Bold_Text, func, line, checked_type_name(cur_sc, expected_type), Unbold_Text); abort();}
+      }}
   return(p);
 }
 
@@ -5436,10 +5425,7 @@ static void check_let_set_slots(s7_scheme *sc, s7_pointer let, s7_pointer slot, 
 {
   if ((!in_heap(let)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let+slot mismatch\n", func, line);
   if ((let == sc->rootlet) && (slot != Slot_End))
-    {
-      fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line);
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line); abort();}
   T_Let(let)->object.let.slots = T_Sln(slot);
 }
 
@@ -5635,10 +5621,10 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
 	full_type(obj) = free_type;
 	if (obj->explicit_free_line > 0)
 	  snprintf(fline, Info_Bufsize, ", freed at %d, ", obj->explicit_free_line);
-	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d]%s",
+	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d], uses: %d%s",
 		Bold_Text, obj, func, line, s7_type_names[obj->alloc_type & 0xff], obj->alloc_type, obj->alloc_type,
 		bits, obj->alloc_func, obj->alloc_line,
-		(obj->explicit_free_line > 0) ? fline : "", obj->gc_func, obj->gc_line,	Unbold_Text);
+		(obj->explicit_free_line > 0) ? fline : "", obj->gc_func, obj->gc_line,	obj->uses, Unbold_Text);
 	fprintf(stderr, "\n");
 	free(bits);
       }
@@ -5648,16 +5634,9 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
 static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
 {
   if (!p)
-    {
-      fprintf(stderr, "%s%s[%d]: null pointer!%s\n", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
-  else
-    if (type_unchecked(p) >= Num_Types)
-      {
-	fprintf(stderr, "%s%s[%d]: attempt to use messed up cell (type: %d)%s\n", Bold_Text, func, line, type_unchecked(p), Unbold_Text);
-	abort();
-      }
+    {fprintf(stderr, "%s%s[%d]: null pointer!%s\n", Bold_Text, func, line, Unbold_Text); abort();}
+  if (type_unchecked(p) >= Num_Types)
+    {fprintf(stderr, "%s%s[%d]: attempt to use messed up cell (type: %d)%s\n", Bold_Text, func, line, type_unchecked(p), Unbold_Text); abort();}
   if (is_free(p))
     {
       fprintf(stderr, "%s%s[%d]: attempt to use free cell%s\n", Bold_Text, func, line, Unbold_Text);
@@ -5678,10 +5657,7 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
   if (has_odd_bits(p))
     {char *str; fprintf(stderr, "%s[%d]: odd bits: %s\n", __func__, __LINE__, str = describe_type_bits(cur_sc, p)); free(str);}
   if (t_exs_p[typ]) /* can be t_slot, make_funclet[81614] */
-    {
-      fprintf(stderr, "%s%s[%d]: slot_value is %s?%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: slot_value is %s?%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text); abort();}
   return(p);
 }
 
@@ -5718,10 +5694,7 @@ static s7_pointer check_ref_ext(s7_pointer p, const char *func, int32_t line)
   check_nref(p, func, line);
   typ = type_unchecked(p);
   if (t_ext_p[typ])
-    {
-      fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text); abort();}
   return(p);
 }
 
@@ -5731,10 +5704,7 @@ static s7_pointer check_ref_exs(s7_pointer p, const char *func, int32_t line)
   check_nref(p, func, line);
   typ = type_unchecked(p);
   if (t_exs_p[typ])
-    {
-      fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: attempt to use (internal) %s cell%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text); abort();}
   return(p);
 }
 
@@ -5742,20 +5712,14 @@ static s7_pointer check_opcode(s7_scheme *sc, s7_pointer p, const char *func, in
 {
   s7_int op = (s7_int)(intptr_t)p;
   if ((op < 0) || (op >= Num_Ops))
-    {
-      fprintf(stderr, "%s%s[%d]: opcode_t: %" ld64 " == %p?%s\n", Bold_Text, func, line, op, p, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: opcode_t: %" ld64 " == %p?%s\n", Bold_Text, func, line, op, p, Unbold_Text); abort();}
   return(p);
 }
 
-static void check_set_cdr(s7_pointer p, s7_pointer val, const char *func, int32_t line)
-{ /* set-car! is a bother to check -- many calls on lists not in the heap etc */
+static void checked_set_cdr(s7_pointer p, s7_pointer val, const char *func, int32_t line)
+{
   if ((is_immutable(p)) && (!in_heap(p)))
-    {
-      fprintf(stderr, "%s[%d]: set-cdr! target is immutable and not in the heap, %p %s\n", func, line, p, display(p));
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: set-cdr! target is immutable and not in the heap, %p %s\n", func, line, p, display(p)); abort();}
   if ((!in_heap(p)) && (in_heap(val)))
     fprintf(stderr, "%s[%d]: set-cdr! target is not in the heap, but the new value is, %p %s, %p %s\n", func, line, p, display(p), val, display(val));
   cdr(p) = val;
@@ -5888,10 +5852,7 @@ static bool f_call_func_mismatch(const char *func)
 static void check_opt2_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   if (!p)
-    {
-      fprintf(stderr, "%s%s[%d]: opt2 null!\n%s", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: opt2 null!\n%s", Bold_Text, func, line, Unbold_Text); abort();}
   if ((!opt2_is_set(p)) ||
       (!opt2_role_matches(p, role)))
     {
@@ -5929,15 +5890,9 @@ static void set_opt2_1(s7_scheme *sc, s7_pointer p, s7_pointer x, s7_uint role, 
 	    op_names[optimize_op(car(p))],
 	    ((is_h_optimized(car(p))) && (is_safe_c_op(optimize_op(car(p))))) ? Unbold_Text : "");
   if ((role != Opt2_Fx) && (role != Opt2_Direct) && (has_fx(p))) /* sometimes opt2_direct just specializes fx */
-    {
-      fprintf(stderr, "%s[%d]: overwrite has_fx: %s %s\n", func, line, opt2_role_name(role), display_truncated(p));
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: overwrite has_fx: %s %s\n", func, line, opt2_role_name(role), display_truncated(p)); abort();}
   if ((role != Opt2_Fn) && (has_fn(p)))
-    {
-      fprintf(stderr, "%s[%d]: overwrite has_fn: %s %s\n", func, line, opt2_role_name(role), display_truncated(p));
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: overwrite has_fn: %s %s\n", func, line, opt2_role_name(role), display_truncated(p)); abort();}
   p->object.cons.o2.opt2 = x;
   base_opt2(p, role);
 }
@@ -5975,10 +5930,7 @@ static void show_opt3_bits(s7_pointer p, const char *func, int32_t line, s7_uint
 static void check_opt3_bits(s7_scheme *sc, s7_pointer p, s7_uint role, const char *func, int32_t line)
 {
   if (!p)
-    {
-      fprintf(stderr, "%s%s[%d]: opt3 null!\n%s", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: opt3 null!\n%s", Bold_Text, func, line, Unbold_Text); abort();}
   if ((!opt3_is_set(p)) ||
       (!opt3_role_matches(p, role)))
     {
@@ -6088,7 +6040,7 @@ static void print_debugging_state(s7_scheme *sc, s7_pointer obj, s7_pointer port
   len = safe_strlen(excl_name) + safe_strlen(current_bits) + safe_strlen(allocated_bits) + safe_strlen(obj->alloc_func) + 512;
   b = mallocate(sc, len);
   str = (char *)block_data(b);
-  nlen = snprintf(str, len, "\n<%s %s,\n  alloc: %s[%d] %s>", excl_name, current_bits, obj->alloc_func, obj->alloc_line, allocated_bits);
+  nlen = snprintf(str, len, "\n<%s %s,\n  alloc: %s[%d] %s, uses: %d>", excl_name, current_bits, obj->alloc_func, obj->alloc_line, allocated_bits, obj->uses);
   free(current_bits);
   free(allocated_bits);
   if (is_null(port))
@@ -6659,7 +6611,6 @@ static s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointe
 static s7_pointer find_and_apply_method(s7_scheme *sc, s7_pointer obj, s7_pointer sym, s7_pointer args) /* slower if inline */
 {
   s7_pointer func = find_method_with_let(sc, obj, sym); /* perhaps find_and_apply_c_object_method for g_c_object_let */
-  /* fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(args)); */
   if (is_closure(func)) return(apply_method_closure(sc, func, args));
   if (func == sc->undefined) missing_method_error_nr(sc, sym, obj);
   if ((s7_Debugging) && (func == global_value(sym))) {fprintf(stderr, "loop in %s?\n", __func__); abort();}
@@ -8541,20 +8492,14 @@ static void push_op_stack(s7_scheme *sc, s7_pointer op)
 {
   (*sc->op_stack_now++) = T_Ext(op); /* not T_App etc -- args can be pushed */
   if (sc->op_stack_now > (sc->op_stack + sc->op_stack_size))
-    {
-      fprintf(stderr, "%sop_stack overflow%s\n", Bold_Text, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%sop_stack overflow%s\n", Bold_Text, Unbold_Text); abort();}
 }
 
 static s7_pointer pop_op_stack(s7_scheme *sc)
 {
   s7_pointer op = T_Ext(*(--(sc->op_stack_now)));
   if (sc->op_stack_now < sc->op_stack)
-    {
-      fprintf(stderr, "%sop_stack underflow%s\n", Bold_Text, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%sop_stack underflow%s\n", Bold_Text, Unbold_Text); abort();}
   return(T_Ext(op));
 }
 #else
@@ -8577,10 +8522,7 @@ static void resize_op_stack(s7_scheme *sc)
   const uint32_t loc = (uint32_t)(sc->op_stack_now - sc->op_stack);
   if (new_size > sc->max_stack_size)
 #if s7_Debugging
-    {
-      fprintf(stderr, "%s%s[%d]: op stack will be too big after resize, %u > %u%s\n", Bold_Text, __func__, __LINE__, new_size, sc->max_stack_size, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: op stack will be too big after resize, %u > %u%s\n", Bold_Text, __func__, __LINE__, new_size, sc->max_stack_size, Unbold_Text); abort();}
 #else
     error_nr(sc, make_symbol(sc, "stack-too-big", 13),
 	     set_elist_3(sc, wrap_string(sc, "op stack has grown past (*s7* 'max-stack-size): ~D > ~D", 55),
@@ -8628,13 +8570,9 @@ void s7_show_stack(s7_scheme *sc);
 #define pop_stack(Sc) pop_stack_1(Sc, __func__, __LINE__)
 static void pop_stack_1(s7_scheme *sc, const char *func, int32_t line)
 {
-  /* fprintf(stderr, "%s[%d]: pop_stack %s\n", func, line, op_names[(opcode_t)stack_top_op(sc)]); */
   sc->stack_end -= 4;
   if (sc->stack_end < sc->stack_start)
-    {
-      fprintf(stderr, "%s%s[%d]: stack underflow%s\n", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: stack underflow%s\n", Bold_Text, func, line, Unbold_Text); abort();}
   /* here and in push_stack, both code and args might be non-free only because they've been retyped
    *   inline (as in named let) -- they actually don't make sense in these cases, but are ignored,
    *   and are carried around as GC protection in other cases.
@@ -8652,13 +8590,9 @@ static void pop_stack_1(s7_scheme *sc, const char *func, int32_t line)
 #define pop_stack_no_op(Sc) pop_stack_no_op_1(Sc, __func__, __LINE__)
 static void pop_stack_no_op_1(s7_scheme *sc, const char *func, int32_t line)
 {
-  /* fprintf(stderr, "%s[%d]: pop_stack_no_op %s\n", func, line, op_names[(opcode_t)stack_top_op(sc)]); */
   sc->stack_end -= 4;
   if (sc->stack_end < sc->stack_start)
-    {
-      fprintf(stderr, "%s%s[%d]: stack underflow%s\n", Bold_Text, func, line, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: stack underflow%s\n", Bold_Text, func, line, Unbold_Text); abort();}
   sc->code = T_Pos(stack_end_code(sc));
   if ((sc->cur_op != OP_GC_PROTECT) && (!is_let(stack_end_let(sc))))
     fprintf(stderr, "%s[%d]: curlet not a let\n", func, line);
@@ -8668,7 +8602,6 @@ static void pop_stack_no_op_1(s7_scheme *sc, const char *func, int32_t line)
 
 static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer code, s7_pointer *end, const char *func, int32_t line)
 {
-  /* fprintf(stderr, "%s[%d]: %u push_stack %s\n", func, line, (uint32_t)((intptr_t)(sc->stack_end - sc->stack_start)), op_names[op]); */
   if ((Show_Eval_Ops) && (op == OP_EVAL_DONE)) fprintf(stderr, "  %s[%d]: push eval_done\n", func, line);
   if (sc->stack_end >= sc->stack_start + sc->stack_size)
     {
@@ -8691,10 +8624,7 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
   if (sc->stack_end != end)
     fprintf(stderr, "%s[%d]: stack changed in push_stack\n", func, line);
   if (op >= Num_Ops)
-    {
-      fprintf(stderr, "%s%s[%d]: push_stack invalid opcode: %" p64 " %s\n", Bold_Text, func, line, sc->cur_op, Unbold_Text);
-      abort();
-    }
+    {fprintf(stderr, "%s%s[%d]: push_stack invalid opcode: %" p64 " %s\n", Bold_Text, func, line, sc->cur_op, Unbold_Text); abort();}
   if (code) stack_end_code(sc) = T_Pos(code);
   stack_end_let(sc) = T_Let(sc->curlet);
   if ((args) && (!is_free(args))) stack_end_args(sc) = T_Pos(args);
@@ -8932,30 +8862,21 @@ s7_pointer s7_gc_unprotect_via_stack(s7_scheme *sc, s7_pointer x)
   static s7_pointer stack_protected1_1(s7_scheme *sc, opcode_t op, const char *func, int line)
   {
     if (stack_top_op(sc) != op)
-      {
-	fprintf(stderr, "%s[%d]: stack_protected1 %s\n", func, line, op_names[stack_top_op(sc)]);
-	abort();
-      }
+      {fprintf(stderr, "%s[%d]: stack_protected1 %s\n", func, line, op_names[stack_top_op(sc)]); abort();}
     return(stack_top_args(sc));
   }
 
   static s7_pointer stack_protected2_1(s7_scheme *sc, opcode_t op, const char *func, int line)
   {
     if (stack_top_op(sc) != op)
-      {
-	fprintf(stderr, "%s[%d]: stack_protected2 %s\n", func, line, op_names[stack_top_op(sc)]);
-	abort();
-      }
+      {fprintf(stderr, "%s[%d]: stack_protected2 %s\n", func, line, op_names[stack_top_op(sc)]); abort();}
     return(stack_top_code(sc));
   }
 
   static s7_pointer stack_protected3_1(s7_scheme *sc, opcode_t op, const char *func, int line)
   {
     if (stack_top_op(sc) != op)
-      {
-	fprintf(stderr, "%s[%d]: stack_protected3 %s\n", func, line, op_names[stack_top_op(sc)]);
-	abort();
-      }
+      {fprintf(stderr, "%s[%d]: stack_protected3 %s\n", func, line, op_names[stack_top_op(sc)]); abort();}
     return(stack_top_let(sc));
   }
 
@@ -9005,28 +8926,17 @@ static inline s7_uint raw_string_hash(const uint8_t *key, s7_int len) /* used in
       memcpy((void *)xs, (const void *)key, len);
       return(xs[0]);
     }
-  else
+  if (len <= 16)
     {
-#if 0
       s7_uint xs[2] = {0, 0};
-      memcpy((void *)xs, (const void *)key, (len > 16) ? 16 : len);
+      memcpy((void *)xs, (const void *)key, len);
       return(xs[0] + xs[1]);
-#else
-      /* this seems to be slightly faster.  Using start and end portions is worse. */
-      if (len <= 16)
-	{
-	  s7_uint xs[2] = {0, 0};
-	  memcpy((void *)xs, (const void *)key, len);
-	  return(xs[0] + xs[1]);
-	}
-      else
-	{
-	  s7_uint xs[3] = {0, 0, 0};
-	  memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
-	  return(xs[0] + xs[1] + xs[2]);
-	}
-#endif
     }
+  {
+    s7_uint xs[3] = {0, 0, 0};
+    memcpy((void *)xs, (const void *)key, (len > 24) ? 24 : len);
+    return(xs[0] + xs[1] + xs[2]);
+  }
 }
 
 static uint8_t *alloc_symbol(s7_scheme *sc)
@@ -9456,7 +9366,7 @@ static s7_pointer symbol_to_string_uncopied_p(s7_scheme *sc, s7_pointer sym)
 
 
 /* -------------------------------- string->symbol -------------------------------- */
-static inline s7_pointer g_string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
+static inline s7_pointer string_to_symbol_1(s7_scheme *sc, s7_pointer str, s7_pointer caller)
 {
   if (!is_string(str))
     return(method_or_bust_p(sc, str, caller, sc->type_names[T_STRING]));
@@ -9469,14 +9379,14 @@ static s7_pointer g_string_to_symbol(s7_scheme *sc, s7_pointer args)
 {
   #define H_string_to_symbol "(string->symbol str) returns the string str converted to a symbol"
   #define Q_string_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_string_symbol)
-  return(g_string_to_symbol_1(sc, car(args), sc->string_to_symbol_symbol));
+  return(string_to_symbol_1(sc, car(args), sc->string_to_symbol_symbol));
 }
 
-static s7_pointer string_to_symbol_p_p(s7_scheme *sc, s7_pointer p) {return(g_string_to_symbol_1(sc, p, sc->string_to_symbol_symbol));}
+static s7_pointer string_to_symbol_p_p(s7_scheme *sc, s7_pointer p) {return(string_to_symbol_1(sc, p, sc->string_to_symbol_symbol));}
 
 
 /* -------------------------------- symbol -------------------------------- */
-static s7_pointer g_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
+static s7_pointer string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller);
 
 static s7_pointer mark_as_symbol_from_symbol(s7_pointer sym)
 {
@@ -9505,8 +9415,8 @@ static s7_pointer g_symbol(s7_scheme *sc, s7_pointer args)
   if (is_pair(p))
     {
       if (is_null(cdr(args)))
-	return(mark_as_symbol_from_symbol(g_string_to_symbol_1(sc, car(args), sc->symbol_symbol)));
-      return(mark_as_symbol_from_symbol(g_string_to_symbol_1(sc, g_string_append_1(sc, args, sc->symbol_symbol), sc->symbol_symbol)));
+	return(mark_as_symbol_from_symbol(string_to_symbol_1(sc, car(args), sc->symbol_symbol)));
+      return(mark_as_symbol_from_symbol(string_to_symbol_1(sc, string_append_1(sc, args, sc->symbol_symbol), sc->symbol_symbol)));
     }
   if (len == 0)
     sole_arg_wrong_type_error_nr(sc, sc->symbol_symbol, car(args), wrap_string(sc, "a non-null string", 17));
@@ -9596,7 +9506,6 @@ static void copy_initial_value(s7_scheme *sc, s7_pointer sym)
       memcpy((void *)newval, (void *)curval, sizeof(s7_cell));
       set_is_initial_value(newval);
       set_initial_value(sym, newval);
-      /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, string_value(s7_object_to_string(sc, sym, false)), string_value(s7_object_to_string(sc, newval, false))); */
     }
 }
 
@@ -16987,7 +16896,7 @@ static s7_pointer string_to_number_p_pp(s7_scheme *sc, s7_pointer str1, s7_point
   return(string_to_number(sc, str, radix));
 }
 
-static s7_pointer g_string_to_number_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
+static s7_pointer string_to_number_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
 {
   s7_int radix;
   char *str;
@@ -17018,7 +16927,7 @@ the optional 'radix' argument is ignored: (string->number \"#x11\" 2) -> 17 not 
   #define Q_string_to_number s7_make_signature(sc, 3, \
                                s7_make_signature(sc, 2, sc->is_number_symbol, sc->not_symbol), \
                                sc->is_string_symbol, sc->is_integer_symbol)
-  return(g_string_to_number_1(sc, args, sc->string_to_number_symbol));
+  return(string_to_number_1(sc, args, sc->string_to_number_symbol));
 }
 
 
@@ -17634,7 +17543,7 @@ static s7_pointer g_complex(s7_scheme *sc, s7_pointer args)
   return(complex_p_pp(sc, car(args), cadr(args)));
 }
 
-static s7_pointer g_complex_wrapped(s7_scheme *sc, s7_pointer args) {return(complex_p_pp_wrapped(sc, car(args), cadr(args)));}
+static s7_pointer complex_wrapped(s7_scheme *sc, s7_pointer args) {return(complex_p_pp_wrapped(sc, car(args), cadr(args)));}
 static s7_pointer complex_p_ii_wrapped(s7_scheme *sc, s7_int x, s7_int y) {return(wrap_complex(sc, (s7_double)x, (s7_double)y));} /* tcomplex p_ii_ok */
 static s7_pointer complex_p_dd_wrapped(s7_scheme *sc, s7_double x, s7_double y) {return(wrap_complex(sc, x, y));}
 
@@ -17682,7 +17591,7 @@ bignum returns that number as a bignum"
       return(num);
 #endif
     }
-  num = g_string_to_number_1(sc, args, sc->bignum_symbol);
+  num = string_to_number_1(sc, args, sc->bignum_symbol);
   if (is_false(sc, num))                                    /* (bignum "1/3.0") */
     error_nr(sc, make_symbol(sc, "bignum-error", 12),
 	     set_elist_2(sc, wrap_string(sc, "bignum string argument does not represent a number: ~S", 54), car(args))); /* car(args) to get original */
@@ -27632,7 +27541,6 @@ static s7_pointer argument_type(s7_scheme *sc, s7_pointer arg1)
       {
 	if (is_quote(sc, car(arg1)))
 	  return((is_pair(cdr(arg1))) ? s7_type_of(sc, cadr(arg1)) : NULL);    /* arg1 = (quote) */
-	/* fprintf(stderr, "%s[%d]: %d %d %d\n", __func__, __LINE__, is_h_optimized(arg1), is_safe_c_op(optimize_op(arg1)), is_c_function(opt1_cfunc(arg1))); */
 	if ((is_h_optimized(arg1)) &&
 	    (is_safe_c_op(optimize_op(arg1))) &&
 	    (is_c_function(opt1_cfunc(arg1))))
@@ -27943,10 +27851,7 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
   const s7_pointer temp_str = car(sc->string_wrappers);
 #if s7_Debugging
   if ((full_type(temp_str) & (~(T_Gc_Mark | 0xffff00000000))) != (T_STRING | T_Unheap | T_Safe_Procedure | T_Wrapper)) /* ignore opt_bits */
-    {
-      fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str));
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str)); abort();}
   sc->string_wrapper_allocs++;
 #endif
   sc->string_wrappers = cdr(sc->string_wrappers);
@@ -28452,7 +28357,7 @@ static void string_append_2(s7_scheme *sc, s7_pointer newstr, s7_pointer args, c
 	  }}
 }
 
-static s7_pointer g_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
+static s7_pointer string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
 {
   #define H_string_append "(string-append str1 ...) appends all its string arguments into one string"
   #define Q_string_append sc->pcl_s
@@ -28537,7 +28442,7 @@ static s7_pointer g_string_append_1(s7_scheme *sc, s7_pointer args, s7_pointer c
   return(newstr);
 }
 
-static s7_pointer g_string_append(s7_scheme *sc, s7_pointer args) {return(g_string_append_1(sc, args, sc->string_append_symbol));}
+static s7_pointer g_string_append(s7_scheme *sc, s7_pointer args) {return(string_append_1(sc, args, sc->string_append_symbol));}
 
 static inline s7_pointer string_append_3(s7_scheme *sc, s7_pointer s1, s7_pointer s2)
 {
@@ -28560,7 +28465,7 @@ static inline s7_pointer string_append_3(s7_scheme *sc, s7_pointer s1, s7_pointe
       end_temp(sc->x);
       return(newstr);
     }
-  return(g_string_append_1(sc, list_2(sc, s1, s2), sc->string_append_symbol));
+  return(string_append_1(sc, list_2(sc, s1, s2), sc->string_append_symbol));
 }
 
 static s7_pointer string_append_p_pp(s7_scheme *sc, s7_pointer s1, s7_pointer s2) {return(string_append_3(sc, s1, s2));}
@@ -29261,7 +29166,7 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
 		  ok_chrs = args;
 		  for (int32_t i = 0; ok_chrs != chrs; i++, ok_chrs = cdr(ok_chrs))
 		    str[i] = character(car(ok_chrs));
-		  return(g_string_append_1(sc, set_plist_2(sc, newstr, s7_apply_function(sc, func, chrs)), sym));
+		  return(string_append_1(sc, set_plist_2(sc, newstr, s7_apply_function(sc, func, chrs)), sym));
 		}}
 	  wrong_type_error_nr(sc, sym, len + 1, c, sc->type_names[T_CHARACTER]);
 	}}
@@ -31883,10 +31788,7 @@ static lock_scope_t enter_lock_scope(s7_scheme *sc)
 {
   int32_t result = pthread_mutex_trylock(&sc->lock);
   if (result != 0)
-    {
-      fprintf(stderr, "pthread_mutex_trylock failed: %d (EBUSY: %d)", result, EBUSY);
-      abort();
-    }
+    {fprintf(stderr, "pthread_mutex_trylock failed: %d (EBUSY: %d)", result, EBUSY); abort();}
   sc->lock_count++;
   {
     lock_scope_t st = {.sc = sc, .lock_count = sc->lock_count};
@@ -39677,15 +39579,6 @@ static s7_pointer g_list_set_1(s7_scheme *sc, s7_pointer lst, s7_pointer args, i
   if (!is_pair(lst))
     return(method_or_bust(sc, lst, sc->list_set_symbol, set_ulist_1(sc, lst, args), sc->type_names[T_PAIR], 1));
   ind = car(args);
-#if s7_Debugging /* what was this code for? */
-  if ((arg_num > 2) && (is_null(cdr(args)))) /* ?? never hit in s7test.scm */
-    {
-      fprintf(stderr, "%d: list-set! %s %s %d\n", __LINE__, display(lst), display(args), arg_num);
-      abort();
-      set_car(lst, ind);
-      return(ind);
-    }
-#endif
   if (!s7_is_integer(ind))
     return(method_or_bust(sc, ind, sc->list_set_symbol, set_ulist_1(sc, lst, args), sc->type_names[T_INTEGER], 2));
   index = s7_integer_clamped_if_gmp(sc, ind);
@@ -42135,39 +42028,14 @@ static s7_pointer g_vector_append(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer vector_append_p_pp(s7_scheme *sc, s7_pointer v1, s7_pointer v2)  /* this never happens (one call in s7test) */
 {
-  s7_pointer val;
-#if 0
-  s7_pointer args = safe_list_if_possible(sc, 2);
-  if (in_heap(args)) gc_protect_via_stack(sc, args);
-  set_car(args, v1);
-  set_cadr(args, v2);
-  val = g_vector_append(sc, args);
-  if (in_heap(args)) unstack_gc_protect(sc);
-  if (!in_heap(args)) clear_safe_list_in_use(sc, args);
-#else
   set_mlist_2(sc, v1, v2); /* 20-Nov-25 */
-  val = g_vector_append(sc, sc->mlist_2);
-#endif
-  return(val);
+  return(g_vector_append(sc, sc->mlist_2));
 }
 
 static s7_pointer vector_append_p_ppp(s7_scheme *sc, s7_pointer v1, s7_pointer v2, s7_pointer v3)
 {
-  s7_pointer val;
-#if 0
-  s7_pointer args = safe_list_if_possible(sc, 3);
-  if (in_heap(args)) gc_protect_via_stack(sc, args);
-  set_car(args, v1);
-  set_cadr(args, v2);
-  set_caddr(args, v3);
-  val = g_vector_append(sc, args);
-  if (in_heap(args)) unstack_gc_protect(sc);
-  if (!in_heap(args)) clear_safe_list_in_use(sc, args);
-#else
   set_qlist_3(sc, v1, v2, v3);
-  val = g_vector_append(sc, sc->qlist_3);
-#endif
-  return(val);
+  return(g_vector_append(sc, sc->qlist_3));
 }
 #endif
 
@@ -46599,9 +46467,7 @@ static s7_uint hash_map_float_vector(s7_scheme *sc, s7_pointer table, s7_pointer
 {
   s7_uint loc1, loc2;
   if (vector_length(key) == 0) return(0);
-  /* fprintf(stderr, "mask: %" lu64 ", val: %f, loc: %" lu64 "\n", mask, float_vector(key, 0), hash_float_location(float_vector(key, 0))); */
   loc1 = hash_float_location(float_vector(key, 0));
-  /* fprintf(stderr, "%s[%d]: loc1: %" lu64 "\n", __func__, __LINE__, loc1); */
   if (vector_length(key) == 1) return(loc1);
   loc2 = hash_float_location(float_vector(key, 1));
   return(vector_length(key) + loc1 + loc2);
@@ -53112,7 +52978,7 @@ static s7_pointer g_append(s7_scheme *sc, s7_pointer args)
     {
     case T_NIL:        return(list_append(sc, cdr(args)));
     case T_PAIR:       return(list_append(sc, args));
-    case T_STRING:     return(g_string_append_1(sc, args, sc->append_symbol));
+    case T_STRING:     return(string_append_1(sc, args, sc->append_symbol));
       /* should this work in the generic append: (append "12" #\3) -- currently an error, (append (list 1 2) 3) -> '(1 2 . 3), but vector is error */
     case T_HASH_TABLE: return(hash_table_append(sc, args));
     case T_LET:        return(let_append(sc, args));
@@ -61488,21 +61354,17 @@ static void add_opt_func(s7_scheme *sc, s7_pointer base_func, opt_func_t typ, vo
      "Oft_p_ppi", "Oft_p_i", "Oft_p_pii", "Oft_p_pip", "Oft_p_pip_unchecked", "Oft_p_piip", "Oft_b_i", "Oft_b_d"};
 
   if (!is_c_function(base_func))
-    {
-      fprintf(stderr, "%s[%d]: %s is not a c_function\n", __func__, __LINE__, display(base_func));
-      abort();
-    }
-  else
-    if (c_function_opt_data(base_func))
-      for (opt_funcs_t *p = c_function_opt_data(base_func); p; p = p->next)
-	{
-	  if (p->typ == typ)
-	    fprintf(stderr, "%s[%d]: %s has a function of type %d (%s)\n",
-		    __func__, __LINE__, display(base_func), typ, o_names[typ]);
-	  if (p->func == opt_func)
-	    fprintf(stderr, "%s[%d]: %s already has this function as type %d %s (current: %d %s)\n",
-		    __func__, __LINE__, display(base_func), p->typ, o_names[p->typ], typ, o_names[typ]);
-	}
+    {fprintf(stderr, "%s[%d]: %s is not a c_function\n", __func__, __LINE__, display(base_func)); abort();}
+  if (c_function_opt_data(base_func))
+    for (opt_funcs_t *p = c_function_opt_data(base_func); p; p = p->next)
+      {
+	if (p->typ == typ)
+	  fprintf(stderr, "%s[%d]: %s has a function of type %d (%s)\n",
+		  __func__, __LINE__, display(base_func), typ, o_names[typ]);
+	if (p->func == opt_func)
+	  fprintf(stderr, "%s[%d]: %s already has this function as type %d %s (current: %d %s)\n",
+		  __func__, __LINE__, display(base_func), p->typ, o_names[p->typ], typ, o_names[typ]);
+      }
 #endif
   op = alloc_semipermanent_opt_func(sc);
   op->typ = typ;
@@ -62929,10 +62791,7 @@ static s7_int opt_set_i_i_f(opt_info *o)
 static void check_mutability(s7_scheme *sc, opt_info *o, const char *func, int line)
 {
   if (!is_mutable_number(slot_value(q_arg1(o).p)))
-    {
-      fprintf(stderr, "%s[%d]: %s value is not mutable", func, line, display(q_arg1(o).p));
-      abort();
-    }
+    {fprintf(stderr, "%s[%d]: %s value is not mutable", func, line, display(q_arg1(o).p)); abort();}
 }
 #else
 #define check_mutability(Sc, O, Func, Line)
@@ -63410,7 +63269,6 @@ static bool d_vd_f_combinable(s7_scheme *sc, int32_t start)
     {
       q_func3(opc).d_dd_f = q_func(o1).d_dd_f;
       q_func2_arg(opc).x = q_arg1(o1).x;
-      /* fprintf(stderr, "arg1: %f, arg2: %s\n", q_arg1(o1).x, display(q_arg2(o1).p)); */
       q_arg2(opc).p = T_Slt(q_arg2(o1).p);
       q_call(opc).fd = opt_d_vd_o3;
       backup_pc(sc);
@@ -68385,10 +68243,8 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
 	    {
 	      s7_pointer expr_type = argument_type(sc, caddr(expr)); /* can be NULL */
 	      if ((expr_type) && (symbol_category(expr_type) != symbol_category(cur_type)))
-		{
-		  /* fprintf(stderr, "%s[%d]: %s != %s, %s\n", __func__, __LINE__, display(expr_type), display(cur_type), display(expr)); */
-		  return_false(sc, expr);
-		}}
+		return_false(sc, expr);
+	    }
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
 	      q_call(opc).fp = opt_set_p_p_f;
@@ -68540,7 +68396,6 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 	  /* TODO: here if atype is float? or integer? or boolean? we should call the appropriate optimizer! */
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
-	      /* fprintf(stderr, "%d: %s %s %s %s\n", __LINE__, display(expr), display(target), display(atype), display(stype)); */
 	      q_call(opc).fp = opt_set_p_p_f;
 	      q_func1_arg(opc).o1 = sc->opts[start_pc];
 	      q_func1(opc).fp = q_call(sc->opts[start_pc]).fp;
@@ -73391,7 +73246,7 @@ static bool is_simple_code(s7_scheme *sc, s7_pointer form)
   return(is_null(lst));
 }
 
-static s7_pointer g_quasiquote_1(s7_scheme *sc, s7_pointer form, bool check_cycles)
+static s7_pointer quasiquote_1(s7_scheme *sc, s7_pointer form, bool check_cycles)
 {
   #define H_quasiquote "(quasiquote arg) is the same as `arg.  If arg is a list, it can contain \
 comma (\"unquote\") and comma-atsign (\"apply values\") to pre-evaluate portions of the list. \
@@ -73457,21 +73312,21 @@ and splices the resultant list into the outer list. `(1 ,(+ 1 1) ,@(list 3 4)) -
 		  unstack_gc_protect(sc);
 		  syntax_error_nr(sc, "unquote: no argument, ~S", 24, form);
 		}
-	      set_car(bq, g_quasiquote_1(sc, car(orig), false));
+	      set_car(bq, quasiquote_1(sc, car(orig), false));
 	      set_cdr(bq, sc->nil);
 	      sc->w = list_3(sc, initial_value(sc->qq_append_symbol), sc->w, caddr(orig)); /* `(f . ,(string-append "h" "i")) */
 	      break;
 	    }
-	  else set_car(bq, g_quasiquote_1(sc, car(orig), false));
+	  else set_car(bq, quasiquote_1(sc, car(orig), false));
       }
     else /* `(1 2 . 3) */
       {
 	s7_int i = 0;
 	len--;
 	for (orig = form, bq = cdr(sc->w); i < len; i++, orig = cdr(orig), bq = cdr(bq))
-	  set_car(bq, g_quasiquote_1(sc, car(orig), false));
-	set_car(bq, g_quasiquote_1(sc, car(orig), false));
-	sc->w = list_3(sc, initial_value(sc->qq_append_symbol), sc->w, g_quasiquote_1(sc, cdr(orig), false));
+	  set_car(bq, quasiquote_1(sc, car(orig), false));
+	set_car(bq, quasiquote_1(sc, car(orig), false));
+	sc->w = list_3(sc, initial_value(sc->qq_append_symbol), sc->w, quasiquote_1(sc, cdr(orig), false));
 	/* quasiquote might quote a symbol in cdr(orig), so it's not completely pointless */
       }
     bq = sc->w;
@@ -73483,7 +73338,7 @@ and splices the resultant list into the outer list. `(1 ,(+ 1 1) ,@(list 3 4)) -
 
 static s7_pointer g_quasiquote(s7_scheme *sc, s7_pointer args) /* this is for explicit quasiquote support, not the backquote stuff in macros */
 {
-  return(g_quasiquote_1(sc, car(args), true));
+  return(quasiquote_1(sc, car(args), true));
 }
 
 static s7_pointer g_qq_append(s7_scheme *sc, s7_pointer args)
@@ -73777,7 +73632,7 @@ static void init_choosers(s7_scheme *sc)
   /* complex-vector-set */
   func = set_function_chooser(sc->complex_vector_set_symbol, complex_vector_set_chooser);
   sc->cv_set_3 = make_function_with_class(sc, func, "complex-vector-set!", g_cv_set_3, 3, 0, false);
-  sc->complex_wrapped = make_function_with_class(sc, func, "complex", g_complex_wrapped, 2, 0, false); /* not used currently? */
+  sc->complex_wrapped = make_function_with_class(sc, func, "complex", complex_wrapped, 2, 0, false); /* not used currently? */
 
   /* float-vector-ref */
   func = set_function_chooser(sc->float_vector_ref_symbol, float_vector_ref_chooser);
@@ -73991,7 +73846,6 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
       error_nr(sc, sc->unbound_variable_symbol,
 	       set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps you meant (*s7* '~S)?", 50), sym, sym));
     }
-  /* fprintf(stderr, "%s: %s in %s %" ld64 "\n", __func__, display(sym), (err_code) ? display(err_code) : "no code", (err_code && (has_location(err_code))) ? pair_line_number(err_code) : -1); */
   {
     const s7_int sym_len = symbol_name_length(sym);
     int32_t min_diff = (sym_len == 1) ? 0 : ((sym_len == 2) ? 2 : 3);
@@ -74013,7 +73867,6 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		      min_diff = diff;
 		      min_sym = cur_sym;
 		    }}}
-	/* fprintf(stderr, "min_sym: %s, err_code: %s\n", (min_sym) ? display(min_sym) : "none", display(err_code)); */
 	if ((!min_sym) && (err_code) && (is_pair(err_code)) &&
 	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
@@ -74777,11 +74630,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 			  const s7_pointer cc = caadr(arg_func);
 			  if ((!tree_has_escaper(sc, cddr(arg_func), cc)) &&
 			      ((caddr(arg_func) != cc) || (is_pair(cdddr(arg_func))))) /* (call/cc (lambda (return) return)) */
-			    {
-			      set_unsafe_optimize_op(expr, (is_null(cdddr(lambda_expr))) ? OP_CALL_WITH_EXIT_O : OP_CALL_WITH_EXIT);
-			      /* fprintf(stderr, "call/exit: %s\n", display(expr)); */
-			    }
-			  /* else fprintf(stderr, "has cc: %s\n", display(cddr(arg_func))); */
+			    set_unsafe_optimize_op(expr, (is_null(cdddr(lambda_expr))) ? OP_CALL_WITH_EXIT_O : OP_CALL_WITH_EXIT);
 			}}
 		  else
 		    if (c_function_call(func) == g_call_with_exit)
@@ -76091,6 +75940,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      choose_c_function(sc, expr, func, 3);
 	      return(Opt_Bad);
 	    }
+	  /* apa and paa: few or no hits outside s7test, tload(paa), make-index, tgen(apa), snd-test; overall apa 3026, paa 895, none amount to much in callgrind */
 	  return(set_any_c_np(sc, func, expr, let_or_list, 3, hop + OP_SAFE_C_3P));
 	}
       /* func is not safe */
@@ -79153,7 +79003,7 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
 { /* it is possible to encounter a cyclic body here -- need s7test example! */
   if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
     {
-      if ((s7_Debugging) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "body: %s\n", display(body)); abort();}
+      if ((s7_Debugging) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "%s[%d]: body is circular: %s\n", __func__, __LINE__, display(body)); abort();}
       if (is_pair(car(body)))
 	{
 	  set_is_fx_treeable(body);
@@ -81298,11 +81148,9 @@ static bool op_let_temp_done1(s7_scheme *sc)
   while (is_pair(car(sc->args)))
     {
       const s7_pointer settee = caar(sc->args), p = cddr(sc->args);
-      /* fprintf(stderr, "args: %s\n", display(sc->args)); */
       sc->value = caar(p);
       set_car(p, cdar(p));
       set_car(sc->args, cdar(sc->args));
-      /* fprintf(stderr, "  args: %s\n", display(sc->args)); */
 
       if ((is_pair(settee)) && (car(settee) == sc->starlet_symbol) &&  /* (let-temporarily (((*s7* (symbol "print-length")) 43))...) */
 	  ((is_symbol_and_keyword(cadr(settee))) ||
@@ -81311,7 +81159,6 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	  s7_pointer sym = cadr(settee);
 	  if (is_pair(sym)) sym = cadr(sym); else sym = keyword_symbol(sym);
 	  starlet_set_1(sc, T_Sym(sym), sc->value);
-	  /* fprintf(stderr, "sym: %s, val: %s, args: %s\n", display(sym), display(sc->value), display(sc->args)); */
 	}
       else
 	{
@@ -91535,7 +91382,8 @@ static void recur_resize(s7_scheme *sc)
   if ((sc->rec_len / 2) > sc->max_stack_size) /* /2 not *2 because the stack size refers to the 4-frame main stack */
 #if s7_Debugging
     {
-      fprintf(stderr, "%s%s[%d]: rec stack will be too big after resize, %" ld64 " > %u%s\n", Bold_Text, __func__, __LINE__, sc->rec_len / 2, sc->max_stack_size, Unbold_Text);
+      fprintf(stderr, "%s%s[%d]: rec stack will be too big after resize, %" ld64 " > %u%s\n",
+	      Bold_Text, __func__, __LINE__, sc->rec_len / 2, sc->max_stack_size, Unbold_Text);
       abort();
     }
 #else
@@ -94314,7 +94162,6 @@ static /* inline */ bool read_sharp_const(s7_scheme *sc) /* tread but inline mak
        * (+ 1 #;(* 2 3) 4)
        * so we need to get the next token, act on it without any assumptions about read list
        */
-      /* fprintf(stderr, "%s[%d]: args: %s, value: %s\n", __func__, __LINE__, display(sc->args), display(sc->value)); */
       sc->tok = token(sc);
       return(true);
     }
@@ -94569,7 +94416,7 @@ static void op_read_s(s7_scheme *sc)
 static bool op_read_quasiquote(s7_scheme *sc)
 {
   /* this was pushed when the backquote was seen, then eventually we popped back to it */
-  sc->value = g_quasiquote_1(sc, sc->value, false);
+  sc->value = quasiquote_1(sc, sc->value, false);
   /* doing quasiquote at read time means there are minor inconsistencies in various combinations or quote/' and quasiquote/`.
    *   A quoted ` will expand but quoted quasiquote will not (` can't be redefined, but quasiquote can).  see s7test.scm for examples.
    */
@@ -94637,7 +94484,6 @@ static goto_t op_read_dot(s7_scheme *sc)
   token_t c = token(sc);
   if (c != Token_Right_Paren) /* '(1 . (2) 3) -> '(1 2 3), Guile says "missing close paren" */
     {
-      /* fprintf(stderr, "%s[%d]: tok: %d, args: %s, value: %s\n", __func__, __LINE__, c, display(sc->args), display(sc->value)); */
       if (c == Token_Sharp_Const) /* #; as comment that disappears probably, see r7rs tests */
 	{
 	  s7_pointer val = cons(sc, car(sc->args), sc->value);
@@ -97574,7 +97420,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->value = head;
 	  /* here head can be a c_function (#_list-values, #_curlet, etc), a vector constant (etc), a closure (etc)... */
 	  /*   this code is rarely called, so no need to pick out these cases here */
-	  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, s7_type_names[type(head)], display(sc->code)); */
 	  goto Eval_Args_Top;
 	}
       if (is_normal_symbol(sc->code))
@@ -99668,7 +99513,6 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val) /* val is (*s7*
 
 static s7_pointer sl_set_scheme_version(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(sym), display(val)); */
   if (!is_symbol(val)) starlet_wrong_type_error_nr(sc, sym, val, sc->type_names[T_SYMBOL]);
   if (is_keyword(val)) val = keyword_symbol(val);
   if (sc->scheme_version == sc->s7_symbol)
@@ -102149,14 +101993,14 @@ s7_scheme *s7_init(void)
 	sc->heap[i] = &cells[i];
  	sc->free_heap[i] = sc->heap[i];
 #if s7_Debugging
-	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL;
+	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL; sc->heap[i]->uses = 0;
 #endif
 	clear_type(sc->heap[i]);              /* type(sc->heap[i]) = T_FREE */
 	i++;
 	sc->heap[i] = &cells[i];
  	sc->free_heap[i] = sc->heap[i];
 #if s7_Debugging
-	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL;
+	sc->heap[i]->debugger_bits = 0; sc->heap[i]->gc_line = 0; sc->heap[i]->gc_func = NULL;  sc->heap[i]->uses = 0;
 #endif
 	clear_type(sc->heap[i]);
      }
@@ -102888,57 +102732,57 @@ int main(int argc, char **argv)
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    774
  * index              1016    967    988    990
- * tmock              1145   1042   1031   1026
+ * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1483
- * thook       7651   ----   2030   1731   1688
- * tauto                     2048   1760   1787
- * texit                     3094   3093   1820
- * lt          2222   2172   2185   1892   1892
- * s7test             1831   1829   1849   1916
- * dup                3788   2239   2012   1980
+ * thook       7651   ----   2030   1731   1696
+ * tauto                     2048   1760   1792
+ * texit                     3094   3093   1830
+ * lt          2222   2172   2185   1892   1895
+ * s7test             1831   1829   1849   1926
+ * dup                3788   2239   2012   1994
  * tread              2421   2408   2241   2251 [open_and_protect_input_string]
  * tcopy              5546   2375   2352   2367
  * trclo       8248   2782   2634   2499   2483
- * fbench      2933   2583   2430   2536   2534
- * tmat               3042   2578   2522   2626
+ * fbench      2933   2583   2430   2536   2532
+ * tmat               3042   2578   2522   2637
  * tload                     2404   2506   2699
  * tsort       3683   3104   2804   2858   2850
- * titer       4550   3349   2985   2917   2919
- * tio                3752   3620   3127   3128
- * tbit        3836   3305   3261   3181   3175
- * tobj               3970   3577   3434   3455
- * teq                4045   3486   3556   3572
- * tmac               4373   4193   4024   3778
- * tcomplex           3869   3844   4215   4182
- * tcase              4793   4430   4376   4373
+ * titer       4550   3349   2985   2917   2929
+ * tio                3752   3620   3127   3141
+ * tbit        3836   3305   3261   3181   3184
+ * tobj               3970   3577   3434   3459
+ * teq                4045   3486   3556   3552
+ * tmac               4373   4193   4024   3825
+ * tcomplex           3869   3844   4215   4194
+ * tcase              4793   4430   4376   4377
  * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4438
- * tfft               7729   4476   4538   4541
+ * tlet        11.0   6974   5980   4470   4448
+ * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5235
- * tnum               6013   5396   5402   5350  5330
- * concordance 10.0   6095   5165   5345   5427
- * tlist       9219   7546   6240   5770   5766
+ * tstar              7121   5565   5237   5259
+ * tnum               6013   5396   5402   5336
+ * concordance 10.0   6095   5165   5345   5433
+ * tlist       9219   7546   6240   5770   5770
  * tari        14.3   12.5   6662   6292   6032
  * trec        19.6   6980   6656   6015   6074
- * tgc                6720   5995   6092   6066
- * tgsl               7802   6282   6208   6219
- * tset                      6260   6278   6269
- * tleft       12.2   9753   7331   6393   6413
- * tmisc                     7614   7130   7083  7033
- * tclo               8025   8809   7627   7624
- * tlamb                     8003   7920   7885
- * tform                     9992   9626   9037
- * thash              11.7   9479   9283   9188
- * cb          12.9   11.0   9564   9657   9528
+ * tgc                6720   5995   6092   6084
+ * tgsl               7802   6282   6208   6222
+ * tset                      6260   6278   6305
+ * tleft       12.2   9753   7331   6393   6419
+ * tmisc                     7614   7130   7032
+ * tclo               8025   8809   7627   7646
+ * tlamb                     8003   7920   7930
+ * tform                     9992   9626   9033
+ * thash              11.7   9479   9283   9191
+ * cb          12.9   11.0   9564   9657   9543
  * tmap-hash                        10.3   10.1
- * tgen               11.4   12.1   12.4   12.7
+ * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.6
- * calls              37.5   37.5   37.1   38.2
+ * tmv                21.9   20.7   16.6   17.9
+ * calls              37.5   37.5   37.1   38.3
  * sg                        55.8   55.3   56.2
- * tbig              175.8  148.1  145.5  145.0  145.1 [open_and_protect_input_string]
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
@@ -102947,7 +102791,7 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
- * apa? paa? split apply_lambda -> 0/1/2 args expected cases?
+ * split apply_lambda -> 0/1/2 args expected cases?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
