@@ -2500,8 +2500,11 @@ void block_init(s7_scheme *sc)
   (test (pair? (*s7* 'c-types)) #t)
   (define (tff) (+ ((vector 1 2) 0) ((vector 3 4) 1)))
   (test (let ((x #f)) (for-each (lambda (y) (set! x y)) (list (gensym) (make-vector 3 #f) ((dilambda (lambda () 3) (lambda (x) x))))) x)
-        (let () (define (func) (let ((x #f)) (for-each (lambda (y) (set! x y)) (list (gensym) (make-vector 3 #f) ((dilambda (lambda () 3) (lambda (x) x))))) x)) (func) (func))))
+        (let () (define (func) (let ((x #f)) (for-each (lambda (y) (set! x y)) (list (gensym) (make-vector 3 #f) ((dilambda (lambda () 3) (lambda (x) x))))) x)) (func) (func)))
   ;; op_safe_c_aap_1 bug sc->t3_3 value not protected
+  (test (let ((x #f)) (for-each (lambda (y) (set! x y)) (list (int-vector) (append (block) (block)) (call/cc (lambda (return) (let ((x 1) (y 2)) (return x y)))))) x)
+        (let () (define (func) (let ((x #f)) (for-each (lambda (y) (set! x y)) (list (int-vector) (append (block) (block)) (call/cc (lambda (return) (let ((x 1) (y 2)) (return x y)))))) x)) (func) (func))))
+  ;; splice_safe_c_aap_mv bug
 
 ;;; a ridiculous optimizer typo...
 (test (let ((sym 'a)) (define (hi a) (eq? (cdr a) sym)) (hi '(a a))) #f)

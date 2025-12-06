@@ -3178,9 +3178,9 @@ static void init_types(void)
 
 #if WITH_GCC
 #if s7_Debugging
-  /* make sure sc->code and sc->args are not changed by fx_call or fn_call */
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_, _V_, _A_; _P_ = F; _C_ = Sc->code; _A_ = sc->args; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_, _V_, _A_; _P_ = F; _C_ = Sc->code; _A_ = sc->args; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
+  /* make sure sc->code and sc->args are not changed by fx_call or fn_call (sc->value is changed by fx_tc_* via tc_z) */
+  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_ = Sc->code, _V_, _A_ = Sc->args; _P_ = F; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_ = Sc->code, _V_, _A_ = Sc->args; _P_ = F; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
 #else
   #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
   #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
@@ -7806,7 +7806,7 @@ static void mark_output_port(s7_pointer port)
     gc_mark(port_string_or_function(port));
 }
 
-static void mark_free(s7_pointer p) {if (s7_Debugging) {fprintf(stderr, "mark_free!\n"); abort();}} /* set_mark also checks */
+static void mark_free(s7_pointer p) {/* if (s7_Debugging) {fprintf(stderr, "mark_free!\n"); abort();} */} /* set_mark also checks */
 /* this can happen if safe_list partially filled when GC called etc -- how to catch these cases and not abort? */
 
 static void init_mark_functions(void)
@@ -59000,7 +59000,7 @@ static s7_pointer fx_subtract_aa(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x2;
   s7_pointer x1 = fx_call(sc, cdr(arg));
-  sc->value = x1;
+  sc->z = x1;
   x2 = fx_call(sc, opt3_pair(arg));
   if ((is_t_real(x1)) && (is_t_real(x2))) return(make_real(sc, real(x1) - real(x2)));
   return(subtract_p_pp(sc, x1, x2));
@@ -59010,7 +59010,7 @@ static s7_pointer fx_add_aa(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x2;
   const s7_pointer x1 = fx_call(sc, cdr(arg));
-  sc->value = x1;
+  sc->z = x1;
   x2 = fx_call(sc, opt3_pair(arg));
   if (is_t_real(x1)) {if (is_t_real(x2)) return(make_real(sc, real(x1) + real(x2)));}
   else
@@ -59023,7 +59023,7 @@ static s7_pointer fx_multiply_aa(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x2;
   const s7_pointer x1 = fx_call(sc, cdr(arg));
-  sc->value = x1;
+  sc->z = x1;
   x2 = fx_call(sc, opt3_pair(arg));
   if ((is_t_real(x1)) && (is_t_real(x2))) return(make_real(sc, real(x1) * real(x2)));
   return(multiply_p_pp(sc, x1, x2));
@@ -59309,7 +59309,7 @@ static s7_pointer fx_vector_na(s7_scheme *sc, s7_pointer arg)
   t_vector_fill(vec, sc->nil); /* fx_calls below can trigger GC, so all elements of v must be legit */
   for (s7_int i = 0; is_pair(args); args = cdr(args), i++)
     els[i] = fx_call(sc, args);
-  sc->value = vec; /* full-s7test 12262 list_p_p case */
+  sc->z = vec; /* full-s7test 12262 list_p_p case */
   unstack_gc_protect(sc);
   return(vec);
 }
@@ -59555,7 +59555,7 @@ static s7_pointer fx_c_ff(s7_scheme *sc, s7_pointer arg)
 {
   const s7_pointer p = cdr(arg);
   const s7_pointer val = fx_proc(cdar(p))(sc, car(p));
-  sc->value = val;
+  sc->z = val;
   set_car(sc->t2_2, fx_proc(cdadr(p))(sc, cadr(p)));
   set_car(sc->t2_1, val);
   return(fn_proc(arg)(sc, sc->t2_1));
@@ -72678,19 +72678,26 @@ static s7_pointer splice_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer splice_safe_c_aap_mv(s7_scheme *sc, s7_pointer args)
 {
+  /* fprintf(stderr, "%d: %s\n", __LINE__, display(args)); */
+  set_car(sc->elist_7, copy_proper_list(sc, args));
+  /* clear_multiple_value(args); */
   pop_stack_no_op(sc);
   sc->z = fx_call(sc, cddr(sc->code));
-  sc->args = cons(sc, sc->z, copy_proper_list(sc, args));
+  sc->args = cons(sc, sc->z, copy_proper_list(sc, car(sc->elist_7)));
   sc->z = sc->unused;
+  set_car(sc->elist_7, sc->unused);
   sc->args = cons_unchecked(sc, fx_call(sc, cdr(sc->code)), sc->args);
+  /* fprintf(stderr, "%d: %s\n", __LINE__, display(sc->args)); */
   return(inline_apply_mv_no_safe_list(sc));
 }
 
 static s7_pointer splice_safe_c_sps_mv(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer p;
-  pop_stack_no_op(sc);
-  sc->args = cons(sc, lookup(sc, cadr(sc->code)), copy_proper_list(sc, args));
+  begin_temp(sc->x, copy_proper_list(sc, args));
+  pop_stack_no_op(sc); /* get sc->code */
+  sc->args = cons(sc, lookup(sc, cadr(sc->code)), sc->x);
+  end_temp(sc->x);
   for (p = sc->args; is_pair(cdr(p)); p = cdr(p));
   set_cdr(p, cons_unchecked(sc, lookup(sc, cadddr(sc->code)), sc->nil));
   return(inline_apply_mv_no_safe_list(sc));
@@ -90113,24 +90120,27 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int pars)
       return(true); /* continue */
     }
   sc->code = endp;
-  return(false);    /* goto Begin (not like op_tc_z below) */
+  return(false);    /* goto Begin (not like tc_z below) */
 }
 
 static s7_pointer fx_tc_case_la(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_case_la(sc, arg, 1);
+  if ((!op_tc_case_la(sc, arg, 1)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
 static s7_pointer fx_tc_case_l2a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_case_la(sc, arg, 2);
+  if ((!op_tc_case_la(sc, arg, 2)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
 static s7_pointer fx_tc_case_l3a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_case_la(sc, arg, 3);
+  if ((!op_tc_case_la(sc, arg, 3)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -90199,7 +90209,7 @@ static s7_pointer op_tc_when_l3a(s7_scheme *sc, s7_pointer code)
 }
 
 
-static bool op_tc_z(s7_scheme *sc, s7_pointer expr)
+static bool tc_z(s7_scheme *sc, s7_pointer expr)
 {
   if (has_fx(expr))
     {
@@ -90230,7 +90240,7 @@ static bool op_tc_if_a_z_la(s7_scheme *sc, s7_pointer code)
 	      s7_pointer val = make_mutable_integer(sc, integer(slot_value(la_slot)));
 	      slot_set_value(la_slot, val);
 	      while (q_call(o).fb(o) != true_quits) {set_integer(val, q_call(o1).fi(o1));}
-	      return(op_tc_z(sc, if_done));
+	      return(tc_z(sc, if_done));
 	    }}}
   if (fx_proc(la) == fx_cdr_t)
     while ((fx_call(sc, if_test) != sc->F) != true_quits)
@@ -90240,12 +90250,13 @@ static bool op_tc_if_a_z_la(s7_scheme *sc, s7_pointer code)
 	slot_set_value(la_slot, cdr(slot_value(la_slot)));
       }
   else while ((fx_call(sc, if_test) != sc->F) != true_quits) {slot_set_value(la_slot, fx_call(sc, la));}
-  return(op_tc_z(sc, if_done));
+  return(tc_z(sc, if_done));
 }
 
 static s7_pointer fx_tc_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_la(sc, arg);
+  if ((!op_tc_if_a_z_la(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -90302,7 +90313,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			    set_integer(val2, fi2(o2));
 			    set_integer(val1, i1);
 			  }
-		      return(op_tc_z(sc, if_done));
+		      return(tc_z(sc, if_done));
 		    }}}
 
 	  if ((is_t_real(slot_value(la_slot))) &&
@@ -90344,7 +90355,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			  }
 		      clear_mutable_number(val1);
 		      clear_mutable_number(val2);
-		      return(op_tc_z(sc, if_done));
+		      return(tc_z(sc, if_done));
 		    }}}}
       set_no_bool_opt(code);
     }
@@ -90363,7 +90374,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	      for (s7_int start = integer(slot_value(l2a_slot)); start > end; start--)
 		lst = cdr(lst);
 	      slot_set_value(la_slot, lst);
-	      return(op_tc_z(sc, if_done));
+	      return(tc_z(sc, if_done));
 	    }
 	  if (tf == fx_is_null_t)
 	    {
@@ -90375,7 +90386,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 		slot_set_value(l2a_slot, fx_call(sc, l2a));
 		slot_set_value(la_slot, p);
 	      } while (!is_null(slot_value(la_slot)));
-	      return(op_tc_z(sc, if_done));
+	      return(tc_z(sc, if_done));
 	    }}
       while (tf(sc, if_test) == sc->F)
 	{
@@ -90393,7 +90404,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	    slot_set_value(l2a_slot, fx_call(sc, l2a));
 	    slot_set_value(la_slot, p);
 	  } while (is_pair(slot_value(la_slot)));
-	  return(op_tc_z(sc, if_done));
+	  return(tc_z(sc, if_done));
 	}
       while (tf(sc, if_test) != sc->F)
 	{
@@ -90401,12 +90412,13 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	  slot_set_value(l2a_slot, fx_call(sc, l2a));
 	  slot_set_value(la_slot, sc->rec_p1);
 	}}
-  return(op_tc_z(sc, if_done));
+  return(tc_z(sc, if_done));
 }
 
 static s7_pointer fx_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_l2a(sc, arg);
+  if ((!op_tc_if_a_z_l2a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   return(sc->value);
 }
@@ -90433,12 +90445,13 @@ static bool op_tc_if_a_z_l3a(s7_scheme *sc, s7_pointer code)
       slot_set_value(l2a_slot, sc->rec_p2);
       slot_set_value(la_slot, sc->rec_p1);
     }
-  return(op_tc_z(sc, if_done));
+  return(tc_z(sc, if_done));
 }
 
 static s7_pointer fx_tc_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_l3a(sc, arg);
+  if ((!op_tc_if_a_z_l3a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
   return(sc->value);
@@ -90735,7 +90748,7 @@ static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
 			if (q_call(o1).fb(o1) == z_first) {endp = if2_z; break;}
 			set_integer(val, q_call(o2).fi(o2));
 		      }
- 		  return(op_tc_z(sc, endp));
+ 		  return(tc_z(sc, endp));
  		}}}}
 #endif
   while (true)
@@ -90744,33 +90757,37 @@ static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
       if ((fx_call(sc, if2_test) == sc->F) != z_first) {endp = if2_z; break;}
       slot_set_value(la_slot, fx_call(sc, la));
     }
-  return(op_tc_z(sc, endp));
+  return(tc_z(sc, endp));
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_if_a_z_la(sc, arg, true);
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, true)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_la_z(s7_scheme *sc, s7_pointer arg)
 {
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_LA_Z);
-  op_tc_if_a_z_if_a_z_la(sc, arg, false);
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, false)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
 static s7_pointer fx_tc_and_a_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 {
   tick_tc(sc, OP_TC_AND_A_IF_A_Z_LA);
-  op_tc_if_a_z_if_a_z_la(sc, arg, true);
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, true)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
 static s7_pointer fx_tc_and_a_if_a_la_z(s7_scheme *sc, s7_pointer arg)
 {
   tick_tc(sc, OP_TC_AND_A_IF_A_LA_Z);
-  op_tc_if_a_z_if_a_z_la(sc, arg, false);
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, false)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -90820,12 +90837,13 @@ static bool op_tc_if_a_z_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	slot_set_value(l2a_slot, fx_call(sc, l2a));
 	slot_set_value(la_slot, sc->rec_p1);
       }
-  return(op_tc_z(sc, endp));
+  return(tc_z(sc, endp));
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_z_l2a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_if_a_z_l2a(sc, arg);
+  if ((!op_tc_if_a_z_if_a_z_l2a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   return(sc->value);
 }
@@ -90851,13 +90869,14 @@ static bool op_tc_if_a_z_if_a_l2a_z(s7_scheme *sc, s7_pointer code)
       slot_set_value(l2a_slot, fx_call(sc, l2a));
       slot_set_value(la_slot, sc->rec_p1);
     }
-  return(op_tc_z(sc, endp));
+  return(tc_z(sc, endp));
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_l2a_z(s7_scheme *sc, s7_pointer arg)
 {
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_L2A_Z);
-  op_tc_if_a_z_if_a_l2a_z(sc, arg);
+  if ((!op_tc_if_a_z_if_a_l2a_z(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   return(sc->value);
 }
@@ -90899,12 +90918,13 @@ static bool op_tc_if_a_z_if_a_l3a_l3a(s7_scheme *sc, s7_pointer code)
       slot_set_value(l2a_slot, sc->rec_p2);
       slot_set_value(la_slot, sc->rec_p1);
     }
-  return(op_tc_z(sc, endp));
+  return(tc_z(sc, endp));
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_l3a_l3a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_if_a_l3a_l3a(sc, arg);
+  if ((!op_tc_if_a_z_if_a_l3a_l3a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
   return(sc->value);
@@ -90938,12 +90958,13 @@ static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool zfirst)
       slot_set_value(l2a_slot, sc->rec_p2);
       slot_set_value(la_slot, sc->rec_p1);
     }
-  return(op_tc_z(sc, endp));
+  return(tc_z(sc, endp));
 }
 
 static s7_pointer fx_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_if_a_z_l3a(sc, arg, true);
+  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, true)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
   return(sc->value);
@@ -90951,7 +90972,8 @@ static s7_pointer fx_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 
 static s7_pointer fx_tc_if_a_z_if_a_l3a_z(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_if_a_z_if_a_z_l3a(sc, arg, false);
+  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, false)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
   return(sc->value);
@@ -90984,14 +91006,15 @@ static bool op_tc_let_if_a_z_la(s7_scheme *sc, s7_pointer code)
       set_curlet(sc, inner_let);
     }
   if (!wrappable) unstack_gc_protect(sc);
-  if (!op_tc_z(sc, if_true)) return(false);
+  if (!tc_z(sc, if_true)) return(false);
   let_set_slots(inner_let, Slot_End);
   return(true);
 }
 
 static s7_pointer fx_tc_let_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_let_if_a_z_la(sc, arg);
+  if ((!op_tc_let_if_a_z_la(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -91050,7 +91073,7 @@ static bool op_tc_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			      set_integer(val3, q_call(o3).fi(o3));
 			    }
 			  if (!wrappable) unstack_gc_protect(sc);
-			  if (!op_tc_z(sc, if_true)) return(false);
+			  if (!tc_z(sc, if_true)) return(false);
 			  let_set_slots(inner_let, Slot_End);
 			  return(true);
 			}}}}}
@@ -91067,14 +91090,15 @@ static bool op_tc_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
       set_curlet(sc, inner_let);
     }
   if (!wrappable) unstack_gc_protect(sc);
-  if (!op_tc_z(sc, if_true)) return(false);
+  if (!tc_z(sc, if_true)) return(false);
   let_set_slots(inner_let, Slot_End);
   return(true);
 }
 
 static s7_pointer fx_tc_let_if_a_z_l2a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_let_if_a_z_l2a(sc, arg);
+  if ((!op_tc_let_if_a_z_l2a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   return(sc->value);
 }
@@ -91195,7 +91219,7 @@ static bool op_tc_if_a_z_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
     }
   sc->rec_p1 = sc->unused;
   unstack_gc_protect(sc);
-  return(op_tc_z(sc, endp)); /* might refer to inner_let slots */
+  return(tc_z(sc, endp)); /* might refer to inner_let slots */
 }
 
 static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
@@ -91275,7 +91299,8 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer fx_tc_let_cond(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_let_cond(sc, arg);
+  if ((!op_tc_let_cond(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -91305,12 +91330,13 @@ static bool op_tc_cond_a_z_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 	}
       slot_set_value(la_slot, sc->rec_p1);
     }
-  return(op_tc_z(sc, c1));
+  return(tc_z(sc, c1));
 }
 
 static s7_pointer fx_tc_cond_a_z_a_l2a_l2a(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_cond_a_z_a_l2a_l2a(sc, arg);
+  if ((!op_tc_cond_a_z_a_l2a_l2a(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   return(sc->value);
 }
@@ -91364,7 +91390,8 @@ static bool op_tc_cond_n(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer fx_tc_cond_n(s7_scheme *sc, s7_pointer arg)
 {
-  op_tc_cond_n(sc, arg);
+  if ((!op_tc_cond_n(sc, arg)) && (s7_Debugging))
+    {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
 
@@ -92597,6 +92624,7 @@ static void op_safe_c_aap_1(s7_scheme *sc)
   set_car(sc->t3_1, sc->args);
   set_car(sc->t3_2, sc->z);
   set_car(sc->t3_3, car(sc->elist_7));
+  /* fprintf(stderr, "%d: %s\n", __LINE__, display(sc->t3_1)); */
   sc->z = sc->unused;
   set_car(sc->elist_7, sc->unused);
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
@@ -102742,7 +102770,7 @@ int main(int argc, char **argv)
  * lt          2222   2172   2185   1892   1895
  * s7test             1831   1829   1849   1926
  * dup                3788   2239   2012   1994
- * tread              2421   2408   2241   2251 [open_and_protect_input_string]
+ * tread              2421   2408   2241   2251
  * tcopy              5546   2375   2352   2367
  * trclo       8248   2782   2634   2499   2483
  * fbench      2933   2583   2430   2536   2532
@@ -102794,6 +102822,7 @@ int main(int argc, char **argv)
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
  * split apply_lambda -> 0/1/2 args expected cases?
+ * see g-names
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
