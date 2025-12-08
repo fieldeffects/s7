@@ -12404,8 +12404,42 @@ i" (lambda (p) (eval (read p)))) pi)
       (do ((i 0 (+ i 1)))
 	  ((= i 10) v1)
 	(vector-set! v1 0 (float-vector-set! v 0 0 2.0))))) ; cell_optimize d_7piid d_to_p fixup */
-  (let ((v (h14))) (test (v 0) 2.0)))
+  (let ((v (h14))) (test (v 0) 2.0))
 
+  (test (let ((V1 (make-vector 8 'a)))
+          (let _L_ ((x 1)) ; op_tc_if_a_z_la tc_z -> float_vector_set_p_ppp bug
+               (if (> x 0)
+                   (_L_ (- x 1))
+                   (float-vector-set! V1 0 _undef_))))
+        'error)
+  
+  (test (let ((V1 (make-vector 8 'a)))
+             (let _L_ ((x 1))
+               (if (> x 0)
+                   (_L_ (- x 1))
+                   (int-vector-set! V1 0 _undef_))))
+        'error)
+  
+  (test (let ((V1 (make-vector 8 'a)))
+             (let _L_ ((x 1))
+               (if (> x 0)
+                   (_L_ (- x 1))
+                   (byte-vector-set! V1 0 _undef_))))
+        'error)
+  
+  (test (let ((V1 (make-vector 8 'a)))
+             (let _L_ ((x 1))
+               (if (> x 0)
+                   (_L_ (- x 1))
+                   (complex-vector-set! V1 0 _undef_))))
+        'error)
+  
+  (test (let ((V1 (make-vector '(2 4) 'a)))
+             (let _L_ ((x 1)) ; op_tc_if_a_z_la tc_z -> float_vector_set_p_ppp bug
+               (if (> x 0)
+                   (_L_ (- x 1))
+                   (float-vector-set! V1 0 0 _undef_))))
+        'error))
 
 ;;; complex-vector
 ;;; complex-vector-set!
@@ -55402,6 +55436,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (equal? #<> (cdr (cons 1 #<>))) #t)
 (test (undefined? #<x:>) #t)
 (test (undefined? #<xyz>) #t)
+(test (undefined? #\\a) #t) ; maybe should be an error?
 
 
 ;;; --------------------------------------------------------------------------------
@@ -100359,6 +100394,23 @@ etc
     (test (proxy-type (list-ref proxies 1)) 'two)
     (test (proxy? (list-ref proxies 0)) #t)
     (test (proxy? (list-ref proxies 1)) #t)))
+
+  (let () ; phm in codeberg/scheme/r7rs #293
+    (let ((f (lambda (x)
+               (define-record-type r (make-r value) r? (value unr set-r!))
+               (if x r? (make-r 32)))))
+      (test ((f #t) (f #f)) #f))
+
+    (define (f)
+      (define-record-type <f>
+        (kons kar kdr)
+        kons?
+        (kar kar)
+        (kdr kdr))
+      (values kons kons? kar kdr))
+    (define-values (kons kons? kar kdr) (f))
+    (define-values (kons* kons*? kar* kdr*) (f))
+    (test (kons*? (kons 1 2)) #f))
 
   ;; from bug-guile
   (let ()

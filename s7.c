@@ -4225,7 +4225,7 @@ static void init_small_ints(void)
 /* --------------------------------------------------------------------------------
  * local versions of some standard C library functions
  * timing tests involving these are very hard to interpret, local_memset is faster using s7_int than int32_t
- * but don't replace local_memset and memclr64 with memset! tbig -> 290!
+ * but don't replace local_memset and memclr64 with memset! tbig -> 208! (if aligned, other timings go up or down by 1-2%, no obvious winner)
  */
 
 static void local_memset(void *s, uint8_t val, size_t n)
@@ -44473,8 +44473,16 @@ static s7_pointer float_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s
 static s7_pointer float_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind, s7_pointer val)
 {
   s7_int index;
+#if 0
   if ((!is_float_vector(vec)) || (vector_rank(vec) > 1))
     return(g_vector_set(sc, set_plist_3(sc, vec, ind, val)));
+#else
+  if (!is_float_vector(vec))
+	return(method_or_bust_ppp(sc, vec, sc->float_vector_set_symbol, vec, ind, val, sc->type_names[T_FLOAT_VECTOR], 1));
+  if (vector_rank(vec) != 1)
+    return(univect_set(sc, set_plist_3(sc, vec, ind, val), sc->float_vector_set_symbol, T_FLOAT_VECTOR));
+  
+#endif
   if (is_immutable_vector(vec))
     immutable_object_error_nr(sc, set_elist_3(sc, immutable_error_string, sc->float_vector_set_symbol, vec));
   if (!s7_is_integer(ind))
@@ -95159,7 +95167,7 @@ static bool op_unknown_ns(s7_scheme *sc) /* we assume in eval that this always r
   return(unknown_unknown(sc, sc->code, OP_CLEAR_OPTS));
 }
 
-static bool op_unknown_aa(s7_scheme *sc) /* we assume in eval that this always returns true */
+static bool op_unknown_aa(s7_scheme *sc) /* we assume in eval that this always returns true (it does -- fixup_unknown_op also always returns true) */
 {
   const s7_pointer code = sc->code, func = sc->last_function, head = car(sc->code);
 
@@ -102782,37 +102790,37 @@ int main(int argc, char **argv)
  * tbit        3836   3305   3261   3181   3184
  * tobj               3970   3577   3434   3459
  * teq                4045   3486   3556   3552
- * tmac               4373   4193   4024   3825
+ * tmac               4373   4193   4024   3825  [3870 if s7_aligned: copy_proper_list]
  * tcomplex           3869   3844   4215   4194
  * tcase              4793   4430   4376   4377
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4448
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5259
+ * tstar              7121   5565   5237   5259  [5290 if s7_aligned starlet_set_1]
  * tnum               6013   5396   5402   5336
- * concordance 10.0   6095   5165   5345   5433
- * tlist       9219   7546   6240   5770   5770
+ * concordance 10.0   6095   5165   5345   5433  [5470 aligned opt_substring_equal_sf for local_strncmp]
+ * tlist       9219   7546   6240   5770   5770  [5742 aligned pair_equal]
  * tari        14.3   12.5   6662   6292   6032
  * trec        19.6   6980   6656   6015   6074
- * tgc                6720   5995   6092   6084
+ * tgc                6720   5995   6092   6084  [6062 aligned load_shared_info]
  * tgsl               7802   6282   6208   6222
- * tset                      6260   6278   6305
+ * tset                      6260   6278   6305  [6264 aligned]
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7032
  * tclo               8025   8809   7627   7646
  * tlamb                     8003   7920   7930
- * tform                     9992   9626   9033
+ * tform                     9992   9626   9033  [9010 aligned local_memset]
  * thash              11.7   9479   9283   9191
  * cb          12.9   11.0   9564   9657   9543
  * tmap-hash                        10.3   10.1
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.9
+ * tmv                21.9   20.7   16.6   17.9  [18.1 aligned local_strncmp]
  * calls              37.5   37.5   37.1   38.3
  * sg                        55.8   55.3   56.2
- * tbig              175.8  148.1  145.5  145.2
+ * tbig              175.8  148.1  145.5  145.2  [208.3! string_equal from local_memset+strncmp]
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
@@ -102823,6 +102831,7 @@ int main(int argc, char **argv)
  * process_input_string_port[7135]: string input port needs data release
  * split apply_lambda -> 0/1/2 args expected cases?
  * see g-names
+ * copy_to_same_type bv->str_wrapper of a constant string in C: segfault
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
