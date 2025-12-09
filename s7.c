@@ -4226,6 +4226,7 @@ static void init_small_ints(void)
  * local versions of some standard C library functions
  * timing tests involving these are very hard to interpret, local_memset is faster using s7_int than int32_t
  * but don't replace local_memset and memclr64 with memset! tbig -> 208! (if aligned, other timings go up or down by 1-2%, no obvious winner)
+ *   [tmac +55, tstar +40, concordance +40, tlist -30, tgc -40, tset -40, tform -20, tmv +0.2, tbig +63.1!]
  */
 
 static void local_memset(void *s, uint8_t val, size_t n)
@@ -6925,7 +6926,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
       return(new_str);
     }
   if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
-    s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article)); /* PERHAPS: include #f () et al? */
+    s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article));
 
   if (is_pair(obj)) /* the second arg saying how many pairs to set immutable makes object->string :readable of a circular patchwork list workable */
     {
@@ -68401,7 +68402,14 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		(stype != sc->is_list_symbol) && (stype != sc->is_proper_list_symbol)) ||
 	       (stype == sc->is_iterator_symbol)))
 	    return_false(sc, expr);
-	  /* TODO: here if atype is float? or integer? or boolean? we should call the appropriate optimizer! */
+	  if ((caddr(expr) == sc->T) || (caddr(expr) == sc->F))
+	    {
+	      q_arg2(opc).p = caddr(expr);
+	      q_call(opc).fp = opt_set_p_c;
+	      return_true(sc, expr);
+	    }
+	  /* atype here is usually pair? proper-list? symbol? string? #t etc -- rarely float? or int? occasionally boolean? */
+	  /* fprintf(stderr, "atype: %s, stype: %s, expr: %s\n", display(atype), display(stype), display(expr)); */
 	  if (cell_optimize(sc, cddr(expr)))
 	    {
 	      q_call(opc).fp = opt_set_p_p_f;
@@ -73821,7 +73829,7 @@ static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const ch
   int32_t mx = (len1 > len2) ? len1 : len2;
   if ((mx > Leven_Max_Len) || (mx < Leven_Min_Len)) return(100);
   for (i = 0; i <= mx; i++)
-    memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), mx * sizeof(int32_t)); /* TODO: (mx+1?) */
+    memcpy((void *)(sc->current_distance[i]), (void *)(original_distance[i]), (mx + 1) * sizeof(int32_t));
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
@@ -102790,37 +102798,37 @@ int main(int argc, char **argv)
  * tbit        3836   3305   3261   3181   3184
  * tobj               3970   3577   3434   3459
  * teq                4045   3486   3556   3552
- * tmac               4373   4193   4024   3825  [3870 if s7_aligned: copy_proper_list]
+ * tmac               4373   4193   4024   3825
  * tcomplex           3869   3844   4215   4194
  * tcase              4793   4430   4376   4377
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4448
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5259  [5290 if s7_aligned starlet_set_1]
+ * tstar              7121   5565   5237   5259
  * tnum               6013   5396   5402   5336
- * concordance 10.0   6095   5165   5345   5433  [5470 aligned opt_substring_equal_sf for local_strncmp]
- * tlist       9219   7546   6240   5770   5770  [5742 aligned pair_equal]
+ * concordance 10.0   6095   5165   5345   5433
+ * tlist       9219   7546   6240   5770   5770
  * tari        14.3   12.5   6662   6292   6032
  * trec        19.6   6980   6656   6015   6074
- * tgc                6720   5995   6092   6084  [6062 aligned load_shared_info]
+ * tgc                6720   5995   6092   6084
  * tgsl               7802   6282   6208   6222
- * tset                      6260   6278   6305  [6264 aligned]
+ * tset                      6260   6278   6305
  * tleft       12.2   9753   7331   6393   6419
  * tmisc                     7614   7130   7032
  * tclo               8025   8809   7627   7646
  * tlamb                     8003   7920   7930
- * tform                     9992   9626   9033  [9010 aligned local_memset]
+ * tform                     9992   9626   9033
  * thash              11.7   9479   9283   9191
  * cb          12.9   11.0   9564   9657   9543
  * tmap-hash                        10.3   10.1
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.9  [18.1 aligned local_strncmp]
+ * tmv                21.9   20.7   16.6   17.9
  * calls              37.5   37.5   37.1   38.3
  * sg                        55.8   55.3   56.2
- * tbig              175.8  148.1  145.5  145.2  [208.3! string_equal from local_memset+strncmp]
+ * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
  *
  * pcg random algorithm [64]
@@ -102830,8 +102838,8 @@ int main(int argc, char **argv)
  * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
  * split apply_lambda -> 0/1/2 args expected cases?
- * see g-names
- * copy_to_same_type bv->str_wrapper of a constant string in C: segfault
+ * see g-names, tlist opt_cell_set repetition (a macro?)
+ * copy_to_same_type bv->str_wrapper of a constant string in C: segfault: how did it get there!? why not marked immutable?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

@@ -100395,7 +100395,7 @@ etc
     (test (proxy? (list-ref proxies 0)) #t)
     (test (proxy? (list-ref proxies 1)) #t)))
 
-  (let () ; phm in codeberg/scheme/r7rs #293
+  (let () ; pbm (Peter McGoron) in codeberg/scheme/r7rs #293
     (let ((f (lambda (x)
                (define-record-type r (make-r value) r? (value unr set-r!))
                (if x r? (make-r 32)))))
