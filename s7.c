@@ -870,7 +870,7 @@ typedef struct s7_cell {
     struct {
       uint16_t low_bits;          /* 8 bits for type (type_field above, pair?/string? etc, 6 bits in use), 8 flag bits */
       uint16_t mid_bits;          /* 16 more flag bits */
-      uint16_t opt_bits;          /* 16 bits for opcode_t (eval choice), 10 in use) */
+      uint16_t opt_bits;          /* 16 bits for opcode (eval choice), 10 in use) */
       uint16_t high_bits;         /* 16 more flag bits */
     } bits;
   } tf;
@@ -8911,9 +8911,11 @@ s7_pointer s7_gc_unprotect_via_stack(s7_scheme *sc, s7_pointer x)
 #define map_unwind_list(Sc)          stack_protected3(Sc, OP_MAP_UNWIND)
 #define set_map_unwind_list(Sc, Val) set_stack_protected3(Sc, Val, OP_MAP_UNWIND)
 
-#define gc_protect_via_stack(Sc, Obj) push_stack_no_code(Sc, OP_GC_PROTECT, Obj)
+#define gc_protect_curlet_via_stack(Sc)      push_stack_op_let(Sc, OP_GC_PROTECT)
+#define gc_protected_let_via_stack(Sc)       stack_top_let(Sc)
+#define gc_protect_via_stack(Sc, Obj)        push_stack_no_code(Sc, OP_GC_PROTECT, Obj)
 #define gc_protect_via_stack_no_let(Sc, Obj) push_stack_no_let_no_code(Sc, OP_GC_PROTECT, Obj)
-#define gc_protect_2_via_stack(Sc, X, Y) do {gc_protect_via_stack(Sc, X); set_gc_protected2(Sc, Y);} while (0)
+#define gc_protect_2_via_stack(Sc, X, Y)     do {gc_protect_via_stack(Sc, X); set_gc_protected2(Sc, Y);} while (0)
   /* often X and Y are fx_calls, so push X, then set Y */
 #define gc_protect_2_via_stack_no_let(Sc, X, Y) do {push_stack_no_let_no_code(Sc, OP_GC_PROTECT, X); set_gc_protected2(Sc, Y);} while (0)
 
@@ -59491,10 +59493,10 @@ static s7_pointer fx_safe_thunk_a(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet); /* we do need to GC protect curlet here and below (not just remember it) */
+  gc_protect_curlet_via_stack(sc);  /* we do need to GC protect curlet here and below (not just remember it) */
   set_curlet(sc, closure_let(func));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59503,10 +59505,10 @@ static s7_pointer fx_safe_closure_s_a(s7_scheme *sc, s7_pointer code) /* also ca
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59524,10 +59526,10 @@ static s7_pointer fx_safe_closure_t_a(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), t_lookup(sc, opt2_sym(code), code)));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59584,13 +59586,13 @@ static s7_pointer fx_safe_closure_s_and_2a(s7_scheme *sc, s7_pointer code) /* sa
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(code))));
   code = cdar(closure_body(func));
   result = fx_call(sc, code);  /* have to unwind the stack so this can't return */
   if (result != sc->F)
     result = fx_call(sc, cdr(code));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59599,11 +59601,11 @@ static s7_pointer fx_safe_closure_s_and_pair(s7_scheme *sc, s7_pointer code) /* 
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), lookup(sc, opt2_sym(code))));
   code = cdar(closure_body(func));
   result = (is_pair(t_lookup(sc, cadar(code), code))) ? fx_call(sc, cdr(code)) : sc->F;  /* pair? arg = func par, pair? is global, symbol_id=0 */
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59612,10 +59614,10 @@ static s7_pointer fx_safe_closure_a_a(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59635,11 +59637,11 @@ static s7_pointer fx_safe_closure_a_and_2a(s7_scheme *sc, s7_pointer code)
   const s7_pointer func = opt1_lambda(code);
   const s7_pointer and_arg = cdar(closure_body(func));
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), fx_call(sc, cdr(code))));
   result = fx_call(sc, and_arg);
   if (result != sc->F) result = fx_call(sc, cdr(and_arg));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59648,10 +59650,10 @@ static s7_pointer fx_safe_closure_ss_a(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), lookup(sc, cadr(code)), lookup(sc, opt2_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59667,10 +59669,10 @@ static s7_pointer fx_safe_closure_3s_a(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer func = opt1_lambda(code);
   s7_pointer result;
-  gc_protect_via_stack(sc, sc->curlet);
+  gc_protect_curlet_via_stack(sc);
   set_curlet(sc, update_let_with_three_slots(sc, closure_let(func), lookup(sc, cadr(code)), lookup(sc, opt2_sym(code)), lookup(sc, opt3_sym(code))));
   result = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(result);
 }
@@ -59687,10 +59689,10 @@ static s7_pointer fx_safe_closure_aa_a(s7_scheme *sc, s7_pointer code)
   s7_pointer p = cdr(code);
   const s7_pointer func = opt1_lambda(code);
   check_stack_size(sc); /* lint+s7test.scm can overflow here */
-  gc_protect_2_via_stack(sc, sc->curlet, fx_call(sc, cdr(p))); /* this is needed even if one of the args is a symbol */
-  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), gc_protected2(sc)));
+  gc_protect_via_stack(sc, fx_call(sc, cdr(p)));   /* this is needed even if one of the args is a symbol */
+  set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, p), gc_protected1(sc)));
   p = fx_call(sc, closure_body(func));
-  set_curlet(sc, gc_protected1(sc));
+  set_curlet(sc, gc_protected_let_via_stack(sc));
   unstack_gc_protect(sc);
   return(p);
 }
@@ -69347,7 +69349,7 @@ static bool opt_cell_if(s7_scheme *sc, s7_pointer expr, int32_t len)
 #define q_case(o, i)          o->v[i]
 #define q_case_clause_keys(o) o->v[2]
 
-static s7_pointer case_value(opt_info *o)
+static Inline s7_pointer inline_case_value(opt_info *o) /* hopefully this doesn't make s7_is_eqv paranoid below */
 {
   opt_info *o1;
   int32_t i, len = q_arg1(o).i - 1; /* int32_t here and below seems to be faster than s7_int (tleft.scm) */
@@ -69359,6 +69361,8 @@ static s7_pointer case_value(opt_info *o)
   o1 = q_case_clause(o, i).o1;
   return(q_call(o1).fp(o1));
 }
+
+static s7_pointer case_value(opt_info *o) {return(inline_case_value(o));}
 
 static s7_pointer opt_case(opt_info *o)
 {
@@ -69388,7 +69392,7 @@ static s7_pointer opt_case(opt_info *o)
 	  if (s7_is_eqv(sc, selector, car(p)))
 	    return(case_value(o1));
 	if (p == sc->else_symbol)
-	  return(case_value(o1));
+	  return(inline_case_value(o1));
       }
   return(sc->unspecified);
 }
@@ -88183,7 +88187,6 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
 {             /* load up the current args into the ((args) (lambda)) layout [via the current environment] */
   s7_pointer pars, args, last_slot = Slot_End;
   const s7_pointer let = sc->curlet;
-  const s7_uint id = let_id(sc->curlet);
 
   for (pars = closure_pars(sc->code), args = T_Lst(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args)) /* closure_pars can be a symbol, for example */
     {
@@ -88191,7 +88194,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
       s7_pointer slot;
       if (is_null(args)) apply_lambda_arg_error_1_nr(sc);
       slot = make_slot(sc, sym, T_Ext(car_unchecked(args)));
-      symbol_set_local_slot(sym, id, slot);
+      symbol_set_local_slot(sym, let_id(let), slot);
       if (is_not_slot_end(last_slot))
 	slot_set_next(last_slot, slot);
       else let_set_slots(let, slot);
@@ -88205,7 +88208,7 @@ static Inline void inline_apply_lambda(s7_scheme *sc)      /* -------- normal fu
   else
     {
       const s7_pointer slot = make_slot(sc, T_Sym(pars), args);
-      symbol_set_local_slot(pars, id, slot);
+      symbol_set_local_slot(pars, let_id(let), slot);
       if (is_not_slot_end(last_slot))
 	slot_set_next(last_slot, slot);
       else let_set_slots(let, slot);
@@ -102776,8 +102779,8 @@ int main(int argc, char **argv)
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
- * tlimit      3936   5371   5371    783    774
- * index              1016    967    988    990
+ * tlimit      3936   5371   5371    783    777
+ * index              1016    967    988    992
  * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1483
  * thook       7651   ----   2030   1731   1696
@@ -102786,7 +102789,7 @@ int main(int argc, char **argv)
  * lt          2222   2172   2185   1892   1895
  * s7test             1831   1829   1849   1926
  * dup                3788   2239   2012   1994
- * tread              2421   2408   2241   2251
+ * tread              2421   2408   2241   2255
  * tcopy              5546   2375   2352   2367
  * trclo       8248   2782   2634   2499   2483
  * fbench      2933   2583   2430   2536   2532
@@ -102798,14 +102801,14 @@ int main(int argc, char **argv)
  * tbit        3836   3305   3261   3181   3184
  * tobj               3970   3577   3434   3459
  * teq                4045   3486   3556   3552
- * tmac               4373   4193   4024   3825
+ * tmac               4373   4193   4024   3825  3865 [copy_proper_list from splice_in_values]
  * tcomplex           3869   3844   4215   4194
- * tcase              4793   4430   4376   4377
+ * tcase              4793   4430   4376   4385
  * tmap               8774   4541   4380   4375
  * tlet        11.0   6974   5980   4470   4448
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5259
+ * tstar              7121   5565   5237   5246
  * tnum               6013   5396   5402   5336
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
@@ -102814,19 +102817,19 @@ int main(int argc, char **argv)
  * tgc                6720   5995   6092   6084
  * tgsl               7802   6282   6208   6222
  * tset                      6260   6278   6305
- * tleft       12.2   9753   7331   6393   6419
- * tmisc                     7614   7130   7032
+ * tleft       12.2   9753   7331   6393   6419  6326 [case_value]
+ * tmisc                     7614   7130   7027
  * tclo               8025   8809   7627   7646
- * tlamb                     8003   7920   7930
- * tform                     9992   9626   9033
+ * tlamb                     8003   7920   7925
+ * tform                     9992   9626   9042
  * thash              11.7   9479   9283   9191
- * cb          12.9   11.0   9564   9657   9543
+ * cb          12.9   11.0   9564   9657   9554
  * tmap-hash                        10.3   10.1
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.9
- * calls              37.5   37.5   37.1   38.3
+ * tmv                21.9   20.7   16.6   17.9  18.0 [as above]
+ * calls              37.5   37.5   37.1   38.2
  * sg                        55.8   55.3   56.2
  * tbig              175.8  148.1  145.5  145.2
  * ----------------------------------------------
@@ -102835,10 +102838,7 @@ int main(int argc, char **argv)
  * immutable! + circular list + readable:
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
- * splicer appears to be 3/4 overhead+switch 1/4 action -- maybe change to function array?
  * process_input_string_port[7135]: string input port needs data release
- * split apply_lambda -> 0/1/2 args expected cases?
- * see g-names, tlist opt_cell_set repetition (a macro?)
  * copy_to_same_type bv->str_wrapper of a constant string in C: segfault: how did it get there!? why not marked immutable?
  *
  * old, maybe someday:
