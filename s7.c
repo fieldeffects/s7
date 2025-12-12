@@ -52110,6 +52110,13 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		else copy_element_error_with_type_nr(sc, caller, i + 1, vals[i], an_unsigned_byte_string);
 	      }
 	    return(dest);
+	  }
+	if (is_pair(dest))
+	  {
+	    s7_pointer p = dest;
+	    for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	      set_car(p, vals[i]);
+	    return(dest);
 	  }}
       break;
 
@@ -52134,6 +52141,15 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	  check_free_heap_size(sc, end - start);
 	  for (s7_int i = start, j = 0; i < end; i++, j++)
 	    dst[j] = make_real_unchecked(sc, src[i]);
+	  return(dest);
+	}
+      if (is_pair(dest))
+	{
+	  s7_pointer p = dest;
+	  const s7_double *src = float_vector_floats(source);
+	  check_free_heap_size(sc, end - start);
+	  for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	    set_car(p, make_real_unchecked(sc, src[i]));
 	  return(dest);
 	}
       break;
@@ -52166,13 +52182,23 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	      }
 	    return(dest);
 	  }
+	if (is_pair(dest))
+	  {
+	    s7_pointer p = dest;
+	    const s7_int *src = int_vector_ints(source);
+	    check_free_heap_size(sc, end - start);
+	    for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	      set_car(p, make_integer_unchecked(sc, src[i]));
+	    return(dest);
+	  }
 	if (is_byte_vector(dest))
 	  {
+	    uint8_t *dst = byte_vector_bytes(dest);
 	    for (s7_int i = start, j = 0; i < end; i++, j++)
 	      {
 		if ((src[i] < 0) || (src[i] > 255))
 		  copy_element_error_with_type_nr(sc, caller, i + 1, wrap_integer(sc, src[i]), an_unsigned_byte_string);
-		byte_vector(dest, j) = (uint8_t)(src[i]);
+		dst[j] = (uint8_t)(src[i]);
 	      }
 	    return(dest);
 	  }}
@@ -52225,6 +52251,13 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	    els[j] = (s7_double)((uint8_t)(string_value(source)[i]));
 	  return(dest);
 	}
+      if (is_pair(dest))
+	{
+	  s7_pointer p = dest;
+	  for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	    set_car(p, chars[(uint8_t)string_value(source)[i]]);
+	  return(dest);
+	}
       break;
       /* default (random_state, simple_block etc) is to let "set" handle it below */
     }
@@ -52232,24 +52265,8 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
   if (is_pair(dest))
     {
       s7_pointer p = dest;
-      if (is_float_vector(source))
-	{
-	  const s7_double *els = float_vector_floats(source);
-	  check_free_heap_size(sc, end - start);
-	  for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
-	    set_car(p, make_real_unchecked(sc, els[i]));
-	}
-      else
-	if (is_int_vector(source))
-	  {
-	    const s7_int *els = int_vector_ints(source);
-	    check_free_heap_size(sc, end - start);
-	    for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
-	      set_car(p, make_integer_unchecked(sc, els[i]));
-	  }
-	else
-	  for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
-	    set_car(p, get(sc, source, i));
+      for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
+	set_car(p, get(sc, source, i));
     }
   else /* if source == dest here, we're moving data backwards, so this is safe in either case */
     for (s7_int i = start, j = 0; i < end; i++, j++)
@@ -102790,7 +102807,7 @@ int main(int argc, char **argv)
  * s7test             1831   1829   1849   1926
  * dup                3788   2239   2012   1994
  * tread              2421   2408   2241   2255
- * tcopy              5546   2375   2352   2367
+ * tcopy              5546   2375   2352   2367  2330
  * trclo       8248   2782   2634   2499   2483
  * fbench      2933   2583   2430   2536   2532
  * tmat               3042   2578   2522   2637
@@ -102840,6 +102857,7 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
  * copy_to_same_type bv->str_wrapper of a constant string in C: segfault: how did it get there!? why not marked immutable?
+ * s7_copy_1 could use some work
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
