@@ -42628,6 +42628,7 @@ static s7_pointer subvector(s7_scheme *sc, s7_pointer vect, s7_int skip_dims, s7
 {
   const s7_int dims = vector_ndims(vect) - skip_dims;
   s7_pointer subvect;
+  if ((s7_Debugging) && (index >= vector_length(vect))) fprintf(stderr, "subvector index is too big\n");
   new_cell(sc, subvect, ((full_type(vect) & (~T_Unheap)) & (~T_Collected)) | T_Subvector | T_Safe_Procedure); /* no T_Unheap because we're new but vect might be unheaped */
   vector_length(subvect) = 0;
   vector_block(subvect) = mallocate_empty_block(sc);
@@ -42946,7 +42947,7 @@ static s7_pointer g_vector_ref_3(s7_scheme *sc, s7_pointer args)
       (ix < vector_dimension(vec, 0)) && (iy < vector_dimension(vec, 1)))
     {
       s7_int index = (ix * vector_offset(vec, 0)) + iy; /* vector_offset(vec, 1) == 1 */
-      return(vector_getter(vec)(sc, vec, index));
+      return(vector_getter(vec)(sc, vec, index)); /* splitting out t_vector case here was not faster? */
     }
   return(g_vector_ref(sc, args));
 }
@@ -52271,7 +52272,8 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
   else /* if source == dest here, we're moving data backwards, so this is safe in either case */
     for (s7_int i = start, j = 0; i < end; i++, j++)
       set(sc, dest, j, get(sc, source, i));
-  /* some choices probably should raise an error, but don't:
+
+  /* some choices probably should raise an error, but don't currently:
    *   (copy (make-hash-table) "1") ; nothing to copy (empty hash table), so no error
    */
   return(dest);
@@ -52925,6 +52927,7 @@ static s7_pointer vector_append(s7_scheme *sc, s7_pointer args, uint8_t typ, s7_
       typed_vector_set_typer(new_vec, vtyper);
     }
   unstack_gc_protect(sc);
+  /* how to check that nothing went wrong in all that mischief with the data? */
   return(new_vec);
 }
 
@@ -72720,7 +72723,7 @@ static s7_pointer splice_safe_c_aap_mv(s7_scheme *sc, s7_pointer args)
   /* clear_multiple_value(args); */
   pop_stack_no_op(sc);
   sc->z = fx_call(sc, cddr(sc->code));
-  sc->args = cons(sc, sc->z, copy_proper_list(sc, car(sc->elist_7)));
+  sc->args = cons(sc, sc->z, car(sc->elist_7));
   sc->z = sc->unused;
   set_car(sc->elist_7, sc->unused);
   sc->args = cons_unchecked(sc, fx_call(sc, cdr(sc->code)), sc->args);
@@ -73094,11 +73097,12 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
    */
   if (is_immutable(args))
     args = copy_proper_list(sc, args); /* copy needed else (apply values x) where x is a list can leave the mv bit on for x's value */
-  else if (needs_copied_args(args))
-    {
-      clear_needs_copied_args(args);
-      args = copy_proper_list(sc, args);
-    }
+  else 
+    if (needs_copied_args(args))
+      {
+	clear_needs_copied_args(args);
+	args = copy_proper_list(sc, args);
+      }
   set_multiple_value(args);
   return(args);
 }
@@ -81213,6 +81217,7 @@ static bool op_let_temp_done1(s7_scheme *sc)
 	      if ((is_pair(sc->value)) || (is_symbol(sc->value)))
 		sc->code = set_plist_3(sc, sc->set_symbol, settee, set_plist_2(sc, sc->quote_function, sc->value));
 	      else sc->code = set_plist_3(sc, sc->set_symbol, settee, sc->value);
+	      /* fprintf(stderr, "%s[%d]: code: %s\n", __func__, __LINE__, display(sc->code)); */
 	      return(false); /* goto Set_Unchecked */
 	    }
 	  slot = s7_t_slot(sc, settee);
@@ -81282,7 +81287,12 @@ static void let_temp_done(s7_scheme *sc, s7_pointer args, s7_pointer let)
   push_stack_direct(sc, OP_GC_PROTECT);
   sc->args = T_Ext(args);
   set_curlet(sc, let);
-  op_let_temp_done1(sc);
+  /* fprintf(stderr, "%s[%d]: args: %s, let: %s\n", __func__, __LINE__, display(args), display(let)); */
+  if (!op_let_temp_done1(sc)) /* (let-temporarily (((V 0) 1)) ... (throw|call-with-exit...)) */
+    {
+      push_stack_op(sc, OP_EVAL_DONE);
+      eval(sc, OP_SET_UNCHECKED);
+    }
 }
 
 static void let_temp_unwind(s7_scheme *sc, s7_pointer slot, s7_pointer new_value)
@@ -102818,7 +102828,7 @@ int main(int argc, char **argv)
  * tbit        3836   3305   3261   3181   3184
  * tobj               3970   3577   3434   3459
  * teq                4045   3486   3556   3552
- * tmac               4373   4193   4024   3825  3865 [copy_proper_list from splice_in_values]
+ * tmac               4373   4193   4024   3825
  * tcomplex           3869   3844   4215   4194
  * tcase              4793   4430   4376   4385
  * tmap               8774   4541   4380   4375
@@ -102845,7 +102855,7 @@ int main(int argc, char **argv)
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.9  18.0 [as above]
+ * tmv                21.9   20.7   16.6   17.9
  * calls              37.5   37.5   37.1   38.2
  * sg                        55.8   55.3   56.2
  * tbig              175.8  148.1  145.5  145.2
@@ -102856,8 +102866,6 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
- * copy_to_same_type bv->str_wrapper of a constant string in C: segfault: how did it get there!? why not marked immutable?
- * s7_copy_1 could use some work
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

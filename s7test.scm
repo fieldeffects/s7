@@ -58426,6 +58426,51 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (catch #t f (lambda args args))
   (test (f) 'error)) ; s7_slot is_slot check op_let_temp_1
 
+(let () ; let-temporarily bug involving pair as settee + exit in let-temporarily via error|throw|call-with-exit|call/cc
+  (define x 0)
+  (catch #t
+    (lambda ()
+      (let-temporarily ((x 1)) (test x 1) (throw 'oops)))
+    (lambda args 'error))
+  (test x 0)
+  
+  (catch #t
+    (lambda ()
+      (let-temporarily ((x 1)) (test x 1) (car 3)))
+    (lambda args 'error))
+  (test x 0)
+  
+  (set! x 0)
+  (call-with-exit
+   (lambda (return)
+     (let-temporarily ((x 1)) (test x 1) (newline) (return 3))))
+  (test x 0)
+  
+  (define L (inlet 'x 0))
+  (catch #t
+    (lambda ()
+      (let-temporarily (((L 'x) 1)) (test (L 'x) 1) (throw 'oops)))
+    (lambda args 'error))
+  (test (L 'x) 0)
+  
+  (set! (L 'x) 0)
+  (call-with-exit
+   (lambda (return)
+     (let-temporarily (((L 'x) 1)) (test (L 'x) 1) (return 'oops))))
+  (test (L 'x) 0)
+  
+  (set! (*s7* 'print-length) 10)
+  (call-with-exit
+   (lambda (return)
+     (let-temporarily (((*s7* 'print-length) 100)) (test (*s7* 'print-length) 100) (return 'oops))))
+  (test (*s7* 'print-length) 10)
+  
+  (define V (vector 0))
+  (call-with-exit
+   (lambda (return)
+     (let-temporarily (((V 0) 1)) (test (V 0) 1) (return 'oops))))
+  (test (V 0) 0))
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; stacktrace
