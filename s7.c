@@ -15238,6 +15238,7 @@ static char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int widt
     }
 
   /* bignums can't happen here */
+  if ((s7_Debugging) && (is_big_number(obj))) fprintf(stderr, "%s[%d]: we got a bignum: %s\n", __func__, __LINE__, display(obj));
   if (is_t_integer(obj))
     {
       const char *p;
@@ -43845,6 +43846,7 @@ static s7_pointer multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_2(sc, wrap_string(sc, "#nD(...) dimensions, ~A, should be 1 or more", 44), wrap_integer(sc, dims)));
 
+  if ((s7_Debugging) && (dims > sc->max_vector_dimensions)) fprintf(stderr, "%s[%d]: can't happen: %" ld64 " > %" ld64 "\n", __func__, __LINE__, dims, sc->max_vector_dimensions);
   if (dims > sc->max_vector_dimensions) /* probably can't happen -- caught in read_sharp? */
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "#nD(...) dimensions, ~D, should be less that (*s7* 'max-vector-dimensions): ~D", 78),
@@ -53450,6 +53452,7 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
 			   sc->outlet_symbol, (let == sc->rootlet) ? sc->nil : let_outlet(let),
 			   sc->is_mutable_symbol, make_boolean(sc, !is_immutable_let(let)));
   gc_loc = gc_protect_1(sc, new_let);
+  if ((s7_Debugging) && (let == sc->owlet)) fprintf(stderr, "%s[%d]: got owlet?\n", __func__, __LINE__);
   if (let == sc->rootlet)
     s7_varlet(sc, new_let, sc->alias_symbol, sc->rootlet_symbol);
   else                   /* owlet can't happen, I think -- it is always copied first */
@@ -58520,7 +58523,7 @@ fx_c_s_opsq_direct_any(fx_c_u_opvq_direct, u_lookup, v_lookup)
 
 fx_c_s_car_s_any(fx_c_s_car_s, s_lookup, s_lookup)
 fx_c_s_car_s_any(fx_c_s_car_t, s_lookup, t_lookup)
-fx_c_s_car_s_any(fx_c_t_car_u, t_lookup, u_lookup)
+fx_c_s_car_s_any(fx_c_t_car_u, t_lookup, u_lookup) /* trec */
 fx_c_s_car_s_any(fx_c_t_car_v, t_lookup, v_lookup)
 
 
@@ -58535,8 +58538,14 @@ fx_c_s_car_s_any(fx_c_t_car_v, t_lookup, v_lookup)
 
 fx_add_s_car_s_any(fx_add_s_car_s, s_lookup, s_lookup)
 fx_add_s_car_s_any(fx_add_u_car_t, u_lookup, t_lookup)
-fx_add_s_car_s_any(fx_add_t_car_v, t_lookup, v_lookup)
+fx_add_s_car_s_any(fx_add_t_car_v, t_lookup, v_lookup) /* tshoot */
 
+static s7_pointer fx_add_u_car_t_direct(s7_scheme *sc, s7_pointer arg)
+{
+  s7_pointer val1 = u_lookup(sc, cadr(arg), arg);
+  s7_pointer val2 = car(t_lookup(sc, opt2_sym(cdr(arg)), arg));
+  return(((is_t_integer(val1)) && (is_t_integer(val2))) ? make_integer(sc, integer(val1) + integer(val2)) : add_p_pp(sc, val1, val2));
+}
 
 static s7_pointer fx_cons_s_cdr_s(s7_scheme *sc, s7_pointer arg)
 {
@@ -61119,7 +61128,11 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  }
 	if (cadr(p) == var2)
 	  {
-	    if ((pfunc == fx_add_s_car_s) && (arg2_arg == var1)) return(with_fx(tree, fx_add_u_car_t));
+	    if ((pfunc == fx_add_s_car_s) && (arg2_arg == var1)) /* arg2_arg = car's arg */
+	      {
+		set_opt1_sym(tree, var1);
+		return(with_fx(tree, fx_add_u_car_t));
+	      }
 	    if ((pfunc == fx_c_s_opsq_direct) && (arg2_arg == var3)) return(with_fx(tree, fx_c_u_opvq_direct));
 	  }
 	if ((arg2_arg == var1) && (pfunc == fx_c_s_car_s)) return(with_fx(tree, fx_c_s_car_t));
@@ -81287,9 +81300,10 @@ static void let_temp_done(s7_scheme *sc, s7_pointer args, s7_pointer let)
   push_stack_direct(sc, OP_GC_PROTECT);
   sc->args = T_Ext(args);
   set_curlet(sc, let);
-  /* fprintf(stderr, "%s[%d]: args: %s, let: %s\n", __func__, __LINE__, display(args), display(let)); */
   if (!op_let_temp_done1(sc)) /* (let-temporarily (((V 0) 1)) ... (throw|call-with-exit...)) */
     {
+      /* fprintf(stderr, "%s[%d]: args: %s, let: %s, code: %s\n", __func__, __LINE__, display(args), display(let), display(sc->code)); */
+      /* it's non-trivial to do the eval work here via set_implicit and so on */
       push_stack_op(sc, OP_EVAL_DONE);
       eval(sc, OP_SET_UNCHECKED);
     }
@@ -90424,6 +90438,8 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	    }
 	  if (tf == fx_is_null_t)
 	    {
+	      if ((fx_proc(l2a) == fx_add_u_car_t) && (cadar(la) == opt1_sym(l2a)))
+		set_opt2(l2a, fx_add_u_car_t_direct, Opt2_Fx);
 	      do {
 		s7_pointer p;
 		if (is_pair(slot_value(la_slot))) /* needed if improper list passed here */
@@ -90445,6 +90461,8 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
       if ((tf == fx_is_pair_t) && (fx_proc(la) == fx_cdr_t) && (is_pair(slot_value(la_slot))))
 	{
 	  /* we need to save la new value before getting the new l2a value since l2a might refer to the current la value or vice versa */
+	  if ((fx_proc(l2a) == fx_add_u_car_t) && (cadar(la) == opt1_sym(l2a)))
+	    set_opt2(l2a, fx_add_u_car_t_direct, Opt2_Fx);
 	  do {
 	    s7_pointer p = cdr(slot_value(la_slot));
 	    slot_set_value(l2a_slot, fx_call(sc, l2a));
@@ -96845,7 +96863,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SET: check_set(sc);
 	case OP_SET_UNCHECKED:
 	Set_Unchecked:
-	  if (is_pair(cadr(sc->code)))  /* has setter */
+	  if (is_pair(cadr(sc->code)))  /* has setter -- cadr is settee: (set! (V 0) 2) etc */
 	    switch (set_implicit(sc))
 	      {
 	      case Goto_Top_No_Pop:     goto Top_No_Pop;
@@ -102840,11 +102858,11 @@ int main(int argc, char **argv)
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
  * tari        14.3   12.5   6662   6292   6032
- * trec        19.6   6980   6656   6015   6074
+ * trec        19.6   6980   6656   6015   6074  5974
  * tgc                6720   5995   6092   6084
  * tgsl               7802   6282   6208   6222
  * tset                      6260   6278   6305
- * tleft       12.2   9753   7331   6393   6419  6326 [case_value]
+ * tleft       12.2   9753   7331   6393   6419  6326
  * tmisc                     7614   7130   7027
  * tclo               8025   8809   7627   7646
  * tlamb                     8003   7920   7925
