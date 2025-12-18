@@ -86832,9 +86832,9 @@ static bool opt_do_copy(s7_scheme *sc, opt_info *o, s7_int start, s7_int stop)
 	    caller = sc->list_set_symbol;
 	  else return(false);
       if (start < 0)
-	out_of_range_error_nr(sc, caller, wrap_integer(sc, 2), wrap_integer(sc, start), it_is_negative_string);
+	out_of_range_error_nr(sc, caller, int_two /* wrap_integer(sc, 2) */, wrap_integer(sc, start), it_is_negative_string);
       if ((stop > integer(s7_length(sc, source))) || (stop > integer(s7_length(sc, dest))))
-	out_of_range_error_nr(sc, caller, wrap_integer(sc, 2), wrap_integer(sc, stop), it_is_too_large_string);
+	out_of_range_error_nr(sc, caller, int_two /* wrap_integer(sc, 2) */, wrap_integer(sc, stop), it_is_too_large_string);
       if ((caller) && (copy_to_same_type(sc, dest, source, start, stop, start)))
 	return(true);
     }
@@ -90528,6 +90528,16 @@ static s7_pointer op_tc_and_a_or_a_la(s7_scheme *sc, s7_pointer code)
   const s7_pointer fx_or = cdadr(fx_and);
   const s7_pointer fx_la = cdadr(fx_or);
   tick_tc(sc, OP_TC_AND_A_OR_A_LA);  /* cell_optimize here is slower! */
+  if (fx_proc(fx_and) == fx_is_pair_t)
+    {
+      while (is_pair(slot_value(la_slot)))
+	{
+	  s7_pointer p = fx_call(sc, fx_or);
+	  if (p != sc->F) return(p);
+	  slot_set_value(la_slot, fx_call(sc, fx_la));
+	}
+      return(sc->F);
+    }
   while (true)
     {
       s7_pointer p;
@@ -90545,6 +90555,15 @@ static s7_pointer op_tc_or_a_and_a_la(s7_scheme *sc, s7_pointer code)
   const s7_pointer fx_and = cdadr(fx_or);
   const s7_pointer fx_la = cdadr(fx_and);
   tick_tc(sc, OP_TC_OR_A_AND_A_LA);
+  if (fx_proc(fx_or) == fx_is_null_t)
+    {
+      while (!is_null(slot_value(la_slot)))
+	{
+	  if (fx_call(sc, fx_and) == sc->F) return(sc->F);
+	  slot_set_value(la_slot, fx_call(sc, fx_la));
+	}
+      return(sc->T);
+    }
   while (true)
     {
       s7_pointer result = fx_call(sc, fx_or);
@@ -102824,7 +102843,7 @@ int main(int argc, char **argv)
  * ----------------------------------------------
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
- * tlimit      3936   5371   5371    783    777
+ * tlimit      3936   5371   5371    783    778
  * index              1016    967    988    992
  * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1483
@@ -102832,13 +102851,13 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1830
  * lt          2222   2172   2185   1892   1895
- * s7test             1831   1829   1849   1926
+ * s7test             1831   1829   1849   1914
  * dup                3788   2239   2012   1994
  * tread              2421   2408   2241   2255
- * tcopy              5546   2375   2352   2367  2330
- * trclo       8248   2782   2634   2499   2483
+ * tcopy              5546   2375   2352   2330
+ * trclo       8248   2782   2634   2499   2430
  * fbench      2933   2583   2430   2536   2532
- * tmat               3042   2578   2522   2637
+ * tmat               3042   2578   2522   2626
  * tload                     2404   2506   2699
  * tsort       3683   3104   2804   2858   2850
  * titer       4550   3349   2985   2917   2929
@@ -102857,18 +102876,18 @@ int main(int argc, char **argv)
  * tnum               6013   5396   5402   5336
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
+ * trec        19.6   6980   6656   6015   5864
  * tari        14.3   12.5   6662   6292   6032
- * trec        19.6   6980   6656   6015   6074  5974
  * tgc                6720   5995   6092   6084
  * tgsl               7802   6282   6208   6222
- * tset                      6260   6278   6305
- * tleft       12.2   9753   7331   6393   6419  6326
+ * tset                      6260   6278   6302
+ * tleft       12.2   9753   7331   6393   6326
  * tmisc                     7614   7130   7027
  * tclo               8025   8809   7627   7646
  * tlamb                     8003   7920   7925
- * tform                     9992   9626   9042
+ * tform                     9992   9626   9032
  * thash              11.7   9479   9283   9191
- * cb          12.9   11.0   9564   9657   9554
+ * cb          12.9   11.0   9564   9657   9551
  * tmap-hash                        10.3   10.1
  * tgen               11.4   12.1   12.4   12.6
  * tall        15.9   15.6   15.6   15.1   15.1
