@@ -1472,7 +1472,7 @@ struct s7_scheme {
   s7_pointer pcl_bc, pcl_bs, pcl_bt, pcl_c, pcl_f, pcl_i, pcl_n, pcl_r, pcl_s, pcl_v, pl_bc, pl_bn, pl_bt, pl_p, pl_sf, pl_tl, pl_nn;
 
   /* optimizer s7_functions */
-  s7_pointer add_1x, add_2, add_3, add_4, add_i_random, add_x1, append_2, ash_ic, ash_ii, bv_ref_2, bv_ref_3, bv_set_3,
+  s7_pointer add_1x, add_2, add_2_ints, add_3, add_4, add_i_random, add_x1, append_2, ash_ic, ash_ii, bv_ref_2, bv_ref_3, bv_set_3,
              cdr_let_ref, cdr_let_set, char_equal_2, char_greater_2, char_less_2, char_position_csi, complex_wrapped, curlet_ref, cv_ref_2, cv_set_3,
              display_2, display_f, dynamic_wind_body, dynamic_wind_init, dynamic_wind_unchecked,
              format_as_objstr, format_f, format_just_control_string, format_no_column, fv_ref_2, fv_ref_3, fv_set_3, fv_set_unchecked, geq_2,
@@ -20684,6 +20684,21 @@ static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_add_2(s7_scheme *sc, s7_pointer args) {return(add_p_pp(sc, car(args), cadr(args)));}
 static s7_pointer g_add_2_wrapped(s7_scheme *sc, s7_pointer args) {return(add_p_pp_wrapped(sc, car(args), cadr(args)));}
+
+static s7_pointer g_add_2_ints(s7_scheme *sc, s7_pointer args) /* this doesn't matter much, to my disappointment */
+{
+  return(add_if_overflow_to_real_or_big_integer(sc, integer(car(args)), integer(cadr(args))));
+}
+
+static s7_pointer g_add_2_ints_wrapped(s7_scheme *sc, s7_pointer args)
+{
+#if !With_Gmp
+  return(add_if_overflow_to_real_wrapped(sc, integer(car(args)), integer(cadr(args))));
+#else
+  return(add_if_overflow_to_real_or_big_integer(sc, integer(car(args)), integer(cadr(args))));
+#endif
+}
+
 static s7_pointer g_add_3(s7_scheme *sc, s7_pointer args) {return(add_p_ppp(sc, car(args), cadr(args), caddr(args)));}
 static s7_pointer g_add_3_wrapped(s7_scheme *sc, s7_pointer args) {return(add_p_ppp_wrapped(sc, car(args), cadr(args), caddr(args)));}
 
@@ -20793,12 +20808,17 @@ static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_subtract_2(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_subtract_2_wrapped(s7_scheme *sc, s7_pointer args);
 
+static bool has_two_int_args(s7_scheme *sc, s7_pointer expr);
+
 static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   /* (+ s f) (+ (* s s) s) (+ s s) (+ s (* s s)) */
   if (args == 2)
     {
       const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      if (has_two_int_args(sc, expr))
+	return(sc->add_2_ints);
+
       if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
       if ((is_pair(arg2)) && (has_fn(arg2)))
 	{
@@ -21513,6 +21533,7 @@ static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
     {
       if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
       if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
+      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
     }
   if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
   /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
@@ -22151,6 +22172,7 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   if ((is_pair(arg1)) && (has_fn(arg1)))
     {
       if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
+      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
       if (fn_proc(arg1) == g_add_3) set_fn_direct(arg1, g_add_3_wrapped);
       if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
       if (fn_proc(arg1) == g_subtract_1) set_fn_direct(arg1, g_subtract_1_wrapped);
@@ -22159,6 +22181,7 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   if ((is_pair(arg2)) && (has_fn(arg2)))
     {
       if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
+      if (fn_proc(arg2) == g_add_2_ints) set_fn_direct(arg2, g_add_2_ints_wrapped);
       if (fn_proc(arg2) == g_add_3) set_fn_direct(arg2, g_add_3_wrapped);
       if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
       if (fn_proc(arg2) == g_subtract_1) set_fn_direct(arg2, g_subtract_1_wrapped);
@@ -26164,32 +26187,28 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
 
 /* -------------------------------- logior -------------------------------- */
 
+static bool is_int_arg(s7_scheme *sc, s7_pointer arg)
+{
+  if (is_t_integer(arg)) return(true);
+  if (is_pair(arg))
+    {
+      s7_pointer sig = NULL;
+      if (is_c_function(car(arg)))
+	sig = c_function_signature(car(arg));
+      else
+	if ((is_symbol(car(arg))) && (is_defined_global(car(arg))) && (is_c_function(global_value(car(arg)))))
+	  sig = c_function_signature(global_value(car(arg)));
+      if ((sig) && (is_pair(sig)) && (car(sig) == sc->is_integer_symbol))
+	return(true);
+    }
+  return(false);
+}
+
 static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
 {
-  /* this needs to be split into 2 calls on has_one_int, and maybe support (apply int-func...), also the global business is wrong if it is currently shadowed */
-  const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-  if (is_t_integer(arg1))
-    {
-      if (is_t_integer(arg2)) return(true);
-      if ((is_pair(arg2)) && (is_symbol(car(arg2))) && (is_defined_global(car(arg2))) && (is_c_function(global_value(car(arg2)))))
-	{
-	  s7_pointer sig = c_function_signature(global_value(car(arg2)));
-	  if ((is_pair(sig)) && (car(sig) == sc->is_integer_symbol)) return(true);
-	}
-      return(false);
-    }
-  if ((is_pair(arg1)) && (is_symbol(car(arg1))) && (is_defined_global(car(arg1))) && (is_c_function(global_value(car(arg1)))))
-    {
-      s7_pointer sig = c_function_signature(global_value(car(arg1)));
-      if ((is_pair(sig)) && ((car(sig) == sc->is_integer_symbol) || (car(sig) == sc->is_byte_symbol)))
-	{
-	  if (is_t_integer(arg2)) return(true);
-	  if ((is_pair(arg2)) && (is_symbol(car(arg2))) && (is_defined_global(car(arg2))) && (is_c_function(global_value(car(arg2)))))
-	    {
-	      sig = c_function_signature(global_value(car(arg2)));
-	      if ((is_pair(sig)) && ((car(sig) == sc->is_integer_symbol) || (car(sig) == sc->is_byte_symbol))) return(true);
-	    }}}
-  return(false);
+  /* maybe support (apply int-func...), also the global business is wrong if it is currently shadowed */
+  return((is_int_arg(sc, cadr(expr))) && 
+	 (is_int_arg(sc, caddr(expr))));
 }
 
 #if With_Gmp
@@ -73464,6 +73483,7 @@ static void init_choosers(s7_scheme *sc)
   func = set_function_chooser(sc->add_symbol, add_chooser);
   sc->add_class = c_function_class(func);
   sc->add_2 = make_function_with_class(sc, func, "+", g_add_2, 2, 0, false);
+  sc->add_2_ints = make_function_with_class(sc, func, "+", g_add_2_ints, 2, 0, false);
   sc->add_3 = make_function_with_class(sc, func, "+", g_add_3, 3, 0, false);
   sc->add_4 = make_function_with_class(sc, func, "+", g_add_4, 4, 0, false);
   sc->add_1x = make_function_with_class(sc, func, "+", g_add_1x, 2, 0, false);
@@ -74630,6 +74650,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 	      if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
 	      if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
 	      if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
+	      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
 	    }
 #endif
 	  return(Opt_Ok);
@@ -75078,7 +75099,7 @@ static void opt_sp_1(s7_scheme *sc, s7_function g, s7_pointer expr)
   set_opt1_any(cdr(expr),
 	       (s7_pointer)((intptr_t)((g == g_cons) ? OP_SAFE_CONS_SP_1 :
 				       (((g == g_multiply) || (g == g_multiply_2)) ? OP_SAFE_MULTIPLY_SP_1 :
-					(((g == g_add) || (g == g_add_2)) ? OP_SAFE_ADD_SP_1 : OP_SAFE_C_SP_1)))));
+					(((g == g_add) || (g == g_add_2) || (g == g_add_2_ints)) ? OP_SAFE_ADD_SP_1 : OP_SAFE_C_SP_1)))));
 }
 
 static opt_t set_any_c_np(s7_scheme *sc, s7_pointer func, s7_pointer expr, s7_pointer let_or_list, int32_t num_args, opcode_t op)
@@ -86832,9 +86853,9 @@ static bool opt_do_copy(s7_scheme *sc, opt_info *o, s7_int start, s7_int stop)
 	    caller = sc->list_set_symbol;
 	  else return(false);
       if (start < 0)
-	out_of_range_error_nr(sc, caller, int_two /* wrap_integer(sc, 2) */, wrap_integer(sc, start), it_is_negative_string);
+	out_of_range_error_nr(sc, caller, int_two, wrap_integer(sc, start), it_is_negative_string);
       if ((stop > integer(s7_length(sc, source))) || (stop > integer(s7_length(sc, dest))))
-	out_of_range_error_nr(sc, caller, int_two /* wrap_integer(sc, 2) */, wrap_integer(sc, stop), it_is_too_large_string);
+	out_of_range_error_nr(sc, caller, int_two, wrap_integer(sc, stop), it_is_too_large_string);
       if ((caller) && (copy_to_same_type(sc, dest, source, start, stop, start)))
 	return(true);
     }
@@ -86950,10 +86971,11 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
       sc->do_body_p = NULL;
       return(true);
     }
-  if ((stepf == g_add_2) &&                   /* this was g_add_2_xi, 27-Sep-24 */
-      (is_t_integer(slot_value(ctr_slot))) &&
-      ((endf == g_num_eq_2) || (endf == g_num_eq_xi) || (endf == g_geq_2)) &&
-      (is_t_integer(slot_value(end_slot))))
+  if ((stepf == g_add_2_ints) ||
+      ((stepf == g_add_2) &&                   /* this was g_add_2_xi, 27-Sep-24 */
+       (is_t_integer(slot_value(ctr_slot))) &&
+       ((endf == g_num_eq_2) || (endf == g_num_eq_xi) || (endf == g_geq_2)) &&
+       (is_t_integer(slot_value(end_slot)))))
     {
       const s7_int start = integer(slot_value(ctr_slot)), stop = integer(slot_value(end_slot)), incr = integer(caddr(step_expr));
       if (func == opt_cell_any_nv)
@@ -102882,14 +102904,14 @@ int main(int argc, char **argv)
  * tgsl               7802   6282   6208   6222
  * tset                      6260   6278   6302
  * tleft       12.2   9753   7331   6393   6326
- * tmisc                     7614   7130   7027
+ * tmisc                     7614   7130   7007
  * tclo               8025   8809   7627   7646
  * tlamb                     8003   7920   7925
  * tform                     9992   9626   9032
  * thash              11.7   9479   9283   9191
  * cb          12.9   11.0   9564   9657   9551
- * tmap-hash                        10.3   10.1
- * tgen               11.4   12.1   12.4   12.6
+ * tmap-hash                        10.3   10.2
+ * tgen               11.4   12.1   12.4   12.7
  * tall        15.9   15.6   15.6   15.1   15.1
  * timp               24.4   19.6   15.5   15.3
  * tmv                21.9   20.7   16.6   17.9
