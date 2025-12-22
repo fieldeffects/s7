@@ -339,9 +339,6 @@
 #endif
 #define s7_Debugging S7_DEBUGGING
 
-#undef DEBUGGING
-#define DEBUGGING typo!
-
 #define Show_Eval_Ops 0
 
 #ifndef _GNU_SOURCE
@@ -20685,12 +20682,12 @@ static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 static s7_pointer g_add_2(s7_scheme *sc, s7_pointer args) {return(add_p_pp(sc, car(args), cadr(args)));}
 static s7_pointer g_add_2_wrapped(s7_scheme *sc, s7_pointer args) {return(add_p_pp_wrapped(sc, car(args), cadr(args)));}
 
-static s7_pointer g_add_2_ints(s7_scheme *sc, s7_pointer args) /* this doesn't matter much, to my disappointment */
+static s7_pointer g_add_ii(s7_scheme *sc, s7_pointer args) /* this doesn't matter much, to my disappointment */
 {
   return(add_if_overflow_to_real_or_big_integer(sc, integer(car(args)), integer(cadr(args))));
 }
 
-static s7_pointer g_add_2_ints_wrapped(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_add_ii_wrapped(s7_scheme *sc, s7_pointer args)
 {
 #if !With_Gmp
   return(add_if_overflow_to_real_wrapped(sc, integer(car(args)), integer(cadr(args))));
@@ -20802,13 +20799,37 @@ static s7_double add_d_ddd(s7_double x1, s7_double x2, s7_double x3) {return(x1 
 static s7_double add_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(x1 + x2 + x3 + x4);}
 static s7_int add_i_ii(s7_int i1, s7_int i2) {return(i1 + i2);}
 static s7_int add_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 + i2 + i3);}
+
+static bool is_int_arg(s7_scheme *sc, s7_pointer arg)
+{
+  if (is_t_integer(arg)) return(true);
+  if (is_pair(arg))
+    {
+      s7_pointer sig = NULL;
+      if (is_c_function(car(arg)))
+	sig = c_function_signature(car(arg));
+      else
+	if ((is_symbol(car(arg))) && (is_defined_global(car(arg))) && (is_c_function(global_value(car(arg)))))
+	  sig = c_function_signature(global_value(car(arg)));
+      if ((sig) && (is_pair(sig)) && (car(sig) == sc->is_integer_symbol))
+	return(true);
+    }
+  return(false);
+}
+
+static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
+{
+  /* maybe support (apply int-func...), also the global business is wrong if it is currently shadowed */
+  return((is_int_arg(sc, cadr(expr))) && 
+	 (is_int_arg(sc, caddr(expr))));
+}
+
 static s7_pointer g_random_i(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_subtract_2(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_subtract_2_wrapped(s7_scheme *sc, s7_pointer args);
-
-static bool has_two_int_args(s7_scheme *sc, s7_pointer expr);
+/* C should let forward declarations be local to the procedure they occur in */
 
 static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
@@ -21533,7 +21554,7 @@ static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
     {
       if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
       if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
+      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
     }
   if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
   /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
@@ -22172,7 +22193,7 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   if ((is_pair(arg1)) && (has_fn(arg1)))
     {
       if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
+      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
       if (fn_proc(arg1) == g_add_3) set_fn_direct(arg1, g_add_3_wrapped);
       if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
       if (fn_proc(arg1) == g_subtract_1) set_fn_direct(arg1, g_subtract_1_wrapped);
@@ -22181,7 +22202,7 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   if ((is_pair(arg2)) && (has_fn(arg2)))
     {
       if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
-      if (fn_proc(arg2) == g_add_2_ints) set_fn_direct(arg2, g_add_2_ints_wrapped);
+      if (fn_proc(arg2) == g_add_ii) set_fn_direct(arg2, g_add_ii_wrapped);
       if (fn_proc(arg2) == g_add_3) set_fn_direct(arg2, g_add_3_wrapped);
       if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
       if (fn_proc(arg2) == g_subtract_1) set_fn_direct(arg2, g_subtract_1_wrapped);
@@ -26186,30 +26207,6 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
 
 
 /* -------------------------------- logior -------------------------------- */
-
-static bool is_int_arg(s7_scheme *sc, s7_pointer arg)
-{
-  if (is_t_integer(arg)) return(true);
-  if (is_pair(arg))
-    {
-      s7_pointer sig = NULL;
-      if (is_c_function(car(arg)))
-	sig = c_function_signature(car(arg));
-      else
-	if ((is_symbol(car(arg))) && (is_defined_global(car(arg))) && (is_c_function(global_value(car(arg)))))
-	  sig = c_function_signature(global_value(car(arg)));
-      if ((sig) && (is_pair(sig)) && (car(sig) == sc->is_integer_symbol))
-	return(true);
-    }
-  return(false);
-}
-
-static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
-{
-  /* maybe support (apply int-func...), also the global business is wrong if it is currently shadowed */
-  return((is_int_arg(sc, cadr(expr))) && 
-	 (is_int_arg(sc, caddr(expr))));
-}
 
 #if With_Gmp
 static s7_pointer big_logior(s7_scheme *sc, s7_int start, s7_pointer args)
@@ -51619,13 +51616,27 @@ static s7_pointer copy_to_same_type(s7_scheme *sc, s7_pointer dest, s7_pointer s
     case T_BYTE_VECTOR:
       if (is_string(dest))
 	memcpy((void *)(string_value(dest) + dest_start), (void *)((byte_vector_bytes(source)) + source_start), source_len * sizeof(uint8_t));
-      else memcpy((void *)(byte_vector_bytes(dest) + dest_start), (void *)((byte_vector_bytes(source)) + source_start), source_len * sizeof(uint8_t));
+      else
+	{
+	  if ((s7_Debugging) && (type(dest) != T_BYTE_VECTOR))
+	    fprintf(stderr, "%s[%d]: byte-vector dest is %s\n", __func__, __LINE__, type_name(sc, dest, No_Article));
+	  memcpy((void *)(byte_vector_bytes(dest) + dest_start), (void *)((byte_vector_bytes(source)) + source_start), source_len * sizeof(uint8_t));
+	}
       return(dest);
 
     case T_STRING:
       if (is_string(dest))
-	memcpy((void *)(string_value(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
-      else memcpy((void *)(byte_vector_bytes(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
+	{
+	  if (is_wrapper(dest)) /* must be an error string which is const char * in C via wrap_string */
+	    wrong_type_error_nr(sc, sc->copy_symbol, 2, dest, wrap_string(sc, "a mutable object", 16));
+	  memcpy((void *)(string_value(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
+	}
+      else 
+	{
+	  if ((s7_Debugging) && (type(dest) != T_BYTE_VECTOR))
+	    fprintf(stderr, "%s[%d]: string dest is %s\n", __func__, __LINE__, type_name(sc, dest, No_Article));
+	  memcpy((void *)(byte_vector_bytes(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
+	}
       return(dest);
 
     case T_RANDOM_STATE:
@@ -73483,7 +73494,7 @@ static void init_choosers(s7_scheme *sc)
   func = set_function_chooser(sc->add_symbol, add_chooser);
   sc->add_class = c_function_class(func);
   sc->add_2 = make_function_with_class(sc, func, "+", g_add_2, 2, 0, false);
-  sc->add_2_ints = make_function_with_class(sc, func, "+", g_add_2_ints, 2, 0, false);
+  sc->add_2_ints = make_function_with_class(sc, func, "+", g_add_ii, 2, 0, false);
   sc->add_3 = make_function_with_class(sc, func, "+", g_add_3, 3, 0, false);
   sc->add_4 = make_function_with_class(sc, func, "+", g_add_4, 4, 0, false);
   sc->add_1x = make_function_with_class(sc, func, "+", g_add_1x, 2, 0, false);
@@ -74650,7 +74661,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 	      if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
 	      if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
 	      if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-	      if (fn_proc(arg1) == g_add_2_ints) set_fn_direct(arg1, g_add_2_ints_wrapped);
+	      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
 	    }
 #endif
 	  return(Opt_Ok);
@@ -75099,7 +75110,7 @@ static void opt_sp_1(s7_scheme *sc, s7_function g, s7_pointer expr)
   set_opt1_any(cdr(expr),
 	       (s7_pointer)((intptr_t)((g == g_cons) ? OP_SAFE_CONS_SP_1 :
 				       (((g == g_multiply) || (g == g_multiply_2)) ? OP_SAFE_MULTIPLY_SP_1 :
-					(((g == g_add) || (g == g_add_2) || (g == g_add_2_ints)) ? OP_SAFE_ADD_SP_1 : OP_SAFE_C_SP_1)))));
+					(((g == g_add) || (g == g_add_2) || (g == g_add_ii)) ? OP_SAFE_ADD_SP_1 : OP_SAFE_C_SP_1)))));
 }
 
 static opt_t set_any_c_np(s7_scheme *sc, s7_pointer func, s7_pointer expr, s7_pointer let_or_list, int32_t num_args, opcode_t op)
@@ -86971,11 +86982,11 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
       sc->do_body_p = NULL;
       return(true);
     }
-  if ((stepf == g_add_2_ints) ||
-      ((stepf == g_add_2) &&                   /* this was g_add_2_xi, 27-Sep-24 */
+  if (((stepf == g_add_2) &&
        (is_t_integer(slot_value(ctr_slot))) &&
        ((endf == g_num_eq_2) || (endf == g_num_eq_xi) || (endf == g_geq_2)) &&
-       (is_t_integer(slot_value(end_slot)))))
+       (is_t_integer(slot_value(end_slot)))) ||
+      (stepf == g_add_ii))
     {
       const s7_int start = integer(slot_value(ctr_slot)), stop = integer(slot_value(end_slot)), incr = integer(caddr(step_expr));
       if (func == opt_cell_any_nv)
@@ -94485,6 +94496,9 @@ static void op_read_internal(s7_scheme *sc)
    * and the original is inaccessible!  So we get a segfault in token.  We don't want to put
    * a port_is_closed check there because token only rarely is in this danger.  I think this
    * is the only place where we can be about to call token, and someone has screwed up our port.
+   * Another way to get here is: (read (call-with-input-file "asdf" #_and)) where call-with-input-file
+   * closes the port it opens, but it was passed as the first argument to #_and and returned, so
+   * read sees a closed input port (its filename has been freed and set to NULL).
    */
   if (port_is_closed(current_input_port(sc)))
     error_nr(sc, sc->read_error_symbol, /* not read_error here because it paws through the port string which doesn't exist here */

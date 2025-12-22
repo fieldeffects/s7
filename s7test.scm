@@ -59496,6 +59496,8 @@ hi6: (string-app...
 (test (= 1/2 (copy 1/2)) #t)
 (test (= 1+i (copy 1+i)) #t)
 (test (let ((x "str")) (eq? x (copy x))) #f)
+(test (let ((tmp (catch #t (lambda () (sin)) (lambda (t i) (car i))))) (copy "ho" tmp)) 'error)
+;; errstr is wrapped here but string itself is const char* in C -> segfault
 
 (if (not (provided? 'gmp))
     (let ((r1 (random-state 1234)))
