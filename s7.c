@@ -2592,11 +2592,6 @@ static void init_types(void)
 #define is_safe_stepper_expr(p)        has_mid_type_bit(T_Pair(p), T_Mid_Safe_Stepper)
 #define set_safe_stepper_expr(p)       set_mid_type_bit(T_Pair(p), T_Mid_Safe_Stepper)
 
-#define T_Wrapper                      T_Safe_Stepper
-#define T_Mid_Wrapper                  T_Mid_Safe_Stepper
-#define is_wrapper(p)                  has_mid_type_bit(T_Str(p), T_Mid_Wrapper)
-/* string_wrapper only currently */
-
 #define T_No_Bool_Opt                  T_Mid_Safe_Stepper
 #define set_no_bool_opt(p)             set_mid_type_bit(T_Pair(p), T_No_Bool_Opt)
 #define no_bool_opt(p)                 has_mid_type_bit(T_Pair(p), T_No_Bool_Opt)
@@ -5052,8 +5047,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						     ((is_hash_table(obj)) ? " weak-hash" :
 						      ((is_any_macro(obj)) ? " pair-macro-set" :
 						       ((is_symbol(obj)) ? " all-float" :
-							((is_string(obj)) ? " wrapper" :
-							 " ?19?")))))))) : "",
+						        " ?19?"))))))) : "",
+
 	  /* bit 28, for c_function case see sc->apply */
 	  ((full_typ & T_Copy_Args) != 0) ?      (((is_pair(obj)) || (is_any_macro(obj)) || (is_syntax(obj)) ||
 						   (is_any_closure(obj)) || (is_c_function(obj))) ? " copy-args" :
@@ -5249,8 +5244,7 @@ static bool has_odd_bits(s7_pointer obj)
       (!is_slot(obj)) && (!is_pair(obj)) && (!is_closure_star(obj)))
     return(true);
   if (((full_typ & T_Safe_Stepper) != 0) &&
-      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_string(obj)) &&
-      (!is_pair(obj)) && (!is_hash_table(obj)) && (!is_any_macro(obj)) && (!is_symbol(obj)))
+      (!is_let(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_pair(obj)) && (!is_hash_table(obj)) && (!is_any_macro(obj)) && (!is_symbol(obj)))
     return(true);
   if (((full_typ & T_Location) != 0) &&
       (!is_pair(obj)) && (!is_input_port(obj)) && (!is_let(obj)) && (!is_any_procedure(obj)) && (!is_slot(obj)))
@@ -6912,15 +6906,6 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
       if (!s7_is_integer(let_int))
 	wrong_type_error_nr(sc, sc->immutable_symbol, 2, let_int, a_non_negative_integer_string);
-    }
-  if ((is_string(obj)) && (is_wrapper(obj)))
-    {
-      /* can't set the wrapped (built-in) string immutable */
-      s7_pointer new_str;
-      if (string_length(obj) == 0) return(nil_string);
-      new_str = make_string_with_length(sc, string_value(obj), string_length(obj));
-      set_immutable(new_str);
-      return(new_str);
     }
   if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
     s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article));
@@ -27870,7 +27855,7 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
 {
   const s7_pointer temp_str = car(sc->string_wrappers);
 #if s7_Debugging
-  if ((full_type(temp_str) & (~(T_Gc_Mark | 0xffff00000000))) != (T_STRING | T_Unheap | T_Safe_Procedure | T_Wrapper)) /* ignore opt_bits */
+  if ((full_type(temp_str) & (~(T_Gc_Mark | 0xffff00000000))) != (T_STRING | T_Unheap | T_Safe_Procedure | T_Immutable)) /* ignore opt_bits */
     {fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, temp_str)); abort();}
   sc->string_wrapper_allocs++;
 #endif
@@ -28577,13 +28562,7 @@ end: (substring-uncopied \"01234\" 1 2) -> \"1\".  substring-uncopied does not G
     }
   len = end - start;
   if (len == 0) return(nil_string);
-  if (is_immutable_string(str))
-    {
-      s7_pointer new_str = make_string_with_length(sc, (char *)(string_value(str) + start), len);
-      set_immutable(new_str);
-      return(new_str);
-    }
-  return(wrap_string(sc, (char *)(string_value(str) + start), len));
+  return(wrap_string(sc, string_value(str) + start, len));
 }
 
 static s7_pointer substring_uncopied_p_pii(s7_scheme *sc, s7_pointer str, s7_int start, s7_int end)
@@ -28593,7 +28572,7 @@ static s7_pointer substring_uncopied_p_pii(s7_scheme *sc, s7_pointer str, s7_int
     out_of_range_error_nr(sc, sc->substring_uncopied_symbol, int_three, wrap_integer(sc, end), (end < start) ? it_is_too_small_string : it_is_too_large_string);
   if (start < 0)
     out_of_range_error_nr(sc, sc->substring_uncopied_symbol, int_two, wrap_integer(sc, start), it_is_negative_string);
-  return(wrap_string(sc, (char *)(string_value(str) + start), end - start));
+  return(wrap_string(sc, string_value(str) + start, end - start));
 }
 
 static s7_pointer g_get_output_string(s7_scheme *sc, s7_pointer args);
@@ -28614,6 +28593,7 @@ static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr)
 	    {
 	      if (substrs < Num_String_Wrappers)
 		set_class_and_fn_proc(arg, sc->substring_uncopied);
+	      /* this makes the returned string immutable, but I think that is not problematic given where we make this substitution */
 	      substrs++;
 	    }
 	  else
@@ -49625,6 +49605,7 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
     case T_ITERATOR:                           /* (set! (iter) val) doesn't fit the other setters */
       return((is_any_closure(iterator_sequence(obj))) ? closure_setter(iterator_sequence(obj)) : sc->F);
 
+      /* here perhaps an immutable object should return #f? */
     case T_PAIR:         return(global_value(sc->list_set_symbol)); /* or maybe initial-value? */
     case T_HASH_TABLE:   return(global_value(sc->hash_table_set_symbol));
     case T_STRING:       return(global_value(sc->string_set_symbol));
@@ -51626,11 +51607,7 @@ static s7_pointer copy_to_same_type(s7_scheme *sc, s7_pointer dest, s7_pointer s
 
     case T_STRING:
       if (is_string(dest))
-	{
-	  if (is_wrapper(dest)) /* must be an error string which is const char * in C via wrap_string */
-	    wrong_type_error_nr(sc, sc->copy_symbol, 2, dest, wrap_string(sc, "a mutable object", 16));
-	  memcpy((void *)(string_value(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
-	}
+	memcpy((void *)(string_value(dest) + dest_start), (void *)((string_value(source)) + source_start), source_len);
       else 
 	{
 	  if ((s7_Debugging) && (type(dest) != T_BYTE_VECTOR))
@@ -86982,11 +86959,10 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
       sc->do_body_p = NULL;
       return(true);
     }
-  if (((stepf == g_add_2) &&
-       (is_t_integer(slot_value(ctr_slot))) &&
-       ((endf == g_num_eq_2) || (endf == g_num_eq_xi) || (endf == g_geq_2)) &&
-       (is_t_integer(slot_value(end_slot)))) ||
-      (stepf == g_add_ii))
+  if (((stepf == g_add_2) || (stepf == g_add_ii)) &&
+      (is_t_integer(slot_value(ctr_slot))) &&
+      (is_t_integer(slot_value(end_slot))) &&
+      ((endf == g_num_eq_2) || (endf == g_num_eq_xi) || (endf == g_geq_2)))
     {
       const s7_int start = integer(slot_value(ctr_slot)), stop = integer(slot_value(end_slot)), incr = integer(caddr(step_expr));
       if (func == opt_cell_any_nv)
@@ -100854,7 +100830,7 @@ static void init_wrappers(s7_scheme *sc)
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
       s7_pointer p = alloc_pointer(sc);
-      set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap | T_Wrapper);
+      set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap | T_Immutable);
       string_block(p) = NULL;
       string_value(p) = NULL;
       string_length(p) = 0;
