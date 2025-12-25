@@ -242,6 +242,8 @@ echo ' '
 valgrind repl -e '(define full-s7test #t)' s7test.scm
 
 gcc -o nrepl s7.c -O2 -I. -Wl,-export-dynamic -lm -ldl -DWITH_MAIN -DWITH_NOTCURSES -lnotcurses-core
+# valgrind --leak-check=full --show-reachable=no --suppressions=/home/bil/cl/free.supp repl s7test.scm
+# see t101.scm
 
 echo ' '
 echo '-------- tcc --------'

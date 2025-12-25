@@ -38,4 +38,7 @@ docker container: docker run -it schemers/s7:head (Lassi Kortela)
 [web assembly] (https://github.com/actonDev/s7-playground/) (Christos Vagias)
   also (https://github.com/iainctduncan/s7-wasm) (Iain Duncan)
 
+[iOS and Swift] (https://rodschmidt.com/posts/s7-scheme/) (Rod Schmidt)
+  also https://github.com/infiniteNIL/S7Test
+
 [the original] (https://en.wikipedia.org/wiki/Sunbeam_S7_and_S8)
