@@ -339,7 +339,32 @@
 #endif
 #define s7_Debugging S7_DEBUGGING
 
-#define Show_Eval_Ops 0
+#ifndef SHOW_EVAL_OPS        /* print info about eval ops */
+  #define SHOW_EVAL_OPS 0
+#endif
+#define Show_Eval_Ops SHOW_EVAL_OPS
+#if Show_Eval_Ops && !s7_Debugging
+  #undef s7_Debugging
+  #define s7_Debugging 1
+#endif
+
+#ifndef OPT_PRINT           /* print info about opt_* optimizations */
+  #define OPT_PRINT 0
+#endif
+#define Opt_Print OPT_PRINT
+#if Opt_Print && !s7_Debugging
+  #undef s7_Debugging
+  #define s7_Debugging 1
+#endif
+
+#ifndef DO_PRINT            /* print info about do_* optimizations */
+  #define DO_PRINT 0
+#endif
+#define Do_Print DO_PRINT
+#if Do_Print && !s7_Debugging
+  #undef s7_Debugging
+  #define s7_Debugging 1
+#endif
 
 #ifndef _GNU_SOURCE
   #define _GNU_SOURCE  /* for qsort_r, grumble... */
@@ -4606,6 +4631,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
 
 typedef enum {Combine_p, Combine_pp, Combine_cp, Combine_sp, Combine_pc, Combine_ps} combine_op_t;
 
+#if s7_Debugging
 static const char *op_names[Num_Ops] =
      {"unopt", "gc_protect",
 
@@ -4811,6 +4837,7 @@ static const char *op_names[Num_Ops] =
       "recur_if_a_a_if_a_l2a_opa_l2aq", "recur_cond_a_a_a_a_opa_l2aq",
       "recur_cond_a_a_a_l2a_lopa_l2aq", "recur_and_a_or_a_l2a_l2a"
 };
+#endif
 
 #define is_safe_c_op(op)            ((op >= OP_SAFE_C_NC) && (op < OP_THUNK))
 #define is_safe_closure_op(op)      ((op >= OP_SAFE_CLOSURE_S) && (op < OP_ANY_CLOSURE_3P))
@@ -8554,9 +8581,9 @@ static void resize_op_stack(s7_scheme *sc)
 #define stack_end_args(Sc) Sc->stack_end[2]
 #define stack_end_op(Sc)   Sc->stack_end[3]
 
+#if s7_Debugging
 void s7_show_stack(s7_scheme *sc);
 
-#if s7_Debugging
 #define pop_stack(Sc) pop_stack_1(Sc, __func__, __LINE__)
 static void pop_stack_1(s7_scheme *sc, const char *func, int32_t line)
 {
@@ -8768,6 +8795,7 @@ static uint32_t resize_stack_unchecked(s7_scheme *sc)
   return(new_size);
 }
 
+#if s7_Debugging
 void s7_show_stack(s7_scheme *sc)
 {
   if (sc->stack_end >= sc->stack_resize_trigger)
@@ -8777,7 +8805,6 @@ void s7_show_stack(s7_scheme *sc)
     fprintf(stderr, "  %s\n", op_names[stack_op(sc->stack, op_loc)]);
 }
 
-#if s7_Debugging
 void s7_show_full_stack(s7_scheme *sc);
 void s7_show_full_stack(s7_scheme *sc)
 {
@@ -11701,7 +11728,10 @@ static s7_pointer cur_op_to_caller(s7_scheme *sc, opcode_t op)
     case OP_BACRO:                 return(sc->bacro_symbol);
     case OP_BACRO_STAR:            return(sc->bacro_star_symbol);
     default:
-      if (s7_Debugging) fprintf(stderr, "%s[%d]: %s?\n", __func__, __LINE__, op_names[op]);
+#if s7_Debugging
+      fprintf(stderr, "%s[%d]: %s?\n", __func__, __LINE__, op_names[op]);
+#endif
+      break;
     }
   return(NULL);
 }
@@ -11723,7 +11753,9 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     case OP_DEFINE_EXPANSION:      typ = T_MACRO | ((sc->curlet != sc->rootlet) ? 0 : T_Expansion); break; /* local expansions are just normal macros */
     case OP_DEFINE_EXPANSION_STAR: typ = T_MACRO_STAR | ((sc->curlet != sc->rootlet) ? 0 : T_Expansion); break;
     default:
-      if (s7_Debugging) fprintf(stderr, "%s[%d]: got %s\n", __func__, __LINE__, op_names[op]);
+#if s7_Debugging
+      fprintf(stderr, "%s[%d]: got %s\n", __func__, __LINE__, op_names[op]);
+#endif
       typ = T_MACRO;
       break;
     }
@@ -22825,7 +22857,6 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
     default: /* x is not a built-in number */
       return(method_or_bust_pp(sc, x, sc->divide_symbol, x, y, a_number_string, 1)); /* not args here! y = apply * to cdr(args) */
     }
-  if (s7_Debugging) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(NULL); /* make the compiler happy */
 }
 
@@ -45143,7 +45174,6 @@ static int32_t closure_sort_begin(const void *v1, const void *v2, void *arg)
   return((sc->value != sc->F) ? -1 : 1);
 }
 
-#define Opt_Print 0           /* print info about the opt_* optimizations */
 static s7_b_7pp_t s7_b_7pp_function(s7_pointer f);
 static opt_info *alloc_opt_info(s7_scheme *sc);
 static bool bool_optimize(s7_scheme *sc, s7_pointer expr);
@@ -46438,7 +46468,7 @@ static s7_uint hash_map_hash_table(s7_scheme *sc, s7_pointer unused_table, s7_po
   const s7_int len = hash_table_entries(key);
   if ((len == 0) || (len > 2) || (hash_table_size(key) > 32)) return(len);
   {
-    s7_pointer key1 = NULL, val1;
+    s7_pointer key1 = NULL, val1 = NULL;
     hash_entry_t **els = hash_table_elements(key);
     const s7_int size = (s7_int)hash_table_size(key);
     for (s7_int i = 0; i < size; i++)
@@ -54198,8 +54228,10 @@ static void swap_stack(s7_scheme *sc, opcode_t new_op, s7_pointer new_code, s7_p
   let = stack_end_let(sc);
   args = stack_end_args(sc);
   op = (opcode_t)T_Op(stack_end_op(sc));
-  if ((s7_Debugging) && (op != OP_BEGIN_NO_HOOK) && (op != OP_BEGIN_HOOK))
+#if s7_Debugging
+  if ((op != OP_BEGIN_NO_HOOK) && (op != OP_BEGIN_HOOK))
     fprintf(stderr, "%s[%d]: swap %s in %s\n", __func__, __LINE__, op_names[op], display(s7_name_to_value(sc, "estr")));
+#endif
   push_stack(sc, new_op, new_args, new_code);
   stack_end_code(sc) = code;
   stack_end_let(sc) = let;
@@ -54792,7 +54824,9 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 		    val = type;
 	  if (val)
 	    {
-	      if ((Show_Eval_Ops) && (loc > 4)) {fprintf(stderr, "  about to pop_stack: \n"); s7_show_stack(sc);}
+#if Show_Eval_Ops && s7_Debugging
+	      if (loc > 4) {fprintf(stderr, "  about to pop_stack: \n"); s7_show_stack(sc);}
+#endif
 	      if (loc > 4)
 		pop_stack(sc);
 	      /* we're at OP_CATCH, normally we want to pop that away, but (handwaving...) if we're coming
@@ -55163,7 +55197,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
 #endif
   if (is_pair(cur_code)) /* not redundant -- maybe use type_unchecked here */
     {
-      s7_int line = -1, file, position;
+      s7_int line = -1, file = 0, position = 0;
       if (has_location(cur_code)) /* ignore callgrind!  this is the normal case */
 	{
 	  line = pair_line_number(cur_code);
@@ -55205,12 +55239,16 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
   for (s7_int op_loc = stack_top(sc) - 1; op_loc >= 3; op_loc -= 4)
     {
       catch_function_t catcher = catchers[stack_op(sc->stack, op_loc)];
-      if ((Show_Eval_Ops) && (catcher)) {fprintf(stderr, "before catch:\n"); s7_show_stack(sc);}
+#if Show_Eval_Ops && s7_Debugging
+      if (catcher) {fprintf(stderr, "before catch:\n"); s7_show_stack(sc);}
+#endif
       if ((catcher) &&
 	  (catcher(sc, op_loc, type, info)))
 	{
-	  if (Show_Eval_Ops) {fprintf(stderr, "  after catch: \n"); s7_show_stack(sc);}
-	  if ((s7_Debugging) && (!sc->longjmp_ok)) fprintf(stderr, "s7_error jump not available?\n");
+#if Show_Eval_Ops && s7_Debugging
+	  fprintf(stderr, "  after catch: \n"); s7_show_stack(sc);
+	  if (!sc->longjmp_ok) fprintf(stderr, "s7_error jump not available?\n");
+#endif
 	  LongJmp(*(sc->Goto_Start), Catch_Jump);
 	}}
   /* error not caught (but catcher might have been called and returned false) */
@@ -59798,8 +59836,7 @@ static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {retur
 
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
-/* #define fx_choose(Sc, Holder, Var_List, Checker) fx_choose_1(Sc, Holder, Var_List, Checker, __func__, __LINE__) */
-static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_pointer var_list, safe_sym_t *checker) /* , const char *func, int32_t line) */
+static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_pointer var_list, safe_sym_t *checker)
 {
   const s7_pointer arg = car(holder);
 #if s7_Debugging
@@ -63093,7 +63130,7 @@ static bool d_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 {
   const int32_t start = sc->pc;
   const s7_d_p_t dpf = s7_d_p_function(s_func); /* mostly clm gens like one_pole (none built-in in s7) */
-  s7_d_7p_t d7pf;
+  s7_d_7p_t d7pf = NULL;
   if (!dpf) d7pf = s7_d_7p_function(s_func);
   if ((!dpf) && (!d7pf))
     return_false(sc, expr);
@@ -70119,7 +70156,6 @@ static bool tree_has_setters(s7_scheme *sc, s7_pointer tree)
   return(is_setter(tree));
 }
 
-#define Do_Print 0
 #if Do_Print
 #define do_is_safe(Sc, Body, Stepper, Var_list, Step_vars, Has_set) do_is_safe_1(Sc, Body, Stepper, Var_list, Step_vars, Has_set, __func__, __LINE__)
 static bool do_is_safe_1(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer var_list, s7_pointer step_vars, bool *has_set, const char *funcly, int linely);
@@ -72821,9 +72857,10 @@ static s7_pointer splice_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both 
 static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer arglist;
-  if (Show_Eval_Ops)
-    safe_print(fprintf(stderr, "  %s[%d]: splice %s %s\n", __func__, __LINE__,
-		       (sc->stack_end > sc->stack_start) ? op_names[stack_top_op(sc)] : "no stack!", display_truncated(args)));
+#if Show_Eval_Ops && s7_Debugging
+  safe_print(fprintf(stderr, "  %s[%d]: splice %s %s\n", __func__, __LINE__,
+		     (sc->stack_end > sc->stack_start) ? op_names[stack_top_op(sc)] : "no stack!", display_truncated(args)));
+#endif
   if ((s7_Debugging) && ((is_null(args)) || (is_null(cdr(args))))) fprintf(stderr, "%s: %s\n", __func__, display(args));
 
   switch (stack_top_op_unchecked(sc)) /* unchecked for C s7_values call at top-level -- see ffitest.c */
@@ -73054,9 +73091,10 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_EVAL_MACRO_MV: /* perhaps reader-cond expansion at eval-time (not at run-time) via ((let () reader-cond) ...)? */
       {
 	const opcode_t s_op = stack_top4_op(sc);
-	if ((s7_Debugging) && (Show_Eval_Ops == 1)) /* the == 1 business is for clang++ */
-	  fprintf(stderr, "  eval_macro_mv splice %s with %s, code: %s, args: %s, value: %s\n",
-		  display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args), display_truncated(sc->value));
+#if s7_Debugging && (Show_Eval_Ops == 1) /* the == 1 business is for clang++ */
+	fprintf(stderr, "  eval_macro_mv splice %s with %s, code: %s, args: %s, value: %s\n",
+		display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args), display_truncated(sc->value));
+#endif
 	if ((s_op == OP_DO_STEP) || (s_op == OP_DEACTIVATE_GOTO) || (s_op == OP_LET1))
 	  return(args); /* tricky reader-cond as macro in do body returning values... or call-with-exit */
 
@@ -73070,10 +73108,11 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 	    for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	      stack_top4_args(sc) = cons(sc, car(arglist), stack_top4_args(sc));
 	    end_temp(sc->y);
-	    if (Show_Eval_Ops)
-	      fprintf(stderr, "  eval_macro splice %s with %s, code: %s, args: %s, value: %s -> %s %s\n",
-		      display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args),
-		      display_truncated(sc->value), display_truncated(stack_top4_args(sc)), display_truncated(car(arglist)));
+#if Show_Eval_Ops && s7_Debugging
+	    fprintf(stderr, "  eval_macro splice %s with %s, code: %s, args: %s, value: %s -> %s %s\n",
+		    display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args),
+		    display_truncated(sc->value), display_truncated(stack_top4_args(sc)), display_truncated(car(arglist)));
+#endif
 	    return(car(arglist));
 	  }
 	/* else fall through */
@@ -73090,7 +73129,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
        *    and that it will be expecting the next arg entry in sc->value; but it could be OP_LOAD_RETURN_IF_EOF if the expansion is at top level).
        * (+ (reader-cond (#t 1 (values 2 3) 4)))
        */
-      if (Show_Eval_Ops)
+#if Show_Eval_Ops && s7_Debugging
 	{
 	  s7_int old_print_length = sc->print_length;
 	  if (old_print_length > 40) sc->print_length = 40;
@@ -73098,6 +73137,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 		  op_names[stack_top_op(sc)], (s7_int)(intptr_t)stack_top(sc), op_names[stack_top4_op(sc)], display_truncated(args));
 	  sc->print_length = old_print_length;
 	}
+#endif
       if (stack_top4_op(sc) == OP_LOAD_RETURN_IF_EOF)
 	{
 	  /* expansion at top-level returned values, eval args in order */
@@ -73122,7 +73162,9 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     default:
       /* (let () (define (f1) (do ((i 0 (+ i 1))) ((= i 1)) (values (append "" (block)) 1))) (f1)) safe_dotimes_step_o */
       /* ((values memq (values #\a '(#\A 97 #\a)))) eval_args */
-      if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: splice gives up: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)]);
+#if Show_Eval_Ops && s7_Debugging
+      fprintf(stderr, "  %s[%d]: splice gives up: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)]);
+#endif
       break;
     }
 
@@ -74773,8 +74815,10 @@ static bool is_safe_fxable(s7_scheme *sc, s7_pointer p)
 	return(true);
     }
   if (is_proper_quote(sc, p)) return(true);
-  if ((s7_Debugging) && (is_optimized(p)) && (fx_function[optimize_op(p)]))
+#if s7_Debugging
+  if ((is_optimized(p)) && (fx_function[optimize_op(p)]))
     fprintf(stderr, "%s[%d]: omit %s: %s\n", __func__, __LINE__, op_names[optimize_op(p)], display(p));
+#endif
   return(false);
 }
 
@@ -76458,8 +76502,10 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
   s7_pointer body = cdr(expr), vars;
   const s7_pointer init_let_or_list = let_or_list;
   bool body_export_ok = true;
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, let_or_list: %s, op: %s, hop: %d, export_ok: %d\n", __func__, __LINE__,
-			     display_truncated(expr), display(func), display(let_or_list), op_names[op], hop, export_ok);
+#if Show_Eval_Ops && s7_Debugging
+  fprintf(stderr, "  %s[%d]: expr: %s, func: %s, let_or_list: %s, op: %s, hop: %d, export_ok: %d\n", __func__, __LINE__,
+	  display_truncated(expr), display(func), display(let_or_list), op_names[op], hop, export_ok);
+#endif
   sc->w = let_or_list;
   switch (op)
     {
@@ -82772,7 +82818,9 @@ static void op_finish_expansion(s7_scheme *sc)
   /* after the expander has finished, if a list was returned, we need to add some annotations.
    *   if the expander returned (values), the list-in-progress vanishes! (This mimics map and *#readers*).
    */
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: op: %s, value: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(sc->value));
+#if Show_Eval_Ops && s7_Debugging
+  fprintf(stderr, "  %s[%d]: op: %s, value: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(sc->value));
+#endif
   if (sc->value == sc->no_value)
     {
       if (stack_top_op(sc) != OP_LOAD_RETURN_IF_EOF) /* latter op if empty expansion at top-level */
@@ -82824,7 +82872,9 @@ static s7_pointer fx_with_let_s(s7_scheme *sc, s7_pointer arg)
 static bool check_with_let(s7_scheme *sc)
 {
   const s7_pointer form = cdr(sc->code);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: op: %s, form: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(form));
+#if Show_Eval_Ops && s7_Debugging
+  fprintf(stderr, "  %s[%d]: op: %s, form: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(form));
+#endif
   if (!is_pair(form))                            /* (with-let . "hi") */
     syntax_error_nr(sc, "with-let takes a let (an environment) argument: ~A", 50, sc->code);
   if (is_null(cdr(form)))                        /* (with-let e) */
@@ -83106,7 +83156,6 @@ static bool op_cond1(s7_scheme *sc)
 	  sc->cur_op = optimize_op(sc->code);
 	  return(true);
 	}}
-  if (s7_Debugging) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
   return(true); /* make the compiler happy */
 }
 
@@ -85367,7 +85416,9 @@ static s7_pointer fxify_step_exprs(s7_scheme *sc, s7_pointer code)
 	  (is_fxable(sc, car(result))))
 	set_fx_direct(result, fx_choose(sc, result, vars, do_symbol_is_safe));
     }
-  if (Do_Print) fprintf(stderr, "  op: %s\n", op_names[optimize_op(sc->code)]);
+#if Do_Print && s7_Debugging
+  fprintf(stderr, "  op: %s\n", op_names[optimize_op(sc->code)]);
+#endif
   return(code);
 }
 
@@ -85547,7 +85598,9 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 		    return(code);
 		  }}
 	    pair_set_syntax_op(form, OP_DO_NO_BODY_NA_VARS);
-	    if (Do_Print) fprintf(stderr, "  %s[%d]: ok %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)]);
+#if Do_Print && s7_Debugging
+	    fprintf(stderr, "  %s[%d]: ok %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)]);
+#endif
 	    return(sc->nil);
 	  }}}
   return(fxify_step_exprs(sc, code));
@@ -85896,7 +85949,9 @@ static s7_pointer check_do(s7_scheme *sc)
 	    if (stepper0) fx_tree(sc, body, stepper0, stepper1, stepper2, stepper3);
 	    if ((var1) && (!outer_shadowed) && (!stepper3)) fx_tree_outer(sc, body, var1, var2, var3, more_vars);
 	  }}}
-  if (Do_Print) fprintf(stderr, "%s[%d]: optimizable %s %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)], op_names[optimize_op(sc->code)]);
+#if Do_Print && s7_Debugging
+  fprintf(stderr, "%s[%d]: optimizable %s %s %s\n", __func__, __LINE__, display(form), op_names[optimize_op(form)], op_names[optimize_op(sc->code)]);
+#endif
   return(sc->nil);
 }
 
@@ -91385,7 +91440,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	  {
 	    result = cdar(p);
 	    if (!has_tc(result))
-	      goto Tc_Let_Cond_Done;
+	      goto Tc_Let_Cond_Done_1;
 	    for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
 	      slot_simply_set_pending_value(slot, fx_call(sc, arg));
 	    for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
@@ -91400,6 +91455,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	      }
 	    break;
 	  }}
+ Tc_Let_Cond_Done_1:
   let_clear_has_pending_value(sc, outer_let);
 
  Tc_Let_Cond_Done:
@@ -91485,13 +91541,14 @@ static bool op_tc_cond_n(s7_scheme *sc, s7_pointer code)
 	{
 	  result = cdar(p);
 	  if (!has_tc(result))
-	    goto Tc_Cond_N_Done;
+	    goto Tc_Cond_N_Done_1;
 	  for (s7_pointer slot = slots, arg = cdar(result); is_pair(arg); slot = next_slot(slot), arg = cdr(arg))
 	    slot_simply_set_pending_value(slot, fx_call(sc, arg));
 	  for (s7_pointer slot = slots; is_not_slot_end(slot); slot = next_slot(slot)) /* using two swapping lets instead is slightly slower */
 	    slot_set_value(slot, slot_pending_value(slot));
 	  break;
 	}
+ Tc_Cond_N_Done_1:
   let_clear_has_pending_value(sc, let);
 
  Tc_Cond_N_Done:
@@ -95720,9 +95777,10 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 {
-  if (Show_Eval_Ops)
+#if Show_Eval_Ops && s7_Debugging
     safe_print(fprintf(stderr, "  eval[%d]: %s%s%s %s %s\n",
 		       __LINE__, Bold_Text, op_names[first_op], Unbold_Text, display_truncated(sc->code), display_truncated(sc->args)));
+#endif
   sc->cur_op = first_op;
   goto Top_No_Pop;
 
@@ -95743,9 +95801,10 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
     Top_No_Pop:
-      if (Show_Eval_Ops) safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
-					    Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
-
+#if Show_Eval_Ops && s7_Debugging
+      safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
+			 Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
+#endif
       /* it is only slightly faster to use labels as values (computed gotos) here. In my timing tests (June-2018), the best case speedup was in titer.scm
        *    callgrind numbers 4808 to 4669; another good case was tread.scm: 2410 to 2386.  Most timings were a draw.  computed-gotos-s7.c has the code,
        *    macroized so it will work if such gotos aren't available.  I think I'll stick with a switch statement.
@@ -97338,7 +97397,9 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_GC_PROTECT: case OP_BARRIER: case OP_NO_VALUES:
 	case OP_CATCH_ALL: case OP_CATCH: case OP_CATCH_1: case OP_CATCH_2:
-	  if (Show_Eval_Ops) fprintf(stderr, "  flush %s\n", op_names[sc->cur_op]);
+#if Show_Eval_Ops && s7_Debugging
+	  fprintf(stderr, "  flush %s\n", op_names[sc->cur_op]);
+#endif
 	  continue;
 
 	case OP_GET_OUTPUT_STRING:      op_get_output_string(sc); /* from call-with-output-string|with-output-to-string; return the port string directly *//* fall through */
@@ -98566,12 +98627,16 @@ static s7_pointer sl_stack_entries_to_list(s7_scheme *sc, s7_pointer stack, s7_i
   for (s7_int i = top - 1; i >= 3; i -= 4)
     {
       const s7_pointer func = stack_code(stack, i), args = stack_args(stack, i), let = stack_let(stack, i);
-      const opcode_t op = stack_op(stack, i);
       s7_pointer entry = sc->nil;
       if (s7_is_valid(sc, let)) entry = cons(sc, let, entry);
       if (s7_is_valid(sc, args)) entry = cons_unchecked(sc, args, entry);
       if (s7_is_valid(sc, func)) entry = cons_unchecked(sc, func, entry);
-      if ((op >= 0) && (op < Num_Ops)) entry = cons_unchecked(sc, make_symbol_with_strlen(sc, op_names[op]), entry);
+#if s7_Debugging
+      {
+	const opcode_t op = stack_op(stack, i);
+	if ((op >= 0) && (op < Num_Ops)) entry = cons_unchecked(sc, make_symbol_with_strlen(sc, op_names[op]), entry);
+      }
+#endif
       lst = cons_unchecked(sc, entry, lst);
       sc->y = lst;
     }
@@ -101422,11 +101487,11 @@ static void init_rootlet(s7_scheme *sc)
   sc->open_output_string_symbol =    defun("open-output-string", open_output_string,	0, 0, false);
   sc->get_output_string_symbol =     defun("get-output-string",  get_output_string,	1, 1, false);
   sc->get_output_string_uncopied =   s7_make_safe_function(sc, "get-output-string", g_get_output_string_uncopied, 1, 1, false, NULL);
-  sc->open_input_function_symbol =   defun("open-input-function",open_input_function,	1, 0, false);
-  sc->open_output_function_symbol =  defun("open-output-function",open_output_function,	1, 0, false);
+  sc->open_input_function_symbol =   defun("open-input-function", open_input_function,	1, 0, false);
+  sc->open_output_function_symbol =  defun("open-output-function", open_output_function,1, 0, false);
 
-  sc->closed_input_function = s7_make_safe_function(sc, "#<closed-input-function>", g_closed_input_function_port, 2, 0, false, "input-function error"),
-  sc->closed_output_function = s7_make_safe_function(sc, "#<closed-output-function>", g_closed_output_function_port, 1, 0, false, "output-function error"),
+  sc->closed_input_function = s7_make_safe_function(sc, "#<closed-input-function>", g_closed_input_function_port, 2, 0, false, "input-function error");
+  sc->closed_output_function = s7_make_safe_function(sc, "#<closed-output-function>", g_closed_output_function_port, 1, 0, false, "output-function error");
 
   sc->newline_symbol =               defun("newline",		newline,		0, 1, false);
   sc->write_symbol =                 defun("write",		write,			1, 1, false); set_is_translucent(sc->write_symbol);
