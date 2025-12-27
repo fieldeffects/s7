@@ -6172,7 +6172,8 @@ static s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer wrapped_slot = car(sc->slot_wrappers);
 #if s7_Debugging
-  if ((full_type(wrapped_slot) & (~T_Gc_Mark)) != (T_SLOT | T_Unheap))
+  if (((full_type(wrapped_slot) & (~T_Gc_Mark)) != (T_SLOT | T_Unheap)) &&
+      ((full_type(wrapped_slot) & (~T_Gc_Mark)) != (T_SLOT | T_Unheap | T_Immutable)))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_slot));
   sc->slot_wrapper_allocs++;
 #endif
@@ -87821,8 +87822,14 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 		{
 		  const s7_int end = s7_integer_clamped_if_gmp(sc, end_val);
 		  const s7_pointer body = cddr(code);
-		  for (s7_pointer stepper = slot_value(sc->args); integer(stepper) < end; integer(stepper)++)
-		    fx_call(sc, body);
+		  /* optimize_op(car(body)) == hp_safe_c_s, opt2(car(body))=g_abs, opt2(body)==fx_c_o, sym is object with 'abs method */
+		  if ((optimize_op(car(body)) == HOP_SAFE_C_S) && (fn_proc(car(body)) == g_abs))
+		    {
+		      s7_pointer symval = lookup(sc, cadar(body));
+		      for (s7_pointer stepper = slot_value(sc->args); integer(stepper) < end; integer(stepper)++) abs_p_p(sc, symval); /* kinda stupid... */
+		    }
+		  else
+		    for (s7_pointer stepper = slot_value(sc->args); integer(stepper) < end; integer(stepper)++) fx_call(sc, body);
 		  sc->value = sc->T;
 		  sc->code = cdadr(code);
 		  return(Goto_Safe_Do_End_Clauses);
@@ -101398,7 +101405,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->symbol_to_value_symbol =       defun("symbol->value",	symbol_to_value,	1, 1, false);
   sc->symbol_to_dynamic_value_symbol = defun("symbol->dynamic-value", symbol_to_dynamic_value, 1, 0, false);
   sc->symbol_initial_value_symbol =  defun("symbol-initial-value", symbol_initial_value, 1, 0, false);
-  sc->immutable_symbol =             semisafe_defun("immutable!",immutable,		1, 1, false); set_func_is_definer(sc->immutable_symbol);
+  sc->immutable_symbol =             defun("immutable!",        immutable,              1, 1, false); set_func_is_definer(sc->immutable_symbol); /* was semisafe 26-Dec-25 -- why? */
   sc->is_immutable_symbol =          defun("immutable?",	is_immutable,		1, 1, false); /* added optional let arg 13-Oct-23 */
   sc->is_constant_symbol =           defun("constant?",	        is_constant,		1, 0, false);
   sc->string_to_keyword_symbol =     defun("string->keyword",	string_to_keyword,      1, 0, false); /* keyword->string is symbol->string */
@@ -102973,7 +102980,7 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4448
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5246
+ * tstar              7121   5565   5237   5246  5172
  * tnum               6013   5396   5402   5336
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
