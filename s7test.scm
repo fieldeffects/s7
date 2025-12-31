@@ -40225,6 +40225,7 @@ in s7:
 (test ((lambda (x) (cyclic-sequences  (x 1)  )) list-values) ())
 (test (let ((x list-values)) (cyclic-sequences (x 1))) ())
 (test (let () (define (f) ((lambda (a) (sort! a >)) (list-values ((let () quasiquote) (2 1))))) (f)) '((2 1)))
+(test (list-values (apply-values (list-values (apply-values ())))) ())
 
 (let () (define (func) (list (list-ref (list-values (lambda (a) (values a (+ a 1)))) 0 1))) (test (func) 'error)) ; '(1 2)))
 (let () (define (func) (list (list-ref (list (lambda (a) (values a (+ a 1)))) 0 1))) (test (func) 'error)) ; '(1 2)))

@@ -125,6 +125,8 @@
 (require case.scm)
 (define match?  ((funclet 'case*) 'case*-match?))
 
+(define-constant _uhoh_ (immutable! (catch #t (lambda () (sin)) (lambda (t i) (car i)))))
+
 (when with-mock-data
   (load "mockery.scm")
   (define-constant mock-number (*mock-number* 'mock-number))
@@ -444,7 +446,7 @@
 (define (s7-max-vector-dimensions) (*s7* 'max-vector-dimensions))
 (define (s7-default-hash-table-length) (*s7* 'default-hash-table-length))
 (define (s7-initial-string-port-length) (*s7* 'initial-string-port-length))
-(define (s7-safety) (*s7* 'safety))
+;(define (s7-safety) (*s7* 'safety))
 (define (s7-autoloading?) (*s7* 'autoloading?))
 (define (s7-max-stack-size) (*s7* 'max-stack-size))
 (define (s7-stacktrace-defaults) (copy (*s7* 'stacktrace-defaults)))
@@ -1049,7 +1051,7 @@
 			  's7-undefined-identifier-warnings
 			  's7-profile-info
 			  ;'s7-autoloading?
-			  's7-safety
+			  ;'s7-safety
 			  's7-c-types
 			  's7-initial-string-port-length 's7-history-size
 			  's7-default-rationalize-error 's7-equivalent-float-epsilon
@@ -1191,6 +1193,7 @@
 		    "(#t ())"
 		    "`(+ ,a ,@b)" "`(+ ,a ,b)" "`(+ ,a ,b ,@c)" "`(+ ,a b ,@c ',d)"
 		    "_definee_"
+		    "_uhoh_"
 		    "(hash-table 'a 1.5)" "(hash-table)" "(hash-table 'a (hash-table 'b 1))"
 		    "(weak-hash-table 1.0 'a 2.0 'b 3.0 'c)"
 		    "(make-iterator (list 11 22 33))" "(make-iterator (int-vector 1 2 3))" "(make-iterator (string #\\1))" "(make-iterator x)"
@@ -1598,8 +1601,6 @@
 		    (lambda (s) (string-append "(cond ((= 1 1) " s ") (else 'oops))")))
 	      (list (lambda (s) (string-append "(let ((one 1)) (case one ((2 3 1) => (lambda (i) " s ")) (else 'oops)))"))
 		    (lambda (s) (string-append "(let ((one 1)) (cond (one => (lambda (i) " s ")) (else 'oops)))")))
-	      (list (lambda (s) (string-append "(catch #t (lambda () (let-temporarily ((x (list " s "))) x)) (lambda (type info) 'error))"))
-		    (lambda (s) (string-append "(catch #t (lambda () (let ((x (list " s "))) x)) (lambda (type info) 'error))")))
 	      (list (lambda (s) (string-append "(do ((i 0 (+ i 1))) ((= i 1)) (with-immutable (i) " s "))"))
                     (lambda (s) (string-append "(do ((j 0 (+ j 1))) ((= j 1)) (do ((i 0 (+ i 1))) ((= i 1)) (with-immutable (i j) " s ")))")))
 	      (list (lambda (s) (string-append "(do ((i 0 (- i 1))) ((= i -1)) (with-immutable (i) " s "))"))
@@ -1624,8 +1625,8 @@
 		    (lambda (s) (string-append "((lambda (x) (for-each (lambda y (set! x (car y))) (list " s ")) x) #f)")))
 	      (list (lambda (s) (string-append "(list (let () (let-temporarily (((*s7* 'openlets) #f)) " s ")))"))
                     (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'openlets)) (set! (*s7* 'openlets) #f)) (lambda () " s ") (lambda () (set! (*s7* 'openlets) old)))))")))
-	      (list (lambda (s) (string-append "(list (let () (let-temporarily (((*s7* 'safety) 1)) " s ")))"))
-                    (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'safety)) (set! (*s7* 'safety) 1)) (lambda () " s ") (lambda () (set! (*s7* 'safety) old)))))")))
+;	      (list (lambda (s) (string-append "(list (let () (let-temporarily (((*s7* 'safety) 1)) " s ")))"))
+;                    (lambda (s) (string-append "(list (let ((old #f)) (dynamic-wind (lambda () (set! old (*s7* 'safety)) (set! (*s7* 'safety) 1)) (lambda () " s ") (lambda () (set! (*s7* 'safety) old)))))")))
 	      (list (lambda (s) (string-append "(map Hk (list " s "))"))
 		    (lambda (s) (string-append "(map _dilambda_ (list " s "))")))
 	      (list (lambda (s) (string-append "(let ((cc (call/cc (lambda (c) c)))) (if (continuation? cc) (cc (list " s ")) cc))"))

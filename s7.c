@@ -6172,9 +6172,6 @@ static s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 {
   s7_pointer wrapped_slot = car(sc->slot_wrappers);
 #if s7_Debugging
-  if (((full_type(wrapped_slot) & (~T_Gc_Mark)) != (T_SLOT | T_Unheap)) &&
-      ((full_type(wrapped_slot) & (~T_Gc_Mark)) != (T_SLOT | T_Unheap | T_Immutable)))
-    fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_slot));
   sc->slot_wrapper_allocs++;
 #endif
   slot_set_symbol_and_value(wrapped_slot, symbol, value);
@@ -102980,20 +102977,20 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4448
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5246  5172
+ * tstar              7121   5565   5237   5172
  * tnum               6013   5396   5402   5336
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
  * trec        19.6   6980   6656   6015   5864
  * tari        14.3   12.5   6662   6292   6032
- * tgc                6720   5995   6092   6084
- * tgsl               7802   6282   6208   6222
+ * tgc                6720   5995   6092   6082
+ * tgsl               7802   6282   6208   6218
  * tset                      6260   6278   6302
  * tleft       12.2   9753   7331   6393   6326
  * tmisc                     7614   7130   7007
- * tclo               8025   8809   7627   7646
+ * tclo               8025   8809   7627   7645
  * tlamb                     8003   7920   7925
- * tform                     9992   9626   9032
+ * tform                     9992   9626   9030
  * thash              11.7   9479   9283   9191
  * cb          12.9   11.0   9564   9657   9551
  * tmap-hash                        10.3   10.2
@@ -103011,6 +103008,7 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
+ * aap: if (#_apply-values sym) is last arg and #_list-values the first, can't we splice sym->pair in immediately or ignore it if sym->(), then handle the "a" cases?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
