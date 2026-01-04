@@ -3425,16 +3425,7 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define slot_symbol(p)                 T_Sym((T_Slt(p))->object.slt.sym)
 #define slot_set_symbol(p, Sym)        (T_Slt(p))->object.slt.sym = T_Sym(Sym)
 #define slot_value(p)                  T_Nmv((T_Slt(p))->object.slt.val)
-#if s7_Debugging
-/* how to see an unheaped and un-GC-checked slot with a heap value?  Can't do it here because unheap=most rootlet slots */
-#define slot_set_value(slot, value) \
-  do { \
-       if (is_immutable_slot(slot)) fprintf(stderr, "%s[%d]: setting immutable slot %s\n", __func__, __LINE__, symbol_name(slot_symbol(slot))); \
-       (T_Slt(slot))->object.slt.val = T_Nmv(value); \
-     } while (0)
-#else
 #define slot_set_value(p, Val)         (T_Slt(p))->object.slt.val = T_Nmv(Val)
-#endif
 #define slot_set_symbol_and_value(Slot, Symbol, Value) do {slot_set_symbol(Slot, Symbol); slot_set_value(Slot, Value);} while (0)
 #define slot_set_value_with_hook(Slot, Value) \
   do {if (hook_has_functions(sc->rootlet_redefinition_hook)) slot_set_value_with_hook_1(sc, T_Slt(Slot), T_Nmv(Value)); else slot_set_value(T_Slt(Slot), T_Nmv(Value));} while (0)
@@ -4598,7 +4589,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_SAFE_C_3P_1, OP_SAFE_C_3P_2, OP_SAFE_C_3P_3, OP_SAFE_C_3P_1_MV, OP_SAFE_C_3P_2_MV, OP_SAFE_C_3P_3_MV,
       OP_SAFE_C_SP_1, OP_SAFE_CONS_SP_1, OP_SAFE_ADD_SP_1, OP_SAFE_MULTIPLY_SP_1, OP_SAFE_C_PS_1, OP_SAFE_C_PC_1,
       OP_EVAL_MACRO_MV, OP_MACROEXPAND_1, OP_APPLY_LAMBDA,
-      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SPS_1, OP_SAFE_C_AAP_1,
+      OP_ANY_C_NP_1, OP_ANY_C_NP_MV, OP_SAFE_C_SPS_1, OP_SAFE_C_AAP_1, OP_SAFE_C_AAP_2,
       OP_C_P_1, OP_C_AP_1, OP_ANY_C_NP_2, OP_SAFE_C_PA_1,
       OP_SET_WITH_LET_1, OP_SET_WITH_LET_2,
 
@@ -4810,7 +4801,7 @@ static const char *op_names[Num_Ops] =
       "safe_c_3p_1", "safe_c_3p_2", "safe_c_3p_3", "safe_c_3p_1_mv", "safe_c_3p_2_mv", "safe_c_3p_3_mv",
       "safe_c_sp_1", "safe_cons_sp_1", "safe_add_sp_1", "safe_multiply_sp_1", "safe_c_ps_1", "safe_c_pc_1",
       "eval_macro_mv", "macroexpand_1", "apply_lambda",
-      "any_c_np_1", "any_c_np_mv", "safe_c_sps_1", "safe_c_aap_1",
+      "any_c_np_1", "any_c_np_mv", "safe_c_sps_1", "safe_c_aap_1", "safe_c_aap_2",
       "c_p_1", "c_ap_1", "any_c_np_2", "safe_c_pa_1",
       "set_with_let_1", "set_with_let_2",
 
@@ -72786,7 +72777,6 @@ static s7_pointer splice_safe_c_sp_mv(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer splice_safe_c_aap_mv(s7_scheme *sc, s7_pointer args)
 {
-  /* fprintf(stderr, "%d: %s\n", __LINE__, display(args)); */
   set_car(sc->elist_7, copy_proper_list(sc, args));
   /* clear_multiple_value(args); */
   pop_stack_no_op(sc);
@@ -76054,8 +76044,8 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      choose_c_function(sc, expr, func, 3);
 	      return(Opt_Bad);
 	    }
-	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) &&
-	      ((!is_symbol(car(arg3))) ||
+	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) && (!is_pair(car(arg3))) &&
+	      ((!is_symbol(car(arg3))) || /* c_function via #_*? */
 	       ((!is_definer(car(arg3))) &&
 		(car(arg3) != sc->quote_symbol)))) /* if quote -- not "P" in eval terms but "C" */
 	    {
@@ -76064,6 +76054,8 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      fx_annotate_arg(sc, arg1p, let_or_list);
 	      fx_annotate_arg(sc, cddr(expr), let_or_list);
 	      choose_c_function(sc, expr, func, 3);
+	      if ((func == initial_value(sc->list_values_symbol)) && (car(arg3) == initial_value(sc->apply_values_symbol)) && (is_symbol(cadr(arg3))))
+		set_unsafe_optimize_op(expr, OP_SAFE_C_AAP_2);
 	      return(Opt_Bad);
 	    }
 	  /* apa and paa: few or no hits outside s7test, tload(paa), make-index, tgen(apa), snd-test; overall apa 3026, paa 895, none amount to much in callgrind */
@@ -92807,6 +92799,19 @@ static void op_safe_c_aap_1(s7_scheme *sc)
   sc->value = fn_proc(sc->code)(sc, sc->t3_1);
 }
 
+static void op_safe_c_aap_2(s7_scheme *sc)
+{
+  s7_pointer mv;
+  sc->args = fx_call(sc, cdr(sc->code));
+  sc->z = fx_call(sc, cddr(sc->code));
+  mv = lookup_checked(sc, cadr(opt3_pair(sc->code)));
+  if (!s7_is_proper_list(sc, mv))
+    sole_arg_wrong_type_error_nr(sc, sc->apply_values_symbol, mv, a_proper_list_string);
+  sc->args = cons_unchecked(sc, sc->args, cons(sc, sc->z, mv));
+  sc->code = initial_value(sc->list_values_symbol);
+  sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
+}
+
 static void op_safe_c_sps(s7_scheme *sc)
 {
   /* check_stack_size(sc); */
@@ -95859,6 +95864,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_C_AAP:    if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_AAP:   op_safe_c_aap(sc); goto Eval;
 	case OP_SAFE_C_AAP_1:  op_safe_c_aap_1(sc); continue;
+	case OP_SAFE_C_AAP_2:  op_safe_c_aap_2(sc); continue;
 
 	case OP_SAFE_C_SPS:    if (!c_function_is_ok(sc, sc->code)) break;
 	case HOP_SAFE_C_SPS:   op_safe_c_sps(sc); goto Eval;
@@ -102557,7 +102563,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 919) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 920) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -102943,16 +102949,16 @@ int main(int argc, char **argv)
 #endif
 #endif
 
-/* ----------------------------------------------
- *             19.0   21.0   23.0   25.0   26.0
- * ----------------------------------------------
+/* ------------------------------------------------------
+ *             19.0   21.0   23.0   25.0   26.0   26.1
+ * ------------------------------------------------------
  * tpeak        148    114    105    109    109
  * tref        1081    687    459    412    405
  * tlimit      3936   5371   5371    783    778
  * index              1016    967    988    992
  * tmock              1145   1042   1031   1032
  * tvect       3408   2464   1669   1457   1483
- * thook       7651   ----   2030   1731   1696
+ * thook       7651   ----   2030   1731   1696   1714 [eval]
  * tauto                     2048   1760   1792
  * texit                     3094   3093   1830
  * lt          2222   2172   2185   1892   1895
@@ -102961,16 +102967,16 @@ int main(int argc, char **argv)
  * tread              2421   2408   2241   2255
  * tcopy              5546   2375   2352   2330
  * trclo       8248   2782   2634   2499   2430
- * fbench      2933   2583   2430   2536   2532
+ * fbench      2933   2583   2430   2536   2532   2524
  * tmat               3042   2578   2522   2626
  * tload                     2404   2506   2699
  * tsort       3683   3104   2804   2858   2850
  * titer       4550   3349   2985   2917   2929
- * tio                3752   3620   3127   3141
+ * tio                3752   3620   3127   3141   3134
  * tbit        3836   3305   3261   3181   3184
  * tobj               3970   3577   3434   3459
- * teq                4045   3486   3556   3552
- * tmac               4373   4193   4024   3825
+ * teq                4045   3486   3556   3552   3564
+ * tmac               4373   4193   4024   3825   3723 [aap_2]
  * tcomplex           3869   3844   4215   4194
  * tcase              4793   4430   4376   4385
  * tmap               8774   4541   4380   4375
@@ -102978,7 +102984,7 @@ int main(int argc, char **argv)
  * tfft               7729   4476   4538   4550
  * tshoot             5447   5055   4833   4768
  * tstar              7121   5565   5237   5172
- * tnum               6013   5396   5402   5336
+ * tnum               6013   5396   5402   5336   5330
  * concordance 10.0   6095   5165   5345   5433
  * tlist       9219   7546   6240   5770   5770
  * trec        19.6   6980   6656   6015   5864
@@ -103001,14 +103007,13 @@ int main(int argc, char **argv)
  * calls              37.5   37.5   37.1   38.2
  * sg                        55.8   55.3   56.2
  * tbig              175.8  148.1  145.5  145.2
- * ----------------------------------------------
+ * ------------------------------------------------------
  *
  * pcg random algorithm [64]
  * immutable! + circular list + readable:
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
- * aap: if (#_apply-values sym) is last arg and #_list-values the first, can't we splice sym->pair in immediately or ignore it if sym->(), then handle the "a" cases?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
