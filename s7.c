@@ -1187,7 +1187,9 @@ typedef struct {
 
 typedef enum {No_Jump, Call_With_Exit_Jump, Throw_Jump, Catch_Jump, Error_Jump, Error_Quit_Jump} jump_loc_t;
 typedef enum {No_Set_Jump, Read_Set_Jump, Load_Set_Jump, Dynamic_Wind_Set_Jump, s7_Call_Set_Jump, Eval_Set_Jump} setjmp_loc_t;
-static const char *jump_string[6] = {"No_Jump", "Call_With_Exit_Jump", "Throw_Jump", "Catch_Jump", "Error_Jump", "Error_Quit_Jump"};
+#if SHOW_EVAL_OPS
+  static const char *jump_string[6] = {"No_Jump", "Call_With_Exit_Jump", "Throw_Jump", "Catch_Jump", "Error_Jump", "Error_Quit_Jump"};
+#endif
 
 
 /* -------------------------------- s7_scheme struct -------------------------------- */
@@ -54527,8 +54529,9 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
     Track(sc);
     store_jump_info(sc);
     set_jump_info(sc, s7_Call_Set_Jump);
-
-    if (Show_Eval_Ops) fprintf(stderr, "jump_loc: %s\n", jump_string[(int)jump_loc]);
+#if Show_Eval_Ops
+    fprintf(stderr, "jump_loc: %s\n", jump_string[(int)jump_loc]);
+#endif
     if (jump_loc == No_Jump)
       {
 	catch_cstack(new_catch) = &new_goto_start;
@@ -54539,7 +54542,9 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
       }
     else
       {
-	if (Show_Eval_Ops) fprintf(stderr, "  jump back with %s (%d)\n", jump_string[(int)jump_loc], (sc->stack_end == sc->stack_start));
+#if Show_Eval_Ops
+	fprintf(stderr, "  jump back with %s (%d)\n", jump_string[(int)jump_loc], (sc->stack_end == sc->stack_start));
+#endif
 	if (jump_loc != Error_Jump)
 	  eval(sc, sc->cur_op);
 	if ((jump_loc == Catch_Jump) &&    /* we're returning from an error in catch */
@@ -75142,6 +75147,7 @@ static opt_t set_any_c_np(s7_scheme *sc, s7_pointer func, s7_pointer expr, s7_po
   /* would safe_c_pp work for cl? or should unknown_* deal with op_cl_*? why aren't unknown* used in op_safe_c and op_c?
    *   or use op_stack? error clears this? op-any-c-fp: op_any_c_2p|3p|fp? -- mimic clo_3p|4p?
    */
+  /* fprintf(stderr, "%s %s\n", display(func), display(expr)); */
   for (s7_pointer p = cdr(expr); is_pair(p); p = cdr(p))
     set_fx(p, fx_choose(sc, p, let_or_list, (is_list(let_or_list)) ? pair_symbol_is_safe : let_symbol_is_safe));
   set_opt3_arglen(cdr(expr), num_args); /* for op_unknown_np */
@@ -98115,7 +98121,7 @@ static s7_int starlet_length(void) {return(sl_Num_Fields - 1);}
 
 static s7_pointer g_starlet_set_fallback(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer sym = cadr(args);
+  const s7_pointer sym = cadr(args);
   if (!is_symbol(sym))
     sole_arg_wrong_type_error_nr(sc, sc->let_set_symbol, sym, sc->type_names[T_SYMBOL]);
   if (starlet_symbol_id(sym) == sl_No_Field)
@@ -98889,7 +98895,7 @@ static s7_pointer sl_set_history_size(s7_scheme *sc, s7_pointer sym, s7_pointer 
 #if With_Gmp
 static s7_pointer set_bignum_precision(s7_scheme *sc, int32_t precision)
 {
-  mp_prec_t bits = (mp_prec_t)precision;
+  const mp_prec_t bits = (mp_prec_t)precision;
   s7_pointer bpi;
   if (precision <= 1)                   /* (set! (*s7* 'bignum-precision) 1) causes mpfr to segfault! (also 0 and -1) */
     sole_arg_out_of_range_error_nr(sc, wrap_string(sc, "set! (*s7* 'bignum-precision)", 29), wrap_integer(sc, precision), wrap_string(sc, "has to be greater than 1", 24));
@@ -99037,7 +99043,7 @@ static s7_pointer sl_set_number_separator(s7_scheme *sc, s7_pointer sym, s7_poin
 
 static s7_pointer sl_set_bignum_precision(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 {
-  s7_int prec = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
+  const s7_int prec = s7_integer_clamped_if_gmp(sc, sl_integer_gt_0(sc, sym, val));
   if (prec > (1LL << 32)) /* sc->bignum_precision is uint32_t */
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_2(sc, wrap_string(sc, "(set! (*s7* 'bignum-precision) ~S): new value must be less than (ash 1 32) == 4294967296", 88), val));
@@ -99686,7 +99692,7 @@ static void change_scheme_version(s7_scheme *sc, s7_pointer val) /* val is (*s7*
 {
   if (val == sc->r7rs_symbol)
     {
-      s7_pointer args = sc->args;
+      const s7_pointer args = sc->args;
       gc_protect_via_stack(sc, args);
       r7rs_init(sc);
       s7_load_c_string_with_environment(sc, r7rs_scm, strlen(r7rs_scm), sc->curlet);
@@ -100888,7 +100894,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->integer_wrappers = semipermanent_list(sc, Num_Integer_Wrappers);
   for (cp = sc->integer_wrappers, qp = sc->integer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_INTEGER | T_Unheap);
 #if s7_Debugging
       p->carrier_line = __LINE__;
@@ -100901,7 +100907,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->real_wrappers = semipermanent_list(sc, Num_Real_Wrappers);
   for (cp = sc->real_wrappers, qp = sc->real_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_REAL | T_Unheap);
 #if s7_Debugging
       p->carrier_line = __LINE__;
@@ -100914,7 +100920,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->complex_wrappers = semipermanent_list(sc, Num_Complex_Wrappers);
   for (cp = sc->complex_wrappers, qp = sc->complex_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_COMPLEX | T_Unheap);
 #if s7_Debugging
       p->carrier_line = __LINE__;
@@ -100928,7 +100934,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->string_wrappers = semipermanent_list(sc, Num_String_Wrappers);
   for (cp = sc->string_wrappers, qp = sc->string_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_STRING | T_Safe_Procedure | T_Unheap | T_Immutable | T_Wrapper);
       string_block(p) = NULL;
       string_value(p) = NULL;
@@ -100941,7 +100947,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->c_pointer_wrappers = semipermanent_list(sc, Num_C_Pointer_Wrappers);
   for (cp = sc->c_pointer_wrappers, qp = sc->c_pointer_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_C_POINTER | T_Unheap);
       c_pointer(p) = NULL;
       c_pointer_type(p) = sc->F;
@@ -100955,7 +100961,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->let_wrappers = semipermanent_list(sc, Num_Let_Wrappers);
   for (cp = sc->let_wrappers, qp = sc->let_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_LET | T_Safe_Procedure | T_Unheap);
       let_set_slots(p, Slot_End);
       let_set_outlet(p, sc->rootlet);
@@ -100966,7 +100972,7 @@ static void init_wrappers(s7_scheme *sc)
   sc->slot_wrappers = semipermanent_list(sc, Num_Slot_Wrappers);
   for (cp = sc->slot_wrappers, qp = sc->slot_wrappers; is_pair(cp); qp = cp, cp = cdr(cp))
     {
-      s7_pointer p = alloc_pointer(sc);
+      const s7_pointer p = alloc_pointer(sc);
       set_full_type(p, T_SLOT | T_Unheap);
       set_car(cp, p);
     }
@@ -101996,7 +102002,7 @@ static void init_rootlet(s7_scheme *sc)
 
   /* -------- *#readers* -------- */
   {
-    s7_pointer sym = s7_define_variable_with_documentation(sc, "*#readers*", sc->nil, "list of current reader macros");
+    const s7_pointer sym = s7_define_variable_with_documentation(sc, "*#readers*", sc->nil, "list of current reader macros");
     sc->sharp_readers = global_slot(sym);
     sc->saved_sharp_readers = sc->nil;
     s7_set_setter(sc, sym, s7_make_safe_function(sc, "#<set-*#readers*>", g_sharp_readers_set, 2, 0, false, "*#readers* setter"));
@@ -102254,7 +102260,7 @@ s7_scheme *s7_init(void)
   sc->max_string_port_length = (1LL << 45);
   sc->output_file_port_length = Output_File_Port_Length;
   {
-    s7_int size = (Initial_Protected_Objects_Size > 0) ? Initial_Protected_Objects_Size : 2;
+    const s7_int size = (Initial_Protected_Objects_Size > 0) ? Initial_Protected_Objects_Size : 2;
     /* this has to precede s7_make_* allocations, need to protect against 0 here else segfault in multivector->gc_protect_2 */
     sc->protected_setters_size = size;
     sc->protected_setters_loc = 0;
@@ -102837,8 +102843,8 @@ void s7_repl(s7_scheme *sc)
   const s7_pointer val = s7_load_with_environment(sc, "libc_s7.so", let);
   if (val)
     {
-      s7_pointer libs = global_slot(sc->libraries_symbol);
-      s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
+      const s7_pointer libs = global_slot(sc->libraries_symbol);
+      const s7_uint hash = raw_string_hash((const uint8_t *)"*libc*", 6);  /* hack around an idiotic gcc 10.2.1 warning */
       s7_define(sc, sc->rootlet, new_symbol(sc, "*libc*", 6, hash, hash % Symbol_Table_Size), let);
       slot_set_value(libs, cons(sc, cons(sc, s7_make_semipermanent_string(sc, "libc.scm"), let), slot_value(libs)));
     }
@@ -103014,6 +103020,7 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
+ * if values + constants, expand in place: op_safe_c_mv?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
