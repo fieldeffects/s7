@@ -8237,20 +8237,29 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
       }}
   sc->free_heap = (s7_cell **)Realloc(sc->free_heap, sc->heap_size * sizeof(s7_cell *));
   sc->free_heap_trigger = (s7_cell **)(sc->free_heap + Gc_Trigger_Size);
+#if 0
   sc->free_heap_top = sc->free_heap + old_free; /* incremented below, added old_free 21-Aug-12?!? */
-
+#endif
   {
     s7_cell *cells = (s7_cell *)Calloc(sc->heap_size - old_size, sizeof(s7_cell)); /* Malloc + clear_type below is much slower?! */
     add_saved_pointer(sc, (void *)cells);
     {
       s7_pointer p = cells;
+#if 0
       for (s7_int k = old_size; k < sc->heap_size;)
 	{
 	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
 	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
 	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
 	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
-	}}
+	}
+#else
+      /* slightly faster? (memcpy timing is confusing) */
+      for (s7_int k = old_size; k < sc->heap_size;) Loop_8(sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++);
+      memcpy((s7_pointer *)(sc->free_heap + old_free), (s7_pointer *)(sc->heap + old_size), sizeof(s7_pointer) * (sc->heap_size - old_size));
+      sc->free_heap_top = sc->free_heap + old_free + (sc->heap_size - old_size);
+#endif
+    }
     {
       heap_block_t *hp = (heap_block_t *)Malloc(sizeof(heap_block_t));
       hp->start = (intptr_t)cells;
@@ -58733,7 +58742,7 @@ static s7_pointer fx_c_opsq_optuq_direct(s7_scheme *sc, s7_pointer arg)
             ((s7_p_pp_t)opt3_direct(argp))(sc, t_lookup(sc, opt2_sym(cdr(argp)), arg), u_lookup(sc, opt1_sym(argp), arg))));
 }
 
-static s7_pointer fx_num_eq_car_v_add_tu(s7_scheme *sc, s7_pointer arg)
+static s7_pointer fx_num_eq_car_v_add_tu(s7_scheme *sc, s7_pointer arg) /* b, also subtract */
 {
   s7_pointer num1 = car_p_p(sc, v_lookup(sc, cadadr(arg), arg));
   s7_pointer num2 = t_lookup(sc, opt2_sym(cddr(arg)), arg);
@@ -102958,61 +102967,61 @@ int main(int argc, char **argv)
 /* ------------------------------------------------------
  *             19.0   21.0   23.0   25.0   26.0   26.1
  * ------------------------------------------------------
- * tpeak        148    114    105    109    109
- * tref        1081    687    459    412    405
- * tlimit      3936   5371   5371    783    778
- * index              1016    967    988    992
- * tmock              1145   1042   1031   1032
- * tvect       3408   2464   1669   1457   1483
- * thook       7651   ----   2030   1731   1696   1714 [eval]
- * tauto                     2048   1760   1792
- * texit                     3094   3093   1830
- * lt          2222   2172   2185   1892   1895
- * s7test             1831   1829   1849   1914
- * dup                3788   2239   2012   1994
- * tread              2421   2408   2241   2255
- * tcopy              5546   2375   2352   2330
- * trclo       8248   2782   2634   2499   2430
- * fbench      2933   2583   2430   2536   2532   2524
- * tmat               3042   2578   2522   2626
- * tload                     2404   2506   2699
- * tsort       3683   3104   2804   2858   2850
- * titer       4550   3349   2985   2917   2929
- * tio                3752   3620   3127   3141   3134
- * tbit        3836   3305   3261   3181   3184
- * tobj               3970   3577   3434   3459
+ * tpeak        148    114    105    109    109    109
+ * tref        1081    687    459    412    405    405
+ * tlimit      3936   5371   5371    783    778    778
+ * index              1016    967    988    992    991
+ * tmock              1145   1042   1031   1032   1031
+ * tvect       3408   2464   1669   1457   1483   1483
+ * thook       7651   ----   2030   1731   1696   1709
+ * tauto                     2048   1760   1792   1789
+ * texit                     3094   3093   1830   1826
+ * lt          2222   2172   2185   1892   1895   1889
+ * s7test             1831   1829   1849   1914   1916
+ * dup                3788   2239   2012   1994   1994
+ * tread              2421   2408   2241   2255   2250
+ * tcopy              5546   2375   2352   2330   2326
+ * trclo       8248   2782   2634   2499   2430   2439
+ * fbench      2933   2583   2430   2536   2532   2525
+ * tmat               3042   2578   2522   2626   2629
+ * tload                     2404   2506   2699   2701
+ * tsort       3683   3104   2804   2858   2850   2850
+ * titer       4550   3349   2985   2917   2929   2929
+ * tio                3752   3620   3127   3141   3135
+ * tbit        3836   3305   3261   3181   3184   3184
+ * tobj               3970   3577   3434   3459   3459
  * teq                4045   3486   3556   3552   3564
- * tmac               4373   4193   4024   3825   3723 [aap_2]
- * tcomplex           3869   3844   4215   4194
- * tcase              4793   4430   4376   4385
- * tmap               8774   4541   4380   4375
- * tlet        11.0   6974   5980   4470   4448
- * tfft               7729   4476   4538   4550
- * tshoot             5447   5055   4833   4768
- * tstar              7121   5565   5237   5172
- * tnum               6013   5396   5402   5336   5330
- * concordance 10.0   6095   5165   5345   5433
- * tlist       9219   7546   6240   5770   5770
- * trec        19.6   6980   6656   6015   5864
- * tari        14.3   12.5   6662   6292   6032
- * tgc                6720   5995   6092   6082
- * tgsl               7802   6282   6208   6218
- * tset                      6260   6278   6302
- * tleft       12.2   9753   7331   6393   6326
- * tmisc                     7614   7130   7007
- * tclo               8025   8809   7627   7645
- * tlamb                     8003   7920   7925
- * tform                     9992   9626   9030
- * thash              11.7   9479   9283   9191
- * cb          12.9   11.0   9564   9657   9551
- * tmap-hash                        10.3   10.2
- * tgen               11.4   12.1   12.4   12.7
- * tall        15.9   15.6   15.6   15.1   15.1
- * timp               24.4   19.6   15.5   15.3
- * tmv                21.9   20.7   16.6   17.9
- * calls              37.5   37.5   37.1   38.2
- * sg                        55.8   55.3   56.2
- * tbig              175.8  148.1  145.5  145.2
+ * tmac               4373   4193   4024   3825   3723
+ * tcomplex           3869   3844   4215   4194   4184
+ * tcase              4793   4430   4376   4385   4382
+ * tmap               8774   4541   4380   4375   4372
+ * tlet        11.0   6974   5980   4470   4448   4433
+ * tfft               7729   4476   4538   4550   4547
+ * tshoot             5447   5055   4833   4768   4771
+ * tstar              7121   5565   5237   5172   5172
+ * tnum               6013   5396   5402   5336   5320
+ * concordance 10.0   6095   5165   5345   5433   5431
+ * tlist       9219   7546   6240   5770   5770   5770
+ * trec        19.6   6980   6656   6015   5864   5864
+ * tari        14.3   12.5   6662   6292   6032   6032
+ * tgc                6720   5995   6092   6082   6076
+ * tgsl               7802   6282   6208   6218   6216
+ * tset                      6260   6278   6302   6302
+ * tleft       12.2   9753   7331   6393   6326   6326
+ * tmisc                     7614   7130   7007   7000
+ * tclo               8025   8809   7627   7645   7637
+ * tlamb                     8003   7920   7925   7920
+ * tform                     9992   9626   9030   9030
+ * thash              11.7   9479   9283   9191   9183
+ * cb          12.9   11.0   9564   9657   9551   9556
+ * tmap-hash                        10.3   10.2   10.2
+ * tgen               11.4   12.1   12.4   12.7   12.7
+ * tall        15.9   15.6   15.6   15.1   15.1   15.1
+ * timp               24.4   19.6   15.5   15.3   15.3
+ * tmv                21.9   20.7   16.6   17.9   17.9
+ * calls              37.5   37.5   37.1   38.2   38.2
+ * sg                        55.8   55.3   56.2   56.3
+ * tbig              175.8  148.1  145.5  145.2  145.2
  * ------------------------------------------------------
  *
  * pcg random algorithm [64]
@@ -103020,7 +103029,7 @@ int main(int argc, char **argv)
  *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
- * if values + constants, expand in place: op_safe_c_mv?
+ * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
