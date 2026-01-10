@@ -229,7 +229,7 @@
 #ifndef WITH_EXTRA_EXPONENT_MARKERS
   #define WITH_EXTRA_EXPONENT_MARKERS 0
 #endif
-/* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S") */
+/* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S"). They are ignored. */
 #define With_Extra_Exponent_Markers WITH_EXTRA_EXPONENT_MARKERS
 
 #ifdef _MSC_VER
@@ -240,7 +240,7 @@
 
 #ifndef WITH_SYSTEM_EXTRAS
   #define WITH_SYSTEM_EXTRAS (!MS_Windows)
-  /* this adds several functions that access file info, directories, times, etc */
+  /* this adds several functions that access file info, directories, times, system, etc */
 #endif
 #define With_System_Extras WITH_SYSTEM_EXTRAS
 
@@ -1902,6 +1902,7 @@ static block_t *reallocate(s7_scheme *sc, block_t *old_blk, size_t bytes)
 /* -------------------------------------------------------------------------------- */
 typedef enum {p_Display, p_Write, p_Readable, p_Key, p_Code} use_write_t;
 
+/* these are constants */
 static s7_pointer too_many_arguments_string, not_enough_arguments_string, cant_bind_immutable_string,
   a_boolean_string, a_byte_vector_string, a_format_port_string, a_let_string, a_list_string, a_non_constant_symbol_string,
   a_non_negative_integer_string, a_normal_procedure_string, a_normal_real_string, a_number_string, a_procedure_string, a_procedure_or_a_macro_string,
@@ -9491,7 +9492,7 @@ static s7_pointer g_symbol_set_initial_value(s7_scheme *sc, s7_pointer args)
   if (!is_symbol(symbol))
     wrong_type_error_nr(sc, wrap_string(sc, "set! symbol-initial-value", 25), 1, symbol, sc->type_names[T_SYMBOL]);
   if (initial_value_is_defined(sc, symbol))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value '~S); it is immutable", 54), symbol));
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value ~$); it is immutable", 54), symbol));
   set_initial_value(symbol, value);
   if (in_heap(value)) add_semipermanent_object(sc, value);
   /* should this tie into unlet? */
@@ -76059,7 +76060,7 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      choose_c_function(sc, expr, func, 3);
 	      return(Opt_Bad);
 	    }
-	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) && (!is_pair(car(arg3))) &&
+	  if ((is_fxable(sc, arg1)) && (is_fxable(sc, arg2)) && (is_pair(arg3)) && /* (!is_pair(car(arg3))) && */
 	      ((!is_symbol(car(arg3))) || /* c_function via #_*? */
 	       ((!is_definer(car(arg3))) &&
 		(car(arg3) != sc->quote_symbol)))) /* if quote -- not "P" in eval terms but "C" */
@@ -76069,11 +76070,14 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	      fx_annotate_arg(sc, arg1p, let_or_list);
 	      fx_annotate_arg(sc, cddr(expr), let_or_list);
 	      choose_c_function(sc, expr, func, 3);
-	      if ((func == initial_value(sc->list_values_symbol)) && (car(arg3) == initial_value(sc->apply_values_symbol)) && (is_symbol(cadr(arg3))))
+	      if ((func == initial_value(sc->list_values_symbol)) && (is_pair(arg3)) && (is_pair(cdr(arg3))) &&
+		  (car(arg3) == initial_value(sc->apply_values_symbol)) && (is_symbol(cadr(arg3))))
+		/* (let () (define (func) (#_list-values 1 #_+ (#_apply-values))) (func)) */
 		set_unsafe_optimize_op(expr, OP_SAFE_C_AAP_2);
 	      return(Opt_Bad);
 	    }
 	  /* apa and paa: few or no hits outside s7test, tload(paa), make-index, tgen(apa), snd-test; overall apa 3026, paa 895, none amount to much in callgrind */
+	  /* fprintf(stderr, "%d: %s\n",__LINE__, display(expr)); */
 	  return(set_any_c_np(sc, func, expr, let_or_list, 3, hop + OP_SAFE_C_3P));
 	}
       /* func is not safe */
@@ -93219,7 +93223,7 @@ static void op_safe_c_pp_5(s7_scheme *sc)
 }
 
 static void op_safe_c_3p(s7_scheme *sc)
-{
+{ /* thook: (let-set! h 'result ((let-ref h 'x) (let-ref h 'y))), tmv: (+ 1 (values 2 3 4) -4) */
   check_stack_size(sc);
   push_stack_no_args_direct(sc, OP_SAFE_C_3P_1);
   sc->code = cadr(sc->code);
@@ -97618,7 +97622,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	}
 
       /* this code is reached from OP_CLEAR_OPTS and many others where the optimization has turned out to be incorrect, search for !c_function_is_ok -> break */
-      if ((s7_Debugging) && (tree_is_cyclic(sc, sc->code))) fprintf(stderr, "%s[%d]: cyclic %s\n", __func__, __LINE__, display(sc->code)); /* never hit? */
+      /* if ((s7_Debugging) && (tree_is_cyclic(sc, sc->code))) fprintf(stderr, "%s[%d]: cyclic %s\n", __func__, __LINE__, display(sc->code)); */ /* never hit? */
       clear_all_optimizations(sc, sc->code);
 
     Unopt:
@@ -102060,6 +102064,7 @@ s7_scheme *s7_init(void)
       init_leven();
       already_inited = true;
     }
+
 #if s7_Debugging
   init_never_unheaped();
 #endif
@@ -102973,11 +102978,11 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    991
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1709
+ * thook       7651   ----   2030   1731   1696   1709  1694
  * tauto                     2048   1760   1792   1789
  * texit                     3094   3093   1830   1826
  * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1916
+ * s7test             1831   1829   1849   1914   1916  1911
  * dup                3788   2239   2012   1994   1994
  * tread              2421   2408   2241   2255   2250
  * tcopy              5546   2375   2352   2330   2326

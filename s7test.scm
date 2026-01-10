@@ -40226,6 +40226,7 @@ in s7:
 (test (let ((x list-values)) (cyclic-sequences (x 1))) ())
 (test (let () (define (f) ((lambda (a) (sort! a >)) (list-values ((let () quasiquote) (2 1))))) (f)) '((2 1)))
 (test (list-values (apply-values (list-values (apply-values ())))) ())
+(test (let () (define (func) (#_list-values 1 #_+ (#_apply-values))) (func)) (list 1 #_+)) ; bug in optimize_func_three_args
 
 (let () (define (func) (list (list-ref (list-values (lambda (a) (values a (+ a 1)))) 0 1))) (test (func) 'error)) ; '(1 2)))
 (let () (define (func) (list (list-ref (list (lambda (a) (values a (+ a 1)))) 0 1))) (test (func) 'error)) ; '(1 2)))
