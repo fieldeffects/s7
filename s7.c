@@ -5029,7 +5029,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 	  /* bit 18 */
 	  ((full_typ & T_Location) != 0) ?       ((is_pair(obj)) ? " line-number" :
 						  ((is_input_port(obj)) ? " loader-port" :
-						   ((is_let(obj)) ? " with-let" :
+						   ((is_let(obj)) ? " with-let-let" :
 						    ((is_any_procedure(obj)) ? " simple-defaults" :
 						     ((is_slot(obj)) ? " has-setter" :
 						      " ?10?"))))) : "",
@@ -5443,9 +5443,8 @@ static s7_pointer check_ref_one(s7_pointer p, uint8_t expected_type, const char 
 
 static void check_let_set_slots(s7_scheme *sc, s7_pointer let, s7_pointer slot, const char *func, int32_t line)
 {
-  if ((!in_heap(let)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let+slot mismatch\n", func, line);
-  if ((let == sc->rootlet) && (slot != Slot_End))
-    {fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line); abort();}
+  if ((!in_heap(let)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let is not in the heap, but slot is\n", func, line);
+  if ((let == sc->rootlet) && (slot != Slot_End)) {fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line); abort();}
   T_Let(let)->object.let.slots = T_Sln(slot);
 }
 
@@ -6151,8 +6150,6 @@ static s7_pointer wrap_let(s7_scheme *sc, s7_pointer old_let)
 {
   s7_pointer wrapped_let = car(sc->let_wrappers);
 #if s7_Debugging
-  if ((full_type(wrapped_let) & (~T_Gc_Mark)) != (T_LET | T_Safe_Procedure | T_Unheap))
-    fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_let));
   sc->let_wrapper_allocs++;
 #endif
   let_set_id(wrapped_let, ++sc->let_number);
@@ -74298,8 +74295,8 @@ static opt_t optimize_thunk(s7_scheme *sc, s7_pointer expr, s7_pointer func, int
 	    }
 	  /* thunks with fully fxable bodies are rare apparently, and the time spent here overwhelms run time gains */
 	  set_optimize_op(expr, hop + ((safe_case) ? OP_SAFE_THUNK : ((one_form) ? OP_THUNK_O : OP_THUNK)));
-	  if ((!safe_case) && (one_form) && (is_code_constant(sc, car(body))))
-	    set_optimize_op(expr, optimize_op(expr) + 2); /* OP_THUNK_C */
+	  if (/* (!safe_case) && */ (one_form) && (is_code_constant(sc, car(body)))) /* safe_case is irrelevant here */
+	    set_optimize_op(expr, hop + OP_THUNK_C);
 	  set_opt1_lambda_add(expr, func);
 	  return((safe_case) ? Opt_Ok : Opt_Bad);
 	}
@@ -89288,21 +89285,18 @@ static bool op_thunk_c(s7_scheme *sc)
 {
   s7_pointer func = opt1_lambda(sc->code);
   s7_pointer body = closure_body(func);
-#if 0
-  if (is_code_constant(sc, car(body)))
-    {
-      if (optimize_op(car(body)) != OP_CONSTANT) fprintf(stderr, "cons: %s\n", display(body));
-      if (is_pair(car(body))) sc->value = cadar(body); else sc->value = car(body);
-      return(false); /* goto start (continue) */
-    }
-#else
   if (optimize_op(car(body)) == OP_CONSTANT) /* does not include quoted cases */
     {
       sc->value = car(body);
       return(false);
     }
+#if 1
+  if (caar(body) == sc->quote_function)      /* #_quote can't be refined */
+    {
+      sc->value = cadar(body);
+      return(false);  
+    }
 #endif
-  /* if (optimize_op(car(body)) == OP_CONSTANT) fprintf(stderr, "not cons: %s\n", display(body)); */
   set_curlet(sc, inline_make_let(sc, closure_let(func)));
   sc->code = car(body);
   return(true); /* goto Eval */
@@ -93624,7 +93618,6 @@ static void op_eval_args2(s7_scheme *sc)
 {
   sc->code = pop_op_stack(sc);
   sc->args = (is_null(sc->args)) ? list_1(sc, sc->value) : proper_list_reverse_in_place(sc, cons(sc, sc->value, sc->args));
-  /* there's only one push of eval_args2; we could check sc->args==sc->nil there and push eval_args6, timp mv misc ? but we have to check somewhere */
 }
 
 static void op_eval_args3(s7_scheme *sc)
@@ -94880,8 +94873,8 @@ static bool op_unknown(s7_scheme *sc)
 		  clear_has_fx(code);
 		}
 	      set_safe_optimize_op(code, hop + ((safe_case) ? OP_SAFE_THUNK : ((one_form) ? OP_THUNK_O : OP_THUNK)));
-	      if ((!safe_case) && (one_form) && (is_code_constant(sc, car(body))))
-		set_optimize_op(code, optimize_op(code) + 2); /* OP_THUNK_C */
+	      if (/* (!safe_case) && */ (one_form) && (is_code_constant(sc, car(body))))
+		set_optimize_op(code, hop + OP_THUNK_C);
 	      return(true);
 	    }
 	  if (is_closure_star(func))
@@ -95848,7 +95841,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
        *    so the switch statement is unnecessary -- maybe a table eval_functions[cur_op] eventually
        */
 #if 0
-      if ((last_op == OP_SAFE_C_3P_2) && (sc->cur_op == OP_CONSTANT)) {fprintf(stderr, "%s\n", display(sc->code)); abort();}
+      if ((last_op == OP_PAIR_PAIR_S) && (sc->cur_op == OP_QUOTE_UNCHECKED)) {fprintf(stderr, "%s\n", display(sc->code)); abort();}
       last_op = sc->cur_op;
 #endif
       switch (sc->cur_op)
@@ -102986,28 +102979,28 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    991
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1709  1694 1580
- * tauto                     2048   1760   1792   1789  1785
- * texit                     3094   3093   1830   1826
- * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1916  1911
+ * thook       7651   ----   2030   1731   1696   1581
+ * tauto                     2048   1760   1792   1786
+ * texit                     3094   3093   1830   1827
+ * lt          2222   2172   2185   1892   1895   1891
+ * s7test             1831   1829   1849   1914   1916
  * dup                3788   2239   2012   1994   1994
- * tread              2421   2408   2241   2255   2250
+ * tread              2421   2408   2241   2255   2253
  * tcopy              5546   2375   2352   2330   2326
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2525
- * tmat               3042   2578   2522   2626   2629
+ * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4550   3349   2985   2917   2929   2929
- * tio                3752   3620   3127   3141   3135
+ * titer       4550   3349   2985   2917   2929   2928
+ * tio                3752   3620   3127   3141   3142
  * tbit        3836   3305   3261   3181   3184   3184
  * tobj               3970   3577   3434   3459   3459
  * teq                4045   3486   3556   3552   3564
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4184
- * tcase              4793   4430   4376   4385   4382
  * tmap               8774   4541   4380   4375   4372
+ * tcase              4793   4430   4376   4385   4382
  * tlet        11.0   6974   5980   4470   4448   4433
  * tfft               7729   4476   4538   4550   4547
  * tshoot             5447   5055   4833   4768   4771
@@ -103022,7 +103015,7 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6302   6302
  * tleft       12.2   9753   7331   6393   6326   6326
  * tmisc                     7614   7130   7007   7000
- * tclo               8025   8809   7627   7645   7637
+ * tclo               8025   8809   7627   7645   7600
  * tlamb                     8003   7920   7925   7920
  * tform                     9992   9626   9030   9030
  * thash              11.7   9479   9283   9191   9183
