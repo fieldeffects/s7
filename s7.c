@@ -3793,7 +3793,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 /* closure_map_list refers to a cyclic list detector in map */
 
 #define Closure_Arity_Not_Set          0x40000000
-#define Max_Arity                      0x20000000
+#define MaxArity                       0x20000000
 #define closure_arity_unknown(p)       (closure_arity(p) == Closure_Arity_Not_Set)
 #define is_thunk(Sc, Fnc)              ((type(Fnc) >= T_GOTO) && (s7_is_aritable(Sc, Fnc, 0)))
 
@@ -4039,8 +4039,9 @@ static s7_cell *small_ints = NULL;
 #define small_int(Val) &small_ints[Val]
 #define is_small_int(n) ((n & ~(Num_Small_Ints - 1)) == 0)   /* ((n >= 0) && (n < Num_Small_Ints)) is slower */
 
-static s7_pointer real_zero, real_NaN, complex_NaN, real_pi, real_one, arity_not_set, max_arity, real_infinity, real_minus_infinity;
-static s7_pointer int_zero, int_one, int_two, int_three, minus_one, minus_two, mostfix, leastfix;
+/* these are constants */
+static s7_pointer Real_Zero, Real_NaN, Complex_NaN, Real_Pi, Real_One, Arity_Not_Set, Max_Arity, Real_Infinity, Real_Minus_Infinity;
+static s7_pointer Int_Zero, Int_One, Int_Two, Int_Three, Minus_One, Minus_Two, MostFix, LeastFix;
 
 static void init_small_ints(void)
 {
@@ -4069,25 +4070,25 @@ static void init_small_ints(void)
   #define init_complex(Ptr, Real, Imag) \
     do {full_type(Ptr) = T_COMPLEX | T_Immutable | T_Unheap; set_real_part(Ptr, Real); set_imag_part(Ptr, Imag); set_alloc_info(Ptr, __func__, __LINE__);} while (0)
 
-  real_zero = &cells[0]; init_real(real_zero, 0.0);
-  real_one = &cells[1]; init_real(real_one, 1.0);
-  real_NaN = &cells[2]; init_real(real_NaN, Nan);
-  complex_NaN = &cells[10]; init_complex(complex_NaN, Nan, Nan);
-  real_infinity = &cells[3]; init_real(real_infinity, Infinity);
-  real_minus_infinity = &cells[4]; init_real(real_minus_infinity, -Infinity);
-  real_pi = &cells[5]; init_real(real_pi, 3.1415926535897932384626433832795029L);
+  Real_Zero = &cells[0]; init_real(Real_Zero, 0.0);
+  Real_One = &cells[1]; init_real(Real_One, 1.0);
+  Real_NaN = &cells[2]; init_real(Real_NaN, Nan);
+  Complex_NaN = &cells[10]; init_complex(Complex_NaN, Nan, Nan);
+  Real_Infinity = &cells[3]; init_real(Real_Infinity, Infinity);
+  Real_Minus_Infinity = &cells[4]; init_real(Real_Minus_Infinity, -Infinity);
+  Real_Pi = &cells[5]; init_real(Real_Pi, 3.1415926535897932384626433832795029L);
 
-  arity_not_set = &cells[6]; init_integer(arity_not_set, Closure_Arity_Not_Set);
-  max_arity = &cells[7]; init_integer(max_arity, Max_Arity);
-  minus_one = &cells[8]; init_integer(minus_one, -1);
-  minus_two = &cells[9]; init_integer(minus_two, -2);
-  int_zero = &small_ints[0];
-  int_one = &small_ints[1];
-  int_two = &small_ints[2];
-  int_three = &small_ints[3];
+  Arity_Not_Set = &cells[6]; init_integer(Arity_Not_Set, Closure_Arity_Not_Set);
+  Max_Arity = &cells[7]; init_integer(Max_Arity, MaxArity);
+  Minus_One = &cells[8]; init_integer(Minus_One, -1);
+  Minus_Two = &cells[9]; init_integer(Minus_Two, -2);
+  Int_Zero = &small_ints[0];
+  Int_One = &small_ints[1];
+  Int_Two = &small_ints[2];
+  Int_Three = &small_ints[3];
 
-  mostfix = make_permanent_integer(s7_Int64_Max);
-  leastfix = make_permanent_integer(s7_Int64_Min);
+  MostFix = make_permanent_integer(s7_Int64_Max);
+  LeastFix = make_permanent_integer(s7_Int64_Min);
   for (int32_t i = 0; i < Num_Chars; i++) t_number_separator_p[i] = true;
   t_number_separator_p[(uint8_t)'i'] = false;
   t_number_separator_p[(uint8_t)'+'] = false;
@@ -9929,12 +9930,12 @@ static s7_pointer let_fill(s7_scheme *sc, s7_pointer args)
   const s7_pointer let = car(args);
   s7_pointer val;
   if (let == sc->rootlet)
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! rootlet", 19));
+    out_of_range_error_nr(sc, sc->fill_symbol, Int_One, let, wrap_string(sc, "can't fill! rootlet", 19));
   if (let == sc->starlet)
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! *s7*", 16));
+    out_of_range_error_nr(sc, sc->fill_symbol, Int_One, let, wrap_string(sc, "can't fill! *s7*", 16));
   /* (owlet) copies sc->owlet, so let can't be sc->owlet */
   if (is_funclet(let))
-    out_of_range_error_nr(sc, sc->fill_symbol, int_one, let, wrap_string(sc, "can't fill! a funclet", 21));
+    out_of_range_error_nr(sc, sc->fill_symbol, Int_One, let, wrap_string(sc, "can't fill! a funclet", 21));
   val = cadr(args);
   for (s7_pointer slot = let_slots(let); is_not_slot_end(slot); slot = next_slot(slot))
     checked_slot_set_value(sc, slot, val);
@@ -13309,7 +13310,7 @@ static s7_pointer g_nan(s7_scheme *sc, s7_pointer args)
   #define Q_nan s7_make_signature(sc, 2, sc->is_real_symbol, sc->is_integer_symbol)
   #define Nan_Payload_Limit (1LL << 51LL) /* 53 is probably ok, (nan (- (ash 1 53) 1)): +nan.9007199254740991 -- 52 bits available? */
   s7_pointer payload;
-  if (is_null(args)) return(real_NaN);    /* payload defaults to 0 */
+  if (is_null(args)) return(Real_NaN);    /* payload defaults to 0 */
   payload = car(args);
   if (!is_t_integer(payload))
     return(method_or_bust_p(sc, payload, sc->nan_symbol, sc->type_names[T_INTEGER]));
@@ -13696,7 +13697,7 @@ static s7_pointer any_real_to_mpfr(s7_scheme *sc, s7_pointer num, mpfr_t bigx)
     case T_REAL:
       mpfr_set_d(bigx, real(num), Mpfr_Rndn);
       if (is_NaN(real(num))) return(make_nan_with_payload(sc, __LINE__));
-      if (is_inf(real(num))) return(real_infinity);
+      if (is_inf(real(num))) return(Real_Infinity);
       break;
     case T_BIG_INTEGER:
       mpfr_set_z(bigx, big_integer(num), Mpfr_Rndn);
@@ -13707,7 +13708,7 @@ static s7_pointer any_real_to_mpfr(s7_scheme *sc, s7_pointer num, mpfr_t bigx)
     case T_BIG_REAL:
       mpfr_set(bigx, big_real(num), Mpfr_Rndn);
       if (mpfr_nan_p(big_real(num))) return(make_nan_with_payload(sc, __LINE__));
-      if (mpfr_inf_p(big_real(num))) return(real_infinity);
+      if (mpfr_inf_p(big_real(num))) return(Real_Infinity);
       break;
     }
   return(NULL);
@@ -13728,11 +13729,11 @@ static s7_pointer any_number_to_mpc(s7_scheme *sc, s7_pointer num, mpc_t bigz)
       break;
     case T_REAL:
       if (is_NaN(real(num))) return(make_nan_with_payload(sc, __LINE__));
-      if (is_inf(real(num))) return(real_infinity);
+      if (is_inf(real(num))) return(Real_Infinity);
       mpc_set_d(bigz, real(num), MPC_RNDNN);
       break;
     case T_COMPLEX:
-      if (is_NaN(imag_part(num))) return(complex_NaN);
+      if (is_NaN(imag_part(num))) return(Complex_NaN);
       if (is_NaN(real_part(num))) return(make_nan_with_payload(sc, __LINE__));
      mpc_set_d_d(bigz, real_part(num), imag_part(num), MPC_RNDNN);
       break;
@@ -13745,10 +13746,10 @@ static s7_pointer any_number_to_mpc(s7_scheme *sc, s7_pointer num, mpc_t bigz)
     case T_BIG_REAL:
       mpc_set_fr(bigz, big_real(num), MPC_RNDNN);
       if (mpfr_nan_p(big_real(num))) return(make_nan_with_payload(sc, __LINE__));
-      if (mpfr_inf_p(big_real(num))) return(real_infinity);
+      if (mpfr_inf_p(big_real(num))) return(Real_Infinity);
       break;
     case T_BIG_COMPLEX:
-      if (mpfr_nan_p(mpc_imagref(big_complex(num)))) return(complex_NaN);
+      if (mpfr_nan_p(mpc_imagref(big_complex(num)))) return(Complex_NaN);
       if (mpfr_nan_p(mpc_realref(big_complex(num)))) return(make_nan_with_payload(sc, __LINE__));
       mpc_set(bigz, big_complex(num), MPC_RNDNN);
       break;
@@ -14493,7 +14494,7 @@ static s7_pointer make_ratio(s7_scheme *sc, s7_int a, s7_int b)
 	  /* This should not trigger an error during reading -- we might have the
 	   *   ratio on a switch with-bignums or whatever, so its mere occurrence is just an annoyance.
 	   */
-	  /* if (a == b) return(int_one); */
+	  /* if (a == b) return(Int_One); */
 	  if (a & 1)
 	    return(make_real(sc, (long_double)a / (long_double)b));
 	  a /= 2;
@@ -14544,14 +14545,14 @@ static s7_pointer make_ratio(s7_scheme *sc, s7_int a, s7_int b)
 s7_pointer s7_make_ratio(s7_scheme *sc, s7_int a, s7_int b)
 {
   if (b == 0)
-    division_by_zero_error_2_nr(sc, wrap_string(sc, "s7_make_ratio", 13), wrap_integer(sc, a), int_zero);
+    division_by_zero_error_2_nr(sc, wrap_string(sc, "s7_make_ratio", 13), wrap_integer(sc, a), Int_Zero);
   return(make_ratio(sc, a, b));
 }
 
 static s7_pointer make_ratio_with_div_check(s7_scheme *sc, s7_pointer caller, s7_int a, s7_int b)
 {
   if (b == 0)
-    division_by_zero_error_2_nr(sc, caller, wrap_integer(sc, a), int_zero);
+    division_by_zero_error_2_nr(sc, caller, wrap_integer(sc, a), Int_Zero);
   return(make_ratio(sc, a, b));
 }
 
@@ -15285,7 +15286,7 @@ static char *number_to_string_base_10(s7_scheme *sc, s7_pointer obj, s7_int widt
 	      /* (number->string 0.0000001) is sensitive to (*s7* 'float-format-precision) and inconsistent: either 1e-7 or 0.0000001
 	       *    because fpconv_dtoa has some complicated decision about 'g' vs 'f' -- not sure if this is a bug.
 	       */
-	      if (obj == real_pi)
+	      if (obj == Real_Pi)
 		{
 		  static const char pi_name[] = "3.141592653589793"; /* array form for ISO C++ */
 		  (*nlen) = 17;
@@ -15545,7 +15546,7 @@ static s7_pointer g_number_to_string(s7_scheme *sc, s7_pointer args)
 	radix = s7_integer_clamped_if_gmp(sc, base);
       else return(method_or_bust(sc, base, sc->number_to_string_symbol, args, sc->type_names[T_INTEGER], 2));
       if ((radix < 2) || (radix > 16))
-	out_of_range_error_nr(sc, sc->number_to_string_symbol, int_two, base, A_Valid_Radix_String);
+	out_of_range_error_nr(sc, sc->number_to_string_symbol, Int_Two, base, A_Valid_Radix_String);
 #if With_Gmp
       if (!s7_is_bignum(x))
 #endif
@@ -15605,7 +15606,7 @@ static s7_pointer number_to_string_p_pp(s7_scheme *sc, s7_pointer num, s7_pointe
     wrong_type_error_nr(sc, sc->number_to_string_symbol, 2, base, sc->type_names[T_INTEGER]);
   radix = integer(base);
   if ((radix < 2) || (radix > 16))
-    out_of_range_error_nr(sc, sc->number_to_string_symbol, int_two, base, A_Valid_Radix_String);
+    out_of_range_error_nr(sc, sc->number_to_string_symbol, Int_Two, base, A_Valid_Radix_String);
   b = number_to_string_with_radix(sc, num, radix, 0, sc->float_format_precision, 'g', &nlen);
   return(block_to_string(sc, b, nlen));
 #endif
@@ -16503,7 +16504,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	  if (c == 'n')
 	    {
 	      if (local_strcmp(p, "an.0"))            /* +nan.0, even if we read -nan.0 -- what's the point of a negative NaN? */
-		return(real_NaN);                     /* not make_nan_with_payload(sc, __LINE__) here since it says "0" */
+		return(Real_NaN);                     /* not make_nan_with_payload(sc, __LINE__) here since it says "0" */
 	      if ((local_strncmp(p, "an.0", 4)) &&    /* +nan.0[+/-]...i */
 		  ((p[4] == '+') || (p[4] == '-')))
 		return(nan1_or_bust(sc, Nan, p, q, radix, want_symbol, 4));
@@ -16526,7 +16527,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	  if (c == 'i')
 	    {
 	      if (local_strcmp(p, "nf.0"))  /* +inf.0 */
-		return((q[0] == '+') ? real_infinity : real_minus_infinity);
+		return((q[0] == '+') ? Real_Infinity : Real_Minus_Infinity);
 	      if ((local_strncmp(p, "nf.0", 4)) && /* unaligned */
 		  ((p[4] == '+') || (p[4] == '-')))
 		return(nan1_or_bust(sc, (q[0] == '-') ? -Infinity : Infinity, p, q, radix, want_symbol, 4));
@@ -16858,8 +16859,8 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	d = string_to_integer(slash1, radix, &overflow);
 
 	if ((n == 0) && (d != 0))                        /* 0/100000000000000000000000000000000000000 */
-	  return(int_zero);
-	if (d == 0) return(real_NaN);                    /* nan.__LINE__ here seems less than optimal */
+	  return(Int_Zero);
+	if (d == 0) return(Real_NaN);                    /* nan.__LINE__ here seems less than optimal */
 	if (overflow) return(make_undefined_bignum(sc, q));
 	/* it would be neat to return 1 from 10000000000000000000000000000/10000000000000000000000000000
 	 *   but q is the entire number ('/' included) and slash1 is the stuff after the '/', and every
@@ -16911,7 +16912,7 @@ static s7_pointer string_to_number_p_pp(s7_scheme *sc, s7_pointer str1, s7_point
     wrong_type_error_nr(sc, sc->string_to_number_symbol, 2, radix1, sc->type_names[T_INTEGER]);
   radix = integer(radix1);
   if ((radix < 2) || (radix > 16))
-    out_of_range_error_nr(sc, sc->string_to_number_symbol, int_two, radix1, A_Valid_Radix_String);
+    out_of_range_error_nr(sc, sc->string_to_number_symbol, Int_Two, radix1, A_Valid_Radix_String);
 
   str = (char *)string_value(str1);
   if ((!str) || (!*str))
@@ -16933,7 +16934,7 @@ static s7_pointer string_to_number_1(s7_scheme *sc, s7_pointer args, s7_pointer 
 	return(method_or_bust(sc, rad, caller, args, sc->type_names[T_INTEGER], 2));
       radix = s7_integer_clamped_if_gmp(sc, rad);
       if ((radix < 2) || (radix > 16))
-	out_of_range_error_nr(sc, caller, int_two, rad, A_Valid_Radix_String);
+	out_of_range_error_nr(sc, caller, Int_Two, rad, A_Valid_Radix_String);
     }
   else radix = 10;
   str = (char *)string_value(car(args));
@@ -16967,7 +16968,7 @@ static inline s7_pointer abs_p_p(s7_scheme *sc, s7_pointer x)
     {
 #if 0
       if (is_NaN(real(x)))
-	return((nan_payload(real(x)) > 0) ? x : real_NaN);         /* (abs -nan.0) -> +nan.0?? */
+	return((nan_payload(real(x)) > 0) ? x : Real_NaN);         /* (abs -nan.0) -> +nan.0?? */
 #endif
       return((signbit(real(x))) ? make_real(sc, -real(x)) : x);
     }
@@ -17013,7 +17014,7 @@ static inline s7_pointer abs_p_p(s7_scheme *sc, s7_pointer x)
 
     case T_REAL:
       if (is_NaN(real(x)))                  /* (abs -nan.0) -> +nan.0, not -nan.0 */
-	return((nan_payload(real(x)) > 0) ? x : real_NaN);
+	return((nan_payload(real(x)) > 0) ? x : Real_NaN);
       return((signbit(real(x))) ? make_real(sc, -real(x)) : x); /* (abs -0.0) returns -0.0 -- Shiro Kawai */
 #if With_Gmp
     case T_BIG_INTEGER:
@@ -17066,7 +17067,7 @@ static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
     case T_INTEGER:
       if (integer(x) < 0)
 	{
-	  if (integer(x) == s7_Int64_Min) return(mostfix);
+	  if (integer(x) == s7_Int64_Min) return(MostFix);
 	  /* (magnitude -9223372036854775808) -> -9223372036854775808
 	   *   same thing happens in abs, lcm and gcd: (gcd -9223372036854775808) -> -9223372036854775808
 	   */
@@ -17077,7 +17078,7 @@ static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
       return((numerator(x) < 0) ? make_simpler_ratio(sc, -numerator(x), denominator(x)) : x);
     case T_REAL:
       if (is_NaN(real(x)))                 /* (magnitude -nan.0) -> +nan.0, not -nan.0 */
-	return((nan_payload(real(x)) > 0) ? x : real_NaN);
+	return((nan_payload(real(x)) > 0) ? x : Real_NaN);
       return((signbit(real(x))) ? make_real(sc, -real(x)) : x);
 #if With_Gmp
     case T_BIG_INTEGER: case T_BIG_RATIO: case T_BIG_REAL:
@@ -17165,9 +17166,9 @@ static s7_pointer big_rationalize(s7_scheme *sc, s7_pointer args)
       break;
     case T_REAL:
       if (is_NaN(real(num)))
-	out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, num, It_Is_Nan_String);
+	out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, num, It_Is_Nan_String);
       if (is_inf(real(num)))
-	out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, num, It_Is_Infinite_String);
+	out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, num, It_Is_Infinite_String);
       mpfr_set_d(r->ux, real(num), Mpfr_Rndn);
       break;
     case T_BIG_INTEGER:
@@ -17178,9 +17179,9 @@ static s7_pointer big_rationalize(s7_scheme *sc, s7_pointer args)
       break;
     case T_BIG_REAL:
       if (mpfr_nan_p(big_real(num)))
-	out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, num, It_Is_Nan_String);
+	out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, num, It_Is_Nan_String);
       if (mpfr_inf_p(big_real(num)))
-	out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, num, It_Is_Infinite_String);
+	out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, num, It_Is_Infinite_String);
       mpfr_set(r->ux, big_real(num), Mpfr_Rndn);
       break;
     case T_COMPLEX: case T_BIG_COMPLEX:
@@ -17205,9 +17206,9 @@ static s7_pointer big_rationalize(s7_scheme *sc, s7_pointer args)
 	  break;
 	case T_REAL:
 	  if (is_NaN(real(err)))
-	    out_of_range_error_nr(sc, sc->rationalize_symbol, int_two, err, It_Is_Nan_String);
+	    out_of_range_error_nr(sc, sc->rationalize_symbol, Int_Two, err, It_Is_Nan_String);
 	  if (is_inf(real(err)))
-	    return(int_zero);
+	    return(Int_Zero);
 	  mpfr_set_d(r->error, real(err), Mpfr_Rndn);
 	  break;
 	case T_BIG_INTEGER:
@@ -17218,9 +17219,9 @@ static s7_pointer big_rationalize(s7_scheme *sc, s7_pointer args)
 	  break;
 	case T_BIG_REAL:
 	  if (mpfr_nan_p(big_real(err)))
-	    out_of_range_error_nr(sc, sc->rationalize_symbol, int_two, err, It_Is_Nan_String);
+	    out_of_range_error_nr(sc, sc->rationalize_symbol, Int_Two, err, It_Is_Nan_String);
 	  if (mpfr_inf_p(big_real(err)))
-	    return(int_zero);
+	    return(Int_Zero);
 	  mpfr_set(r->error, big_real(err), Mpfr_Rndn);
 	  break;
 	case T_COMPLEX:	case T_BIG_COMPLEX:
@@ -17341,7 +17342,7 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	return(method_or_bust(sc, ex, sc->rationalize_symbol, args, sc->type_names[T_REAL], 2));
       err = real_to_double(sc, ex, "rationalize");
       if (is_NaN(err))
-	out_of_range_error_nr(sc, sc->rationalize_symbol, int_two, ex, It_Is_Nan_String);
+	out_of_range_error_nr(sc, sc->rationalize_symbol, Int_Two, ex, It_Is_Nan_String);
       if (err < 0.0) err = -err;
     }
 
@@ -17353,7 +17354,7 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	if (err < 1.0) return(x);
 	a = integer(x);
 	pa = (a < 0) ? -a : a;
-	if (err >= pa) return(int_zero);
+	if (err >= pa) return(Int_Zero);
 	b = (s7_int)err;
 	pa -= b;
 	return(make_integer(sc, (a < 0) ? -pa : pa));
@@ -17366,15 +17367,15 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	const s7_double rat = s7_real(x); /* possible fall through from above */
 	s7_int numer = 0, denom = 1;
 	if ((is_NaN(rat)) || (is_inf(rat)))
-	  out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, x, A_Normal_Real_String);
+	  out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, x, A_Normal_Real_String);
 	if (err >= fabs(rat))
-	  return(int_zero);
+	  return(Int_Zero);
 #if With_Gmp
 	if (fabs(rat) > Rationalize_Limit)
 	  return(big_rationalize(sc, set_plist_2(sc, x, wrap_real(sc, err))));
 #else
 	if (fabs(rat) > Rationalize_Limit)
-	  out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, x, It_Is_Too_Large_String);
+	  out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, x, It_Is_Too_Large_String);
 #endif
 	if ((fabs(rat) + fabs(err)) < 1.0e-18)
 	  err = 1.0e-18;
@@ -17382,7 +17383,7 @@ static s7_pointer g_rationalize(s7_scheme *sc, s7_pointer args)
 	 * (rationalize 1e-19 1e-20) hangs, but this only affects the initial ceiling, I believe.
 	 */
 	if (fabs(rat) < fabs(err))
-	  return(int_zero);
+	  return(Int_Zero);
 	return((c_rationalize(rat, err, &numer, &denom)) ? make_simpler_ratio_or_integer(sc, numer, denom) : sc->F);
       }}
   if (s7_Debugging) fprintf(stderr, "%s[%d]: we should not be here\n", __func__, __LINE__);
@@ -17394,12 +17395,12 @@ static s7_pointer rationalize_p_i(s7_scheme *sc, s7_int x) {return(make_integer(
 static s7_pointer rationalize_p_d(s7_scheme *sc, s7_double x)
 {
   if ((is_NaN(x)) || (is_inf(x)))
-    out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, wrap_real(sc, x), A_Normal_Real_String); /* was make_real, also below */
+    out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, wrap_real(sc, x), A_Normal_Real_String); /* was make_real, also below */
   if (fabs(x) > Rationalize_Limit)
 #if With_Gmp
     return(big_rationalize(sc, set_plist_1(sc, wrap_real(sc, x))));
 #else
-    out_of_range_error_nr(sc, sc->rationalize_symbol, int_one, wrap_real(sc, x), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->rationalize_symbol, Int_One, wrap_real(sc, x), It_Is_Too_Large_String);
 #endif
   return(s7_rationalize(sc, x, sc->default_rationalize_error));
 }
@@ -17414,19 +17415,19 @@ static s7_pointer g_angle(s7_scheme *sc, s7_pointer args)
   const s7_pointer x = car(args);  /* (angle inf+infi) -> 0.78539816339745 ? I think this should be -pi < ang <= pi */
   switch (type(x))
     {
-    case T_INTEGER: return((integer(x) < 0) ? real_pi : int_zero);
-    case T_RATIO:   return((numerator(x) < 0) ? real_pi : int_zero);
+    case T_INTEGER: return((integer(x) < 0) ? Real_Pi : Int_Zero);
+    case T_RATIO:   return((numerator(x) < 0) ? Real_Pi : Int_Zero);
     case T_COMPLEX: return(make_real(sc, atan2(imag_part(x), real_part(x))));
 
     case T_REAL:
       if (is_NaN(real(x))) return(x);
-      return((real(x) < 0.0) ? real_pi : real_zero);
+      return((real(x) < 0.0) ? Real_Pi : Real_Zero);
 #if With_Gmp
-    case T_BIG_INTEGER: return((mpz_cmp_ui(big_integer(x), 0) >= 0) ? int_zero : big_pi(sc));
-    case T_BIG_RATIO:   return((mpq_cmp_ui(big_ratio(x), 0, 1) >= 0) ? int_zero : big_pi(sc));
+    case T_BIG_INTEGER: return((mpz_cmp_ui(big_integer(x), 0) >= 0) ? Int_Zero : big_pi(sc));
+    case T_BIG_RATIO:   return((mpq_cmp_ui(big_ratio(x), 0, 1) >= 0) ? Int_Zero : big_pi(sc));
     case T_BIG_REAL:
       if (mpfr_nan_p(big_real(x))) return(x);
-      return((mpfr_cmp_d(big_real(x), 0.0) >= 0) ? real_zero : big_pi(sc));
+      return((mpfr_cmp_d(big_real(x), 0.0) >= 0) ? Real_Zero : big_pi(sc));
     case T_BIG_COMPLEX:
       {
 	s7_pointer new_bgf;
@@ -17666,7 +17667,7 @@ static s7_pointer exp_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_one);                       /* (exp 0) -> 1 */
+      if (integer(x) == 0) return(Int_One);                       /* (exp 0) -> 1 */
       z = (s7_double)integer(x);
 #if With_Gmp
       if (fabs(z) > Exp_Limit)
@@ -17701,7 +17702,7 @@ static s7_pointer exp_p_p(s7_scheme *sc, s7_pointer x)
        *   (exp 0+1e20i) -> -0.66491178990701-0.74692189125949i, not 7.639704044417283004001468027378811228331E-1-6.45251285265780844205811711312523007406E-1i
        */
 #else
-      out_of_range_error_nr(sc, sc->exp_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->exp_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -17764,7 +17765,7 @@ static s7_pointer big_log(s7_scheme *sc, s7_pointer args)
   if (is_real(x))
     {
       s7_pointer result = any_real_to_mpfr(sc, x, sc->mpfr_1);
-      if (result == real_NaN) return(result);
+      if (result == Real_NaN) return(result);
       if ((is_positive(sc, x)) &&
 	  ((!base) ||
 	   ((is_real(base)) && (is_positive(sc, base)))))
@@ -17775,9 +17776,9 @@ static s7_pointer big_log(s7_scheme *sc, s7_pointer args)
 	    {
 	      result = any_real_to_mpfr(sc, base, sc->mpfr_2);
 	      if (result)
-		return((result == real_infinity) ? real_zero : result);
+		return((result == Real_Infinity) ? Real_Zero : result);
 	      if (mpfr_zero_p(sc->mpfr_2))
-		out_of_range_error_nr(sc, sc->log_symbol, int_two, base, wrap_string(sc, "can't be zero", 13));
+		out_of_range_error_nr(sc, sc->log_symbol, Int_Two, base, wrap_string(sc, "can't be zero", 13));
 	      mpfr_log(sc->mpfr_2, sc->mpfr_2, Mpfr_Rndn);
 	      mpfr_div(sc->mpfr_1, sc->mpfr_1, sc->mpfr_2, Mpfr_Rndn);
 	    }
@@ -17789,17 +17790,17 @@ static s7_pointer big_log(s7_scheme *sc, s7_pointer args)
     {
       s7_pointer result = any_number_to_mpc(sc, base, sc->mpc_2);
       if (result)
-	return((result == real_infinity) ? real_zero : complex_NaN);
+	return((result == Real_Infinity) ? Real_Zero : Complex_NaN);
       if (mpc_zero_p(sc->mpc_2))
-	out_of_range_error_nr(sc, sc->log_symbol, int_two, base, wrap_string(sc, "can't be zero", 13));
+	out_of_range_error_nr(sc, sc->log_symbol, Int_Two, base, wrap_string(sc, "can't be zero", 13));
     }
   {
     s7_pointer result = any_number_to_mpc(sc, x, sc->mpc_1);
     if (result)
       {
-	if ((result == real_infinity) && (base) && ((is_negative(sc, x))))
+	if ((result == Real_Infinity) && (base) && ((is_negative(sc, x))))
 	  return(make_complex_not_0i(sc, Infinity, -Nan));
-	return((result == real_NaN) ? complex_NaN : result);
+	return((result == Real_NaN) ? Complex_NaN : result);
       }}
   mpc_log(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
   if (base)
@@ -17868,20 +17869,20 @@ static s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 	}
 
       if ((is_t_integer(x)) && (integer(x) == 1) && (is_t_integer(y)) && (integer(y) == 1))  /* (log 1 1) -> 0 (this is NaN in the bignum case) */
-	return(int_zero);
+	return(Int_Zero);
 
       /* (log 1 0) must be 0 since everyone says (expt 0 0) is 1 */
       if (is_zero(y))
 	{
 	  if ((is_t_integer(y)) && (is_t_integer(x)) && (integer(x) == 1))
 	    return(y);
-	  out_of_range_error_nr(sc, sc->log_symbol, int_two, y, wrap_string(sc, "can't be zero", 13));
+	  out_of_range_error_nr(sc, sc->log_symbol, Int_Two, y, wrap_string(sc, "can't be zero", 13));
 	}
 
       if ((is_t_real(x)) && (is_NaN(real(x))))
 	return(x);
       if (is_one(y))                                     /* this used to raise an error, but the bignum case is simpler if we return inf */
-	return((is_one(x)) ? real_zero : real_infinity); /* but (log 1.0 1.0) -> 0.0, currently (log 1/0 1) is inf? */
+	return((is_one(x)) ? Real_Zero : Real_Infinity); /* but (log 1.0 1.0) -> 0.0, currently (log 1/0 1) is inf? */
 
       if ((is_real(x)) && (is_real(y)) &&
 	  (is_positive(sc, x)) && (is_positive(sc, y)))
@@ -17945,7 +17946,7 @@ static s7_pointer sin_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_zero);           /* (sin 0) -> 0 */
+      if (integer(x) == 0) return(Int_Zero);           /* (sin 0) -> 0 */
 #if With_Gmp
       if (integer(x) > Sin_Limit)
 	{
@@ -17984,7 +17985,7 @@ static s7_pointer sin_p_p(s7_scheme *sc, s7_pointer x)
 #if Have_Complex_Numbers
       return(c_complex_to_s7(sc, csin(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->sin_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->sin_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18050,7 +18051,7 @@ static s7_pointer cos_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_one);             /* (cos 0) -> 1 */
+      if (integer(x) == 0) return(Int_One);             /* (cos 0) -> 1 */
 #if With_Gmp
       if (integer(x) > Sin_Limit)
 	{
@@ -18089,7 +18090,7 @@ static s7_pointer cos_p_p(s7_scheme *sc, s7_pointer x)
 #if Have_Complex_Numbers
       return(c_complex_to_s7(sc, ccos(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->cos_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->cos_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18167,7 +18168,7 @@ static s7_pointer tan_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_zero);                      /* (tan 0) -> 0 */
+      if (integer(x) == 0) return(Int_Zero);                      /* (tan 0) -> 0 */
 #if With_Gmp
       if (integer(x) > Tan_Limit)
 	{
@@ -18197,7 +18198,7 @@ static s7_pointer tan_p_p(s7_scheme *sc, s7_pointer x)
 	return(make_complex_not_0i(sc, 0.0, 1.0));
       return((imag_part(x) < -350.0) ? make_complex_not_0i(sc, 0.0, -1.0) : c_complex_to_s7(sc, ctan(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->tan_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->tan_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18257,7 +18258,7 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_zero);                    /* (asin 0) -> 0 */
+      if (integer(x) == 0) return(Int_Zero);                    /* (asin 0) -> 0 */
       /* in netBSD, (asin 2) returns 0.25383842987008+0.25383842987008i according to Peter Bex */
       return(c_asin(sc, (s7_double)integer(x)));
     case T_RATIO:
@@ -18276,7 +18277,7 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
 	}
       return(c_complex_to_s7(sc, casin(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->asin_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->asin_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18342,7 +18343,7 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      return((integer(x) == 1) ? int_zero : c_acos(sc, (s7_double)integer(x)));
+      return((integer(x) == 1) ? Int_Zero : c_acos(sc, (s7_double)integer(x)));
     case T_RATIO:
       return(c_acos(sc, (s7_double)fraction(x)));
     case T_COMPLEX:
@@ -18362,7 +18363,7 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
 	}
       return(c_complex_to_s7(sc, cacos(s7_to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->acos_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->acos_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18422,14 +18423,14 @@ static s7_pointer g_atan(s7_scheme *sc, s7_pointer args)
     {
       switch (type(x))
 	{
-	case T_INTEGER:  return((integer(x) == 0) ? int_zero : make_real(sc, atan((double)integer(x))));
+	case T_INTEGER:  return((integer(x) == 0) ? Int_Zero : make_real(sc, atan((double)integer(x))));
 	case T_RATIO:    return(make_real(sc, atan((s7_double)fraction(x))));
 	case T_REAL:     return(make_real(sc, atan(real(x))));
 	case T_COMPLEX:
 #if Have_Complex_Numbers
 	  return(c_complex_to_s7(sc, catan(to_c_complex(x))));
 #else
-	  out_of_range_error_nr(sc, sc->atan_symbol, int_one, x, No_Complex_Numbers_String);
+	  out_of_range_error_nr(sc, sc->atan_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18511,7 +18512,7 @@ static s7_pointer sinh_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_zero);                    /* (sinh 0) -> 0 */
+      if (integer(x) == 0) return(Int_Zero);                    /* (sinh 0) -> 0 */
     case T_RATIO:
     case T_REAL:
       {
@@ -18538,7 +18539,7 @@ static s7_pointer sinh_p_p(s7_scheme *sc, s7_pointer x)
 #if Have_Complex_Numbers
       return(c_complex_to_s7(sc, csinh(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->sinh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->sinh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18582,7 +18583,7 @@ static s7_pointer cosh_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_one);                   /* (cosh 0) -> 1 */
+      if (integer(x) == 0) return(Int_One);                   /* (cosh 0) -> 1 */
     case T_RATIO:
     case T_REAL:
       {
@@ -18609,7 +18610,7 @@ static s7_pointer cosh_p_p(s7_scheme *sc, s7_pointer x)
 #if Have_Complex_Numbers
       return(c_complex_to_s7(sc, ccosh(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->cosh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->cosh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18652,18 +18653,18 @@ static s7_pointer tanh_p_p(s7_scheme *sc, s7_pointer x)
 {
   switch (type(x))
     {
-    case T_INTEGER: return((integer(x) == 0) ? int_zero : make_real(sc, tanh((s7_double)integer(x))));
+    case T_INTEGER: return((integer(x) == 0) ? Int_Zero : make_real(sc, tanh((s7_double)integer(x))));
     case T_RATIO:   return(make_real(sc, tanh((s7_double)fraction(x))));
     case T_REAL:    return(make_real(sc, tanh(real(x))));
     case T_COMPLEX:
 #if Have_Complex_Numbers
       if (real_part(x) > Tanh_Limit)
-	return(real_one);                         /* closer than 0.0 which is what ctanh is about to return! */
+	return(Real_One);                         /* closer than 0.0 which is what ctanh is about to return! */
       if (real_part(x) < -Tanh_Limit)
 	return(make_real(sc, -1.0));              /* closer than ctanh's -0.0 */
       return(c_complex_to_s7(sc, ctanh(to_c_complex(x))));
 #else
-      out_of_range_error_nr(sc, sc->tanh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->tanh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18677,13 +18678,13 @@ static s7_pointer tanh_p_p(s7_scheme *sc, s7_pointer x)
       if (mpfr_nan_p(big_real(x))) return(x);
       mpfr_set(sc->mpfr_1, big_real(x), Mpfr_Rndn);
     Big_Real_Tanh:
-      if (mpfr_cmp_d(sc->mpfr_1, Tanh_Limit) > 0) return(real_one);
+      if (mpfr_cmp_d(sc->mpfr_1, Tanh_Limit) > 0) return(Real_One);
       if (mpfr_cmp_d(sc->mpfr_1, -Tanh_Limit) < 0) return(make_real(sc, -1.0));
       mpfr_tanh(sc->mpfr_1, sc->mpfr_1, Mpfr_Rndn);
       return(mpfr_to_big_real(sc, sc->mpfr_1));
     case T_BIG_COMPLEX:
       if ((MPC_INEX_RE(mpc_cmp_si_si(big_complex(x), Tanh_Limit, 1))) > 0)
-	return(real_one);
+	return(Real_One);
       if ((MPC_INEX_RE(mpc_cmp_si_si(big_complex(x), -Tanh_Limit, 1))) < 0)
 	return(make_real(sc, -1.0));
       if ((mpfr_nan_p(mpc_imagref(big_complex(x)))) ||
@@ -18691,7 +18692,7 @@ static s7_pointer tanh_p_p(s7_scheme *sc, s7_pointer x)
 	{
 	  if (mpfr_cmp_ui(mpc_realref(big_complex(x)), 0) == 0)
 	    return(make_complex_not_0i(sc, 0.0, Nan)); /* match non-bignum choice */
-	  return(complex_NaN);
+	  return(Complex_NaN);
 	}
       mpc_tanh(sc->mpc_1, big_complex(x), MPC_RNDNN);
       if (mpfr_zero_p(mpc_imagref(sc->mpc_1)))
@@ -18718,7 +18719,7 @@ static s7_pointer asinh_p_p(s7_scheme *sc, s7_pointer x)
 {
   switch (type(x))
     {
-    case T_INTEGER: return((integer(x) == 0) ? int_zero : make_real(sc, asinh((s7_double)integer(x))));
+    case T_INTEGER: return((integer(x) == 0) ? Int_Zero : make_real(sc, asinh((s7_double)integer(x))));
     case T_RATIO:   return(make_real(sc, asinh((s7_double)fraction(x))));
     case T_REAL:    return(make_real(sc, asinh(real(x))));
     case T_COMPLEX:
@@ -18729,7 +18730,7 @@ static s7_pointer asinh_p_p(s7_scheme *sc, s7_pointer x)
       return(c_complex_to_s7(sc, casinh(to_c_complex(x))));
   #endif
 #else
-      out_of_range_error_nr(sc, sc->asinh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->asinh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18767,7 +18768,7 @@ static s7_pointer acosh_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 1) return(int_zero);
+      if (integer(x) == 1) return(Int_Zero);
     case T_REAL:
     case T_RATIO:
       {
@@ -18784,7 +18785,7 @@ static s7_pointer acosh_p_p(s7_scheme *sc, s7_pointer x)
   #endif
 #else
       /* since we can fall through to this branch, we need a better error message than "must be a number, not 0.0" */
-      out_of_range_error_nr(sc, sc->acosh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->acosh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18823,7 +18824,7 @@ static s7_pointer atanh_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER:
-      if (integer(x) == 0) return(int_zero);                    /* (atanh 0) -> 0 */
+      if (integer(x) == 0) return(Int_Zero);                    /* (atanh 0) -> 0 */
     case T_REAL:
     case T_RATIO:
       {
@@ -18845,7 +18846,7 @@ static s7_pointer atanh_p_p(s7_scheme *sc, s7_pointer x)
       return(c_complex_to_s7(sc, catanh(s7_to_c_complex(x))));
   #endif
 #else
-      out_of_range_error_nr(sc, sc->atanh_symbol, int_one, x, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->atanh_symbol, Int_One, x, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -18923,7 +18924,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 	sqx = (s7_double)integer(num); /* we're trying to protect against (sqrt -9223372036854775808) where we can't negate the integer argument */
 	return(make_complex_not_0i(sc, 0.0, sqrt((s7_double)(-sqx))));
 #else
-	out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, No_Complex_Numbers_String);
+	out_of_range_error_nr(sc, sc->sqrt_symbol, Int_One, num, No_Complex_Numbers_String);
 #endif
       }
 
@@ -18942,7 +18943,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 #if Have_Complex_Numbers
       return(make_complex(sc, 0.0, sqrt((s7_double)(-fraction(num)))));
 #else
-      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->sqrt_symbol, Int_One, num, No_Complex_Numbers_String);
 #endif
 
     case T_REAL:
@@ -18955,7 +18956,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 #if Have_Complex_Numbers
       return(c_complex_to_s7(sc, csqrt(to_c_complex(num)))); /* sqrt(+inf.0+1.0i) -> +inf.0 */
 #else
-      out_of_range_error_nr(sc, sc->sqrt_symbol, int_one, num, No_Complex_Numbers_String);
+      out_of_range_error_nr(sc, sc->sqrt_symbol, Int_One, num, No_Complex_Numbers_String);
 #endif
 
 #if With_Gmp
@@ -19062,7 +19063,7 @@ static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
   if (is_zero(x))
     {
       if ((s7_is_integer(x)) && (s7_is_integer(y)) && (is_zero(y)))
-	return(int_one);
+	return(Int_One);
 
       if (is_real(y))
 	{
@@ -19074,15 +19075,15 @@ static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
 	  division_by_zero_error_2_nr(sc, sc->expt_symbol, x, y);
 
       if ((is_rational(x)) && (is_rational(y)))
-	return(int_zero);
-      return(real_zero);
+	return(Int_Zero);
+      return(Real_Zero);
     }
 
   if (s7_is_integer(y))
     {
       s7_int yval = s7_integer_clamped_if_gmp(sc, y);
       if (yval == 0)
-	return((is_rational(x)) ? int_one : real_one);
+	return((is_rational(x)) ? Int_One : Real_One);
 
       if (yval == 1)
 	return(x);
@@ -19170,26 +19171,26 @@ static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
 	}}
 
   result = any_number_to_mpc(sc, y, sc->mpc_2);
-  if (result == real_infinity)
+  if (result == Real_Infinity)
     {
-      if (is_one(x)) return(int_one);
-      if (!is_real(x)) return((is_negative(sc, y)) ? real_zero : complex_NaN);
+      if (is_one(x)) return(Int_One);
+      if (!is_real(x)) return((is_negative(sc, y)) ? Real_Zero : Complex_NaN);
       if (is_zero(x))
 	{
 	  if (is_negative(sc, y)) division_by_zero_error_2_nr(sc, sc->expt_symbol, x, y);
-	  return(real_zero);
+	  return(Real_Zero);
 	}
       if (lt_b_pi(sc, x, 0))
 	{
 	  if (lt_b_pi(sc, x, -1))
-	    return((is_positive(sc, y)) ? real_infinity : real_zero);
-	  return((is_positive(sc, y)) ? real_zero : real_infinity);
+	    return((is_positive(sc, y)) ? Real_Infinity : Real_Zero);
+	  return((is_positive(sc, y)) ? Real_Zero : Real_Infinity);
 	}
       if (lt_b_pi(sc, x, 1))
-	return((is_positive(sc, y)) ? real_zero : real_infinity);
-      return((is_positive(sc, y)) ? real_infinity : real_zero);
+	return((is_positive(sc, y)) ? Real_Zero : Real_Infinity);
+      return((is_positive(sc, y)) ? Real_Infinity : Real_Zero);
     }
-  if (result) return(complex_NaN);
+  if (result) return(Complex_NaN);
 
   if ((is_real(x)) &&
       (is_real(y)) &&
@@ -19198,12 +19199,12 @@ static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
       result = any_real_to_mpfr(sc, x, sc->mpfr_1);
       if (result)
 	{
-	  if (result == real_infinity)
+	  if (result == Real_Infinity)
 	    {
-	      if (is_negative(sc, y)) return(real_zero);
-	      return((is_zero(y)) ? real_one : real_infinity);
+	      if (is_negative(sc, y)) return(Real_Zero);
+	      return((is_zero(y)) ? Real_One : Real_Infinity);
 	    }
-	  return(complex_NaN);
+	  return(Complex_NaN);
 	}
       mpfr_pow(sc->mpfr_1, sc->mpfr_1, mpc_realref(sc->mpc_2), Mpfr_Rndn);
       return(mpfr_to_big_real(sc, sc->mpfr_1));
@@ -19212,17 +19213,17 @@ static s7_pointer big_expt(s7_scheme *sc, s7_pointer args)
   result = any_number_to_mpc(sc, x, sc->mpc_1);
   if (result)
     {
-      if ((result == real_infinity) && (is_real(y)))
+      if ((result == Real_Infinity) && (is_real(y)))
 	{
-	  if (is_negative(sc, y)) return(real_zero);
-	  return((is_zero(y)) ? real_one : real_infinity);
+	  if (is_negative(sc, y)) return(Real_Zero);
+	  return((is_zero(y)) ? Real_One : Real_Infinity);
 	}
-      return(complex_NaN);
+      return(Complex_NaN);
     }
   if (mpc_cmp_si_si(sc->mpc_1, 0, 0) == 0)
-    return(int_zero);
+    return(Int_Zero);
   if (mpc_cmp_si_si(sc->mpc_1, 1, 0) == 0)
-    return(int_one);
+    return(Int_One);
 
   mpc_pow(sc->mpc_1, sc->mpc_1, sc->mpc_2, MPC_RNDNN);
 
@@ -19259,8 +19260,8 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
       if (is_zero(pw))
 	{
 	  if ((s7_is_integer(n)) && (s7_is_integer(pw)))       /* (expt 0 0) -> 1 */
-	    return(int_one);
-	  return(real_zero);                                   /* (expt 0.0 0) -> 0.0 */
+	    return(Int_One);
+	  return(Real_Zero);                                   /* (expt 0.0 0) -> 0.0 */
 	}
       if (is_real(pw))
 	{
@@ -19280,8 +19281,8 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	    return(pw);
 	}
       if ((s7_is_integer(n)) && (s7_is_integer(pw)))           /* pw != 0, (expt 0 2312) */
-	return(int_zero);
-      return(real_zero);                                       /* (expt 0.0 123123) */
+	return(Int_Zero);
+      return(Real_Zero);                                       /* (expt 0.0 123123) */
     }
 
   if (is_one(pw))
@@ -19298,11 +19299,11 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
       if (y == 0)
 	{
 	  if (is_rational(n))                                 /* (expt 3 0) */
-	    return(int_one);
+	    return(Int_One);
 	  if ((is_NaN(s7_real_part(n))) ||                    /* (expt 1/0 0) -> NaN */
 	      (is_NaN(s7_imag_part(n))))                      /* (expt (complex 0 1/0) 0) -> NaN */
 	    return(n);
-	  return(real_one);                                   /* (expt 3.0 0) */
+	  return(Real_One);                                   /* (expt 3.0 0) */
 	}
       switch (type(n))
 	{
@@ -19315,14 +19316,14 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	    if (x == -1)
 	      {
 		if (y == s7_Int64_Min)                        /* (expt -1 most-negative-fixnum) */
-		  return(int_one);
+		  return(Int_One);
 		if (y & 1)                                    /* (expt -1 odd-int) */
 		  return(n);                                  /*    n == -1 */
-		return(int_one);                              /* (expt -1 even-int) */
+		return(Int_One);                              /* (expt -1 even-int) */
 	      }
 
 	    if (y == s7_Int64_Min)                            /* (expt x most-negative-fixnum) */
-	      return(int_zero);
+	      return(Int_Zero);
 	    if (x == s7_Int64_Min)                            /* (expt most-negative-fixnum y) */
 	      return(make_real(sc, pow((double)x, (double)y)));
 
@@ -19340,8 +19341,8 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	    if (y == s7_Int64_Min)
 	      {
 		if (s7_int_abs(nm) > dn)
-		  return(int_zero);                  /* (expt 4/3 most-negative-fixnum) -> 0? */
-		return(real_infinity);               /* (expt 3/4 most-negative-fixnum) -> inf? */
+		  return(Int_Zero);                  /* (expt 4/3 most-negative-fixnum) -> 0? */
+		return(Real_Infinity);               /* (expt 3/4 most-negative-fixnum) -> inf? */
 	      }
 	    if ((int_pow_ok(nm, s7_int_abs(y))) &&
 		(int_pow_ok(dn, s7_int_abs(y))))
@@ -19363,8 +19364,8 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	  if (real(n) == -1.0)
 	    {
 	      if (y == s7_Int64_Min)
-		return(real_one);
-	      return((s7_int_abs(y) & 1) ? n : real_one);
+		return(Real_One);
+	      return((s7_int_abs(y) & 1) ? n : Real_One);
 	    }
 	  break;
 
@@ -19377,13 +19378,13 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	      bool yp = (y > 0), np = (s7_imag_part(n) > 0.0);
 	      switch (s7_int_abs(y) % 4)
 		{
-		case 0: return(real_one);
+		case 0: return(Real_One);
 		case 1: return(make_complex_not_0i(sc, 0.0, (yp == np) ? 1.0 : -1.0));
 		case 2: return(make_real(sc, -1.0));
 		case 3: return(make_complex_not_0i(sc, 0.0, (yp == np) ? -1.0 : 1.0));
 		}}
 #else
-	  out_of_range_error_nr(sc, sc->expt_symbol, int_two, n, No_Complex_Numbers_String);
+	  out_of_range_error_nr(sc, sc->expt_symbol, Int_Two, n, No_Complex_Numbers_String);
 #endif
 	  break;
 	}}
@@ -19405,7 +19406,7 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
       y = s7_real(pw);
       if (is_NaN(x)) return(n);
       if (is_NaN(y)) return(pw);
-      if (y == 0.0) return(real_one);
+      if (y == 0.0) return(Real_One);
       /* I think pow(rl, inf) is ok */
       if (x > 0.0)
 	return(make_real(sc, pow(x, y)));      /* tricky cases abound here: (expt -1 1/9223372036854775807) */
@@ -19479,7 +19480,7 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
 
   s7_int n = 1, d = 0;
   if (!is_pair(args))
-    return(int_one);
+    return(Int_One);
 
   if (!is_pair(cdr(args)))
     {
@@ -19519,7 +19520,7 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
 		      }
 		    else wrong_type_error_nr(sc, sc->lcm_symbol, position_of(nums, args), x1, A_Rational_String);
 		}
-	      return(int_zero);
+	      return(Int_Zero);
 	    }
 	  b = integer(x);
 	  if (b < 0)
@@ -19640,7 +19641,7 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
   s7_int n = 0, d = 1;
   s7_pointer n_args;
   if (!is_pair(args))       /* (gcd) */
-    return(int_zero);
+    return(Int_Zero);
 
   if (!is_pair(cdr(args)))  /* (gcd 3/4) */
     {
@@ -19792,7 +19793,7 @@ static s7_pointer floor_p_i(s7_scheme *sc, s7_int x) {return(make_integer(sc, x)
 static s7_int floor_i_7d(s7_scheme *sc, s7_double x)
 {
   if (is_NaN(x))
-    sole_arg_out_of_range_error_nr(sc, sc->floor_symbol, real_NaN, It_Is_Nan_String);
+    sole_arg_out_of_range_error_nr(sc, sc->floor_symbol, Real_NaN, It_Is_Nan_String);
   if (fabs(x) > Double_To_Int64_Limit)
     sole_arg_out_of_range_error_nr(sc, sc->floor_symbol, wrap_real(sc, x), It_Is_Too_Large_String);
   return((s7_int)floor(x));
@@ -19882,7 +19883,7 @@ static s7_pointer ceiling_p_i(s7_scheme *sc, s7_int x) {return(make_integer(sc, 
 static s7_int ceiling_i_7d(s7_scheme *sc, s7_double x)
 {
   if (is_NaN(x))
-    sole_arg_out_of_range_error_nr(sc, sc->ceiling_symbol, real_NaN, It_Is_Nan_String);
+    sole_arg_out_of_range_error_nr(sc, sc->ceiling_symbol, Real_NaN, It_Is_Nan_String);
   if ((is_inf(x)) ||
       (x > Double_To_Int64_Limit) || (x < -Double_To_Int64_Limit))
     sole_arg_out_of_range_error_nr(sc, sc->ceiling_symbol, wrap_real(sc, x), It_Is_Too_Large_String);
@@ -19966,7 +19967,7 @@ static s7_pointer truncate_p_i(s7_scheme *sc, s7_int x) {return(make_integer(sc,
 static s7_int truncate_i_7d(s7_scheme *sc, s7_double x)
 {
   if (is_NaN(x))
-    sole_arg_out_of_range_error_nr(sc, sc->truncate_symbol, real_NaN, It_Is_Nan_String);
+    sole_arg_out_of_range_error_nr(sc, sc->truncate_symbol, Real_NaN, It_Is_Nan_String);
   if (is_inf(x))
     sole_arg_out_of_range_error_nr(sc, sc->truncate_symbol, wrap_real(sc, x), It_Is_Infinite_String);
   if (fabs(x) > Double_To_Int64_Limit)
@@ -20077,7 +20078,7 @@ static s7_pointer round_p_i(s7_scheme *sc, s7_int x) {return(make_integer(sc, x)
 static s7_int round_i_7d(s7_scheme *sc, s7_double z)
 {
   if (is_NaN(z))
-    sole_arg_out_of_range_error_nr(sc, sc->round_symbol, real_NaN, It_Is_Nan_String);
+    sole_arg_out_of_range_error_nr(sc, sc->round_symbol, Real_NaN, It_Is_Nan_String);
   if ((is_inf(z)) ||
       (z > Double_To_Int64_Limit) || (z < -Double_To_Int64_Limit))
     sole_arg_out_of_range_error_nr(sc, sc->round_symbol, wrap_real(sc, z), It_Is_Too_Large_String);
@@ -20683,7 +20684,7 @@ static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 
   s7_pointer x, p;
   if (is_null(args))
-    return(int_zero);
+    return(Int_Zero);
   x = car(args);
   p = cdr(args);
   if (is_null(p))
@@ -20738,7 +20739,7 @@ static s7_pointer g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos)
 
   switch (type(x))
     {
-    case T_RATIO:   return(integer_ratio_add_if_overflow_to_real_or_rational(sc, int_one, x)); /* return(add_p_pp(sc, x, int_one)) */
+    case T_RATIO:   return(integer_ratio_add_if_overflow_to_real_or_rational(sc, Int_One, x)); /* return(add_p_pp(sc, x, Int_One)) */
     case T_REAL:    return(make_real(sc, real(x) + 1.0));
     case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
 #if With_Gmp
@@ -20747,11 +20748,11 @@ static s7_pointer g_add_x1_1(s7_scheme *sc, s7_pointer x, int32_t pos)
       mpz_add(sc->mpz_1, big_integer(x), sc->mpz_1);
       return(mpz_to_integer(sc, sc->mpz_1));
     case T_BIG_RATIO: case T_BIG_REAL: case T_BIG_COMPLEX:
-      return(add_p_pp(sc, x, int_one));
+      return(add_p_pp(sc, x, Int_One));
 #endif
     default:
       return(method_or_bust(sc, x, sc->add_symbol,
-			    (pos == 1) ? set_plist_2(sc, x, int_one) : set_plist_2(sc, int_one, x),
+			    (pos == 1) ? set_plist_2(sc, x, Int_One) : set_plist_2(sc, Int_One, x),
 			    A_Number_String, pos));
     }
   return(x);
@@ -20766,7 +20767,7 @@ static s7_pointer g_add_x1(s7_scheme *sc, s7_pointer args)
   if (is_t_integer(x)) return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1)); /* return(make_integer(sc, integer(x) + 1)); */
   if (is_t_real(x)) return(make_real(sc, real(x) + 1.0));
   if (is_t_complex(x)) return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
-  return(add_p_pp(sc, x, int_one));
+  return(add_p_pp(sc, x, Int_One));
 }
 #endif
 static s7_pointer g_add_1x(s7_scheme *sc, s7_pointer args) {return(g_add_x1_1(sc, cadr(args), 2));}
@@ -20868,7 +20869,7 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
 	  if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
 	}
-      if (arg2 == int_one)    /* (+ ... 1) */
+      if (arg2 == Int_One)    /* (+ ... 1) */
 	return(sc->add_x1);
       if ((is_t_integer(arg1)) && ((is_pair(arg2)) && (is_optimized(arg2)) && (is_h_safe_c_nc(arg2)) && (fn_proc(arg2) == g_random_i)))
 	{
@@ -20876,7 +20877,7 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 	  set_safe_optimize_op(expr, HOP_SAFE_C_NC); /* i.e. don't evaluate random call beforehand(?) */
 	  return(sc->add_i_random);
 	}
-      if (arg1 == int_one) return(sc->add_1x);
+      if (arg1 == Int_One) return(sc->add_1x);
       return(sc->add_2);
     }
   return((args == 3) ? sc->add_3 : ((args == 4) ? sc->add_4 : func));
@@ -21467,15 +21468,15 @@ static s7_pointer minus_c1(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER: return(subtract_if_overflow_to_real_or_big_integer(sc, integer(x), 1));
-    case T_RATIO:   return(subtract_p_pp(sc, x, int_one));
+    case T_RATIO:   return(subtract_p_pp(sc, x, Int_One));
     case T_REAL:    return(make_real(sc, real(x) - 1.0));
     case T_COMPLEX: return(make_complex_not_0i(sc, real_part(x) - 1.0, imag_part(x)));
 #if With_Gmp
     case T_BIG_INTEGER: case T_BIG_RATIO: case T_BIG_REAL: case T_BIG_COMPLEX:
-      return(subtract_p_pp(sc, x, int_one));
+      return(subtract_p_pp(sc, x, Int_One));
 #endif
     default:
-      return(method_or_bust_pp(sc, x, sc->subtract_symbol, x, int_one, A_Number_String, 1));
+      return(method_or_bust_pp(sc, x, sc->subtract_symbol, x, Int_One, A_Number_String, 1));
     }
   return(x);
 }
@@ -21484,7 +21485,7 @@ static s7_pointer g_subtract_x1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer num = car(args);
 #if With_Gmp
-  return(subtract_p_pp(sc, num, int_one));
+  return(subtract_p_pp(sc, num, Int_One));
 #endif
   /* return((is_t_integer(num)) ? make_integer(sc, integer(num) - 1) : minus_c1(sc, num)); */
   return((is_t_integer(num)) ? subtract_if_overflow_to_real_or_big_integer(sc, integer(num), 1) : minus_c1(sc, num));
@@ -21580,7 +21581,7 @@ static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
     }
   if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
   /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
-  if (arg2 == int_one) return(sc->subtract_x1);
+  if (arg2 == Int_One) return(sc->subtract_x1);
   if (is_t_real(arg1)) return(sc->subtract_f2);
   if (is_t_real(arg2)) return(sc->subtract_2f);
   return(sc->subtract_2);
@@ -22084,7 +22085,7 @@ static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
 
   s7_pointer x, p;
   if (is_null(args))
-    return(int_one);
+    return(Int_One);
   x = car(args);
   p = cdr(args);
   if (is_null(p))
@@ -22313,7 +22314,7 @@ static s7_pointer invert_p_p(s7_scheme *sc, s7_pointer num)
       return(x);
     case T_BIG_COMPLEX:
       if ((!mpfr_number_p(mpc_realref(big_complex(num)))) || (!mpfr_number_p(mpc_imagref(big_complex(num)))))
-	return(complex_NaN);
+	return(Complex_NaN);
       mpc_ui_div(sc->mpc_1, 1, big_complex(num), MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1)); /* x might be 0+0i if real-part is inf? */
 #endif
@@ -22365,7 +22366,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 #endif
 	case T_REAL:
 	  if (is_NaN(real(y))) return(y);
-	  if (is_inf(real(y))) return(real_zero);
+	  if (is_inf(real(y))) return(Real_Zero);
 	  if (real(y) == 0.0)
 	    division_by_zero_error_2_nr(sc, sc->divide_symbol, x, y);
 #if With_Gmp
@@ -22404,7 +22405,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_set_si(sc->mpc_1, integer(x), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1)); /* x might be 0? */
@@ -22505,7 +22506,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpq_set_si(sc->mpq_1, numerator(x), denominator(x));
 	  mpc_set_q(sc->mpc_1, sc->mpq_1, MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
@@ -22524,12 +22525,12 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	    division_by_zero_error_2_nr(sc, sc->divide_symbol, x, y);
 	  if (is_NaN(real(x))) return(x); /* what is (/ +nan.0 0)? */
 	  if (is_inf(real(x)))
-	    return((real(x) > 0.0) ? ((integer(y) > 0) ? real_infinity : real_minus_infinity) : ((integer(y) > 0) ? real_minus_infinity : real_infinity));
+	    return((real(x) > 0.0) ? ((integer(y) > 0) ? Real_Infinity : Real_Minus_Infinity) : ((integer(y) > 0) ? Real_Minus_Infinity : Real_Infinity));
 	  return(make_real(sc, (long_double)real(x) / (long_double)integer(y)));
 	case T_RATIO:
 	  if (is_NaN(real(x))) return(x);
 	  if (is_inf(real(x)))
-	    return((real(x) > 0) ? ((numerator(y) > 0) ? real_infinity : real_minus_infinity) : ((numerator(y) > 0) ? real_minus_infinity : real_infinity));
+	    return((real(x) > 0) ? ((numerator(y) > 0) ? Real_Infinity : Real_Minus_Infinity) : ((numerator(y) > 0) ? Real_Minus_Infinity : Real_Infinity));
 	  return(make_real(sc, real(x) * inverted_fraction(y)));
 	case T_REAL:
 	  if (is_NaN(real(y))) return(y);
@@ -22537,16 +22538,16 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	    division_by_zero_error_2_nr(sc, sc->divide_symbol, x, y);
 	  if (is_NaN(real(x))) return(x);
 	  if (is_inf(real(y)))
-	    return((is_inf(real(x))) ? real_NaN : real_zero);
+	    return((is_inf(real(x))) ? Real_NaN : Real_Zero);
 	  return(make_real(sc, real(x) / real(y)));
 	case T_COMPLEX:
 	  {
 	    s7_double den, r2, i2;
-	    if (is_NaN(real(x))) return(complex_NaN);
+	    if (is_NaN(real(x))) return(Complex_NaN);
 	    r2 = real_part(y);
 	    i2 = imag_part(y);
-	    if ((is_NaN(r2)) || (is_inf(r2))) return(complex_NaN);
-	    if ((is_NaN(i2)) || (is_inf(i2))) return(complex_NaN);
+	    if ((is_NaN(r2)) || (is_inf(r2))) return(Complex_NaN);
+	    if ((is_NaN(i2)) || (is_inf(i2))) return(Complex_NaN);
 	    den = 1.0 / (r2 * r2 + i2 * i2);
 	    return(make_complex(sc, real(x) * r2 * den, -real(x) * i2 * den));
 	  }
@@ -22569,7 +22570,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((is_NaN(real(x))) || (!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_set_d_d(sc->mpc_1, real(x), 0.0, MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22611,7 +22612,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	    if (is_NaN(i1)) return(x);
 	    r2 = real_part(y);
 	    if (is_NaN(r2)) return(y);
-	    if (is_inf(r2)) return(complex_NaN);
+	    if (is_inf(r2)) return(Complex_NaN);
 	    i2 = imag_part(y);
 	    if (is_NaN(i2)) return(y);
 	    den = 1.0 / (r2 * r2 + i2 * i2);
@@ -22639,7 +22640,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpc_to_number(sc, sc->mpc_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_set_d_d(sc->mpc_1, real_part(x), imag_part(x), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22673,7 +22674,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_COMPLEX:
 	  if ((is_NaN(real_part(y))) || (is_NaN(imag_part(y)))) return(y);
-	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(complex_NaN);
+	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(Complex_NaN);
 	  mpc_set_d_d(sc->mpc_1, real_part(y), imag_part(y), MPC_RNDNN);
 	  mpc_set_z(sc->mpc_2, big_integer(x), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_2, sc->mpc_1, MPC_RNDNN);
@@ -22697,7 +22698,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_set_z(sc->mpc_1, big_integer(x), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22726,7 +22727,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_COMPLEX:
 	  if ((is_NaN(real_part(y))) || (is_NaN(imag_part(y)))) return(y);
-	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(complex_NaN);
+	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(Complex_NaN);
 	  mpc_set_q(sc->mpc_1, big_ratio(x), MPC_RNDNN);
 	  mpc_set_d_d(sc->mpc_2, real_part(y), imag_part(y), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, sc->mpc_2, MPC_RNDNN);
@@ -22748,7 +22749,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_set_q(sc->mpc_1, big_ratio(x), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, sc->mpc_1, big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22775,7 +22776,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_COMPLEX:
 	  if ((is_NaN(real_part(y))) || (is_NaN(imag_part(y)))) return(y);
-	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(complex_NaN);
+	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(Complex_NaN);
 	  mpc_set_d_d(sc->mpc_1, real_part(y), imag_part(y), MPC_RNDNN);
 	  mpc_fr_div(sc->mpc_1, big_real(x), sc->mpc_1, MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22794,7 +22795,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpfr_to_big_real(sc, sc->mpfr_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_fr_div(sc->mpc_1, big_real(x), big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
 	default:
@@ -22823,7 +22824,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpc_to_number(sc, sc->mpc_1));
 	case T_COMPLEX:
 	  if ((is_NaN(real_part(y))) || (is_NaN(imag_part(y)))) return(y);
-	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(complex_NaN);
+	  if ((is_inf(real_part(y))) || (is_inf(imag_part(y)))) return(Complex_NaN);
 	  mpc_set_d_d(sc->mpc_1, real_part(y), imag_part(y), MPC_RNDNN);
 	  mpc_div(sc->mpc_1, big_complex(x), sc->mpc_1, MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
@@ -22844,7 +22845,7 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(mpc_to_number(sc, sc->mpc_1));
 	case T_BIG_COMPLEX:
 	  if ((!mpfr_number_p(mpc_realref(big_complex(y)))) || (!mpfr_number_p(mpc_imagref(big_complex(y)))))
-	    return(complex_NaN);
+	    return(Complex_NaN);
 	  mpc_div(sc->mpc_1, big_complex(x), big_complex(y), MPC_RNDNN);
 	  return(mpc_to_number(sc, sc->mpc_1));
 	default:
@@ -22946,7 +22947,7 @@ static s7_pointer g_divide_by_2(s7_scheme *sc, s7_pointer args)
       return(mpc_to_number(sc, sc->mpc_1));
 #endif
     default:
-      return(method_or_bust_pp(sc, num, sc->divide_symbol, num, int_two, A_Number_String, 1));
+      return(method_or_bust_pp(sc, num, sc->divide_symbol, num, Int_Two, A_Number_String, 1));
     }
 }
 
@@ -22966,13 +22967,13 @@ static s7_pointer g_invert_x(s7_scheme *sc, s7_pointer args)
 
 static s7_double divide_d_7d(s7_scheme *sc, s7_double x)
 {
-  if (x == 0.0) division_by_zero_error_1_nr(sc, sc->divide_symbol, real_zero);
+  if (x == 0.0) division_by_zero_error_1_nr(sc, sc->divide_symbol, Real_Zero);
   return(1.0 / x);
 }
 
 static s7_double divide_d_7dd(s7_scheme *sc, s7_double x1, s7_double x2)
 {
-  if (x2 == 0.0) division_by_zero_error_1_nr(sc, sc->divide_symbol, real_zero);
+  if (x2 == 0.0) division_by_zero_error_1_nr(sc, sc->divide_symbol, Real_Zero);
   return(x1 / x2);
 }
 
@@ -23003,9 +23004,9 @@ static inline s7_int quotient_i_7ii(s7_scheme *sc, s7_int x, s7_int y)
 {
   if ((y > 0) || (y < -1)) return(x / y);
   if (y == 0)
-    division_by_zero_error_2_nr(sc, sc->quotient_symbol, wrap_integer(sc, x), int_zero);
+    division_by_zero_error_2_nr(sc, sc->quotient_symbol, wrap_integer(sc, x), Int_Zero);
   if (x == s7_Int64_Min)   /* (quotient most-negative-fixnum -1) */
-    sole_arg_out_of_range_error_nr(sc, sc->quotient_symbol, set_elist_2(sc, leastfix, minus_one), It_Is_Too_Large_String);
+    sole_arg_out_of_range_error_nr(sc, sc->quotient_symbol, set_elist_2(sc, LeastFix, Minus_One), It_Is_Too_Large_String);
   return(-x); /* (quotient x -1) */
 }
 
@@ -23021,7 +23022,7 @@ static s7_int c_quo_dbl(s7_scheme *sc, s7_double x, s7_double y)
 {
   s7_double xf;
   if (y == 0.0)
-    division_by_zero_error_2_nr(sc, sc->quotient_symbol, wrap_real(sc, x), real_zero);
+    division_by_zero_error_2_nr(sc, sc->quotient_symbol, wrap_real(sc, x), Real_Zero);
   if ((is_inf(y)) || (is_NaN(y))) /* here we can't return Nan so I guess we should signal an error */
     wrong_type_error_nr(sc, sc->quotient_symbol, 2, wrap_real(sc, y), A_Normal_Real_String);
   xf = x / y;
@@ -23225,7 +23226,7 @@ static inline s7_int remainder_i_7ii(s7_scheme *sc, s7_int x, s7_int y)
 {
   if ((y > 1) || (y < -1)) return(x % y); /* avoid floating exception if (remainder -9223372036854775808 -1)! */
   if (y == 0)
-    division_by_zero_error_2_nr(sc, sc->remainder_symbol, wrap_integer(sc, x), int_zero);
+    division_by_zero_error_2_nr(sc, sc->remainder_symbol, wrap_integer(sc, x), Int_Zero);
   return(0);
 }
 
@@ -23246,7 +23247,7 @@ static s7_int remainder_i_ii_unchecked(s7_int i1, s7_int i2) {return(i1 % i2);} 
 static s7_double remainder_d_7dd(s7_scheme *sc, s7_double x, s7_double y)
 {
   if (y == 0.0)
-    division_by_zero_error_2_nr(sc, sc->remainder_symbol, wrap_real(sc, x), real_zero);
+    division_by_zero_error_2_nr(sc, sc->remainder_symbol, wrap_real(sc, x), Real_Zero);
   if (is_NaN(x)) return(x);
   if (is_inf(x)) return(Nan); /* match remainder_p_pp */
   return(c_rem_dbl(sc, x, y));
@@ -23470,7 +23471,7 @@ static s7_double modulo_d_7dd(s7_scheme *sc, s7_double x, s7_double y)
   if ((is_inf(x)) || (is_inf(y))) return(Nan);
   if (y == 0.0) return(x);
   if (fabs(x) > 1e17)
-    out_of_range_error_nr(sc, sc->modulo_symbol, int_one, wrap_real(sc, x), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->modulo_symbol, Int_One, wrap_real(sc, x), It_Is_Too_Large_String);
   z = x / y;
   if ((z > 1e19) || (z < -1e19))
     sole_arg_out_of_range_error_nr(sc, sc->modulo_symbol,
@@ -23512,7 +23513,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  goto Ratio_Mod_Ratio;
 	case T_REAL:
 	  if ((integer(x) == s7_Int64_Min) || (s7_int_abs(integer(x)) > Quotient_Int_Limit))
-	    out_of_range_error_nr(sc, sc->modulo_symbol, int_one, x, It_Is_Too_Large_String);
+	    out_of_range_error_nr(sc, sc->modulo_symbol, Int_One, x, It_Is_Too_Large_String);
 	  b = real(y);
 	  if (b == 0.0) return(x);
 	  if (is_NaN(b)) return(y);
@@ -23552,7 +23553,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	    if (!multiply_overflow(n2, d1, &n2d1))
 	      {
 		if ((n2d1 == 1) || (n2d1 == -1)) /* (modulo 100 -1/2) */
-		  return(int_zero);
+		  return(Int_Zero);
 		if (!multiply_overflow(n1, d2, &n1d2))
 		  {
 		    fl = (s7_int)(n1d2 / n2d1);
@@ -23572,7 +23573,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	    s7_int n1d2 = n1 * d2;
 	    s7_int n2d1 = n2 * d1;
 	    if ((n2d1 == 1) || (n2d1 == -1)) /* (modulo 100 -1/2) as above) */
-	      return(int_zero);
+	      return(Int_Zero);
 	    /* can't use "floor" here (float->int ruins everything) */
 	    fl = (s7_int)(n1d2 / n2d1);
 	    if (((n1 < 0) && (n2 > 0)) ||
@@ -23590,7 +23591,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  b = real(y);
 	  if (is_inf(b)) return(make_nan_with_payload(sc, __LINE__));
 	  if (fabs(b) > 1e17)
-	    out_of_range_error_nr(sc, sc->modulo_symbol, int_two, y, It_Is_Too_Large_String);
+	    out_of_range_error_nr(sc, sc->modulo_symbol, Int_Two, y, It_Is_Too_Large_String);
 	  if (b == 0.0) return(x);
 	  if (is_NaN(b)) return(y);
 	  a = fraction(x);
@@ -23605,14 +23606,14 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
       if (is_NaN(a)) return(x);
       if (is_inf(a)) return(make_nan_with_payload(sc, __LINE__)); /* not b */
       if (fabs(a) > 1e17)
-	out_of_range_error_nr(sc, sc->modulo_symbol, int_one, x, It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->modulo_symbol, Int_One, x, It_Is_Too_Large_String);
 
       switch (type(y))
 	{
 	case T_INTEGER:
 	  if (integer(y) == 0) return(x);
 	  if ((integer(y) == s7_Int64_Min) || (s7_int_abs(integer(y)) > Quotient_Int_Limit))
-	    out_of_range_error_nr(sc, sc->modulo_symbol, int_two, y, It_Is_Too_Large_String);
+	    out_of_range_error_nr(sc, sc->modulo_symbol, Int_Two, y, It_Is_Too_Large_String);
 	  b = (s7_double)integer(y);
 	  goto Real_Mod;
 	case T_RATIO:
@@ -25596,14 +25597,14 @@ static s7_pointer imag_part_p_p(s7_scheme *sc, s7_pointer x)
   switch (type(x))
     {
     case T_INTEGER: case T_RATIO:
-      return(int_zero);
+      return(Int_Zero);
     case T_REAL:
-      return(real_zero);
+      return(Real_Zero);
 #if With_Gmp
     case T_BIG_INTEGER: case T_BIG_RATIO:
-      return(int_zero);
+      return(Int_Zero);
     case T_BIG_REAL:
-      return(real_zero);
+      return(Real_Zero);
     case T_BIG_COMPLEX:
       {
 	s7_pointer y;
@@ -25668,9 +25669,9 @@ static s7_pointer g_denominator(s7_scheme *sc, s7_pointer args)
   switch (type(x))
     {
     case T_RATIO:       return(make_integer(sc, denominator(x)));
-    case T_INTEGER:     return(int_one);
+    case T_INTEGER:     return(Int_One);
 #if With_Gmp
-    case T_BIG_INTEGER: return(int_one);
+    case T_BIG_INTEGER: return(Int_One);
     case T_BIG_RATIO:   return(mpz_to_integer(sc, mpq_denref(big_ratio(x))));
 #endif
     default:            return(method_or_bust_p(sc, x, sc->denominator_symbol, A_Rational_String));
@@ -26206,12 +26207,12 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
   if (is_t_real(x))
     {
       if (real(x) == 0.0)
-	return(list_3(sc, int_zero, int_zero, int_one));
+	return(list_3(sc, Int_Zero, Int_Zero, Int_One));
       num.fx = (double)real(x);
       return(list_3(sc,
 		    make_integer_unchecked(sc, (s7_int)((num.ix & 0xfffffffffffffLL) | 0x10000000000000LL)),
 		    make_integer(sc, (s7_int)(((num.ix & 0x7fffffffffffffffLL) >> 52) - 1023 - 52)),
-		    ((num.ix & 0x8000000000000000LL) != 0) ? minus_one : int_one));
+		    ((num.ix & 0x8000000000000000LL) != 0) ? Minus_One : Int_One));
     }
 #if With_Gmp
   if (is_t_big_real(x))
@@ -26219,7 +26220,7 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
       mp_exp_t exp_n = mpfr_get_z_exp(sc->mpz_1, big_real(x));
       bool neg = (mpz_cmp_ui(sc->mpz_1, 0) < 0);
       if (neg) mpz_abs(sc->mpz_1, sc->mpz_1);
-      return(list_3(sc, mpz_to_integer(sc, sc->mpz_1), make_integer(sc, exp_n), (neg) ? minus_one : int_one));
+      return(list_3(sc, mpz_to_integer(sc, sc->mpz_1), make_integer(sc, exp_n), (neg) ? Minus_One : Int_One));
       /* not gmp: (integer-decode-float +nan.0): (6755399441055744 972 1), gmp: (integer-decode-float (bignum +nan.0)): (0 -1073741823 1) */
     }
 #endif
@@ -26479,7 +26480,7 @@ order here follows gmp, and is the opposite of the CL convention.  (logbit? int 
 
   index = s7_integer_clamped_if_gmp(sc, y);
   if (index < 0)
-    out_of_range_error_nr(sc, sc->logbit_symbol, int_two, y, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->logbit_symbol, Int_Two, y, It_Is_Negative_String);
 
 #if With_Gmp
   if (is_t_big_integer(x))
@@ -26500,7 +26501,7 @@ static bool logbit_b_7ii(s7_scheme *sc, s7_int i1, s7_int i2)
 {
   if (i2 < 0)
     {
-      out_of_range_error_nr(sc, sc->logbit_symbol, int_two, wrap_integer(sc, i1), It_Is_Negative_String);
+      out_of_range_error_nr(sc, sc->logbit_symbol, Int_Two, wrap_integer(sc, i1), It_Is_Negative_String);
       return(false);
     }
   if (i2 >= s7_Int_Bits) return(i1 < 0);
@@ -26531,7 +26532,7 @@ static s7_int c_ash(s7_scheme *sc, s7_int arg1, s7_int arg2)
       if ((arg1 == -1) && (arg2 == 63))   /* (ash -1 63): most-negative-fixnum */
 	return(s7_Int64_Min);
       if (arg1 == 0) return(0);
-      out_of_range_error_nr(sc, sc->ash_symbol, int_two, wrap_integer(sc, arg2), It_Is_Too_Large_String);
+      out_of_range_error_nr(sc, sc->ash_symbol, Int_Two, wrap_integer(sc, arg2), It_Is_Too_Large_String);
     }
   if (arg2 < 0)
     {
@@ -26568,17 +26569,17 @@ static s7_pointer g_ash(s7_scheme *sc, s7_pointer args)
 	else i1_compared_to_zero = (integer(i1) < 0) ? -1 : 0;
 
       if (i1_compared_to_zero == 0)
-	return(int_zero);
+	return(Int_Zero);
 
       if (is_big_number(i2))
 	{
 	  if (!mpz_fits_sint_p(big_integer(i2)))
 	    {
 	      if (mpz_cmp_ui(big_integer(i2), 0) > 0)
-		out_of_range_error_nr(sc, sc->ash_symbol, int_two, i2, It_Is_Too_Large_String);
+		out_of_range_error_nr(sc, sc->ash_symbol, Int_Two, i2, It_Is_Too_Large_String);
 
 	      /* here if i1 is negative, we need to return -1 */
-	      return((i1_compared_to_zero == 1) ? int_zero : minus_one);
+	      return((i1_compared_to_zero == 1) ? Int_Zero : Minus_One);
 	    }
 	  shift = mpz_get_si(big_integer(i2));
 	}
@@ -26586,10 +26587,10 @@ static s7_pointer g_ash(s7_scheme *sc, s7_pointer args)
 	{
 	  shift = integer(i2);
 	  if (shift < s7_Int32_Min)
-	    return((i1_compared_to_zero == 1) ? int_zero : minus_one);
+	    return((i1_compared_to_zero == 1) ? Int_Zero : Minus_One);
 	}
       if (shift > s7_Int32_Max)
-	out_of_range_error_nr(sc, sc->ash_symbol, int_two, i2, It_Is_Too_Large_String); /* gmp calls abort if overflow here */
+	out_of_range_error_nr(sc, sc->ash_symbol, Int_Two, i2, It_Is_Too_Large_String); /* gmp calls abort if overflow here */
 
       if (is_t_big_integer(i1))
 	mpz_set(sc->mpz_1, big_integer(i1));
@@ -26708,7 +26709,7 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   i1 = integer(r1);
 #if MWC_32
   if (i1 < 0)
-    out_of_range_error_nr(sc, sc->random_state_symbol, int_one, r1, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->random_state_symbol, Int_One, r1, It_Is_Negative_String);
 #endif
   if (is_null(cdr(args)))
     {
@@ -26724,7 +26725,7 @@ Pass this as the second argument to 'random' to get a repeatable random number s
   i2 = integer(r2);
 #if MWC_32
   if (i2 < 0)
-    out_of_range_error_nr(sc, sc->random_state_symbol, int_two, r2, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->random_state_symbol, Int_Two, r2, It_Is_Negative_String);
 #endif
   new_cell(sc, rs, T_RANDOM_STATE);
   random_seed(rs) = (s7_uint)i1;
@@ -26944,13 +26945,13 @@ static s7_pointer g_random(s7_scheme *sc, s7_pointer args)
       return(make_complex(sc, real_part(num) * next_random(r), imag_part(num) * next_random(r)));
 #else
     case T_INTEGER:
-      if (integer(num) == 0) return(int_zero);
+      if (integer(num) == 0) return(Int_Zero);
       mpz_set_si(sc->mpz_1, integer(num));
       mpz_urandomm(sc->mpz_1, random_gmp_state(r), sc->mpz_1);
       if (integer(num) < 0) mpz_neg(sc->mpz_1, sc->mpz_1);
       return(make_integer(sc, mpz_get_si(sc->mpz_1)));
     case T_BIG_INTEGER:
-      if (mpz_cmp_si(big_integer(num), 0) == 0) return(int_zero);
+      if (mpz_cmp_si(big_integer(num), 0) == 0) return(Int_Zero);
       mpz_urandomm(sc->mpz_1, random_gmp_state(r), big_integer(num));
       /* this does not work if num is a negative number -- you get positive results. so check num for sign, and negate result if necessary */
       if (mpz_cmp_ui(big_integer(num), 0) < 0)
@@ -28079,7 +28080,7 @@ static s7_pointer g_make_string(s7_scheme *sc, s7_pointer args)
   len = s7_integer_clamped_if_gmp(sc, n);
   if (len == 0) return(nil_string);
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_string_symbol, int_one, n, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_string_symbol, Int_One, n, It_Is_Negative_String);
   if (len > sc->max_string_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-string length argument ~D is greater than (*s7* 'max-string-length), ~D", 76),
@@ -28099,7 +28100,7 @@ static s7_pointer make_string_p_i(s7_scheme *sc, s7_int len)
 {
   if (len == 0) return(nil_string);
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_string_symbol, int_one, wrap_integer(sc, len), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_string_symbol, Int_One, wrap_integer(sc, len), It_Is_Negative_String);
   if (len > sc->max_string_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-string length argument ~D is greater than (*s7* 'max-string-length), ~D", 76),
@@ -28196,9 +28197,9 @@ static s7_pointer string_ref_1(s7_scheme *sc, s7_pointer strng, s7_pointer index
     return(method_or_bust_pp(sc, index, sc->string_ref_symbol, strng, index, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if (ind < 0)
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, index, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, index, It_Is_Negative_String);
   if (ind >= string_length(strng))
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, index, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, index, It_Is_Too_Large_String);
 
   str = string_value(strng);
   return(chars[((uint8_t *)str)[ind]]);
@@ -28220,7 +28221,7 @@ static s7_pointer string_ref_p_pi(s7_scheme *sc, s7_pointer str, s7_int index)
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->string_ref_symbol, set_plist_2(sc, str, make_integer(sc, index)), sc->type_names[T_STRING], 1));
   if ((index < 0) || (index >= string_length(str)))
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(chars[((uint8_t *)string_value(str))[index]]);
 }
 
@@ -28234,9 +28235,9 @@ static s7_pointer string_ref_p_pp(s7_scheme *sc, s7_pointer str, s7_pointer inde
 static s7_pointer string_ref_p_p0(s7_scheme *sc, s7_pointer str, s7_pointer unused_index)
 {
   if (!is_string(str))
-    return(method_or_bust_pp(sc, str, sc->string_ref_symbol, str, int_zero, sc->type_names[T_STRING], 1));
+    return(method_or_bust_pp(sc, str, sc->string_ref_symbol, str, Int_Zero, sc->type_names[T_STRING], 1));
   if (string_length(str) <= 0)
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, int_zero, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, Int_Zero, It_Is_Too_Large_String);
   return(chars[((uint8_t *)string_value(str))[0]]);
 }
 
@@ -28251,14 +28252,14 @@ static s7_pointer string_ref_p_plast(s7_scheme *sc, s7_pointer str, s7_pointer u
   if (!is_string(str))
     return(string_plast_via_method(sc, str));
   if (string_length(str) <= 0)
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, wrap_integer(sc, string_length(str) - 1), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, wrap_integer(sc, string_length(str) - 1), It_Is_Too_Large_String);
   return(chars[((uint8_t *)string_value(str))[string_length(str) - 1]]);
 }
 
 static inline s7_pointer string_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer str, s7_int index)
 {
   if ((index < 0) || (index >= string_length(str)))
-    out_of_range_error_nr(sc, sc->string_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(chars[((uint8_t *)string_value(str))[index]]);
 }
 
@@ -28280,9 +28281,9 @@ static s7_pointer g_string_set(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->string_set_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if (ind < 0)
-    out_of_range_error_nr(sc, sc->string_set_symbol, int_two, index, A_Non_Negative_Integer_String);
+    out_of_range_error_nr(sc, sc->string_set_symbol, Int_Two, index, A_Non_Negative_Integer_String);
   if (ind >= string_length(strng))
-    out_of_range_error_nr(sc, sc->string_set_symbol, int_two, index, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->string_set_symbol, Int_Two, index, It_Is_Too_Large_String);
   {
     char *str = string_value(strng);
     s7_pointer c = caddr(args);
@@ -28301,7 +28302,7 @@ static s7_pointer string_set_p_pip(s7_scheme *sc, s7_pointer str, s7_int index, 
     wrong_type_error_nr(sc, sc->string_set_symbol, 2, chr, sc->type_names[T_CHARACTER]);
   if ((index >= 0) && (index < string_length(str)))
     string_value(str)[index] = s7_character(chr);
-  else out_of_range_error_nr(sc, sc->string_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+  else out_of_range_error_nr(sc, sc->string_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(chr);
 }
 
@@ -28309,7 +28310,7 @@ static s7_pointer string_set_p_pip_unchecked(s7_scheme *sc, s7_pointer str, s7_i
 {
   if ((index >= 0) && (index < string_length(str)))
     string_value(str)[index] = s7_character(chr);
-  else out_of_range_error_nr(sc, sc->string_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+  else out_of_range_error_nr(sc, sc->string_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(chr);
 }
 
@@ -28333,7 +28334,7 @@ static bool sequence_is_empty(s7_scheme *sc, s7_pointer seq) /* "is_empty" is ta
     case T_PAIR:       return(false);
     case T_STRING:     return(string_length(seq) == 0);
     case T_HASH_TABLE: return(hash_table_entries(seq) == 0);
-    case T_C_OBJECT:   return(s7_is_eqv(sc, c_object_length(sc, seq), int_zero));
+    case T_C_OBJECT:   return(s7_is_eqv(sc, c_object_length(sc, seq), Int_Zero));
     case T_LET:        if (seq != sc->rootlet) return(!is_not_slot_end(let_slots(seq))); /* (append (rootlet) #f) */
     default:           return(false);
     }
@@ -28605,9 +28606,9 @@ static s7_pointer substring_uncopied_p_pii(s7_scheme *sc, s7_pointer str, s7_int
 {
   /* is_string(arg1) already checked in opt */
   if ((end < start) || (end > string_length(str)))
-    out_of_range_error_nr(sc, sc->substring_uncopied_symbol, int_three, wrap_integer(sc, end), (end < start) ? It_Is_Too_Small_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->substring_uncopied_symbol, Int_Three, wrap_integer(sc, end), (end < start) ? It_Is_Too_Small_String : It_Is_Too_Large_String);
   if (start < 0)
-    out_of_range_error_nr(sc, sc->substring_uncopied_symbol, int_two, wrap_integer(sc, start), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->substring_uncopied_symbol, Int_Two, wrap_integer(sc, start), It_Is_Negative_String);
   return(wrap_string(sc, string_value(str) + start, end - start));
 }
 
@@ -29464,7 +29465,7 @@ in the port's data where the next read will take place."
   if (is_file_port(port))
     return(make_integer(sc, ftell(port_file(port))));
 #endif
-  return(int_zero);
+  return(Int_Zero);
 }
 
 static s7_pointer g_set_port_position(s7_scheme *sc, s7_pointer args)
@@ -29483,7 +29484,7 @@ static s7_pointer g_set_port_position(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-position", 18), 2, pos, sc->type_names[T_INTEGER]);
   position = s7_integer_clamped_if_gmp(sc, pos);
   if (position < 0)
-    out_of_range_error_nr(sc, sc->port_position_symbol, int_two, pos, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->port_position_symbol, Int_Two, pos, It_Is_Negative_String);
   if (is_string_port(port))
     port_position(port) = (position > port_data_size(port)) ? port_data_size(port) : position;
 #if !MS_Windows
@@ -31647,7 +31648,7 @@ static s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, k, sc->read_string_symbol, args, sc->type_names[T_INTEGER], 1));
   nchars = s7_integer_clamped_if_gmp(sc, k);
   if (nchars < 0)
-    out_of_range_error_nr(sc, sc->read_string_symbol, int_one, k, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->read_string_symbol, Int_One, k, It_Is_Negative_String);
   if (nchars > sc->max_string_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "read-string first argument ~D is greater than (*s7* 'max-string-length), ~D", 75),
@@ -33346,7 +33347,7 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer seq)
     case T_CLOSURE: case T_CLOSURE_STAR:
       if (is_iterable_closure(sc, seq))
 	{
-	  iterator_carrier(iter) = list_1_unchecked(sc, int_zero);
+	  iterator_carrier(iter) = list_1_unchecked(sc, Int_Zero);
 	  set_has_carrier(iter);
 	  iterator_next(iter) = closure_iterate;
 	  iterator_length(iter) = (has_active_methods(sc, seq)) ? closure_length(sc, seq) : s7_Int64_Max;
@@ -33362,7 +33363,7 @@ s7_pointer s7_make_iterator(s7_scheme *sc, s7_pointer seq)
 	s7_pointer func = find_make_iterator_method(sc, seq, iter);
 	if (func) return(func);
       }
-      iterator_carrier(iter) = list_2_unchecked(sc, seq, int_zero); /* if not unchecked, gc protect iter */
+      iterator_carrier(iter) = list_2_unchecked(sc, seq, Int_Zero); /* if not unchecked, gc protect iter */
       set_has_carrier(iter);
       iterator_next(iter) = c_object_iterate;
       break;
@@ -37135,7 +37136,7 @@ static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
 	      return(method_or_bust(sc, arg3, sc->object_to_string_symbol, args, sc->type_names[T_INTEGER], 3));
 	    }
 	  if (s7_integer_clamped_if_gmp(sc, arg3) < 0)
-	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, arg3, A_Non_Negative_Integer_String);
+	    out_of_range_error_nr(sc, sc->object_to_string_symbol, Int_Three, arg3, A_Non_Negative_Integer_String);
 	  pending_max = s7_integer_clamped_if_gmp(sc, arg3);
 	}}
   else choice = p_Write;
@@ -37159,7 +37160,7 @@ static s7_pointer g_object_to_string(s7_scheme *sc, s7_pointer args)
 	  {
 	    close_format_port(sc, strport);
 	    sc->has_openlets = old_openlets;
-	    out_of_range_error_nr(sc, sc->object_to_string_symbol, int_three, wrap_integer(sc, out_len), wrap_string(sc, "the readable string is too long", 31));
+	    out_of_range_error_nr(sc, sc->object_to_string_symbol, Int_Three, wrap_integer(sc, out_len), wrap_string(sc, "the readable string is too long", 31));
 	  }
 	out_len = pending_max;
 	if (out_len < 3)
@@ -38765,7 +38766,7 @@ static s7_pointer g_clock_gettime(s7_scheme *sc, s7_pointer args)
     return(list_3(sc, make_integer(sc, res), make_integer(sc, t0.tv_sec), make_integer(sc, t0.tv_nsec)));
   }
 #else
-  return(minus_one);
+  return(Minus_One);
 #endif
 }
 
@@ -38777,7 +38778,7 @@ static s7_pointer g_time(s7_scheme *sc, s7_pointer args)
   time_t* time_val = (time_t*)s7_c_pointer_with_type(sc, arg, make_symbol(sc, "time_t*", 7), "time", 0); /* 0 = argnum */
   return(make_integer(sc, (s7_int)time(time_val)));
 #else
-  return(minus_one);
+  return(Minus_One);
 #endif
 }
 
@@ -39288,7 +39289,7 @@ static s7_pointer g_tree_count(s7_scheme *sc, s7_pointer args)
       if ((is_pair(cddr(args))) &&
 	  (!s7_is_integer(caddr(args))))
 	wrong_type_error_nr(sc, sc->tree_count_symbol, 3, caddr(args), sc->type_names[T_INTEGER]);
-      if (is_null(tree)) return(int_zero);
+      if (is_null(tree)) return(Int_Zero);
       if (!has_active_methods(sc, tree))
 	wrong_type_error_nr(sc, sc->tree_count_symbol, 2, tree, A_List_String);
       return(find_and_apply_method(sc, tree, sc->tree_count_symbol, set_mlist_2(sc, obj, tree)));
@@ -39429,11 +39430,11 @@ static s7_pointer make_list_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer init)
   len = s7_integer_clamped_if_gmp(sc, n);
 #if With_Gmp
   if ((len == 0) && (!is_zero(n)))
-    out_of_range_error_nr(sc, sc->make_list_symbol, int_one, n, wrap_string(sc, "big integer is too big for s7_int", 33));
+    out_of_range_error_nr(sc, sc->make_list_symbol, Int_One, n, wrap_string(sc, "big integer is too big for s7_int", 33));
 #endif
   if (len == 0) return(sc->nil);          /* what about (make-list 0 123)? */
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_list_symbol, int_one, n, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_list_symbol, Int_One, n, It_Is_Negative_String);
   if (len > sc->max_list_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-list length argument ~D is greater than (*s7* 'max-list-length), ~D", 72),
@@ -39467,11 +39468,11 @@ static s7_pointer list_ref_1(s7_scheme *sc, s7_pointer lst, s7_pointer ind)
     return(method_or_bust_pp(sc, ind, sc->list_ref_symbol, lst, ind, sc->type_names[T_INTEGER], 2));
   index = s7_integer_clamped_if_gmp(sc, ind);
   if ((index < 0) || (index > sc->max_list_length)) /* max-list-length check for circular list-ref? */
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   for (s7_int i = 0; (i < index) && is_pair(p); i++, p = cdr(p)) {}
   if (is_pair(p)) return(car(p));
   if (is_null(p))
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, ind, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, ind, It_Is_Too_Large_String);
   wrong_type_error_nr(sc, sc->list_ref_symbol, 1, lst, A_Proper_List_String);
   return(NULL);
 }
@@ -39562,7 +39563,7 @@ static inline s7_pointer list_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer lst, 
 {
   s7_pointer p = lst;
   if (index < 0)
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, wrap_integer(sc, index), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, wrap_integer(sc, index), It_Is_Negative_String);
   if (index > sc->max_list_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "list-ref index ~D is too large, (*s7* 'max-list-length) is ~D", 61),
@@ -39571,7 +39572,7 @@ static inline s7_pointer list_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer lst, 
   if (!is_pair(p))
     {
       if (is_null(p))
-	out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
       wrong_type_error_nr(sc, sc->list_ref_symbol, 1, lst, A_Proper_List_String);
     }
   return(car(p));
@@ -39654,7 +39655,7 @@ static s7_pointer g_list_set(s7_scheme *sc, s7_pointer args) {return(g_list_set_
 static no_return void list_set_index_check_nr(s7_scheme *sc, s7_int index)
 {
   if (index < 0)
-    out_of_range_error_nr(sc, sc->list_set_symbol, int_two, wrap_integer(sc, index), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->list_set_symbol, Int_Two, wrap_integer(sc, index), It_Is_Negative_String);
   error_nr(sc, sc->out_of_range_symbol,
 	   set_elist_3(sc, wrap_string(sc, "list-set! index ~D is too large, (*s7* 'max-list-length) is ~D", 62),
 		       wrap_integer(sc, index), wrap_integer(sc, sc->max_list_length)));
@@ -39668,7 +39669,7 @@ static inline s7_pointer list_set_p_pip_unchecked(s7_scheme *sc, s7_pointer lst,
   if (!is_pair(p))
     {
       if (is_null(p))
-	out_of_range_error_nr(sc, sc->list_set_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->list_set_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, A_Proper_List_String);
     }
   if (is_immutable_pair(p))
@@ -39698,7 +39699,7 @@ static s7_pointer g_list_set_i(s7_scheme *sc, s7_pointer args)
   if (!is_pair(p))
     {
       if (is_null(p))
-	out_of_range_error_nr(sc, sc->list_set_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->list_set_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, A_Proper_List_String);
     }
   {
@@ -39732,7 +39733,7 @@ static s7_pointer list_tail_p_pp(s7_scheme *sc, s7_pointer lst, s7_pointer ind)
   if (!is_list(lst)) /* (list-tail () 0) -> () */
     return(method_or_bust_pp(sc, lst, sc->list_tail_symbol, lst, ind, A_List_String, 1));
   if (index < 0)
-    out_of_range_error_nr(sc, sc->list_tail_symbol, int_two, wrap_integer(sc, index), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->list_tail_symbol, Int_Two, wrap_integer(sc, index), It_Is_Negative_String);
   if (index > sc->max_list_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "list-tail index ~D is too large, (*s7* 'max-list-length) is ~D", 62),
@@ -39740,7 +39741,7 @@ static s7_pointer list_tail_p_pp(s7_scheme *sc, s7_pointer lst, s7_pointer ind)
 
   for (i = 0; (i < index) && (is_pair(lst)); i++, lst = cdr(lst)) {}
   if (i < index)
-    out_of_range_error_nr(sc, sc->list_tail_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->list_tail_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
   return(lst);
 }
 
@@ -39915,7 +39916,7 @@ static s7_pointer g_list_ref_at_1(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer lst = car(args);
   if (!is_pair(lst)) return(method_or_bust(sc, lst, sc->list_ref_symbol, args, sc->type_names[T_PAIR], 1));
-  if (!is_pair(cdr(lst))) out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, cadr(args), It_Is_Too_Large_String);
+  if (!is_pair(cdr(lst))) out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, cadr(args), It_Is_Too_Large_String);
   return(cadr(lst));
 }
 
@@ -40063,7 +40064,7 @@ static s7_pointer g_list_ref_at_2(s7_scheme *sc, s7_pointer args)
   if (!is_pair(lst))
     return(method_or_bust(sc, lst, sc->list_ref_symbol, args, sc->type_names[T_PAIR], 1));
   if ((!is_pair(cdr(lst))) || (!is_pair(cddr(lst))))
-    out_of_range_error_nr(sc, sc->list_ref_symbol, int_two, cadr(args), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->list_ref_symbol, Int_Two, cadr(args), It_Is_Too_Large_String);
   return(caddr(lst));
 }
 
@@ -41562,7 +41563,7 @@ static s7_pointer make_vector_1(s7_scheme *sc, s7_int len, bool filled, uint8_t 
   s7_pointer vect;
 
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_vector_symbol, int_one, wrap_integer(sc, len), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_vector_symbol, Int_One, wrap_integer(sc, len), It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-vector length argument ~D is greater than (*s7* 'max-vector-length), ~D", 76),
@@ -42080,14 +42081,14 @@ static s7_pointer vector_append_p_ppp(s7_scheme *sc, s7_pointer v1, s7_pointer v
 s7_pointer s7_vector_ref(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   if (index >= vector_length(vec))
-    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
   return(vector_getter(vec)(sc, vec, index));
 }
 
 s7_pointer s7_vector_set(s7_scheme *sc, s7_pointer vec, s7_int index, s7_pointer value)
 {
   if (index >= vector_length(vec))
-    out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
   if (is_typed_vector(vec))
     return(typed_vector_setter(sc, vec, index, value));
   vector_setter(vec)(sc, vec, index, T_Ext(value));
@@ -42754,7 +42755,7 @@ a vector that points to the same elements as the original-vector but with differ
 	return(method_or_bust(sc, start, sc->subvector_symbol, args, sc->type_names[T_INTEGER], 2));
       offset = s7_integer_clamped_if_gmp(sc, start);
       if ((offset < 0) || (offset > orig_len))  /* we need this if, for example, offset == 9223372036854775807 */
-	out_of_range_error_nr(sc, sc->subvector_symbol, int_two, start, (offset < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->subvector_symbol, Int_Two, start, (offset < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       new_len -= offset;
 
       if (is_pair(cddr(args))) /* get end point in vector */
@@ -42765,9 +42766,9 @@ a vector that points to the same elements as the original-vector but with differ
 	    return(method_or_bust(sc, end, sc->subvector_symbol, args, sc->type_names[T_INTEGER], 3));
 	  new_end = s7_integer_clamped_if_gmp(sc, end);
 	  if ((new_end < 0) || (new_end > orig_len))
-	    out_of_range_error_nr(sc, sc->subvector_symbol, int_three, end, (new_end < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	    out_of_range_error_nr(sc, sc->subvector_symbol, Int_Three, end, (new_end < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
 	  if (offset > new_end)
-	    out_of_range_error_nr(sc, sc->subvector_symbol, int_two, start, wrap_string(sc, "start point > end point", 23));
+	    out_of_range_error_nr(sc, sc->subvector_symbol, Int_Two, start, wrap_string(sc, "start point > end point", 23));
 	  new_len = new_end - offset;
 
 	  if (is_pair(cdddr(args))) /* get new dimensions */
@@ -42842,7 +42843,7 @@ static s7_pointer vector_ref_1(s7_scheme *sc, s7_pointer vect, s7_pointer indice
 {
   s7_int index = 0;
   if (vector_length(vect) == 0)
-    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_one, vect, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_One, vect, It_Is_Too_Large_String);
 
   if (vector_rank(vect) > 1)
     {
@@ -42880,7 +42881,7 @@ static s7_pointer vector_ref_1(s7_scheme *sc, s7_pointer vect, s7_pointer indice
 	return(method_or_bust(sc, ind, sc->vector_ref_symbol, set_ulist_1(sc, vect, indices), sc->type_names[T_INTEGER], 2));
       index = s7_integer_clamped_if_gmp(sc, ind);
       if ((index < 0) || (index >= vector_length(vect)))
-	out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       if (is_not_null(cdr(indices)))                /* (let ((L #(#(1 2 3) #(4 5 6)))) (vector-ref L 1 2)) */
 	{
 	  s7_pointer nv;
@@ -42916,14 +42917,14 @@ static s7_pointer vector_ref_p_pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 static s7_pointer vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index) /* callable but just barely (tgsl.scm) */
 {
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(vector_getter(vec)(sc, vec, index));
 }
 
 static s7_pointer t_vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(vector_element(vec, index));
 }
 
@@ -42956,7 +42957,7 @@ static inline s7_pointer vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_point
     return(g_vector_ref(sc, set_plist_2(sc, vec, ind)));
   index = s7_integer_clamped_if_gmp(sc, ind);
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(vector_element(vec, index));
 }
 
@@ -43008,7 +43009,7 @@ static s7_pointer g_vector_set(s7_scheme *sc, s7_pointer args)
   if (is_immutable_vector(vec))
     immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->vector_set_symbol, vec));
   if (vector_length(vec) == 0)
-    out_of_range_error_nr(sc, sc->vector_set_symbol, int_one, vec, It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_set_symbol, Int_One, vec, It_Is_Too_Large_String);
 
   if (vector_rank(vec) > 1)
     {
@@ -43047,7 +43048,7 @@ static s7_pointer g_vector_set(s7_scheme *sc, s7_pointer args)
 	return(method_or_bust(sc, ind, sc->vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
       index = s7_integer_clamped_if_gmp(sc, ind);
       if ((index < 0) || (index >= vector_length(vec)))
-	out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, ind, (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       if (is_not_null(cdddr(args)))
 	{
 	  const s7_pointer new_vec = vector_getter(vec)(sc, vec, index);
@@ -43082,7 +43083,7 @@ static s7_pointer vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer vec, s7_i
 {
   if ((index >= 0) && (index < vector_length(vec)))
     vector_element(vec, index) = value;
-  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+  else out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(value);
 }
 
@@ -43117,7 +43118,7 @@ static s7_pointer typed_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer vec
 {
   if ((index >= 0) && (index < vector_length(vec)))
     typed_vector_setter(sc, vec, index, value);
-  else out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+  else out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(value);
 }
 
@@ -43156,7 +43157,7 @@ static s7_pointer g_vector_set_3(s7_scheme *sc, s7_pointer args)
     return(g_vector_set(sc, args));
   index = s7_integer_clamped_if_gmp(sc, ind);
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   {
     s7_pointer val = caddr(args);
     if (is_typed_t_vector(vec))
@@ -43182,7 +43183,7 @@ static s7_pointer vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind
     return(g_vector_set(sc, set_plist_3(sc, vec, ind, val)));
   index = s7_integer_clamped_if_gmp(sc, ind);
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
 
   if (is_typed_vector(vec))
     return(typed_vector_setter(sc, vec, index, val));
@@ -43416,7 +43417,7 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
 	  if (is_rational(init))
 	    return(g_make_vector_1(sc, set_plist_2(sc, size, wrap_real(sc, rational_to_double(sc, init))), sc->make_float_vector_symbol));
 	}
-      else init = real_zero;
+      else init = Real_Zero;
       if (s7_is_integer(size))
 	len = s7_integer_clamped_if_gmp(sc, size);
       else
@@ -43435,7 +43436,7 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
       }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_float_vector_symbol, int_one, size, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_float_vector_symbol, Int_One, size, It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-float-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 81),
@@ -43498,7 +43499,7 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
 	  if (is_rational(init))
 	    return(g_make_vector_1(sc, set_plist_2(sc, size, wrap_real(sc, rational_to_double(sc, init))), sc->make_complex_vector_symbol));
 	}
-      else init = real_zero;
+      else init = Real_Zero;
       if (s7_is_integer(size))
 	len = s7_integer_clamped_if_gmp(sc, size);
       else
@@ -43517,7 +43518,7 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
       }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_complex_vector_symbol, int_one, size, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_complex_vector_symbol, Int_One, size, It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-complex-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 81),
@@ -43563,7 +43564,7 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
 	  if (!s7_is_integer(init))
 	    return(method_or_bust(sc, init, sc->make_int_vector_symbol, args, sc->type_names[T_INTEGER], 2));
 	}
-      else init = int_zero;
+      else init = Int_Zero;
       if (s7_is_integer(size))
 	len = s7_integer_clamped_if_gmp(sc, size);
       else
@@ -43582,7 +43583,7 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
       }}
   len = s7_integer_clamped_if_gmp(sc, size);
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_int_vector_symbol, int_one, size, It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_int_vector_symbol, Int_One, size, It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-int-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 79),
@@ -43632,7 +43633,7 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
 	return(method_or_bust(sc, size, sc->make_byte_vector_symbol, args, sc->type_names[T_INTEGER], 1));
       len = s7_integer_clamped_if_gmp(sc, size);
       if (len < 0)
-	out_of_range_error_nr(sc, sc->make_byte_vector_symbol, int_one, size, It_Is_Negative_String);
+	out_of_range_error_nr(sc, sc->make_byte_vector_symbol, Int_One, size, It_Is_Negative_String);
       if (len > sc->max_vector_length)
 	error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-byte-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 80),
@@ -43647,7 +43648,7 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
       if ((ib < 0) || (ib > 255))
 	wrong_type_error_nr(sc, sc->make_byte_vector_symbol, 2, init, An_Unsigned_Byte_String);
     }
-  else init = int_zero;
+  else init = Int_Zero;
 
  if (!s7_is_integer(size))
    return(g_make_vector_1(sc, set_plist_2(sc, size, init), sc->make_byte_vector_symbol));
@@ -43662,7 +43663,7 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
 static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
 {
   if (len < 0)
-    out_of_range_error_nr(sc, sc->make_byte_vector_symbol, int_one, wrap_integer(sc, len), It_Is_Negative_String);
+    out_of_range_error_nr(sc, sc->make_byte_vector_symbol, Int_One, wrap_integer(sc, len), It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "make-byte-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 80),
@@ -43884,7 +43885,7 @@ static s7_pointer multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 	     set_elist_3(sc, wrap_string(sc, "#nD(...) dimensions, ~D, should be less that (*s7* 'max-vector-dimensions): ~D", 78),
 			 wrap_integer(sc, dims), wrap_integer(sc, sc->max_vector_dimensions)));
   if (is_null(data))  /* dims are already 0 (calloc above) */
-    return(g_make_vector(sc, set_plist_1(sc, make_list(sc, dims, int_zero))));
+    return(g_make_vector(sc, set_plist_1(sc, make_list(sc, dims, Int_Zero))));
 
   sc->w = sc->nil;
   sizes = (s7_int *)Malloc(dims * sizeof(s7_int));
@@ -43924,7 +43925,7 @@ static s7_pointer int_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   for (s7_int i = 0; i < len; i++)
     if (!is_t_integer(src[i]))
       wrong_type_error_nr(sc, wrap_string(sc, "#i(...)", 7), i + 1, src[i], sc->type_names[T_INTEGER]);
-  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), int_zero), sc->make_int_vector_symbol);
+  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), Int_Zero), sc->make_int_vector_symbol);
   return(s7_copy_1(sc, sc->int_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
@@ -43938,7 +43939,7 @@ static s7_pointer byte_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   for (s7_int i = 0; i < len; i++)
     if (!is_byte(src[i]))
       wrong_type_error_nr(sc, wrap_string(sc, "#u(...)", 7), i + 1, src[i], wrap_string(sc, "a byte", 6));
-  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), int_zero), sc->make_byte_vector_symbol);
+  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), Int_Zero), sc->make_byte_vector_symbol);
   return(s7_copy_1(sc, sc->byte_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
@@ -43952,7 +43953,7 @@ static s7_pointer float_multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
   for (s7_int i = 0; i < len; i++)
     if (!is_real(src[i]))
       wrong_type_error_nr(sc, wrap_string(sc, "#r(...)", 7), i + 1, src[i], sc->type_names[T_REAL]);
-  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), real_zero), sc->make_float_vector_symbol);
+  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), Real_Zero), sc->make_float_vector_symbol);
   return(s7_copy_1(sc, sc->float_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
@@ -43966,7 +43967,7 @@ static s7_pointer complex_multivector(s7_scheme *sc, s7_int dims, s7_pointer dat
   for (s7_int i = 0; i < len; i++)
     if (!is_number(src[i]))
       wrong_type_error_nr(sc, wrap_string(sc, "#c(...)", 7), i + 1, src[i], sc->type_names[T_COMPLEX]);
-  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), real_zero), sc->make_complex_vector_symbol);
+  sc->args = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, sc->value)), Real_Zero), sc->make_complex_vector_symbol);
   return(s7_copy_1(sc, sc->complex_vector_symbol, set_plist_2(sc, sc->value, sc->args)));
 }
 
@@ -44002,7 +44003,7 @@ static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
       const s7_double *src = (s7_double *)float_vector_floats(old_vec);
       s7_double *dst;
       if (vector_rank(old_vec) > 1)
-	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_float_vector_symbol);
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), Real_Zero), sc->make_float_vector_symbol);
       else new_vec = make_simple_float_vector(sc, len);
       dst = (s7_double *)float_vector_floats(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;  /* same speed as memcpy(dst, src, len * sizeof(s7_double)); */
@@ -44013,7 +44014,7 @@ static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
       const s7_int *src = (s7_int *)int_vector_ints(old_vec);
       s7_int *dst;
       if (vector_rank(old_vec) > 1)
-	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_int_vector_symbol);
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), Int_Zero), sc->make_int_vector_symbol);
       else new_vec = make_simple_int_vector(sc, len);
       dst = (s7_int *)int_vector_ints(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
@@ -44024,7 +44025,7 @@ static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
       const uint8_t *src = (const uint8_t *)byte_vector_bytes(old_vec);
       uint8_t *dst;
       if (vector_rank(old_vec) > 1)
-	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), int_zero), sc->make_byte_vector_symbol);
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), Int_Zero), sc->make_byte_vector_symbol);
       else new_vec = make_simple_byte_vector(sc, len);
       dst = (uint8_t *)byte_vector_bytes(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
@@ -44035,7 +44036,7 @@ static Vectorized s7_pointer s7_vector_copy_1(s7_scheme *sc, s7_pointer old_vec)
       const s7_complex *src = (s7_complex *)complex_vector_complexes(old_vec);
       s7_complex *dst;
       if (vector_rank(old_vec) > 1)
-	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), real_zero), sc->make_complex_vector_symbol);
+	new_vec = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, old_vec)), Real_Zero), sc->make_complex_vector_symbol);
       else new_vec = make_simple_complex_vector(sc, len);
       dst = (s7_complex *)complex_vector_complexes(new_vec);
       for (s7_int i = len; i > 0; i--) *dst++ = *src++;
@@ -44064,7 +44065,7 @@ static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller,
       if ((ind < 0) || (ind >= vector_length(vec)))
 	sole_arg_out_of_range_error_nr(sc, caller, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       if (!is_null(cddr(args)))
-	out_of_range_error_nr(sc, caller, int_two, cdr(args), Too_Many_Indices_String);
+	out_of_range_error_nr(sc, caller, Int_Two, cdr(args), Too_Many_Indices_String);
     }
   else
     {
@@ -44083,7 +44084,7 @@ static s7_pointer univect_ref(s7_scheme *sc, s7_pointer args, s7_pointer caller,
 	  ind += n * vector_offset(vec, i);
 	}
       if (is_not_null(indices))
-	out_of_range_error_nr(sc, caller, int_two, cdr(args), Too_Many_Indices_String);
+	out_of_range_error_nr(sc, caller, Int_Two, cdr(args), Too_Many_Indices_String);
 
       /* if not enough indices, return a subvector covering whatever is left */
       if (i < vector_ndims(vec))
@@ -44140,7 +44141,7 @@ static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller,
 	return(method_or_bust(sc, index, caller, args, sc->type_names[T_INTEGER], 2));
       ind = s7_integer_clamped_if_gmp(sc, index);
       if ((ind < 0) || (ind >= vector_length(vec)))
-	out_of_range_error_nr(sc, caller, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, caller, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       if (is_not_null(cddr(indices)))
 	error_nr(sc, sc->wrong_number_of_args_symbol,
 		 set_elist_3(sc, wrap_string(sc, "too many arguments for ~A: ~S", 29), caller, args));
@@ -44198,7 +44199,7 @@ static s7_pointer complex_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_poin
   {
     s7_int ind = s7_integer_clamped_if_gmp(sc, index);
     if ((ind < 0) || (ind >= vector_length(vec)))
-      out_of_range_error_nr(sc, sc->complex_vector_ref_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+      out_of_range_error_nr(sc, sc->complex_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     return(c_complex_to_s7(sc, complex_vector(vec, ind)));
   }
 }
@@ -44251,7 +44252,7 @@ static s7_pointer complex_vector_set_p_pip_unchecked(s7_scheme *sc, s7_pointer v
 {
   if ((index >= 0) && (index < vector_length(vec)))
     complex_vector(vec, index) = s7_to_c_complex(value);
-  else out_of_range_error_nr(sc, sc->complex_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+  else out_of_range_error_nr(sc, sc->complex_vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(value);
 }
 
@@ -44276,7 +44277,7 @@ static s7_pointer complex_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_poi
   {
     s7_int i = integer(index);
     if ((i < 0) || (i >= vector_length(vec)))
-      out_of_range_error_nr(sc, sc->complex_vector_set_symbol, int_two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+      out_of_range_error_nr(sc, sc->complex_vector_set_symbol, Int_Two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     complex_vector(vec, i) = s7_to_c_complex(value);
   }
   return(value);
@@ -44312,7 +44313,7 @@ static inline s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7
   {
     s7_int ind = s7_integer_clamped_if_gmp(sc, index);
     if ((ind < 0) || (ind >= vector_length(vec)))
-      out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+      out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     return(make_real(sc, float_vector(vec, ind)));
   }
 }
@@ -44333,13 +44334,13 @@ static s7_pointer g_fv_ref_3(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->float_vector_ref_symbol, args, sc->type_names[T_INTEGER], 2));
   ind1 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind1 < 0) || (ind1 >= vector_dimension(fv, 0)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   index = caddr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->float_vector_ref_symbol, args, sc->type_names[T_INTEGER], 3));
   ind2 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind2 < 0) || (ind2 >= vector_dimension(fv, 1)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   ind1 = ind1 * vector_offset(fv, 0) + ind2;
   return(make_real(sc, float_vector(fv, ind1)));
 }
@@ -44348,7 +44349,7 @@ static inline s7_int ref_check_index(s7_scheme *sc, s7_pointer vec, s7_int index
 {
   /* according to callgrind, it is faster to split out the bounds check */
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(index);
 }
 
@@ -44368,18 +44369,18 @@ static s7_pointer float_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer
 static inline s7_double float_vector_ref_d_7pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(float_vector(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
 static s7_double float_vector_ref_d_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->float_vector_ref_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(float_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))));
@@ -44417,7 +44418,7 @@ static s7_pointer g_fv_set_3(s7_scheme *sc, s7_pointer args)
     s7_int ind = s7_integer_clamped_if_gmp(sc, index);
     s7_pointer value = caddr(args);
     if ((ind < 0) || (ind >= vector_length(fv)))
-      out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+      out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     if (!is_real(value))
       return(method_or_bust(sc, value, sc->float_vector_set_symbol, args, sc->type_names[T_REAL], 3));
     float_vector(fv, ind) = s7_real(value);
@@ -44474,7 +44475,7 @@ static s7_double float_vector_set_d_7pid_direct(s7_scheme *unused_sc, s7_pointer
 static s7_int set_check_index(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(index);
 }
 
@@ -44483,9 +44484,9 @@ static s7_double float_vector_set_d_7pid(s7_scheme *sc, s7_pointer vec, s7_int i
 static s7_double float_vector_set_d_7piid(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_double x)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   float_vector(vec, i2 + (i1 * vector_offset(vec, 0))) = x;
   return(x);
 }
@@ -44493,9 +44494,9 @@ static s7_double float_vector_set_d_7piid(s7_scheme *sc, s7_pointer vec, s7_int 
 static s7_double float_vector_set_d_7piiid(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3, s7_double x)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->float_vector_set_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   float_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))) = x;
@@ -44527,7 +44528,7 @@ static s7_pointer float_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_point
     return(g_vector_set(sc, set_plist_3(sc, vec, ind, val)));
   index = s7_integer_clamped_if_gmp(sc, ind);
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->float_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if (!is_real(val))
     wrong_type_error_nr(sc, sc->float_vector_set_symbol, 3, val, sc->type_names[T_REAL]);
   float_vector(vec, index) = (is_t_real(val)) ? real(val) : s7_real(val);
@@ -44551,25 +44552,25 @@ static s7_pointer int_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer v
 static s7_int int_vector_ref_i_7pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(int_vector(vec, index));
 }
 
 static s7_int int_vector_ref_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(int_vector(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
 
 static s7_int int_vector_ref_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i3 < 0) || (i3 >= vector_dimension(vec, 2)))
     out_of_range_error_nr(sc, sc->int_vector_ref_symbol, small_int(4), wrap_integer(sc, i3), (i3 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(int_vector(vec, i3 + (i2 * vector_offset(vec, 1)) + (i1 * vector_offset(vec, 0))));
@@ -44586,7 +44587,7 @@ static inline s7_pointer int_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_p
     return(method_or_bust_pp(sc, index, sc->int_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if ((ind < 0) || (ind >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(make_integer(sc, int_vector(vec, ind)));
 }
 
@@ -44606,13 +44607,13 @@ static s7_pointer g_iv_ref_3(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->int_vector_ref_symbol, args, sc->type_names[T_INTEGER], 2));
   ind1 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind1 < 0) || (ind1 >= vector_dimension(ivec, 0)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   index = caddr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->int_vector_ref_symbol, args, sc->type_names[T_INTEGER], 3));
   ind2 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind2 < 0) || (ind2 >= vector_dimension(ivec, 1)))
-    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, int_three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_ref_symbol, Int_Three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   ind1 = ind1 * vector_offset(ivec, 0) + ind2;
   return(make_integer(sc, int_vector(ivec, ind1)));
 }
@@ -44650,7 +44651,7 @@ static s7_pointer int_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s7_
 static s7_int int_vector_set_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index, s7_int x)
 {
   if ((index < 0) || (index >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   int_vector(vec, index) = x;
   return(x);
 }
@@ -44658,9 +44659,9 @@ static s7_int int_vector_set_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index,
 static s7_int int_vector_set_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2, s7_int i3)
 {
   if ((i1 < 0) || (i1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, wrap_integer(sc, i1), (i1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((i2 < 0) || (i2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Three, wrap_integer(sc, i2), (i2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   int_vector(vec, i2 + (i1 * vector_offset(vec, 0))) = i3;
   return(i3);
 }
@@ -44672,7 +44673,7 @@ static s7_pointer int_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer
     {
       s7_int i = integer(index);
       if ((i < 0) || (i >= vector_length(vec)))
-	out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       int_vector(vec, i) = integer(value);
     }
   else
@@ -44692,7 +44693,7 @@ static s7_pointer int_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer
       {
 	s7_int i = s7_integer_clamped_if_gmp(sc, index);
 	if ((i < 0) || (i >= vector_length(vec)))
-	  out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	  out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
 	int_vector(vec, i) = s7_integer_clamped_if_gmp(sc, value);
       }
 #else
@@ -44718,7 +44719,7 @@ static s7_pointer g_iv_set_3(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->int_vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if ((ind < 0) || (ind >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   {
     s7_pointer value = caddr(args);
     if (!s7_is_integer(value))
@@ -44747,16 +44748,16 @@ static s7_pointer g_byte_vector_ref(s7_scheme *sc, s7_pointer args)
 static s7_int byte_vector_ref_i_7pi(s7_scheme *sc, s7_pointer vec, s7_int index)
 {
   if ((index < 0) || (index >= byte_vector_length(vec)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return((s7_int)((byte_vector(vec, index))));
 }
 
 static s7_int byte_vector_ref_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index1, s7_int index2)
 {
   if ((index1 < 0) || (index1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, wrap_integer(sc, index1), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Two, wrap_integer(sc, index1), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((index2 < 0) || (index2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_three, wrap_integer(sc, index2), (index2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Three, wrap_integer(sc, index2), (index2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return((s7_int)byte_vector(vec, index2 + (index1 * vector_offset(vec, 0))));
 }
 
@@ -44777,7 +44778,7 @@ static s7_pointer g_bv_ref_2(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->byte_vector_ref_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if ((ind < 0) || (ind >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   return(small_int(byte_vector(vec, ind)));
 }
 
@@ -44795,13 +44796,13 @@ static s7_pointer g_bv_ref_3(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->byte_vector_ref_symbol, args, sc->type_names[T_INTEGER], 2));
   ind1 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind1 < 0) || (ind1 >= vector_dimension(iv, 0)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Two, index, (ind1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   index = caddr(args);
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->byte_vector_ref_symbol, args, sc->type_names[T_INTEGER], 3));
   ind2 = s7_integer_clamped_if_gmp(sc, index);
   if ((ind2 < 0) || (ind2 >= vector_dimension(iv, 1)))
-    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, int_three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_ref_symbol, Int_Three, index, (ind2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   ind1 = ind1 * vector_offset(iv, 0) + ind2;
   return(small_int(byte_vector(iv, ind1)));
 }
@@ -44827,7 +44828,7 @@ static s7_int byte_vector_set_i_7pii(s7_scheme *sc, s7_pointer vec, s7_int index
   if ((byte < 0) || (byte > 255))
     wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 3, wrap_integer(sc, byte), An_Unsigned_Byte_String);
   if ((index < 0) || (index >= byte_vector_length(vec)))
-    out_of_range_error_nr(sc, sc->byte_vector_set_symbol, int_two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   byte_vector(vec, index) = (uint8_t)byte;
   return(byte);
 }
@@ -44849,9 +44850,9 @@ static s7_int byte_vector_set_i_7piii(s7_scheme *sc, s7_pointer vec, s7_int inde
   if ((byte < 0) || (byte > 255))
     wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 4, wrap_integer(sc, byte), An_Unsigned_Byte_String);
   if ((index1 < 0) || (index1 >= vector_dimension(vec, 0)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_two, wrap_integer(sc, index1), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, wrap_integer(sc, index1), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   if ((index2 < 0) || (index2 >= vector_dimension(vec, 1)))
-    out_of_range_error_nr(sc, sc->int_vector_set_symbol, int_three, wrap_integer(sc, index2), (index2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Three, wrap_integer(sc, index2), (index2 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   byte_vector(vec, index2 + (index1 * vector_offset(vec, 0))) = byte;
   return(byte);
 }
@@ -44872,7 +44873,7 @@ static s7_pointer g_bv_set_3(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, index, sc->byte_vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
   ind = s7_integer_clamped_if_gmp(sc, index);
   if ((ind < 0) || (ind >= vector_length(vec)))
-    out_of_range_error_nr(sc, sc->byte_vector_set_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+    out_of_range_error_nr(sc, sc->byte_vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   value = caddr(args);
   if (!s7_is_integer(value))
     return(method_or_bust(sc, value, sc->byte_vector_set_symbol, args, sc->type_names[T_INTEGER], 3));
@@ -45292,8 +45293,8 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 		  const s7_pointer old_let = sc->curlet;
 		  const s7_pointer lessp_body = closure_body(lessp);
 		  if (is_float_vector(data))
-		    init_val = real_zero;
-		  else init_val = ((is_int_vector(data)) || (is_byte_vector(data))) ? int_zero : sc->F;
+		    init_val = Real_Zero;
+		  else init_val = ((is_int_vector(data)) || (is_byte_vector(data))) ? Int_Zero : sc->F;
 		  set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(lessp), car(pars), init_val, cadr(pars), init_val));
 		  sc->sort_body = expr;
 		  sc->sort_v1 = let_slots(sc->curlet);
@@ -46920,10 +46921,10 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 	return(method_or_bust(sc, len, caller, args, sc->type_names[T_INTEGER], 1));
       size = s7_integer_clamped_if_gmp(sc, len);
       if (size < 0)                      /* we need s7_int here to catch (make-hash-table most-negative-fixnum) etc */
-	out_of_range_error_nr(sc, caller, int_one, len, wrap_string(sc, "it should be a positive integer", 31));
+	out_of_range_error_nr(sc, caller, Int_One, len, wrap_string(sc, "it should be a positive integer", 31));
       if ((size > sc->max_vector_length) ||
 	  (size >= (1LL << 32))) /* s7test tests >= */
-	out_of_range_error_nr(sc, caller, int_one, len, It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, caller, Int_One, len, It_Is_Too_Large_String);
       if (size == 0) size = sc->default_hash_table_length;
 
       if (is_pair(cdr(args)))
@@ -47617,11 +47618,11 @@ static s7_pointer hash_table_set_chooser(s7_scheme *sc, s7_pointer func, int32_t
     {
      const s7_pointer val = cadddr(expr);
      if ((is_pair(val)) && (car(val) == sc->add_symbol) && (is_proper_list_3(sc, val)) &&
-	 ((cadr(val) == int_one) || (caddr(val) == int_one)))
+	 ((cadr(val) == Int_One) || (caddr(val) == Int_One)))
        {
-	 const s7_pointer add1 = (cadr(val) == int_one) ? caddr(val) : cadr(val);
+	 const s7_pointer add1 = (cadr(val) == Int_One) ? caddr(val) : cadr(val);
 	 if ((is_pair(add1)) && (car(add1) == sc->or_symbol) && (is_proper_list_3(sc, add1)) &&
-	     (caddr(add1) == int_zero))
+	     (caddr(add1) == Int_Zero))
 	   {
 	     const s7_pointer or1 = cadr(add1);
 	     if ((is_pair(or1)) && (car(or1) == sc->hash_table_ref_symbol) && (is_proper_list_3(sc, or1)) &&
@@ -48156,7 +48157,7 @@ s7_pointer s7_defun(s7_scheme *sc, const char *name, /* name=NULL gives anonymou
   c_function_set_signature(func, (signature) ? T_Pair(signature) : sc->F); /* s7_make_signature returns a semipermanent list */
   c_function_min_args(func) = required_args;
   c_function_optional_args(func) = optional_args;    /* T_C_FUNCTION_STAR type may be set later, so T_Fst not usable here */
-  c_function_max_args(func) = (rest_arg) ? Max_Arity : required_args + optional_args;
+  c_function_max_args(func) = (rest_arg) ? MaxArity : required_args + optional_args;
   c_function_class(func) = ++sc->f_class;
   c_function_chooser(func) = fallback_chooser;
   c_function_opt_data(func) = NULL;
@@ -49260,12 +49261,12 @@ static s7_pointer closure_arity_to_cons(s7_scheme *sc, s7_pointer clo, s7_pointe
   /* clo_args is unprocessed -- it is exactly the list as used in the closure[*] definition */
   int32_t len;
   if (is_symbol(clo_args))                  /* any number of args is ok */
-    return(cons(sc, int_zero, max_arity));
+    return(cons(sc, Int_Zero, Max_Arity));
   if (closure_arity_unknown(clo))
     closure_set_arity(clo, s7_list_length(sc, clo_args));
   len = closure_arity(clo);
   if (len < 0)                              /* dotted list => rest arg, (length '(a b . c)) is -2 */
-    return(cons(sc, make_integer(sc, -len), max_arity));
+    return(cons(sc, make_integer(sc, -len), Max_Arity));
   return(cons(sc, make_integer(sc, len), make_integer_unchecked(sc, len)));
 }
 
@@ -49292,7 +49293,7 @@ static void closure_star_arity_1(s7_scheme *sc, s7_pointer clo, s7_pointer args)
 static s7_pointer closure_star_arity_to_cons(s7_scheme *sc, s7_pointer clo, s7_pointer clo_args)
 {
   closure_star_arity_1(sc, clo, clo_args);
-  return((closure_arity(clo) == -1) ? cons(sc, int_zero, max_arity) : cons(sc, int_zero, make_integer(sc, closure_arity(clo))));
+  return((closure_arity(clo) == -1) ? cons(sc, Int_Zero, Max_Arity) : cons(sc, Int_Zero, make_integer(sc, closure_arity(clo))));
 }
 
 static int32_t closure_arity_to_int(s7_scheme *sc, s7_pointer clo)
@@ -49324,20 +49325,20 @@ static int32_t closure_star_arity_to_int(s7_scheme *sc, s7_pointer clo)
 static s7_pointer c_object_arity_to_int(s7_scheme *sc, s7_pointer obj)
 {
   if_c_object_method_exists_return_value(sc, obj, sc->arity_symbol, set_plist_1(sc, obj));
-  return((is_safe_procedure(obj)) ? cons(sc, int_zero, max_arity) : sc->F);
+  return((is_safe_procedure(obj)) ? cons(sc, Int_Zero, Max_Arity) : sc->F);
 }
 
 static s7_pointer vector_arity_to_int(s7_scheme *sc, s7_pointer obj)
 {
   if (vector_length(obj) == 0) return(sc->F);
-  if (has_simple_elements(obj)) return(cons(sc, int_one, make_integer(sc, vector_rank(obj))));
-  return(cons(sc, int_one, max_arity));
+  if (has_simple_elements(obj)) return(cons(sc, Int_One, make_integer(sc, vector_rank(obj))));
+  return(cons(sc, Int_One, Max_Arity));
 }
 
 static s7_pointer syntax_arity_to_int(s7_scheme *sc, s7_pointer obj)
 {
   return(cons(sc, small_int(syntax_min_args(obj)),
-	      (syntax_max_args(obj) == Max_Arity) ? max_arity : small_int(syntax_max_args(obj))));
+	      (syntax_max_args(obj) == MaxArity) ? Max_Arity : small_int(syntax_max_args(obj))));
 }
 
 s7_pointer s7_arity(s7_scheme *sc, s7_pointer obj)
@@ -49345,23 +49346,23 @@ s7_pointer s7_arity(s7_scheme *sc, s7_pointer obj)
   switch (type(obj))
     {
     case T_C_FUNCTION:                    return(cons(sc, make_integer(sc, c_function_min_args(obj)), make_integer_unchecked(sc, c_function_max_args(obj))));
-    case T_C_RST_NO_REQ_FUNCTION:         return(cons(sc, int_zero, max_arity));
-    case T_C_FUNCTION_STAR:               return(cons(sc, int_zero, make_integer(sc, c_function_max_args(obj))));
+    case T_C_RST_NO_REQ_FUNCTION:         return(cons(sc, Int_Zero, Max_Arity));
+    case T_C_FUNCTION_STAR:               return(cons(sc, Int_Zero, make_integer(sc, c_function_max_args(obj))));
     case T_CLOSURE:
     case T_MACRO: case T_BACRO:           return(closure_arity_to_cons(sc, obj, closure_pars(obj)));
     case T_CLOSURE_STAR:
     case T_MACRO_STAR: case T_BACRO_STAR: return(closure_star_arity_to_cons(sc, obj, closure_pars(obj)));
     case T_C_MACRO:                       return(cons(sc, make_integer(sc, c_macro_min_args(obj)), make_integer_unchecked(sc, c_macro_max_args(obj))));
     case T_C_OBJECT:                      return(c_object_arity_to_int(sc, obj));
-    case T_PAIR: case T_HASH_TABLE:       return(cons(sc, int_one, max_arity));
-    case T_ITERATOR:                      return(cons(sc, int_zero, int_zero));
-    case T_GOTO: case T_CONTINUATION:     return(cons(sc, int_zero, max_arity));
-    case T_STRING:                        return((string_length(obj) == 0) ? sc->F : cons(sc, int_one, int_one));
-    case T_LET:                           return(cons(sc, int_one, int_one));
+    case T_PAIR: case T_HASH_TABLE:       return(cons(sc, Int_One, Max_Arity));
+    case T_ITERATOR:                      return(cons(sc, Int_Zero, Int_Zero));
+    case T_GOTO: case T_CONTINUATION:     return(cons(sc, Int_Zero, Max_Arity));
+    case T_STRING:                        return((string_length(obj) == 0) ? sc->F : cons(sc, Int_One, Int_One));
+    case T_LET:                           return(cons(sc, Int_One, Int_One));
     case T_SYNTAX:                        return(syntax_arity_to_int(sc, obj));
     case T_VECTOR:                        return(vector_arity_to_int(sc, obj));
     case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_BYTE_VECTOR: case T_COMPLEX_VECTOR:
-      return((vector_length(obj) == 0) ? sc->F : cons(sc, int_one, make_integer(sc, vector_rank(obj))));
+      return((vector_length(obj) == 0) ? sc->F : cons(sc, Int_One, make_integer(sc, vector_rank(obj))));
     }
   return(sc->F);
 }
@@ -49446,8 +49447,8 @@ static s7_pointer g_is_aritable(s7_scheme *sc, s7_pointer args)
     return(method_or_bust(sc, num_args, sc->is_aritable_symbol, args, sc->type_names[T_INTEGER], 2));
   num = s7_integer_clamped_if_gmp(sc, num_args);
   if (num < 0)
-    out_of_range_error_nr(sc, sc->is_aritable_symbol, int_two, num_args, It_Is_Negative_String);
-  if (num > Max_Arity) num = Max_Arity;
+    out_of_range_error_nr(sc, sc->is_aritable_symbol, Int_Two, num_args, It_Is_Negative_String);
+  if (num > MaxArity) num = MaxArity;
   return(make_boolean(sc, s7_is_aritable(sc, car(args), num)));
 }
 
@@ -49459,13 +49460,13 @@ static int32_t arity_to_int(s7_scheme *sc, s7_pointer clo)
   switch (type(clo))
     {
     case T_C_FUNCTION: case T_C_FUNCTION_STAR:  return(c_function_max_args(clo));
-    case T_C_RST_NO_REQ_FUNCTION:               return(Max_Arity);
+    case T_C_RST_NO_REQ_FUNCTION:               return(MaxArity);
     case T_CLOSURE:
-    case T_MACRO: case T_BACRO:                 args = closure_arity_to_int(sc, clo); return((args < 0) ? Max_Arity : args);
+    case T_MACRO: case T_BACRO:                 args = closure_arity_to_int(sc, clo); return((args < 0) ? MaxArity : args);
     case T_CLOSURE_STAR:
-    case T_MACRO_STAR: case T_BACRO_STAR:       args = closure_star_arity_to_int(sc, clo);  return((args < 0) ? Max_Arity : args);
+    case T_MACRO_STAR: case T_BACRO_STAR:       args = closure_star_arity_to_int(sc, clo);  return((args < 0) ? MaxArity : args);
     case T_C_MACRO:                             return(c_macro_max_args(clo));
-    /* case T_C_OBJECT: return(Max_Arity); */ /* this currently can't be called */
+    /* case T_C_OBJECT: return(MaxArity); */ /* this currently can't be called */
     /* vectors et al don't make sense here -- this is called only in g_set_setter below where it is restricted to is_any_procedure (type>=T_CLOSURE) */
     }
   if (s7_Debugging) fprintf(stderr, "%s -1\n", __func__);
@@ -51286,18 +51287,18 @@ static s7_pointer pair_length(s7_scheme *sc, s7_pointer a)
     {
       Loop_4(fast = cdr(fast); i++; if (!is_pair(fast)) return(make_integer(sc, (is_null(fast)) ? i : -i)));
       slow = cdr(slow);
-      if (fast == slow)	return(real_infinity);
+      if (fast == slow)	return(Real_Infinity);
     }
-  return(real_infinity);
+  return(Real_Infinity);
 }
 
-static s7_pointer nil_length(s7_scheme *unused_sc, s7_pointer unused_lst) {return(int_zero);}
+static s7_pointer nil_length(s7_scheme *unused_sc, s7_pointer unused_lst) {return(Int_Zero);}
 static s7_pointer v_length(s7_scheme *sc, s7_pointer vec)        {return(make_integer(sc, vector_length(vec)));}
 static s7_pointer str_length(s7_scheme *sc, s7_pointer str)      {return(make_integer(sc, string_length(str)));}
 static s7_pointer bv_length(s7_scheme *sc, s7_pointer bv)        {return(make_integer(sc, byte_vector_length(bv)));}
 static s7_pointer h_length(s7_scheme *sc, s7_pointer table)      {return(make_integer(sc, hash_table_size(table)));}
 static s7_pointer iter_length(s7_scheme *sc, s7_pointer iter)    {return(s7_length(sc, iterator_sequence(iter)));}
-static s7_pointer rs_length(s7_scheme *sc, s7_pointer unused_rs) {return((With_Gmp) ? sc->F : int_two);}
+static s7_pointer rs_length(s7_scheme *sc, s7_pointer unused_rs) {return((With_Gmp) ? sc->F : Int_Two);}
 
 static s7_pointer c_obj_length(s7_scheme *sc, s7_pointer cobj)
 {
@@ -52393,7 +52394,7 @@ static s7_pointer int_vector_reverse(s7_scheme *sc, s7_pointer iv)
   const s7_int len = vector_length(iv);
   const s7_int *end = (s7_int *)(source + len);
   if (vector_rank(iv) > 1)
-    new_iv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, iv)), int_zero), sc->make_int_vector_symbol);
+    new_iv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, iv)), Int_Zero), sc->make_int_vector_symbol);
   else new_iv = make_simple_int_vector(sc, len);
   dest = (s7_int *)(int_vector_ints(new_iv) + len);
   while (source < end) *(--dest) = *source++;
@@ -52408,7 +52409,7 @@ static s7_pointer float_vector_reverse(s7_scheme *sc, s7_pointer fv)
   const s7_int len = vector_length(fv);
   const s7_double *end = (s7_double *)(source + len);
   if (vector_rank(fv) > 1)
-    new_fv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, fv)), real_zero), sc->make_float_vector_symbol);
+    new_fv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, fv)), Real_Zero), sc->make_float_vector_symbol);
   else new_fv = make_simple_float_vector(sc, len);
   dest = (s7_double *)(float_vector_floats(new_fv) + len);
   while (source < end) *(--dest) = *source++;
@@ -52423,7 +52424,7 @@ static s7_pointer complex_vector_reverse(s7_scheme *sc, s7_pointer cv)
   const s7_int len = vector_length(cv);
   const s7_complex *end = (s7_complex *)(source + len);
   if (vector_rank(cv) > 1)
-    new_cv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, cv)), real_zero), sc->make_complex_vector_symbol);
+    new_cv = g_make_vector_1(sc, set_plist_2(sc, g_vector_dimensions(sc, set_plist_1(sc, cv)), Real_Zero), sc->make_complex_vector_symbol);
   else new_cv = make_simple_complex_vector(sc, len);
   dest = (s7_complex *)(complex_vector_complexes(new_cv) + len);
   while (source < end) *(--dest) = *source++;
@@ -56799,7 +56800,7 @@ static s7_pointer fx_num_eq_s0f(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer val = lookup(sc, cadr(arg));
   if (is_t_real(val)) return(make_boolean(sc, real(val) == 0.0));
-  return(make_boolean(sc, num_eq_b_7pp(sc, val, real_zero)));
+  return(make_boolean(sc, num_eq_b_7pp(sc, val, Real_Zero)));
 }
 
 #define fx_num_eq_si_any(Name, Lookup) \
@@ -56834,7 +56835,7 @@ fx_num_eq_s0_any(fx_num_eq_v0, v_lookup)
 static s7_pointer fx_num_eq_0s(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer val = lookup(sc, opt3_sym(arg)); /* opt3_sym: caddr(arg) -- this actually makes a measurable difference in callgrind! */
-  return((is_t_integer(val)) ? make_boolean(sc, integer(val) == 0) : g_num_eq(sc, set_plist_2(sc, val, int_zero)));
+  return((is_t_integer(val)) ? make_boolean(sc, integer(val) == 0) : g_num_eq(sc, set_plist_2(sc, val, Int_Zero)));
 }
 
 
@@ -57626,21 +57627,21 @@ static s7_pointer fx_lt_t0(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x = t_lookup(sc, cadr(arg), arg);
   if (is_t_integer(x)) return(make_boolean(sc, integer(x) < 0));
-  return(g_less_xi(sc, set_plist_2(sc, x, int_zero)));
+  return(g_less_xi(sc, set_plist_2(sc, x, Int_Zero)));
 }
 
 static s7_pointer fx_lt_t1(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x = t_lookup(sc, cadr(arg), arg);
   if (is_t_integer(x)) return(make_boolean(sc, integer(x) < 1));
-  return(g_less_xi(sc, set_plist_2(sc, x, int_one)));
+  return(g_less_xi(sc, set_plist_2(sc, x, Int_One)));
 }
 
 static s7_pointer fx_lt_t2(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x = t_lookup(sc, cadr(arg), arg);
   if (is_t_integer(x)) return(make_boolean(sc, integer(x) < 2));
-  return(g_less_xi(sc, set_plist_2(sc, x, int_two)));
+  return(g_less_xi(sc, set_plist_2(sc, x, Int_Two)));
 }
 
 static s7_pointer fx_geq_tf(s7_scheme *sc, s7_pointer arg)
@@ -57665,7 +57666,7 @@ static s7_pointer fx_geq_t0(s7_scheme *sc, s7_pointer arg)
 {
   s7_pointer x = t_lookup(sc, cadr(arg), arg);
   if (is_t_integer(x)) return(make_boolean(sc, integer(x) >= 0));
-  return(g_geq_xi(sc, set_plist_2(sc, x, int_zero)));
+  return(g_geq_xi(sc, set_plist_2(sc, x, Int_Zero)));
 }
 
 #define fx_num_eq_ss_any(Name, Lookup1, Lookup2) \
@@ -57750,8 +57751,8 @@ static inline s7_pointer fx_hash_table_increment_1(s7_scheme *sc, s7_pointer tab
       hash_entry_set_value(val, make_integer(sc, integer(hash_entry_value(val)) + 1));
       return(hash_entry_value(val));
     }
-  s7_hash_table_set(sc, table, key, int_one);
-  return(int_one);
+  s7_hash_table_set(sc, table, key, Int_One);
+  return(Int_One);
 }
 
 static s7_pointer fx_hash_table_increment(s7_scheme *sc, s7_pointer arg)
@@ -58871,7 +58872,7 @@ static s7_pointer fx_not_is_pair_opsq(s7_scheme *sc, s7_pointer code)
   return(make_boolean(sc, !is_pair(fn_proc(opt3_pair(code))(sc, set_plist_1(sc, lookup(sc, opt3_sym(cdr(code))))))));
 }
 
-static s7_pointer fx_sref_t_last(s7_scheme *sc, s7_pointer arg) {return(string_ref_p_plast(sc, t_lookup(sc, cadr(arg), arg), int_zero));} /* both syms are t_lookup */
+static s7_pointer fx_sref_t_last(s7_scheme *sc, s7_pointer arg) {return(string_ref_p_plast(sc, t_lookup(sc, cadr(arg), arg), Int_Zero));} /* both syms are t_lookup */
 static s7_pointer fx_c_a(s7_scheme *sc, s7_pointer arg)         {return(fn_proc(arg)(sc, with_list_t1(sc, fx_call(sc, cdr(arg)))));}
 static s7_pointer fx_c_a_direct(s7_scheme *sc, s7_pointer arg)  {return(((s7_p_p_t)opt3_direct(arg))(sc, fx_call(sc, cdr(arg))));}
 static s7_pointer fx_not_a(s7_scheme *sc, s7_pointer arg)       {return((fx_call(sc, cdr(arg)) == sc->F) ? sc->T : sc->F);}
@@ -59003,7 +59004,7 @@ static s7_pointer fx_sub_a1(s7_scheme *sc, s7_pointer arg)
   s7_pointer num = fx_call(sc, cdr(arg));
   if (is_t_integer(num)) return(subtract_if_overflow_to_real_or_big_integer(sc, integer(num), 1));
   if (is_t_real(num)) return(make_real(sc, real(num) - 1.0));
-  return(subtract_p_pp(sc, num, int_one));
+  return(subtract_p_pp(sc, num, Int_One));
 }
 
 static s7_pointer fx_add_a1(s7_scheme *sc, s7_pointer arg)
@@ -59011,7 +59012,7 @@ static s7_pointer fx_add_a1(s7_scheme *sc, s7_pointer arg)
   s7_pointer num = fx_call(sc, cdr(arg));
   if (is_t_integer(num)) return(add_if_overflow_to_real_or_big_integer(sc, integer(num), 1));
   if (is_t_real(num)) return(make_real(sc, real(num) + 1.0));
-  return(add_p_pp(sc, num, int_one));
+  return(add_p_pp(sc, num, Int_One));
 }
 
 static s7_pointer fx_lt_ad(s7_scheme *sc, s7_pointer arg)
@@ -60221,7 +60222,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	      if (head == sc->cons_symbol) return(fx_cons_cs);
 	      if ((head == sc->add_symbol) && (is_t_real(arg1))) return(fx_add_fs);
 	      if ((head == sc->subtract_symbol) && (is_t_real(arg1))) return(fx_subtract_fs);
-	      if ((head == sc->num_eq_symbol) && (arg1 == int_zero))
+	      if ((head == sc->num_eq_symbol) && (arg1 == Int_Zero))
 		{
 		  set_opt3_sym(arg, arg2); /* opt3_location is in use, but the num_eq is ok, so only symbol might care about that info? */
 		  return(fx_num_eq_0s);
@@ -61376,7 +61377,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_AC:
-      if (((pfunc == fx_c_ac) || (pfunc == fx_c_ac_direct)) && (fn_proc(p) == g_num_eq_xi) && (caddr(p) == int_zero) &&
+      if (((pfunc == fx_c_ac) || (pfunc == fx_c_ac_direct)) && (fn_proc(p) == g_num_eq_xi) && (caddr(p) == Int_Zero) &&
 	  (fx_proc(cdr(p)) == fx_c_opuq_t_direct) && (caadr(p) == sc->remainder_symbol) && (fn_proc(cadadr(p)) == g_car))
 	{
 	  set_opt3_sym(p, cadr(cadadr(p)));
@@ -68381,7 +68382,7 @@ static s7_pointer list_increment_p_pip_unchecked(opt_info *o)
   if (!is_pair(p))
     {
       if (is_null(p))
-	out_of_range_error_nr(sc, sc->list_set_symbol, int_two, wrap_integer(sc, index), It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->list_set_symbol, Int_Two, wrap_integer(sc, index), It_Is_Too_Large_String);
       wrong_type_error_nr(sc, sc->list_set_symbol, 1, lst, A_Proper_List_String);
     }
   {
@@ -70322,13 +70323,13 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 			      ((is_pair(car(sig))) &&
 			       (direct_memq(sc->is_integer_symbol, car(sig)))) ||
 			      (all_integers(sc, cadr(var))))
-			    slot_set_value(slot, int_zero);
+			    slot_set_value(slot, Int_Zero);
 			  else
 			    if ((car(sig) == sc->is_float_symbol) ||
 				((is_pair(car(sig))) &&
 				 (direct_memq(sc->is_float_symbol, car(sig)))) ||
 				(all_floats(sc, cadr(var))))
-			      slot_set_value(slot, real_zero);
+			      slot_set_value(slot, Real_Zero);
 			  /* need for stepper too -- how does it know (+ x 0.1) is float? try (i 0 (floor (+ i 1))) etc */
 			}}}}}
     set_curlet(sc, let);
@@ -70384,7 +70385,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 			(car(var) == cadr(stop)) &&
 			(car(var) == cadr(step)) &&
 			((car(stop) != sc->num_eq_symbol) || /* else > protects at least the top */
-			 ((caddr(step) == int_one) && (car(step) == sc->add_symbol))))
+			 ((caddr(step) == Int_One) && (car(step) == sc->add_symbol))))
 		      {
 			set_has_loop_end(slot);
 			slot_set_value(slot, make_mutable_integer(sc, integer(slot_value(slot))));
@@ -70575,7 +70576,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	    (is_null(cdddr(end))) &&
 	    (car(ind_step) == sc->add_symbol) &&
 	    (cadr(ind_step) == ind) &&
-	    (caddr(ind_step) == int_one) &&
+	    (caddr(ind_step) == Int_One) &&
 	    (is_null(cdddr(ind_step))) &&
 	    (do_passes_safety_check(sc, cdddr(expr), ind, vars, &has_set)))
 	  {
@@ -71326,13 +71327,13 @@ static bool fb_num_eq_ss(s7_scheme *sc, s7_pointer expr)
 static bool fb_num_eq_s0(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer x = lookup(sc, cadr(expr));
-  return((is_t_integer(x)) ? (integer(x) == 0) : num_eq_b_7pp(sc, x, int_zero));
+  return((is_t_integer(x)) ? (integer(x) == 0) : num_eq_b_7pp(sc, x, Int_Zero));
 }
 
 static bool fb_num_eq_s0f(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer x = lookup(sc, cadr(expr));
-  return((is_t_real(x)) ? (real(x) == 0.0) : num_eq_b_7pp(sc, x, real_zero));
+  return((is_t_real(x)) ? (real(x) == 0.0) : num_eq_b_7pp(sc, x, Real_Zero));
 }
 
 static bool fb_gt_tu(s7_scheme *sc, s7_pointer expr)
@@ -71453,9 +71454,9 @@ static s7_pointer make_iterators(s7_scheme *sc, s7_pointer caller, s7_pointer ar
 
 static s7_pointer seq_init(s7_scheme *sc, s7_pointer seq)
 {
-  if (is_float_vector(seq)) return(real_zero);
+  if (is_float_vector(seq)) return(Real_Zero);
   if (is_string(seq)) return(chars[65]);
-  if ((is_int_vector(seq)) || (is_byte_vector(seq))) return(int_zero);
+  if ((is_int_vector(seq)) || (is_byte_vector(seq))) return(Int_Zero);
   return(sc->F);
 }
 
@@ -82631,6 +82632,7 @@ static inline bool op_macro_d(s7_scheme *sc, uint8_t typ)
   sc->value = lookup(sc, car(sc->code));
   if (type(sc->value) != typ)                     /* for-each (etc) called a macro before, now it's something else -- a very rare case (ca. 20 cases in s7test.scm) */
     return(unknown_any(sc, sc->value, sc->code)); /*   see m4 in tmac.scm, macro -> macro* could be handled in place: call apply_macro_star_1(sc) */
+  /* if unknown_any returns true, see below for fast? path */
   sc->args = cdr(sc->code);                       /* used to copy here, but that appears to be unnecessary */
   sc->code = sc->value;                           /* the macro */
   check_stack_size(sc);                           /* (define-macro (f) (f)) (f) */
@@ -82643,7 +82645,7 @@ static void apply_macro_star_1(s7_scheme *sc);
 
 static bool op_macro_star_d(s7_scheme *sc)
 {
-  if (op_macro_d(sc, T_MACRO_STAR)) return(true);
+  if (op_macro_d(sc, T_MACRO_STAR)) return(true); /* if (eval_args_no_eval_args(sc)) goto Apply; goto Top_No_Pop; */
   apply_macro_star_1(sc);
   return(false);
 }
@@ -83564,7 +83566,7 @@ static void check_set(s7_scheme *sc)
 		  {
 		    if (is_not_null(cddr_value))
 		      {
-			if ((caddr(value) == int_one) &&
+			if ((caddr(value) == Int_One) &&
 			    (cadr(value) == settee))
 			  {
 			    if (opt1_cfunc(value) == sc->add_x1)
@@ -83574,7 +83576,7 @@ static void check_set(s7_scheme *sc)
 				pair_set_syntax_op(form, OP_DECREMENT_BY_1);
 			  }
 			else
-			  if ((cadr(value) == int_one) &&
+			  if ((cadr(value) == Int_One) &&
 			      (caddr(value) == settee) &&
 			      (opt1_cfunc(value) == sc->add_1x))
 			    pair_set_syntax_op(form, OP_INCREMENT_BY_1);
@@ -84073,7 +84075,7 @@ static bool op_set1(s7_scheme *sc)
       if (is_immutable_slot(slot))
 	{
 	  if (s7_is_eqv(sc, slot_value(slot), sc->value)) return(true); /* (set! pi pi) -- this can be confusing! */
-	  /* eqv? needed here because 0 != 0 if one is int_zero and the other a mutable_integer from a loop, etc */
+	  /* eqv? needed here because 0 != 0 if one is Int_Zero and the other a mutable_integer from a loop, etc */
 	  immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->set_symbol, sym));
 	}
       if (slot_has_setter(slot))
@@ -84213,7 +84215,7 @@ static Inline void inline_op_increment_by_1(s7_scheme *sc)  /* ([set!] ctr (+ ct
 	set_imag_part(sc->value, imag_part(val));
 	break;
       default:
-	sc->value = add_p_pp(sc, val, int_one);
+	sc->value = add_p_pp(sc, val, Int_One);
 	break;
       }
   slot_set_value(slot, sc->value);
@@ -84242,7 +84244,7 @@ static void op_decrement_by_1(s7_scheme *sc)  /* ([set!] ctr (- ctr 1)) */
 	set_imag_part(sc->value, imag_part(val));
 	break;
       default:
-	sc->value = g_subtract_2(sc, set_plist_2(sc, val, int_one));
+	sc->value = g_subtract_2(sc, set_plist_2(sc, val, Int_One));
 	break;
       }
   slot_set_value(slot, sc->value);
@@ -84355,7 +84357,7 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 	      s7_pointer obj;
 	      const s7_int index1 = integer(ind);
 	      if ((index1 < 0) || (index1 >= vector_length(vect)))
-		out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, car(inds), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+		out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, car(inds), (index1 < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
 	      obj = vector_element(vect, index1);
 	      if (!is_applicable(obj))
 		error_nr(sc, sc->no_setter_symbol,
@@ -84419,7 +84421,7 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "vector-set!: index must be an integer: ~S", 41), sc->code));
       ind = s7_integer_clamped_if_gmp(sc, index);
       if ((ind < 0) || (ind >= vector_length(vect)))
-	out_of_range_error_nr(sc, sc->vector_set_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       value = car(val);
       if (!is_pair(value))
 	{
@@ -84536,7 +84538,7 @@ static goto_t set_implicit_string(s7_scheme *sc, s7_pointer str, s7_pointer inds
 	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "index must be an integer: ~S", 28), form));
       ind = s7_integer_clamped_if_gmp(sc, index);
       if ((ind < 0) || (ind >= string_length(str)))
-	out_of_range_error_nr(sc, sc->string_set_symbol, int_two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, sc->string_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
       if (is_immutable_string(str))
 	immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->string_set_symbol, str));
 
@@ -85729,7 +85731,7 @@ static s7_pointer check_do(s7_scheme *sc)
 		      pair_set_syntax_op(car(body), symbol_syntax_op_checked(car(body)));
 		      pair_set_syntax_op(form, OP_DOTIMES_P);          /* dotimes_p: simple + syntax body + 1 expr */
 		    }
-		  if (((caddr(step_expr) == int_one) || (cadr(step_expr) == int_one)) &&
+		  if (((caddr(step_expr) == Int_One) || (cadr(step_expr) == Int_One)) &&
 		      (do_is_safe(sc, body, car(var), sc->nil, vars, &has_set)))
 		    {
 		      const opcode_t op = optimize_op(car(body));
@@ -85855,7 +85857,7 @@ static s7_pointer check_do(s7_scheme *sc)
 		    ((is_t_integer(caddr(endp))) || (is_symbol(caddr(endp)))) &&
 		    (car(step_expr) == sc->add_symbol) &&
 		    (var1 == cadr(endp)) && (var1 == cadr(step_expr)) &&
-		    ((car(endp) != sc->num_eq_symbol) || ((caddr(step_expr) == int_one))))
+		    ((car(endp) != sc->num_eq_symbol) || ((caddr(step_expr) == Int_One))))
 		  set_loop_end_possible(end);
 	      }}}
     pair_set_syntax_op(form, (got_pending) ? OP_DOX_PENDING_NO_BODY : OP_DOX);
@@ -85880,19 +85882,19 @@ static s7_pointer check_do(s7_scheme *sc)
 	    if ((is_pair(step)) && (is_proper_list_3(sc, step)))
 	      {
 		if ((car(step) == sc->add_symbol) &&
-		    (((cadr(step) == var) && (caddr(step) == int_one)) ||
-		     (caddr(step) == var)) && (cadr(step) == int_one))
-		  set_opt2_con(code, int_one);
+		    (((cadr(step) == var) && (caddr(step) == Int_One)) ||
+		     (caddr(step) == var)) && (cadr(step) == Int_One))
+		  set_opt2_con(code, Int_One);
 		else
 		  if ((car(step) == sc->subtract_symbol) &&
 		      (cadr(step) == var) &&
-		      (caddr(step) == int_one))
-		    set_opt2_con(code, minus_one);
-		  else set_opt2_con(code, int_zero);
+		      (caddr(step) == Int_One))
+		    set_opt2_con(code, Minus_One);
+		  else set_opt2_con(code, Int_Zero);
 	      }
-	    else set_opt2_con(code, int_zero);
+	    else set_opt2_con(code, Int_Zero);
 	  }
-	else set_opt2_con(code, int_zero);
+	else set_opt2_con(code, Int_Zero);
       }
     if (do_passes_safety_check(sc, body, sc->nil, vars, NULL))
       {
@@ -86926,9 +86928,9 @@ static bool opt_do_copy(s7_scheme *sc, opt_info *o, s7_int start, s7_int stop)
 	    caller = sc->list_set_symbol;
 	  else return(false);
       if (start < 0)
-	out_of_range_error_nr(sc, caller, int_two, wrap_integer(sc, start), It_Is_Negative_String);
+	out_of_range_error_nr(sc, caller, Int_Two, wrap_integer(sc, start), It_Is_Negative_String);
       if ((stop > integer(s7_length(sc, source))) || (stop > integer(s7_length(sc, dest))))
-	out_of_range_error_nr(sc, caller, int_two, wrap_integer(sc, stop), It_Is_Too_Large_String);
+	out_of_range_error_nr(sc, caller, Int_Two, wrap_integer(sc, stop), It_Is_Too_Large_String);
       if ((caller) && (copy_to_same_type(sc, dest, source, start, stop, start)))
 	return(true);
     }
@@ -88229,7 +88231,7 @@ static void apply_vector(s7_scheme *sc)                    /* -------- vector as
       if ((index >= 0) &&
 	  (index < vector_length(sc->code)))
 	sc->value = vector_getter(sc->code)(sc, sc->code, index);
-      else out_of_range_error_nr(sc, sc->vector_ref_symbol, int_two, car(sc->args), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+      else out_of_range_error_nr(sc, sc->vector_ref_symbol, Int_Two, car(sc->args), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     }
   else sc->value = vector_ref_1(sc, sc->code, sc->args);
 }
@@ -93575,6 +93577,7 @@ static bool op_pair_pair_s(s7_scheme *sc)
       clear_optimize_op(sc->code);
       return(false); /* goto Unopt (was continue) */
     }
+  /* if (s7_Debugging) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(sc->code)); */
   push_stack_no_args_direct(sc, OP_EVAL_ARGS); /* eval args goes immediately to cdr(sc->code) */
   sc->value = lookup_checked(sc, caar(sc->code));
   sc->code = car(sc->code);
@@ -93995,7 +93998,7 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer port)
       break;
 
     case '(':                      /* #(...) */
-      sc->read_dims = int_one;             /* for read_expression! */
+      sc->read_dims = Int_One;             /* for read_expression! */
       return(Token_Vector);
 
     case 'i':                      /* #i(...) */
@@ -94023,7 +94026,7 @@ static token_t read_sharp(s7_scheme *sc, s7_pointer port)
 	  if (s7_peek_char(sc, port) == chars[(int32_t)('(')])
 	    {
 	      inchar(port);
-	      sc->read_dims = int_one;    /* for read_expression! */
+	      sc->read_dims = Int_One;    /* for read_expression! */
 	      return(Token_Byte_Vector);
 	    }
 	  backchar(bc, port);
@@ -94763,7 +94766,7 @@ static bool op_read_unquote(s7_scheme *sc)
  */
 static bool op_read_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_vector(sc, sc->value) : multivector(sc, integer(sc->args), sc->value); /* sc->args was sc->read_dims earlier from read_sharp */
+  sc->value = (sc->args == Int_One) ? g_vector(sc, sc->value) : multivector(sc, integer(sc->args), sc->value); /* sc->args was sc->read_dims earlier from read_sharp */
   /* here and below all of the sc->value list can be freed, but my tests showed no speed up even in large cases */
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
@@ -94771,7 +94774,7 @@ static bool op_read_vector(s7_scheme *sc)
 
 static bool op_read_int_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_int_vector(sc, sc->value) : int_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == Int_One) ? g_int_vector(sc, sc->value) : int_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
@@ -94779,7 +94782,7 @@ static bool op_read_int_vector(s7_scheme *sc)
 static bool op_read_float_vector(s7_scheme *sc)
 {
   /* sc->value is the list of values, #r(...sc->value...), sc->args = dimensions */
-  sc->value = (sc->args == int_one) ? g_float_vector(sc, sc->value) : float_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == Int_One) ? g_float_vector(sc, sc->value) : float_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
   /* should this be an error: #r(9223372036854775807): #r(9.223372036854776e+18)?
@@ -94796,14 +94799,14 @@ static bool op_read_float_vector(s7_scheme *sc)
 static bool op_read_complex_vector(s7_scheme *sc)
 {
   /* sc->value is the list of values, #c(...sc->value...), sc->args = dimensions */
-  sc->value = (sc->args == int_one) ? g_complex_vector(sc, sc->value) : complex_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == Int_One) ? g_complex_vector(sc, sc->value) : complex_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
 
 static bool op_read_byte_vector(s7_scheme *sc)
 {
-  sc->value = (sc->args == int_one) ? g_byte_vector(sc, sc->value) : byte_multivector(sc, integer(sc->args), sc->value);
+  sc->value = (sc->args == Int_One) ? g_byte_vector(sc, sc->value) : byte_multivector(sc, integer(sc->args), sc->value);
   if (sc->safety > Immutable_Vector_Safety) set_immutable(sc->value);
   return(stack_top_op(sc) != OP_READ_LIST);
 }
@@ -95797,7 +95800,7 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 
 /* ---------------- eval ---------------- */
 #if 0
-static opcode_t last_op = 0;
+  static opcode_t last_op = 0;
 #endif
 
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
@@ -95841,12 +95844,11 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
        *    so the switch statement is unnecessary -- maybe a table eval_functions[cur_op] eventually
        */
 #if 0
-      if ((last_op == OP_PAIR_PAIR_S) && (sc->cur_op == OP_QUOTE_UNCHECKED)) {fprintf(stderr, "%s\n", display(sc->code)); abort();}
+      if ((last_op == OP_PAIR_PAIR_S) && (sc->cur_op == OP_QUOTE_UNCHECKED)) {fprintf(stderr, "%s\n", display(sc->code)); gdb_break();}
       last_op = sc->cur_op;
 #endif
       switch (sc->cur_op)
 	{
-	  /* safe c_functions */
 	case OP_SAFE_C_NC: if (!c_function_is_ok(sc, sc->code)) break;   /* break refers to the switch statement */
 	case HOP_SAFE_C_NC: sc->value = fn_call(sc, sc->code); continue; /* continue refers to the outer while loop -- unfortunate C ambiguity */
 
@@ -96111,7 +96113,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_SAFE_C_opSq_opSSq: sc->value = fx_c_opsq_opssq(sc, sc->code); continue;
 
 
-	  /* semisafe c_functions */
 	case OP_CL_S: if (!cl_function_is_ok(sc, sc->code)) break;
 	case HOP_CL_S: inline_op_safe_c_s(sc); continue;
 
@@ -96136,7 +96137,6 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_MAP_FOR_EACH_FAA: op_map_for_each_faa(sc); continue;   /* here only if for-each or map + two seqs */
 
 
-	  /* unsafe c_functions */
 	case OP_C: if (!c_function_is_ok(sc, sc->code)) {set_optimize_op(sc->code, OP_S); goto Eval;}
 	case HOP_C: sc->value = fn_proc(sc->code)(sc, sc->nil); continue;
 
@@ -96646,7 +96646,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_EVAL_ARGS:
 	  if (dont_eval_args(sc->value))
 	    {
-	      if (eval_args_no_eval_args(sc)) goto Apply;
+	      if (eval_args_no_eval_args(sc)) goto Apply; /* only call on eval_args_no_eval_args */
 	      goto Top_No_Pop;
 	    }
 	  sc->code = cdr(sc->code);
@@ -96742,7 +96742,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_MACRO_STAR_D: if (op_macro_star_d(sc))     goto Eval_Args_Top; goto Begin;
 	case OP_MACRO_D:      if (op_macro_d(sc, T_MACRO)) goto Eval_Args_Top; /* fall through presumably */
-	  /* goto Eval_Args_Top if the "macro" has changed typed in midstream -- normally we fall through */
+	  /* goto Eval_Args_Top if the "macro" has changed type in midstream -- normally we fall through */
 
 	Apply_Lambda:
 	case OP_APPLY_LAMBDA:
@@ -98325,12 +98325,12 @@ static s7_pointer memory_usage(s7_scheme *sc)
     for (s7_int i = Num_Safe_Lists - 1; i > 0; i--) /* omit safe_lists[0]=() since it is never used */
       sc->y = cons(sc, make_integer(sc, sc->safe_list_uses[i]), sc->y);
     add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "safe-lists", 10),
-			       (lines_in_use == 0) ? list_3(sc, small_int(live), int_zero, sc->y) :
+			       (lines_in_use == 0) ? list_3(sc, small_int(live), Int_Zero, sc->y) :
 			                             list_4(sc, small_int(live), small_int(lines_in_use), small_int(line_used), sc->y));
     end_temp(sc->y);
 #else
     add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "safe-lists", 10),
-			       (lines_in_use == 0) ? list_2(sc, small_int(live), int_zero) :
+			       (lines_in_use == 0) ? list_2(sc, small_int(live), Int_Zero) :
 			                              list_3(sc, small_int(live), small_int(lines_in_use), small_int(line_used)));
 #endif
   }
@@ -98730,8 +98730,8 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_Max_Vector_Dimensions:         return(make_integer(sc, sc->max_vector_dimensions));
     case sl_Max_Vector_Length:             return(make_integer(sc, sc->max_vector_length));
     case sl_Memory_Usage:                  return(memory_usage(sc));
-    case sl_Most_Negative_Fixnum:          return(sl_int_fixup(sc, leastfix));
-    case sl_Most_Positive_Fixnum:          return(sl_int_fixup(sc, mostfix));
+    case sl_Most_Negative_Fixnum:          return(sl_int_fixup(sc, LeastFix));
+    case sl_Most_Positive_Fixnum:          return(sl_int_fixup(sc, MostFix));
     case sl_Muffle_Warnings:               return(make_boolean(sc, sc->muffle_warnings));
     case sl_Number_Separator:              return(chars[(int)(sc->number_separator)]);
     case sl_Openlets:                      return(make_boolean(sc, sc->has_openlets));
@@ -101215,43 +101215,44 @@ shorthand for (define func (lambda args ...))"
   #define H_let_temporarily   "(let-temporarily ((var value)...) . body) sets each var to its new value, evals body, \
 then returns each var to its original value."
 
-  sc->quote_symbol =             syntax(sc, "quote",                   OP_QUOTE,             int_one,  int_one,    H_quote);
+  sc->quote_symbol =             syntax(sc,           "quote",            OP_QUOTE,             Int_One,  Int_One,    H_quote);
   copy_initial_value(sc, sc->quote_symbol);
   sc->quote_function = initial_value(sc->quote_symbol);
-  sc->if_symbol =                syntax(sc, "if",                      OP_IF,                int_two,  int_three,  H_if);
-  sc->when_symbol =              syntax(sc, "when",                    OP_WHEN,              int_two,  max_arity,  H_when);
-  sc->unless_symbol =            syntax(sc, "unless",                  OP_UNLESS,            int_two,  max_arity,  H_unless);
-  sc->begin_symbol =             syntax(sc, "begin",                   OP_BEGIN,             int_zero, max_arity,  H_begin);      /* (begin) is () */
-  sc->set_symbol =               syntax(sc, "set!",                    OP_SET,               int_two,  int_two,    H_set);
+  sc->if_symbol =                syntax(sc,           "if",               OP_IF,                Int_Two,  Int_Three,  H_if);
+  sc->when_symbol =              syntax(sc,           "when",             OP_WHEN,              Int_Two,  Max_Arity,  H_when);
+  sc->unless_symbol =            syntax(sc,           "unless",           OP_UNLESS,            Int_Two,  Max_Arity,  H_unless);
+  sc->begin_symbol =             syntax(sc,           "begin",            OP_BEGIN,             Int_Zero, Max_Arity,  H_begin); /* (begin) is () */
+  sc->set_symbol =               syntax(sc,           "set!",             OP_SET,               Int_Two,  Int_Two,    H_set);
   set_is_setter(sc->set_symbol);   /* ? 26-Jan-24 */
-  sc->cond_symbol =              copy_args_syntax(sc, "cond",          OP_COND,              int_one,  max_arity,  H_cond);
-  sc->and_symbol =               copy_args_syntax(sc, "and",           OP_AND,               int_zero, max_arity,  H_and);
-  sc->or_symbol =                copy_args_syntax(sc, "or",            OP_OR,                int_zero, max_arity,  H_or);
-  sc->case_symbol =              syntax(sc, "case",                    OP_CASE,              int_two,  max_arity,  H_case);
-  sc->macroexpand_symbol =       syntax(sc, "macroexpand",             OP_MACROEXPAND,       int_one,  int_one,    H_macroexpand);
-  sc->let_temporarily_symbol =   syntax(sc, "let-temporarily",         OP_LET_TEMPORARILY,   int_two,  max_arity,  H_let_temporarily);
-  sc->define_symbol =            definer_syntax(sc, "define",          OP_DEFINE,            int_two,  max_arity,  H_define);
-  sc->define_star_symbol =       definer_syntax(sc, "define*",         OP_DEFINE_STAR,       int_two,  max_arity,  H_define_star);
-  sc->define_constant_symbol =   definer_syntax(sc, "define-constant", OP_DEFINE_CONSTANT,   int_two,  max_arity,  H_define_constant);
-  sc->define_macro_symbol =      definer_syntax(sc, "define-macro",    OP_DEFINE_MACRO,      int_two,  max_arity,  H_define_macro);
-  sc->define_macro_star_symbol = definer_syntax(sc, "define-macro*",   OP_DEFINE_MACRO_STAR, int_two,  max_arity,  H_define_macro_star);
-  sc->define_expansion_symbol =  definer_syntax(sc, "define-expansion",OP_DEFINE_EXPANSION,  int_two,  max_arity,  H_define_expansion);
-  sc->define_expansion_star_symbol = definer_syntax(sc, "define-expansion*",OP_DEFINE_EXPANSION_STAR, int_two, max_arity, H_define_expansion_star);
-  sc->define_bacro_symbol =      definer_syntax(sc, "define-bacro",    OP_DEFINE_BACRO,      int_two,  max_arity,  H_define_bacro);
-  sc->define_bacro_star_symbol = definer_syntax(sc, "define-bacro*",   OP_DEFINE_BACRO_STAR, int_two,  max_arity,  H_define_bacro_star);
-  sc->let_symbol =               binder_syntax(sc, "let",              OP_LET,               int_two,  max_arity,  H_let);
-  sc->let_star_symbol =          binder_syntax(sc, "let*",             OP_LET_STAR,          int_two,  max_arity,  H_let_star);
-  sc->letrec_symbol =            binder_syntax(sc, "letrec",           OP_LETREC,            int_two,  max_arity,  H_letrec);
-  sc->letrec_star_symbol =       binder_syntax(sc, "letrec*",          OP_LETREC_STAR,       int_two,  max_arity,  H_letrec_star);
-  sc->do_symbol =                binder_syntax(sc, "do",               OP_DO,                int_two,  max_arity,  H_do); /* 2 because body can be null */
-  sc->lambda_symbol =            binder_syntax(sc, "lambda",           OP_LAMBDA,            int_two,  max_arity,  H_lambda);
-  sc->lambda_star_symbol =       binder_syntax(sc, "lambda*",          OP_LAMBDA_STAR,       int_two,  max_arity,  H_lambda_star);
-  sc->macro_symbol =             binder_syntax(sc, "macro",            OP_MACRO,             int_two,  max_arity,  H_macro);
-  sc->macro_star_symbol =        binder_syntax(sc, "macro*",           OP_MACRO_STAR,        int_two,  max_arity,  H_macro_star);
-  sc->bacro_symbol =             binder_syntax(sc, "bacro",            OP_BACRO,             int_two,  max_arity,  H_bacro);
-  sc->bacro_star_symbol =        binder_syntax(sc, "bacro*",           OP_BACRO_STAR,        int_two,  max_arity,  H_bacro_star);
-  sc->with_baffle_symbol =       binder_syntax(sc, "with-baffle",      OP_WITH_BAFFLE,       int_zero, max_arity,  H_with_baffle); /* (with-baffle) is () */
-  sc->with_let_symbol =          binder_syntax(sc, "with-let",         OP_WITH_LET,          int_one,  max_arity,  H_with_let);
+  sc->cond_symbol =              copy_args_syntax(sc, "cond",             OP_COND,              Int_One,  Max_Arity,  H_cond);
+  sc->and_symbol =               copy_args_syntax(sc, "and",              OP_AND,               Int_Zero, Max_Arity,  H_and);
+  sc->or_symbol =                copy_args_syntax(sc, "or",               OP_OR,                Int_Zero, Max_Arity,  H_or);
+  sc->case_symbol =              syntax(sc,           "case",             OP_CASE,              Int_Two,  Max_Arity,  H_case);
+  sc->macroexpand_symbol =       syntax(sc,           "macroexpand",      OP_MACROEXPAND,       Int_One,  Int_One,    H_macroexpand);
+  sc->let_temporarily_symbol =   syntax(sc,           "let-temporarily",  OP_LET_TEMPORARILY,   Int_Two,  Max_Arity,  H_let_temporarily);
+  sc->define_symbol =            definer_syntax(sc,   "define",           OP_DEFINE,            Int_Two,  Max_Arity,  H_define);
+  sc->define_star_symbol =       definer_syntax(sc,   "define*",          OP_DEFINE_STAR,       Int_Two,  Max_Arity,  H_define_star);
+  sc->define_constant_symbol =   definer_syntax(sc,   "define-constant",  OP_DEFINE_CONSTANT,   Int_Two,  Max_Arity,  H_define_constant);
+  sc->define_macro_symbol =      definer_syntax(sc,   "define-macro",     OP_DEFINE_MACRO,      Int_Two,  Max_Arity,  H_define_macro);
+  sc->define_macro_star_symbol = definer_syntax(sc,   "define-macro*",    OP_DEFINE_MACRO_STAR, Int_Two,  Max_Arity,  H_define_macro_star);
+  sc->define_expansion_symbol =  definer_syntax(sc,   "define-expansion", OP_DEFINE_EXPANSION,  Int_Two,  Max_Arity,  H_define_expansion);
+  sc->define_expansion_star_symbol = definer_syntax(sc, "define-expansion*",OP_DEFINE_EXPANSION_STAR, Int_Two, Max_Arity, H_define_expansion_star);
+  sc->define_bacro_symbol =      definer_syntax(sc,   "define-bacro",     OP_DEFINE_BACRO,      Int_Two,  Max_Arity,  H_define_bacro);
+  sc->define_bacro_star_symbol = definer_syntax(sc,   "define-bacro*",    OP_DEFINE_BACRO_STAR, Int_Two,  Max_Arity,  H_define_bacro_star);
+  sc->let_symbol =               binder_syntax(sc,    "let",              OP_LET,               Int_Two,  Max_Arity,  H_let);
+  sc->let_star_symbol =          binder_syntax(sc,    "let*",             OP_LET_STAR,          Int_Two,  Max_Arity,  H_let_star);
+  sc->letrec_symbol =            binder_syntax(sc,    "letrec",           OP_LETREC,            Int_Two,  Max_Arity,  H_letrec);
+  sc->letrec_star_symbol =       binder_syntax(sc,    "letrec*",          OP_LETREC_STAR,       Int_Two,  Max_Arity,  H_letrec_star);
+  sc->do_symbol =                binder_syntax(sc,    "do",               OP_DO,                Int_Two,  Max_Arity,  H_do); /* 2 because body can be null */
+  sc->lambda_symbol =            binder_syntax(sc,    "lambda",           OP_LAMBDA,            Int_Two,  Max_Arity,  H_lambda);
+  sc->lambda_star_symbol =       binder_syntax(sc,    "lambda*",          OP_LAMBDA_STAR,       Int_Two,  Max_Arity,  H_lambda_star);
+  sc->macro_symbol =             binder_syntax(sc,    "macro",            OP_MACRO,             Int_Two,  Max_Arity,  H_macro);
+  sc->macro_star_symbol =        binder_syntax(sc,    "macro*",           OP_MACRO_STAR,        Int_Two,  Max_Arity,  H_macro_star);
+  sc->bacro_symbol =             binder_syntax(sc,    "bacro",            OP_BACRO,             Int_Two,  Max_Arity,  H_bacro);
+  sc->bacro_star_symbol =        binder_syntax(sc,    "bacro*",           OP_BACRO_STAR,        Int_Two,  Max_Arity,  H_bacro_star);
+  sc->with_baffle_symbol =       binder_syntax(sc,    "with-baffle",      OP_WITH_BAFFLE,       Int_Zero, Max_Arity,  H_with_baffle); /* (with-baffle) is () */
+  sc->with_let_symbol =          binder_syntax(sc,    "with-let",         OP_WITH_LET,          Int_One,  Max_Arity,  H_with_let);
+
   set_local_slot(sc->with_let_symbol, global_slot(sc->with_let_symbol)); /* for set_locals */
   set_immutable(sc->with_let_symbol);
   set_immutable_slot(global_slot(sc->with_let_symbol));
@@ -102207,7 +102208,7 @@ s7_scheme *s7_init(void)
   sc->temp9 = sc->unused;
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
-  sc->read_dims = int_zero;
+  sc->read_dims = Int_Zero;
 
   sc->begin_hook = NULL;
   sc->autoload_table = sc->nil;
@@ -102486,9 +102487,9 @@ s7_scheme *s7_init(void)
   sc->pi_symbol = s7_define_constant(sc, "pi", big_pi(sc)); /* not actually a constant because it changes with bignum-precision */
   s7_provide(sc, "gmp");
   set_initial_value(sc->pi_symbol, global_value(sc->pi_symbol));
-  copy_initial_value(sc, sc->pi_symbol); /* real_pi (below) is not in the heap so pi's initial_value is real_pi if not gmp (s7_make_slot 9571) */
+  copy_initial_value(sc, sc->pi_symbol); /* Real_Pi (below) is not in the heap so pi's initial_value is Real_Pi if not gmp (s7_make_slot 9571) */
 #else
-  sc->pi_symbol = s7_define_constant(sc, "pi", real_pi);
+  sc->pi_symbol = s7_define_constant(sc, "pi", Real_Pi);
 #endif
 
   for (int32_t i = 0; i < 10; i++) sc->singletons[(uint8_t)'0' + i] = small_int(i);
