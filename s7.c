@@ -1291,6 +1291,11 @@ struct s7_scheme {
   s7_pointer rec_val1, rec_val2;
   bool rec_bool;
 
+#define WITH_SET2 0
+#if WITH_SET2
+  s7_pointer last_set2;
+#endif
+
   int32_t float_format_precision;
   vdims_t *wrap_only;
 
@@ -76751,6 +76756,22 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	  cleanup_big_symbol_set(init_let_or_list, let_or_list);
 	  return(Opt_Ok);
 	}
+#if WITH_SET2
+      fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(expr));
+      gdb_break();
+      if ((is_symbol(cadr(expr))) && (is_code_constant(sc, caddr(expr))))
+	{
+	  fprintf(stderr, "%s[%d]: last_set2: %p, now %s\n", __func__, __LINE__, sc->last_set2, display(expr));
+	  if (sc->last_set2)
+	    {
+	      fprintf(stderr, "%s[%d]: last_set2: %s\n", __func__, __LINE__, display(sc->last_set2));
+	      if ((car(sc->last_set2) == sc->set_symbol) && (is_symbol(cadr(sc->last_set2))) && (is_code_constant(sc, caddr(sc->last_set2))))
+		{
+		  /* set set2 bit on sc->last_arg and opt(same) to expr */
+		  fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display_truncated(sc->last_set2), display_truncated(expr));
+		}}}
+
+#endif
       cleanup_big_symbol_set(init_let_or_list, let_or_list);
       return(Opt_Bad);
 
@@ -76850,7 +76871,11 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
     }
 
   sc->temp7 = let_or_list;
+#if WITH_SET2
+  sc->last_set2 = NULL;
+#endif
   for (s7_pointer p = body; is_pair(p); p = cdr(p))
+    {
     if ((is_pair(car(p))) &&
 	(!is_checked(car(p))) && /* ((full_type(p) & (Type_Mask | T_CHECKED)) == T_PAIR) is not faster */
 	(optimize_expression(sc, car(p), hop, let_or_list, body_export_ok) == Opt_Oops))
@@ -76858,6 +76883,13 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	sc->temp7 = sc->unused;
 	return(Opt_Oops);
       }
+#if WITH_SET2
+    sc->last_set2 = car(p);
+#endif
+    }
+#if WITH_SET2
+  sc->last_set2 = NULL;
+#endif
   sc->temp7 = sc->unused;
 
   if ((hop == 1) &&
@@ -77184,6 +77216,7 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 	      if (is_symbol(arg))
 		symbols++;
 	  }
+
 	if ((is_null(p)) &&              /* (+ 1 . 2) */
 	    (!is_optimized(expr)))
 	  {
@@ -95800,7 +95833,9 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 
 /* ---------------- eval ---------------- */
 #if 0
+  static s7_int old_len = 0;
   static opcode_t last_op = 0;
+  static char *last_expr = NULL, *old_expr = NULL;
 #endif
 
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
@@ -95844,8 +95879,21 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
        *    so the switch statement is unnecessary -- maybe a table eval_functions[cur_op] eventually
        */
 #if 0
-      if ((last_op == OP_PAIR_PAIR_S) && (sc->cur_op == OP_QUOTE_UNCHECKED)) {fprintf(stderr, "%s\n", display(sc->code)); gdb_break();}
+      old_len = sc->print_length;
+      sc->print_length = 40;
+      if (sc->cur_op == OP_SET_S_C)
+	{
+	  last_expr = (char *)display_truncated(sc->code);
+	  old_expr = (last_expr != NULL) ? copy_string(last_expr) : NULL;
+	}
+      if ((last_op == OP_SET_S_C) && (sc->cur_op == OP_BEGIN_NO_HOOK)) 
+	{
+	  /* fprintf(stderr, "%s %s\n", old_expr, last_expr = (char *)display_truncated(sc->code)); */
+	  gdb_break();
+	}
+      if ((sc->cur_op != OP_SET_S_C) && (old_expr != NULL)) {free(old_expr); old_expr = NULL;}
       last_op = sc->cur_op;
+      sc->print_length = old_len;
 #endif
       switch (sc->cur_op)
 	{
@@ -103037,8 +103085,11 @@ int main(int argc, char **argv)
  *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * process_input_string_port[7135]: string input port needs data release
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
- * (...(set! var val) var) can ignore the redundant var
- * begin_no_hook -> symbol -- probably symbol at end
+ * (...(set! var val) var) can ignore the redundant var [lint?]
+ * sc->last_arg, loop in optimize_expression 77180? set it to last arg, if in optimize_syntax this is ->op_set_s_c eventually,
+ *   and last_arg is also, set bit on last_arg and set opt1 last_arg to arg, else clear opt1.  In check_set, if op_set_s_c, 
+ *   if bit -> op_set2_s_c, clear arg bit?.  op_set2_s_c: set current, set opt1, skip next by setting code[top_stack] to cdr(same).
+ *   all opts appear to be free.
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
