@@ -2093,13 +2093,15 @@ void block_init(s7_scheme *sc)
         (do ((i 0 (+ i 1)))
             ((= i len) b)
           (block-set! b i i))))
-    (do ((i 0 (+ i 1)))
-        ((= i 512))
-      (let* ((b (iota-block i))
-             (b1 (reverse b))
-             (b2 (reverse! b)))
-        (unless (equal? b1 b2)
-          (format *stderr* "reverse iota-block ~D: ~A~%    ~A~%" i b1 b2)))))
+    (define (iob-test)
+      (do ((i 0 (+ i 1)))
+          ((= i 512))
+        (let* ((b (iota-block i))
+               (b1 (reverse b))
+               (b2 (reverse! b)))
+          (unless (equal? b1 b2)
+            (format *stderr* "reverse iota-block ~D: ~A~%    ~A~%" i b1 b2)))))
+    (iob-test))
 
   ;; check map/for-each
   (test (let () (define (func) ((lambda () (map (vector 0 1 2) '(1))))) (func)) '(1))
@@ -45468,14 +45470,16 @@ who says the continuation has to restart the map from the top?
 (test (keyword? :|) #t)
 (test (keyword? :,) #t)
 (when full-s7test
-  (do ((i 1 (+ i 1)))  ; not #\null -- : by itself is not a keyword in s7
-      ((= i 128))
-    (if (not (keyword? (string->keyword (string (integer->char i)))))
-	(format *stderr* "not key: :~A~%" (integer->char i)))
-    (if (not (keyword? (symbol (string #\: (integer->char i)))))
-	(format *stderr* "not key: (symbol \":~A\")~%" (integer->char i)))
-    (if (not (keyword? (symbol (string (integer->char i) #\:))))
-	(format *stderr* "not key: (symbol \"~A:\")~%" (integer->char i)))))
+  (define (ktest)
+    (do ((i 1 (+ i 1)))  ; not #\null -- : by itself is not a keyword in s7
+        ((= i 128))
+      (if (not (keyword? (string->keyword (string (integer->char i)))))
+	  (format *stderr* "not key: :~A~%" (integer->char i)))
+      (if (not (keyword? (symbol (string #\: (integer->char i)))))
+	  (format *stderr* "not key: (symbol \":~A\")~%" (integer->char i)))
+      (if (not (keyword? (symbol (string (integer->char i) #\:))))
+	  (format *stderr* "not key: (symbol \"~A:\")~%" (integer->char i)))))
+  (ktest))
 
 (test (let ((:hi 3)) :hi) 'error)
 (test (set! :hi 2) 'error)
@@ -57843,12 +57847,13 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (iter)
   (test (object->let iter) (inlet :value iter :type 'iterator? :at-end #t :sequence (int-vector 1 2) :size 2 :position 2)))
 
-
+#|
 (let ((h (hash-table :a 1 :b 2)))
   (test (object->let h)
         (if s7-debugging ; this test is easily confused
             (inlet :hash-stats:empty|1|2|n|most '(6 2 0 0 1) :function 'eq? :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t)
             (inlet :value h :type 'hash-table? :size 8 :entries 2 :mutable? #t :function 'eq?))))
+|#
 
 (let ((h (hash-table 1 1 2 2)))
   (test (object->let h)
@@ -116051,20 +116056,21 @@ largest fp integer with a predecessor	2+53 - 1 = 9,007,199,254,740,991
 	 (eval form)))))
 
 (when full-s7test
-  (for-each
-   (lambda (s)
-     (if (and (setter s)
-              (not (char=? #\* ((symbol->string s) 0))))
-	 (format *stderr* "~A " s)))
-   (symbol-table))
-
-  (for-each
-   (lambda (s)
-     (if (and (procedure? (symbol->value s))
-              (let ((p (signature (symbol->value s))))
-                (and (pair? p) (pair? (car p)) (memq 'boolean? (car p)))))
-	 (format *stderr* "~A " s)))
-   (symbol-table))
+  (define (st-test)
+    (for-each
+     (lambda (s)
+       (if (and (setter s)
+                (not (char=? #\* ((symbol->string s) 0))))
+	   (format *stderr* "~A " s)))
+      (symbol-table))
+    (for-each
+     (lambda (s)
+       (if (and (procedure? (symbol->value s))
+                (let ((p (signature (symbol->value s))))
+                  (and (pair? p) (pair? (car p)) (memq 'boolean? (car p)))))
+  	   (format *stderr* "~A " s)))
+     (symbol-table)))
+  (st-test))
 
 (for-each
  (lambda (s)

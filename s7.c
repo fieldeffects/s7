@@ -433,6 +433,7 @@
 #endif
 #define s7_Aligned S7_ALIGNED
 
+
 #include <stdio.h>
 #include <limits.h>
 #include <ctype.h>
@@ -1568,8 +1569,11 @@ struct s7_scheme {
   s7_int overall_start_time;
 };     /* store all s7_scheme bools in one int? ca 60 bytes saved out of 11440? */
 
+
 static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info);
 static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len);
+static s7_pointer set_elist_1(s7_scheme *sc, s7_pointer x1);
+
 
 #if s7_Debugging
   static void gdb_break(void) {};
@@ -1586,8 +1590,6 @@ static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len);
 #if s7_Debugging || ((Disable_File_Output || Pointer_32) && (!WITH_GCC))
   static s7_scheme *original_cur_sc = NULL;
 #endif
-
-static s7_pointer set_elist_1(s7_scheme *sc, s7_pointer x1);
 
 #if Disable_File_Output
 static FILE *old_fopen(const char *pathname, const char *mode) {return(fopen(pathname, mode));}
@@ -2075,6 +2077,7 @@ static void init_types(void)
 #endif
 #endif
 }
+
 
 #if With_History
 #define current_code(Sc)               car(Sc->cur_code)
@@ -2835,7 +2838,6 @@ static void init_types(void)
 #define is_semisafe(p)                 has_high_type_bit(T_CFn(p), T_Semisafe)
 #define set_is_semisafe(p)             set_high_type_bit(T_CFn(p), T_Semisafe)
 
-/* #define T_Tree_Collected            T_Binder */
 #define T_High_Tree_Collected          T_High_Binder
 #define tree_is_collected(p)           has_high_type_bit(T_Pair(p), T_High_Tree_Collected)
 #define tree_set_collected(p)          set_high_type_bit(T_Pair(p), T_High_Tree_Collected)
@@ -3930,6 +3932,7 @@ static void begin_temp_1(s7_scheme *sc, s7_pointer p, const char *func, int line
 #define big_complex_bgc(p)             (T_Bgz(p))->object.number.bgc
 #endif
 
+
 #if s7_Debugging
 const char *display(s7_pointer obj)
 {
@@ -4875,6 +4878,7 @@ static const char *starlet_names[sl_Num_Fields] =
    "number-separator", "openlets", "output-file-port-length", "print-length", "profile", "profile-info",
    "profile-prefix", "rootlet-size", "safety", "scheme-version", "stack", "stacktrace-defaults", "stack-size", "stack-top",
    "symbol-quote?", "symbol-printer", "undefined-constant-warnings", "undefined-identifier-warnings", "version"};
+
 
 static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer p);
 static const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article);
@@ -8233,29 +8237,13 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
       }}
   sc->free_heap = (s7_cell **)Realloc(sc->free_heap, sc->heap_size * sizeof(s7_cell *));
   sc->free_heap_trigger = (s7_cell **)(sc->free_heap + Gc_Trigger_Size);
-#if 0
-  sc->free_heap_top = sc->free_heap + old_free; /* incremented below, added old_free 21-Aug-12?!? */
-#endif
   {
     s7_cell *cells = (s7_cell *)Calloc(sc->heap_size - old_size, sizeof(s7_cell)); /* Malloc + clear_type below is much slower?! */
+    s7_pointer p = cells;
     add_saved_pointer(sc, (void *)cells);
-    {
-      s7_pointer p = cells;
-#if 0
-      for (s7_int k = old_size; k < sc->heap_size;)
-	{
-	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
-	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
-	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
-	  Loop_8(sc->heap[k++] = p; (*sc->free_heap_top++) = p++);
-	}
-#else
-      /* slightly faster? (memcpy timing is confusing) */
-      for (s7_int k = old_size; k < sc->heap_size;) Loop_8(sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++);
-      memcpy((s7_pointer *)(sc->free_heap + old_free), (s7_pointer *)(sc->heap + old_size), sizeof(s7_pointer) * (sc->heap_size - old_size));
-      sc->free_heap_top = sc->free_heap + old_free + (sc->heap_size - old_size);
-#endif
-    }
+    for (s7_int k = old_size; k < sc->heap_size;) Loop_8(sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++; sc->heap[k++] = p++);
+    memcpy((s7_pointer *)(sc->free_heap + old_free), (s7_pointer *)(sc->heap + old_size), sizeof(s7_pointer) * (sc->heap_size - old_size));
+    sc->free_heap_top = sc->free_heap + old_free + (sc->heap_size - old_size);
     {
       heap_block_t *hp = (heap_block_t *)Malloc(sizeof(heap_block_t));
       hp->start = (intptr_t)cells;
@@ -15881,15 +15869,11 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
        */
       s7_pointer sym = make_symbol_with_strlen(sc, (const char *)(name + 1));
       if ((!is_gensym(sym)) && (initial_value_is_defined(sc, sym)))
-#if 0
-	return(initial_value(sym));
-#else
 	{
 	  if (!is_initial_value(initial_value(sym)))
 	    copy_initial_value(sc, sym);
 	  return(initial_value(sym));
 	}
-#endif
       /* here we should not necessarily raise an error that *_... is undefined.  reader-cond, for example, needs to
        *    read undefined #_ vals that it will eventually discard.
        */
@@ -44509,16 +44493,10 @@ static s7_pointer float_vector_set_p_pip_direct(s7_scheme *sc, s7_pointer vec, s
 static s7_pointer float_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind, s7_pointer val)
 {
   s7_int index;
-#if 0
-  if ((!is_float_vector(vec)) || (vector_rank(vec) > 1))
-    return(g_vector_set(sc, set_plist_3(sc, vec, ind, val)));
-#else
   if (!is_float_vector(vec))
-	return(method_or_bust_ppp(sc, vec, sc->float_vector_set_symbol, vec, ind, val, sc->type_names[T_FLOAT_VECTOR], 1));
+    return(method_or_bust_ppp(sc, vec, sc->float_vector_set_symbol, vec, ind, val, sc->type_names[T_FLOAT_VECTOR], 1));
   if (vector_rank(vec) != 1)
     return(univect_set(sc, set_plist_3(sc, vec, ind, val), sc->float_vector_set_symbol, T_FLOAT_VECTOR));
-  
-#endif
   if (is_immutable_vector(vec))
     immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->float_vector_set_symbol, vec));
   if (!s7_is_integer(ind))
@@ -58569,6 +58547,7 @@ fx_c_s_opsq_direct_any(fx_c_s_opsq_direct, s_lookup, s_lookup)
 fx_c_s_opsq_direct_any(fx_c_t_opsq_direct, t_lookup, s_lookup)
 fx_c_s_opsq_direct_any(fx_c_t_opuq_direct, t_lookup, u_lookup)
 fx_c_s_opsq_direct_any(fx_c_u_opvq_direct, u_lookup, v_lookup)
+fx_c_s_opsq_direct_any(fx_c_o_opoq_direct, o_lookup, o_lookup)
 
 #define fx_c_s_car_s_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
@@ -60735,7 +60714,7 @@ static void fx_tree_outer(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_po
 
 static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
 {
-  const s7_pointer p = car(tree);
+  const s7_pointer p = car(tree), arg1 = ((is_pair(p)) && (is_pair(cdr(p)))) ? cadr(p) : sc->nil;
   s7_function pfunc;
   if (is_symbol(p))
     {
@@ -60755,7 +60734,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
   switch (optimize_op(p))
     {
     case HOP_SAFE_C_S:
-      if (cadr(p) == var1)
+      if (arg1 == var1)
 	{
 	  if (pfunc == fx_c_s)         return(with_fx(tree, fx_c_t));
 	  if (pfunc == fx_c_s_direct)  return(with_fx(tree, (opt2_direct(cdr(p)) == (s7_pointer)cddr_p_p) ? fx_cddr_t : fx_c_t_direct));
@@ -60778,7 +60757,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_imag_part_s) return(with_fx(tree, fx_imag_part_t));
 	  return(false);
 	}
-      if (cadr(p) == var2)
+      if (arg1 == var2)
 	{
 	  if (pfunc == fx_c_s)
 	    {
@@ -60806,7 +60785,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_is_eof_s)    return(with_fx(tree, fx_is_eof_u));
 	  return(false);
 	}
-      if (cadr(p) == var3)
+      if (arg1 == var3)
 	{
 	  if (pfunc == fx_cdr_s)      return(with_fx(tree, fx_cdr_v));
 	  if (pfunc == fx_is_null_s)  return(with_fx(tree, fx_is_null_v));
@@ -60830,7 +60809,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SC:
-      if (cadr(p) == var1)
+      if (arg1 == var1)
 	{
 	  if ((pfunc == fx_char_eq_sc) || (fn_proc(p) == g_char_equal_2)) return(with_fx(tree, fx_char_eq_tc));
 	  if (pfunc == fx_c_sc)           return(with_fx(tree, fx_c_tc));
@@ -60877,7 +60856,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_memq_sc)     return(with_fx(tree, fx_memq_tc));
 	  return(false);
 	}
-      if (cadr(p) == var2)
+      if (arg1 == var2)
 	{
 	  if (pfunc == fx_c_sc)        return(with_fx(tree, fx_c_uc));
 	  if (pfunc == fx_num_eq_s0)   return(with_fx(tree, fx_num_eq_u0));
@@ -60891,7 +60870,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_gt_si)       return(with_fx(tree, fx_gt_ui));
 	  return(false);
 	}
-      if (cadr(p) == var3)
+      if (arg1 == var3)
 	{
 	  if (pfunc == fx_num_eq_s0)   return(with_fx(tree, fx_num_eq_v0));
 	  if (pfunc == fx_num_eq_si)   return(with_fx(tree, fx_num_eq_vi));
@@ -60904,7 +60883,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       if (!more_vars)
 	{
 	  if (pfunc == fx_num_eq_si) return(with_fx(tree, fx_num_eq_oi));
-	  if ((pfunc == fx_c_sc) && (o_var_ok(cadr(p), var1, var2, var3))) return(with_fx(tree, fx_c_oc));
+	  if ((pfunc == fx_c_sc) && (o_var_ok(arg1, var1, var2, var3))) return(with_fx(tree, fx_c_oc));
 	}
       break;
 
@@ -60931,7 +60910,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
     case HOP_SAFE_C_SS:
       {
-	const s7_pointer arg1 = cadr(p), arg2 = caddr(p);
+	const s7_pointer arg2 = caddr(p);
 	if (arg1 == var1)
 	  {
 	    if (pfunc == fx_c_ss)        return(with_fx(tree, (arg2 == var2) ? fx_c_tu : fx_c_ts));
@@ -61024,7 +61003,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SA:
-      if (cadr(p) == var1)
+      if (arg1 == var1)
 	{
 	  if ((fx_proc(cddr(p)) == fx_c_opsq_c) &&
 	      (cadadr(caddr(p)) == var1) &&
@@ -61040,11 +61019,11 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    return(with_fx(tree, fx_sref_t_last));
 	  return(with_fx(tree, fx_c_ta));
 	}
-      if (cadr(p) == var2) return(with_fx(tree, (pfunc == fx_c_sa_direct) ? fx_c_ua_direct : fx_c_ua));
+      if (arg1 == var2) return(with_fx(tree, (pfunc == fx_c_sa_direct) ? fx_c_ua_direct : fx_c_ua));
       break;
 
     case HOP_SAFE_C_SCS:
-      if (cadr(p) == var1)
+      if (arg1 == var1)
 	{
 	  if (pfunc == fx_c_scs) return(with_fx(tree, fx_c_tcs));
 	  if (pfunc == fx_c_scs_direct) return(with_fx(tree, (cadddr(p) == var2) ? fx_c_tcu_direct : fx_c_tcs_direct));
@@ -61052,7 +61031,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SSC:
-      if ((cadr(p) == var1) && (caddr(p) == var2)) return(with_fx(tree, fx_c_tuc));
+      if ((arg1 == var1) && (caddr(p) == var2)) return(with_fx(tree, fx_c_tuc));
       break;
 
     case HOP_SAFE_C_CSS:
@@ -61060,7 +61039,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SSS:
-      if ((cadr(p) == var1) && ((caddr(p) == var2) && ((pfunc == fx_c_sss) || (pfunc == fx_c_sss_direct))))
+      if ((arg1 == var1) && ((caddr(p) == var2) && ((pfunc == fx_c_sss) || (pfunc == fx_c_sss_direct))))
 	return(with_fx(tree, (cadddr(p) == var3) ? ((pfunc == fx_c_sss_direct) ? fx_c_tuv_direct : fx_c_tuv) : fx_c_tus));
       if (caddr(p) == var1)
 	{
@@ -61070,12 +61049,12 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SSA:
-      if (cadr(p) == var1) return(with_fx(tree, fx_c_tsa)); /* tua is hit but not called much */
+      if (arg1 == var1) return(with_fx(tree, fx_c_tsa)); /* tua is hit but not called much */
       if (caddr(p) == var1) return(with_fx(tree, fx_c_sta));
       break;
 
     case HOP_SAFE_C_opSq:
-      if (cadadr(p) == var1)
+      if (cadr(arg1) == var1)
 	{
 	  if (pfunc == fx_is_pair_car_s)    return(with_fx(tree, fx_is_pair_car_t));
 	  if (pfunc == fx_is_pair_cdr_s)    return(with_fx(tree, fx_is_pair_cdr_t));
@@ -61092,12 +61071,12 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    return(with_fx(tree, (car(p) == sc->is_symbol_symbol) ? fx_is_symbol_car_t : fx_is_type_car_t));
 	  if (pfunc == fx_c_opsq)
 	    {
-	      set_opt1_sym(cdr(p), cadadr(p));
+	      set_opt1_sym(cdr(p), cadr(arg1));
 	      if ((is_global_and_has_func(car(p), s7_p_p_function)) &&
-		  (is_global_and_has_func(caadr(p), s7_p_p_function)))
+		  (is_global_and_has_func(car(arg1), s7_p_p_function)))
 		{
 		  set_opt2_direct(cdr(p), s7_p_p_function(global_value(car(p))));
-		  set_opt3_direct(cdr(p), s7_p_p_function(global_value(caadr(p))));
+		  set_opt3_direct(cdr(p), s7_p_p_function(global_value(car(arg1))));
 		  return(with_fx(tree, fx_c_optq_direct));
 		}
 	      return(with_fx(tree, fx_c_optq));
@@ -61107,17 +61086,17 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_is_type_opsq) return(with_fx(tree, fx_is_type_optq));
 	  if (pfunc == fx_not_opsq)
 	    {
-	      set_opt3_sym(p, cadadr(p));
-	      return(with_fx(tree, (caadr(p) == sc->car_symbol) ? fx_not_car_t : fx_not_optq));
+	      set_opt3_sym(p, cadr(arg1));
+	      return(with_fx(tree, (car(arg1) == sc->car_symbol) ? fx_not_car_t : fx_not_optq));
 	    }}
-      if (cadadr(p) == var2)
+      if (cadr(arg1) == var2)
 	{
 	  if (pfunc == fx_c_car_s) return(with_fx(tree, fx_c_car_u));
 	  if (pfunc == fx_not_is_null_s) return(with_fx(tree, fx_not_is_null_u));
 	  if (pfunc == fx_not_is_pair_s) return(with_fx(tree, fx_not_is_pair_u));
 	  if (pfunc == fx_is_pair_cdr_s) return(with_fx(tree, fx_is_pair_cdr_u));
 	}
-      if (cadadr(p) == var3)
+      if (cadr(arg1) == var3)
 	{
 	  if (pfunc == fx_not_is_pair_s) return(with_fx(tree, fx_not_is_pair_v));
 	}
@@ -61125,7 +61104,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
     case HOP_SAFE_C_opSq_S:
       {
-	const s7_pointer arg1p = cdr(p), arg1 = cadr(p), arg2 = caddr(p);
+	const s7_pointer arg1p = cdr(p), arg2 = caddr(p);
 	if (cadr(arg1) == var1)
 	  {
 	    if (pfunc == fx_c_opsq_s)
@@ -61169,7 +61148,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
     case HOP_SAFE_C_S_opSq:
       {
 	const s7_pointer arg2_arg = cadaddr(p);
-	if (cadr(p) == var1)
+	if (arg1 == var1)
 	  {
 	    if (arg2_arg == var2)
 	      {
@@ -61183,7 +61162,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	      }
 	    if (pfunc == fx_c_s_opsq_direct) return(with_fx(tree, fx_c_t_opsq_direct));
 	  }
-	if (cadr(p) == var2)
+	if (arg1 == var2)
 	  {
 	    if ((pfunc == fx_add_s_car_s) && (arg2_arg == var1)) /* arg2_arg = car's arg */
 	      {
@@ -61193,12 +61172,15 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    if ((pfunc == fx_c_s_opsq_direct) && (arg2_arg == var3)) return(with_fx(tree, fx_c_u_opvq_direct));
 	  }
 	if ((arg2_arg == var1) && (pfunc == fx_c_s_car_s)) return(with_fx(tree, fx_c_s_car_t));
+	if ((pfunc == fx_c_s_opsq_direct) && 
+	    (o_var_ok(arg1, var1, var2, var3)) && (o_var_ok(arg2_arg, var1, var2, var3)) && (!more_vars))
+	  return(with_fx(tree, fx_c_o_opoq_direct));
       }
       break;
 
     case HOP_SAFE_C_opSq_opSq:
       {
-	const s7_pointer arg1 = cadr(p), arg2 = caddr(p);
+	const s7_pointer arg2 = caddr(p);
 	if ((pfunc == fx_c_opsq_opsq_direct) && (cadr(arg1) == var1) && (cadr(arg2) == var1))
 	  {
 	    /* p: (set-car! (cadr lst) (cdr lst)), var1: lst */
@@ -61217,7 +61199,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_opSq_C:
-      if (cadadr(p) == var1)
+      if (cadr(arg1) == var1)
 	{
 	  if (pfunc == fx_is_eq_car_sq) return(with_fx(tree, fx_is_eq_car_tq));
 	  if ((pfunc == fx_c_opsq_c) || (pfunc == fx_c_optq_c))
@@ -61225,21 +61207,21 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	      if (fn_proc(p) != g_cdr_let_ref) /* don't step on opt3_sym */
 		{
 		  if ((is_global_and_has_func(car(p), s7_p_pp_function)) &&
-		      (is_global_and_has_func(caadr(p), s7_p_p_function)))
+		      (is_global_and_has_func(car(arg1), s7_p_p_function)))
 		    {
 		      if (fn_proc(p) == g_memq_2)
 			set_opt3_direct(p, memq_2_p_pp);
 		      else set_opt3_direct(p, s7_p_pp_function(global_value(car(p))));
-		      set_opt3_direct(cdr(p), s7_p_p_function(global_value(caadr(p))));
+		      set_opt3_direct(cdr(p), s7_p_p_function(global_value(car(arg1))));
 		      set_fx_direct(tree, fx_c_optq_c_direct);
 		      return(true);
 		    }
 		  if ((is_t_integer(caddr(p))) &&
-		      (is_global_and_has_func(caadr(p), s7_i_7p_function)) &&
+		      (is_global_and_has_func(car(arg1), s7_i_7p_function)) &&
 		      (is_global_and_has_func(car(p), s7_p_ii_function)))
 		    {
 		      set_opt3_direct(p, s7_p_ii_function(global_value(car(p))));
-		      set_opt3_direct(cdr(p), s7_i_7p_function(global_value(caadr(p))));
+		      set_opt3_direct(cdr(p), s7_i_7p_function(global_value(car(arg1))));
 		      set_fx_direct(tree, fx_c_optq_i_direct);
 		    }
 		  else set_fx_direct(tree, fx_c_optq_c);
@@ -61250,7 +61232,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
     case HOP_SAFE_C_opSSq:
       {
-	const s7_pointer arg1 = cadr(p);
 	if (pfunc == fx_c_opssq)
 	  {
 	    if (caddr(arg1) == var1) return(with_fx(tree, fx_c_opstq));
@@ -61266,7 +61247,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 		  return(with_fx(tree, fx_is_zero_remainder_o));
 		return(with_fx(tree, fx_c_opstq_direct));
 	      }}
-	if ((cadr(arg1) == var2) && (pfunc == fx_not_opssq) && (caddadr(p) == var1))
+	if ((cadr(arg1) == var2) && (pfunc == fx_not_opssq) && (caddr(arg1) == var1))
 	  {
 	    set_fx_direct(tree, (fn_proc(arg1) == g_less_2) ? fx_not_lt_ut : fx_not_oputq);
 	    return(true);
@@ -61274,17 +61255,17 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_opSCq:
-      if (cadadr(p) == var1)
+      if (cadr(arg1) == var1)
 	{
-	  if ((fn_proc(p) == g_is_zero) && (fn_proc(cadr(p)) == g_remainder) &&
-	      (is_t_integer(caddadr(p))) && (integer(caddadr(p)) > 1))
+	  if ((fn_proc(p) == g_is_zero) && (fn_proc(arg1) == g_remainder) &&
+	      (is_t_integer(caddr(arg1))) && (integer(caddr(arg1)) > 1))
 	    return(with_fx(tree, fx_is_zero_remainder_ti));
 	  return(with_fx(tree, fx_c_optcq)); /* there currently isn't any fx_c_opscq_direct */
 	}
       break;
 
     case HOP_SAFE_C_opSSq_C:
-      if ((pfunc == fx_c_opssq_c) && (caddadr(p) == var1))
+      if ((pfunc == fx_c_opssq_c) && (caddr(arg1) == var1))
 	{
 	  if (is_global_and_has_func(car(p), s7_p_pp_function))
 	    {
@@ -61296,13 +61277,13 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_S_opSCq:
-      if (cadr(p) == var1)
+      if (arg1 == var1)
 	{
 	  if (pfunc == fx_c_s_opscq_direct) return(with_fx(tree, (cadaddr(p) == var2) ? fx_c_t_opucq_direct : fx_c_t_opscq_direct));
       	  if ((pfunc == fx_c_s_opsiq_direct) && (!more_vars) && (o_var_ok(cadaddr(p), var1, var2, var3))) return(with_fx(tree, fx_c_t_opoiq_direct));
 	}
       else
-	if ((cadr(p) == var2) && (cadaddr(p) == var1))
+	if ((arg1 == var2) && (cadaddr(p) == var1))
 	  {
 	    if (pfunc == fx_c_s_opsiq_direct) return(with_fx(tree, fx_c_u_optiq_direct));
 	    if (pfunc == fx_c_s_opscq) return(with_fx(tree, fx_c_u_optcq));
@@ -61310,12 +61291,12 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_opSq_CS:
-      if ((cadadr(p) == var1) && (pfunc == fx_c_opsq_cs) && (cadddr(p) == var2)) return(with_fx(tree, fx_c_optq_cu));
+      if ((cadr(arg1) == var1) && (pfunc == fx_c_opsq_cs) && (cadddr(p) == var2)) return(with_fx(tree, fx_c_optq_cu));
       break;
 
     case HOP_SAFE_C_opSq_opSSq:
       {
-	const s7_pointer arg1p = cdr(p), arg1 = cadr(p), arg2 = caddr(p);
+	const s7_pointer arg1p = cdr(p), arg2 = caddr(p);
 	if ((pfunc == fx_c_opsq_opssq) && (cadr(arg2) == var1) && (caddr(arg2) == var2) &&
 	    (is_global_and_has_func(car(p), s7_p_pp_function)) &&
 	    (is_global_and_has_func(car(arg1), s7_p_p_function)) &&
@@ -61337,7 +61318,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
     case HOP_SAFE_C_opSSq_S:
       {
-	const s7_pointer s1 = cadadr(p), s2 = caddadr(p);
+	const s7_pointer s1 = cadr(arg1), s2 = caddr(arg1);
 	if (pfunc == fx_vref_vref_ss_s)
 	  {
 	    s7_pointer s3 = caddr(p);
@@ -61358,48 +61339,48 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
     case HOP_SAFE_C_S_opSSq:
       if (caddaddr(p) == var1)
 	{
-	  if ((fn_proc(p) == g_vector_ref_2) && (is_defined_global(cadr(p)) && (is_defined_global(cadaddr(p)))))
+	  if ((fn_proc(p) == g_vector_ref_2) && (is_defined_global(arg1) && (is_defined_global(cadaddr(p)))))
 	    {
 	      set_opt3_pair(p, cdaddr(p));
 	      return(with_fx(tree, fx_vref_g_vref_gt));
 	    }
 	  if (pfunc == fx_c_s_opssq_direct) return(with_fx(tree, fx_c_s_opstq_direct));
 	}
-      if ((pfunc == fx_c_s_opssq_direct) && (cadr(p) == var1) && (caddaddr(p) == var2)) return(with_fx(tree, fx_c_t_opsuq_direct));
+      if ((pfunc == fx_c_s_opssq_direct) && (arg1 == var1) && (caddaddr(p) == var2)) return(with_fx(tree, fx_c_t_opsuq_direct));
       break;
 
     case HOP_SAFE_C_op_opSq_Sq:
-      if ((car(p) == sc->not_symbol) && (is_global(sc->not_symbol)) && (var1 == cadr(cadadr(p))))
+      if ((car(p) == sc->not_symbol) && (is_global(sc->not_symbol)) && (var1 == cadr(cadr(arg1))))
 	return(with_fx(tree, fx_not_op_optq_sq));
       break;
 
     case HOP_SAFE_C_AC:
       if (((pfunc == fx_c_ac) || (pfunc == fx_c_ac_direct)) && (fn_proc(p) == g_num_eq_xi) && (caddr(p) == Int_Zero) &&
-	  (fx_proc(cdr(p)) == fx_c_opuq_t_direct) && (caadr(p) == sc->remainder_symbol) && (fn_proc(cadadr(p)) == g_car))
+	  (fx_proc(cdr(p)) == fx_c_opuq_t_direct) && (car(arg1) == sc->remainder_symbol) && (fn_proc(cadr(arg1)) == g_car))
 	{
-	  set_opt3_sym(p, cadr(cadadr(p)));
-	  set_opt1_sym(cdr(p), caddadr(p));
+	  set_opt3_sym(p, cadr(cadr(arg1)));
+	  set_opt1_sym(cdr(p), caddr(arg1));
 	  return(with_fx(tree, fx_is_zero_remainder_car));
 	}
       break;
 
     case HOP_SAFE_CLOSURE_S_A:
-      if ((cadr(p) == var1) && (pfunc == fx_safe_closure_s_a)) return(with_fx(tree, fx_safe_closure_t_a));
+      if ((arg1 == var1) && (pfunc == fx_safe_closure_s_a)) return(with_fx(tree, fx_safe_closure_t_a));
       break;
 
     case OP_IF_S_A_A:
-      if ((!more_vars) && (o_var_ok(cadr(p), var1, var2, var3))) return(with_fx(tree, fx_if_o_a_a));
+      if ((!more_vars) && (o_var_ok(arg1, var1, var2, var3))) return(with_fx(tree, fx_if_o_a_a));
       break;
 
     case OP_AND_3A:
       if ((pfunc == fx_and_3a) &&
-	  (is_pair(cadr(p))) &&
-	  (is_pair(cdadr(p))) && (cadadr(p) == var1) && /* so "s" below is "t" */
+	  (is_pair(arg1)) &&
+	  (is_pair(cdr(arg1))) && (cadr(arg1) == var1) && /* so "s" below is "t" */
 	  (((fx_proc(cdr(p)) == fx_is_pair_t) && (fx_proc(cddr(p)) == fx_is_pair_cdr_t)) ||
 	      ((fx_proc(cdr(p)) == fx_is_pair_s) && (fx_proc(cddr(p)) == fx_is_pair_cdr_s))))
 	{
 	  const s7_pointer arg3p = cdddr(p);
-	  set_opt1_sym(cdr(p), cadadr(p));
+	  set_opt1_sym(cdr(p), cadr(arg1));
 	  if ((fx_proc(arg3p) == fx_is_null_cddr_t) || (fx_proc(arg3p) == fx_is_null_cddr_s))
 	    return(with_fx(tree, fx_len2_t));
 	  if ((fx_proc(arg3p) == fx_is_pair_cddr_t) || (fx_proc(arg3p) == fx_is_pair_cddr_s))
@@ -61820,13 +61801,13 @@ static s7_pointer i_to_p_nr(opt_info *o) {q_temp(o).fi(o); return(NULL);}
 
 #define q_i_func3_call(o) q_func3(o).fi(q_func3_arg(o).o1)
 #define q_d_func3_call(o) q_func3(o).fd(q_func3_arg(o).o1)
-#define q_b_func3_call(o) q_func3(o).fb(q_func3_arg(o).o1) /* none?? */
+/* #define q_b_func3_call(o) q_func3(o).fb(q_func3_arg(o).o1) */
 #define q_p_func3_call(o) q_func3(o).fp(q_func3_arg(o).o1)
 
 #define q_i_func4_call(o) q_func4(o).fi(q_func4_arg(o).o1)
 #define q_d_func4_call(o) q_func4(o).fd(q_func4_arg(o).o1)
-#define q_b_func4_call(o) q_func4(o).fb(q_func4_arg(o).o1) /* none?? */
-#define q_p_func4_call(o) q_func4(o).fp(q_func4_arg(o).o1)
+/* #define q_b_func4_call(o) q_func4(o).fb(q_func4_arg(o).o1) */
+/* #define q_p_func4_call(o) q_func4(o).fp(q_func4_arg(o).o1) */
 
 
 /* -------------------------------- int opts -------------------------------- */
@@ -92013,13 +91994,12 @@ static s7_pointer op_recur_if_a_a_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code
 static void opinit_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p;
+  s7_pointer p = cdadr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opL2A_L2Aq);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, cdr(rec_test_clause(code)));
-  p = cdadr(caller);
   rec_set_f3(sc, p);
   rec_set_f4(sc, cdr(p));
   p = rec_call_clause(caller);
@@ -92060,14 +92040,12 @@ static s7_pointer op_recur_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer co
 static void opinit_if_a_a_if_a_a_opl3a_l3aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p;
+  s7_pointer p = cdadr(caller);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, cdr(rec_test_clause(code)));
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opL3A_L3Aq);
-
-  p = cdadr(caller);
   rec_set_f3(sc, p);
   rec_set_f4(sc, cdr(p));
   rec_set_f5(sc, cddr(p));
@@ -92249,7 +92227,7 @@ static s7_pointer op_recur_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
 {
   const bool a_op = true_is_done(code);
   const bool la_op = a_is_cadr(rec_call_clause(code));
-  opt_pid_t choice = opinit_if_a_a_opa_laq(sc, code);
+  const opt_pid_t choice = opinit_if_a_a_opa_laq(sc, code);
   tick_tc(sc, OP_RECUR_IF_A_A_opA_LAq);
   if (choice == Opt_Int)
     return(make_integer(sc, (a_op) ? oprec_i_if_a_a_opa_laq(sc) : oprec_i_if_a_opa_laq_a(sc)));
@@ -92726,7 +92704,7 @@ static s7_pointer oprec_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc)
 
 static s7_pointer op_recur_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc, s7_pointer code)
 {
-  opt_pid_t choice = opinit_cond_a_a_a_l2a_lopa_l2aq(sc, code);
+  const opt_pid_t choice = opinit_cond_a_a_a_l2a_lopa_l2aq(sc, code);
   tick_tc(sc, OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq);
   if (choice != Opt_Ptr)
     return(make_integer(sc, (choice == Opt_Int) ? oprec_i_cond_a_a_a_l2a_lopa_l2aq(sc) : oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(sc)));
@@ -103027,7 +103005,6 @@ int main(int argc, char **argv)
  * process_input_string_port[7135]: string input port needs data release
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
  * (...(set! var val) var) can ignore the redundant var
- * begin_no_hook -> symbol -- probably symbol at end
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
