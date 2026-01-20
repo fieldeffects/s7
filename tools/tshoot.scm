@@ -188,7 +188,7 @@
             (do ((sum 0)
 		 (i 0 (+ i 1)))
 		((= i iterations) sum)
-              (set! sum (+ sum (bin-check (bin-make d)))))))
+              (set! sum (+ sum (bin-check (bin-make d))))))) ; why is this not fx_treeable?
   (format #t "long lived tree of depth ~a\t check: ~a\n" max-depth (bin-check long-lived-tree)))
 
 (bin-main 14)

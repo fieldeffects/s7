@@ -59820,6 +59820,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 #if s7_Debugging
   if ((!is_let(var_list)) && (!is_list(var_list))) fprintf(stderr, "%s[%d]: var_list: %s\n", __func__, __LINE__, display(var_list));
 #endif
+
   if (!is_pair(arg))
     {
       if (is_symbol(arg))
@@ -59834,6 +59835,13 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	}
       return(fx_c);
     }
+#if 0
+  if (car(arg) == sc->cdr_symbol)
+    {
+    fprintf(stderr, "fx_choose: %s\n", display(arg));
+    gdb_break();
+  }
+#endif
   if (is_optimized(arg))
     {
       const s7_pointer head = car(arg);
@@ -60729,8 +60737,19 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       return(false);
     }
   if ((!is_pair(p)) || (is_fx_treed(tree)) || (!has_fx(tree))) return(false);
+#if 0
+  if ((is_pair(p)) && (car(p) == sc->cdr_symbol))
+    fprintf(stderr, "%s\n", display(p));
+#endif
   set_fx_treed(tree);
   pfunc = fx_proc(tree);
+#if 0
+  if (pfunc == fx_cdr_s) fprintf(stderr, "fx_tree_in: %s %s %s %s %d\n", display(p), 
+				 (var1) ? display(var1) : "nil",
+				 (var2) ? display(var2) : "nil",
+				 (var3) ? display(var3) : "nil",
+				 more_vars);
+#endif
   switch (optimize_op(p))
     {
     case HOP_SAFE_C_S:
@@ -61393,7 +61412,11 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
 static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer var2, s7_pointer var3, bool more_vars)
 {
-  /* if (is_pair(tree)) fprintf(stderr, "fx_tree %s %d %d\n", display(tree), has_fx(tree), is_syntax(car(tree))); */
+#if 0
+  if (is_pair(tree))
+    fprintf(stderr, "fx_tree %s %s %s %s %d\n", display(tree), 
+	    (var1) ? display(var1) : "nil", (var2) ? display(var2) : "nil", (var3) ? display(var3) : "nil", more_vars);
+#endif
   if (!is_pair(tree)) return;
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
@@ -81139,7 +81162,7 @@ static void check_let_temporarily(s7_scheme *sc)
       if ((is_fx_treeable(code)) && (curlet_has_slots(sc)))
 	{
 	  fx_curlet_tree(sc, code);
-	  fx_curlet_tree_in(sc, code);
+	  /* fx_curlet_tree_in(sc, code); */
 	}}
   else
     {
@@ -86403,7 +86426,11 @@ static goto_t op_dox(s7_scheme *sc)
 	    immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "~S is immutable in ~S", 21), cadr(body), body)); /* "x is immutable in (set! x 3)" */
 
 	  if (!has_fx(val))
-	    set_fx(val, fx_choose(sc, val, sc->curlet, let_symbol_is_safe));
+	    {
+	      set_fx(val, fx_choose(sc, val, sc->curlet, let_symbol_is_safe));
+	      /* if ((s7_Debugging) && (!is_fx_treeable(val))) fprintf(stderr, "%s[%d]: not treeable: %s\n", __func__, __LINE__, display(val)); */
+	      if ((is_fx_treeable(val)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, val);
+	    }
 	  valf = fx_proc(val);
 	  val = car(val);
 	  stepf = fx_proc(slot_expression(stepper));
@@ -102956,7 +102983,7 @@ int main(int argc, char **argv)
  * tread              2421   2408   2241   2255   2253
  * tcopy              5546   2375   2352   2330   2326
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2525
+ * fbench      2933   2583   2430   2536   2532   2525  2532?
  * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
@@ -102971,9 +102998,9 @@ int main(int argc, char **argv)
  * tcase              4793   4430   4376   4385   4382
  * tlet        11.0   6974   5980   4470   4448   4433
  * tfft               7729   4476   4538   4550   4547
- * tshoot             5447   5055   4833   4768   4771
+ * tshoot             5447   5055   4833   4768   4771        4763
  * tstar              7121   5565   5237   5172   5172
- * tnum               6013   5396   5402   5336   5320
+ * tnum               6013   5396   5402   5336   5320  5335?
  * concordance 10.0   6095   5165   5345   5433   5431
  * tlist       9219   7546   6240   5770   5770   5770
  * trec        19.6   6980   6656   6015   5864   5864
@@ -103005,6 +103032,9 @@ int main(int argc, char **argv)
  * process_input_string_port[7135]: string input port needs data release
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
  * (...(set! var val) var) can ignore the redundant var
+ * all fx_choose + sc->curlet could call fx_tree??
+ *   set_fx(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
+ *   if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
