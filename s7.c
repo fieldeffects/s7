@@ -59835,13 +59835,6 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	}
       return(fx_c);
     }
-#if 0
-  if (car(arg) == sc->cdr_symbol)
-    {
-    fprintf(stderr, "fx_choose: %s\n", display(arg));
-    gdb_break();
-  }
-#endif
   if (is_optimized(arg))
     {
       const s7_pointer head = car(arg);
@@ -60737,19 +60730,8 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       return(false);
     }
   if ((!is_pair(p)) || (is_fx_treed(tree)) || (!has_fx(tree))) return(false);
-#if 0
-  if ((is_pair(p)) && (car(p) == sc->cdr_symbol))
-    fprintf(stderr, "%s\n", display(p));
-#endif
   set_fx_treed(tree);
   pfunc = fx_proc(tree);
-#if 0
-  if (pfunc == fx_cdr_s) fprintf(stderr, "fx_tree_in: %s %s %s %s %d\n", display(p), 
-				 (var1) ? display(var1) : "nil",
-				 (var2) ? display(var2) : "nil",
-				 (var3) ? display(var3) : "nil",
-				 more_vars);
-#endif
   switch (optimize_op(p))
     {
     case HOP_SAFE_C_S:
@@ -80663,7 +80645,7 @@ static bool check_let_star(s7_scheme *sc)
   else
     for (vars = (named_let) ? cadr(code) : car(code); is_pair(vars); vars = cdr(vars))
       if (is_fxable(sc, cadar(vars)))
-	set_fx_direct(cdar(vars), fx_choose(sc, cdar(vars), sc->curlet, let_star_symbol_is_safe));
+	set_fx_direct(cdar(vars), fx_choose(sc, cdar(vars), sc->curlet, let_star_symbol_is_safe)); /* not fx_curlet_tree here */
       else fxable = false;
 
   if (named_let)
@@ -80942,8 +80924,7 @@ static void check_letrec(s7_scheme *sc, bool letrec)
 
   for (s7_pointer vars = car(code); is_pair(vars); vars = cdr(vars))
     if (is_fxable(sc, cadar(vars)))
-      set_fx_direct(cdar(vars), fx_choose(sc, cdar(vars), sc->curlet, let_symbol_is_safe_or_listed));
-
+      set_fx_direct(cdar(vars), fx_choose(sc, cdar(vars), sc->curlet, let_symbol_is_safe_or_listed)); /* not fx_curlet_tree here */
   pair_set_syntax_op(sc->code, (letrec) ? OP_LETREC_UNCHECKED : OP_LETREC_STAR_UNCHECKED);
 }
 
@@ -81973,6 +81954,7 @@ static void check_when(s7_scheme *sc)
 	    if (is_pair(car(code))) set_opt2_pair(form, cdar(code));
 	    set_opt3_pair(form, cdr(code));
 	    set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe)); /* "A" in when_a */
+	    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 	    if (fx_proc(code) == fx_and_2a)
 	      pair_set_syntax_op(form, OP_WHEN_AND_2A);
 	    else
@@ -82104,6 +82086,7 @@ static void check_unless(s7_scheme *sc)
 	  set_opt2_con(form, cadr(code));
 	  set_opt3_pair(form, cddr(code));
 	  set_fx_direct(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
+	  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 	}
   push_stack_no_args(sc, OP_UNLESS_PP, cdr(code));
   set_current_code(sc, sc->code);
@@ -102983,7 +102966,7 @@ int main(int argc, char **argv)
  * tread              2421   2408   2241   2255   2253
  * tcopy              5546   2375   2352   2330   2326
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2525  2532?
+ * fbench      2933   2583   2430   2536   2532   2532
  * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
@@ -102993,28 +102976,28 @@ int main(int argc, char **argv)
  * tobj               3970   3577   3434   3459   3459
  * teq                4045   3486   3556   3552   3564
  * tmac               4373   4193   4024   3825   3723
- * tcomplex           3869   3844   4215   4194   4184
+ * tcomplex           3869   3844   4215   4194   4194
  * tmap               8774   4541   4380   4375   4372
  * tcase              4793   4430   4376   4385   4382
- * tlet        11.0   6974   5980   4470   4448   4433
+ * tlet        11.0   6974   5980   4470   4448   4441
  * tfft               7729   4476   4538   4550   4547
- * tshoot             5447   5055   4833   4768   4771        4763
+ * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5172
- * tnum               6013   5396   5402   5336   5320  5335?
- * concordance 10.0   6095   5165   5345   5433   5431
+ * tnum               6013   5396   5402   5336   5335
+ * concordance 10.0   6095   5165   5345   5433   5423
  * tlist       9219   7546   6240   5770   5770   5770
  * trec        19.6   6980   6656   6015   5864   5864
  * tari        14.3   12.5   6662   6292   6032   6032
- * tgc                6720   5995   6092   6082   6076
- * tgsl               7802   6282   6208   6218   6216
+ * tgc                6720   5995   6092   6082   6082
+ * tgsl               7802   6282   6208   6218   6218
  * tset                      6260   6278   6302   6302
  * tleft       12.2   9753   7331   6393   6326   6326
- * tmisc                     7614   7130   7007   7000
+ * tmisc                     7614   7130   7007   7004
  * tclo               8025   8809   7627   7645   7600
- * tlamb                     8003   7920   7925   7920
+ * tlamb                     8003   7920   7925   7922
  * tform                     9992   9626   9030   9030
- * thash              11.7   9479   9283   9191   9183
- * cb          12.9   11.0   9564   9657   9551   9556
+ * thash              11.7   9479   9283   9191   9180
+ * cb          12.9   11.0   9564   9657   9551   9553
  * tmap-hash                        10.3   10.2   10.2
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -103032,9 +103015,6 @@ int main(int argc, char **argv)
  * process_input_string_port[7135]: string input port needs data release
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
  * (...(set! var val) var) can ignore the redundant var
- * all fx_choose + sc->curlet could call fx_tree??
- *   set_fx(code, fx_choose(sc, code, sc->curlet, let_symbol_is_safe));
- *   if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
