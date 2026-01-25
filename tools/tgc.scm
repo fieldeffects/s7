@@ -12,7 +12,7 @@
 ;(define wait-size 20000) ; this makes the gc work much harder (especially the mark process, mark_vector linearly etc)
 (if (defined? 'big-tgc)
     (define-expansion (wait-size) 20000) ; plug in the constant to avoid endless lookups (this is cheating)
-    (define-expansion (wait-size) 200)) ; plug in the constant to avoid endless lookups (this is cheating)
+    (define-expansion (wait-size) 200))
 
 (define (tgc-cyclic tries)
   (let ((wait (make-vector (wait-size) #f)))
