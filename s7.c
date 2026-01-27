@@ -46944,7 +46944,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 			  proc = cadr(args);
 			  if (is_c_function(proc))
 			    {
-			      s7_pointer eq_sig = c_function_signature(proc);
+			      const s7_pointer eq_sig = c_function_signature(proc);
 			      if ((eq_sig) &&
 				  (is_pair(eq_sig)) &&
 				  (is_pair(cdr(eq_sig))) &&
@@ -47084,7 +47084,7 @@ in the table; it is a cons, defaulting to (cons #t #t) which means any types are
 
 		  if (is_any_c_function(checker))
 		    {
-		      s7_pointer sig = c_function_signature(checker);
+		      const s7_pointer sig = c_function_signature(checker);
 		      if ((sig) &&
 			  (is_pair(sig)) &&
 			  (car(sig) != sc->is_boolean_symbol))
@@ -47323,14 +47323,15 @@ static s7_pointer fx_implicit_hash_table_ref_a(s7_scheme *sc, s7_pointer arg)
 
 static bool op_implicit_hash_table_ref_aa(s7_scheme *sc)
 {
-  s7_pointer in_obj, out_key;
   const s7_pointer table = lookup_checked(sc, car(sc->code));
   if (!is_hash_table(table)) {sc->last_function = table; return(false);}
-  out_key = fx_call(sc, cdr(sc->code));
-  in_obj = s7_hash_table_ref(sc, table, out_key);
-  if (is_hash_table(in_obj))
-    sc->value = s7_hash_table_ref(sc, in_obj, fx_call(sc, cddr(sc->code)));
-  else sc->value = implicit_pair_index_checked(sc, table, in_obj, set_plist_2(sc, out_key, fx_call(sc, cddr(sc->code)))); /* -> implicit_index */
+  {
+    const s7_pointer out_key = fx_call(sc, cdr(sc->code));
+    const s7_pointer in_obj = s7_hash_table_ref(sc, table, out_key);
+    if (is_hash_table(in_obj))
+      sc->value = s7_hash_table_ref(sc, in_obj, fx_call(sc, cddr(sc->code)));
+    else sc->value = implicit_pair_index_checked(sc, table, in_obj, set_plist_2(sc, out_key, fx_call(sc, cddr(sc->code)))); /* -> implicit_index */
+  }
   return(true);
 }
 
@@ -47746,7 +47747,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_table, s7_pointe
 	    for (s7_uint i = 0; i < old_len; i++)
 	      for (hash_entry_t *entry = old_lists[i]; entry; entry = hash_entry_next(entry))
 		{
-		  s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
+		  const s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
 		  hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		  hash_entry_next(p) = new_lists[loc];
 		  new_lists[loc] = p;
@@ -47764,7 +47765,7 @@ static s7_pointer hash_table_copy(s7_scheme *sc, s7_pointer old_table, s7_pointe
 	      }
 	    if (count >= start)
 	      {
-		s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
+		const s7_uint loc = hash_entry_raw_hash(entry) % new_mask;
 		hash_entry_t *p = make_hash_entry(sc, hash_entry_key(entry), hash_entry_value(entry), hash_entry_raw_hash(entry));
 		hash_entry_next(p) = new_lists[loc];
 		new_lists[loc] = p;
@@ -48040,8 +48041,8 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
   if (is_keyword(sym))
     sym = keyword_symbol(sym);
   {
-    s7_pointer fname = funclet_function(let);
-    s7_pointer fval = s7_symbol_local_value(sc, fname, let);
+    const s7_pointer fname = funclet_function(let);
+    const s7_pointer fval = s7_symbol_local_value(sc, fname, let);
 
     if (sym == sc->name_symbol) return(fname);
     if (sym == sc->signature_symbol) return(s7_signature(sc, fval));
@@ -48228,7 +48229,7 @@ static s7_pointer define_bool_function(s7_scheme *sc, const char *name, s7_funct
   c_function_set_marker(func, marker);
   if (simple) c_function_set_has_simple_elements(func);
   {
-    s7_pointer bfunc = s7_defun(sc, name, bool_setter, 2, 0, false, NULL, NULL, NULL, s7_safe);
+    const s7_pointer bfunc = s7_defun(sc, name, bool_setter, 2, 0, false, NULL, NULL, NULL, s7_safe);
     c_function_set_bool_setter(func, bfunc);
     c_function_set_has_bool_setter(func);
     c_function_set_setter(bfunc, func);
@@ -48319,7 +48320,7 @@ s7_pointer s7_make_function_star(s7_scheme *sc, const char *name, s7_function fn
 
 s7_pointer s7_make_safe_function_star(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc)
 {
-  s7_pointer func = s7_make_function_star(sc, name, fnc, arglist, doc);
+  const s7_pointer func = s7_make_function_star(sc, name, fnc, arglist, doc);
   set_full_type(func, full_type(func) | T_Safe_Procedure); /* don't step on the c_func_has_simple_defaults flag */
   if (is_c_function_star(func))                            /* thunk -> c_function */
     c_function_call_args(func) = semipermanent_list(sc, c_function_optional_args(func));
@@ -48328,10 +48329,7 @@ s7_pointer s7_make_safe_function_star(s7_scheme *sc, const char *name, s7_functi
 
 static void define_function_star_1(s7_scheme *sc, const char *name, s7_function fnc, const char *arglist, const char *doc, bool safe, s7_pointer signature)
 {
-  s7_pointer func;
-  if (safe)
-    func = s7_make_safe_function_star(sc, name, fnc, arglist, doc);
-  else func = s7_make_function_star(sc, name, fnc, arglist, doc);
+  const s7_pointer func = (safe) ? s7_make_safe_function_star(sc, name, fnc, arglist, doc) : s7_make_function_star(sc, name, fnc, arglist, doc);
   s7_define(sc, sc->rootlet, make_symbol_with_strlen(sc, name), func); /* can't use c_function_symbol here (clobbered by c_function* args) */
   if (signature) c_function_set_signature(func, signature);
 }
@@ -48355,8 +48353,8 @@ void s7_define_typed_function_star(s7_scheme *sc, const char *name, s7_function 
 s7_pointer s7_define_macro(s7_scheme *sc, const char *name, s7_function fnc,
 			   s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
+  const s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
+  const s7_pointer sym = T_Sym(c_function_symbol(func));
   set_full_type(func, T_C_MACRO | T_Dont_Eval_Args | T_Unheap); /* s7_make_function includes T_Unheap */
   s7_define(sc, sc->rootlet, sym, func);
   return(sym);
@@ -48365,8 +48363,8 @@ s7_pointer s7_define_macro(s7_scheme *sc, const char *name, s7_function fnc,
 s7_pointer s7_define_expansion(s7_scheme *sc, const char *name, s7_function fnc,
 			       s7_int required_args, s7_int optional_args, bool rest_arg, const char *doc)
 {
-  s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
-  s7_pointer sym = T_Sym(c_function_symbol(func));
+  const s7_pointer func = s7_make_function(sc, name, fnc, required_args, optional_args, rest_arg, doc);
+  const s7_pointer sym = T_Sym(c_function_symbol(func));
   set_full_type(func, T_C_MACRO | T_Expansion | T_Dont_Eval_Args | T_Unheap); /* s7_make_function includes T_Unheap */
   s7_define(sc, sc->rootlet, sym, func);
   set_full_type(sym, full_type(sym) | T_Expansion);
@@ -49417,7 +49415,7 @@ static s7_pointer g_is_aritable(s7_scheme *sc, s7_pointer args)
   #define H_is_aritable "(aritable? obj num-args) returns #t if 'obj can be applied to 'num-args arguments."
   #define Q_is_aritable s7_make_signature(sc, 3, sc->is_boolean_symbol, sc->T, sc->is_integer_symbol)
 
-  s7_pointer num_args = cadr(args);
+  const s7_pointer num_args = cadr(args);
   s7_int num;
   if (!s7_is_integer(num_args)) /* remember gmp case! */
     return(method_or_bust(sc, num_args, sc->is_aritable_symbol, args, sc->type_names[T_INTEGER], 2));
@@ -52214,7 +52212,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	if (is_pair(dest))
 	  {
 	    s7_pointer p = dest;
-	    const s7_int *src = int_vector_ints(source);
+	    /* const s7_int *src = int_vector_ints(source); */
 	    check_free_heap_size(sc, end - start);
 	    for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
 	      set_car(p, make_integer_unchecked(sc, src[i]));
@@ -78228,6 +78226,7 @@ static bool check_recur(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer
 	  (is_fxable(sc, cadr(la2))) &&
 	  (is_fxable(sc, caddr(la2))))
 	{
+	  /* (and (pair? tree) (or (equal? (car tree) sym) (tm1 sym (car tree)) (tm1 sym (cdr tree)))) */
 	  set_safe_optimize_op(body, OP_RECUR_AND_A_OR_A_L2A_L2A);
 	  fx_annotate_args(sc, cdr(la1), args);
 	  fx_annotate_args(sc, cdr(la2), args);
@@ -78281,6 +78280,9 @@ static bool check_recur(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer
 			      if ((is_fxable(sc, cadr(l2a))) && /* args to first l2a */
 				  (is_fxable(sc, caddr(l2a))))
 				{
+				  /* (cond ((= m 0) (+ n 1)) ((= n 0) (recur-cond-a-a-a-l2a-opa-l2aq-1 (- m 1) 1))
+				   *   (else (+ (- m 1) (recur-cond-a-a-a-l2a-opa-l2aq-1 m (- n 1)))))
+				   */
 				  set_safe_optimize_op(body, OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq);
 				  fx_annotate_arg(sc, clause2, args);
 				  fx_annotate_args(sc, cdr(l2a), args);
@@ -78314,6 +78316,7 @@ static bool check_recur(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer
 				  ((pars == 1) || ((is_fxable(sc, caddr(la1))) && (is_fxable(sc, caddr(la2))))) &&
 				  ((pars <= 2) || ((is_fxable(sc, cadddr(la1))) && (is_fxable(sc, cadddr(la2))))))
 				{
+				  /* (cond ((null? x) ()) ((not (pair? x)) (list x)) (#t (append (flatten (car x)) (flatten (cdr x))))) */
 				  set_safe_optimize_op(body, (pars == 1) ? OP_RECUR_IF_A_A_IF_A_A_opLA_LAq :
 						               ((pars == 2) ? OP_RECUR_IF_A_A_IF_A_A_opL2A_L2Aq : OP_RECUR_IF_A_A_IF_A_A_opL3A_L3Aq));
 				  fx_annotate_args(sc, cdr(la1), args);
@@ -78325,6 +78328,7 @@ static bool check_recur(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer
 				if ((pars == 2) && (is_fxable(sc, la1)) &&
 				    (is_proper_list_3(sc, la2)) && (car(la2) == name) && (is_fxable(sc, cadr(la2))) && (is_fxable(sc, caddr(la2))))
 				  {
+				    /* (cond ((= x 0) y) ((negative? y) x) (else (+ 1 (recur-cond-a-a-a-a-opa-l2aq-1 (- x 1) (+ y 1))))) */
 				    set_safe_optimize_op(body, OP_RECUR_COND_A_A_A_A_opA_L2Aq); /* see if_a_a_if_a_l2a_opa_l2a, first l2a->a */
 				    fx_annotate_arg(sc, cdr(la_clause), args);
 				    happy = true;
@@ -78352,6 +78356,9 @@ static bool check_recur(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer
 			      if ((is_fxable(sc, la1)) &&
 				  (is_proper_list_3(sc, la2)) && (car(la2) == name) && (is_fxable(sc, cadr(la2))) && (is_fxable(sc, caddr(la2))))
 				{
+				  /* (cond ((= m 0) (+ n 1)) ((= n 0) (recur-cond-a-a-a-l2a-lopa-l2aq-1 (- m 1) 1))
+				   *   (else (recur-cond-a-a-a-l2a-lopa-l2aq-1 (- m 1) (recur-cond-a-a-a-l2a-lopa-l2aq-1 m (- n 1)))))
+				   */
 				  set_safe_optimize_op(body, OP_RECUR_COND_A_A_A_L2A_LopA_L2Aq);
 				  fx_annotate_args(sc, clause, args);
 				  fx_annotate_arg(sc, clause2, args);
@@ -103085,7 +103092,7 @@ int main(int argc, char **argv)
  * process_input_string_port[7135]: string input port needs data release
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
  * (...(set! var val) var) can ignore the redundant var.
- * fx missed tuv data, set_fx_direct check (overwrite/rewrite)
+ * is (eval 'expr (curlet)) the same as expr? and `expr if no unquote?
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
