@@ -40103,59 +40103,71 @@ static s7_pointer g_cddar(s7_scheme *sc, s7_pointer args)
 }
 
 /* -------- caaaar -------- */
-static s7_pointer g_caaaar(s7_scheme *sc, s7_pointer args)
+static s7_pointer caaaar_p_p(s7_scheme *sc, s7_pointer lst)
 {
-  #define H_caaaar "(caaaar lst) returns (car (car (car (car lst)))): (caaaar '((((1 2))))) -> 1"
-  #define Q_caaaar sc->pl_p
-
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caaaar_symbol, args, sc->type_names[T_PAIR]));
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caaaar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaaar_symbol, lst, Car_A_List_String);
   if (!is_pair(caar(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaaar_symbol, lst, Caar_A_List_String);
   if (!is_pair(caaar(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaaar_symbol, lst, Caaar_A_List_String);
   return(caaaar(lst));
 }
 
-/* -------- caaadr -------- */
-static s7_pointer g_caaadr(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_caaaar(s7_scheme *sc, s7_pointer args)
 {
-  #define H_caaadr "(caaadr lst) returns (car (car (car (cdr lst)))): (caaadr '(1 ((2 3)))) -> 2"
-  #define Q_caaadr sc->pl_p
+  #define H_caaaar "(caaaar lst) returns (car (car (car (car lst)))): (caaaar '((((1 2))))) -> 1"
+  #define Q_caaaar sc->pl_p
+  return(caaaar_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caaadr_symbol, args, sc->type_names[T_PAIR]));
+/* -------- caaadr -------- */
+static s7_pointer caaadr_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caaadr_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(cdr(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaadr_symbol, lst, Cdr_A_List_String);
   if (!is_pair(cadr(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaadr_symbol, lst, Cadr_A_List_String);
   if (!is_pair(caadr(lst))) sole_arg_wrong_type_error_nr(sc, sc->caaadr_symbol, lst, Caadr_A_List_String);
   return(caaadr(lst));
 }
 
-/* -------- caadar -------- */
-static s7_pointer g_caadar(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_caaadr(s7_scheme *sc, s7_pointer args)
 {
-  #define H_caadar "(caadar lst) returns (car (car (cdr (car lst)))): (caadar '((1 (2 3)))) -> 2"
-  #define Q_caadar sc->pl_p
+  #define H_caaadr "(caaadr lst) returns (car (car (car (cdr lst)))): (caaadr '(1 ((2 3)))) -> 2"
+  #define Q_caaadr sc->pl_p
+  return(caaadr_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caadar_symbol, args, sc->type_names[T_PAIR]));
+/* -------- caadar -------- */
+static s7_pointer caadar_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->caadar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->caadar_symbol, lst, Car_A_List_String);
   if (!is_pair(cdar(lst))) sole_arg_wrong_type_error_nr(sc, sc->caadar_symbol, lst, Cdar_A_List_String);
   if (!is_pair(cadar(lst))) sole_arg_wrong_type_error_nr(sc, sc->caadar_symbol, lst, Cadar_A_List_String);
   return(caadar(lst));
 }
 
-/* -------- cadaar -------- */
-static s7_pointer g_cadaar(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_caadar(s7_scheme *sc, s7_pointer args)
 {
-  #define H_cadaar "(cadaar lst) returns (car (cdr (car (car lst)))): (cadaar '(((1 2 3)))) -> 2"
-  #define Q_cadaar sc->pl_p
+  #define H_caadar "(caadar lst) returns (car (car (cdr (car lst)))): (caadar '((1 (2 3)))) -> 2"
+  #define Q_caadar sc->pl_p
+  return(caadar_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cadaar_symbol, args, sc->type_names[T_PAIR]));
+/* -------- cadaar -------- */
+static s7_pointer cadaar_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cadaar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->cadaar_symbol, lst, Car_A_List_String);
   if (!is_pair(caar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cadaar_symbol, lst, Caar_A_List_String);
   if (!is_pair(cdaar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cadaar_symbol, lst, Cdaar_A_List_String);
   return(cadaar(lst));
+}
+
+static s7_pointer g_cadaar(s7_scheme *sc, s7_pointer args)
+{
+  #define H_cadaar "(cadaar lst) returns (car (cdr (car (car lst)))): (cadaar '(((1 2 3)))) -> 2"
+  #define Q_cadaar sc->pl_p
+  return(cadaar_p_p(sc, car(args)));
 }
 
 /* -------- caaddr -------- */
@@ -40228,73 +40240,88 @@ static s7_pointer g_caddar(s7_scheme *sc, s7_pointer args)
 }
 
 /* -------- cdaaar -------- */
-static s7_pointer g_cdaaar(s7_scheme *sc, s7_pointer args)
+static s7_pointer cdaaar_p_p(s7_scheme *sc, s7_pointer lst)
 {
-  #define H_cdaaar "(cdaaar lst) returns (cdr (car (car (car lst)))): (cdaaar '((((1 2 3))))) -> '(2 3)"
-  #define Q_cdaaar sc->pl_p
-
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaaar_symbol, args, sc->type_names[T_PAIR]));
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaaar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaaar_symbol, lst, Car_A_List_String);
   if (!is_pair(caar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaaar_symbol, lst, Caar_A_List_String);
   if (!is_pair(caaar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaaar_symbol, lst, Caaar_A_List_String);
   return(cdaaar(lst));
 }
 
-/* -------- cdaadr -------- */
-static s7_pointer g_cdaadr(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_cdaaar(s7_scheme *sc, s7_pointer args)
 {
-  #define H_cdaadr "(cdaadr lst) returns (cdr (car (car (cdr lst)))): (cdaadr '(1 ((2 3 4)))) -> '(3 4)"
-  #define Q_cdaadr sc->pl_p
+  #define H_cdaaar "(cdaaar lst) returns (cdr (car (car (car lst)))): (cdaaar '((((1 2 3))))) -> '(2 3)"
+  #define Q_cdaaar sc->pl_p
+  return(cdaaar_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaadr_symbol, args, sc->type_names[T_PAIR]));
+/* -------- cdaadr -------- */
+static s7_pointer cdaadr_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaadr_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(cdr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaadr_symbol, lst, Cdr_A_List_String);
   if (!is_pair(cadr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaadr_symbol, lst, Cadr_A_List_String);
   if (!is_pair(caadr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaadr_symbol, lst, Caadr_A_List_String);
   return(cdaadr(lst));
 }
 
-/* -------- cdadar -------- */
-static s7_pointer g_cdadar(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_cdaadr(s7_scheme *sc, s7_pointer args)
 {
-  #define H_cdadar "(cdadar lst) returns (cdr (car (cdr (car lst)))): (cdadar '((1 (2 3 4)))) -> '(3 4)"
-  #define Q_cdadar sc->pl_p
+  #define H_cdaadr "(cdaadr lst) returns (cdr (car (car (cdr lst)))): (cdaadr '(1 ((2 3 4)))) -> '(3 4)"
+  #define Q_cdaadr sc->pl_p
+  return(cdaadr_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdadar_symbol, args, sc->type_names[T_PAIR]));
+/* -------- cdadar -------- */
+static s7_pointer cdadar_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdadar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdadar_symbol, lst, Car_A_List_String);
   if (!is_pair(cdar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdadar_symbol, lst, Cdar_A_List_String);
   if (!is_pair(cadar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdadar_symbol, lst, Cadar_A_List_String);
   return(cdadar(lst));
 }
 
-/* -------- cddaar -------- */
-static s7_pointer g_cddaar(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_cdadar(s7_scheme *sc, s7_pointer args)
 {
-  #define H_cddaar "(cddaar lst) returns (cdr (cdr (car (car lst)))): (cddaar '(((1 2 3 4)))) -> '(3 4)"
-  #define Q_cddaar sc->pl_p
+  #define H_cdadar "(cdadar lst) returns (cdr (car (cdr (car lst)))): (cdadar '((1 (2 3 4)))) -> '(3 4)"
+  #define Q_cdadar sc->pl_p
+  return(cdadar_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cddaar_symbol, args, sc->type_names[T_PAIR]));
+/* -------- cddaar -------- */
+static s7_pointer cddaar_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cddaar_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(car(lst))) sole_arg_wrong_type_error_nr(sc, sc->cddaar_symbol, lst, Car_A_List_String);
   if (!is_pair(caar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cddaar_symbol, lst, Caar_A_List_String);
   if (!is_pair(cdaar(lst))) sole_arg_wrong_type_error_nr(sc, sc->cddaar_symbol, lst, Cdaar_A_List_String);
   return(cddaar(lst));
 }
 
-/* -------- cdaddr -------- */
-static s7_pointer g_cdaddr(s7_scheme *sc, s7_pointer args)
+static s7_pointer g_cddaar(s7_scheme *sc, s7_pointer args)
 {
-  #define H_cdaddr "(cdaddr lst) returns (cdr (car (cdr (cdr lst)))): (cdaddr '(1 2 (3 4 5))) -> '(4 5)"
-  #define Q_cdaddr sc->pl_p
+  #define H_cddaar "(cddaar lst) returns (cdr (cdr (car (car lst)))): (cddaar '(((1 2 3 4)))) -> '(3 4)"
+  #define Q_cddaar sc->pl_p
+  return(cddaar_p_p(sc, car(args)));
+}
 
-  s7_pointer lst = car(args);
-  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaddr_symbol, args, sc->type_names[T_PAIR]));
+/* -------- cdaddr -------- */
+static s7_pointer cdaddr_p_p(s7_scheme *sc, s7_pointer lst)
+{
+  if (!is_pair(lst)) return(sole_arg_method_or_bust(sc, lst, sc->cdaddr_symbol, set_plist_1(sc, lst), sc->type_names[T_PAIR]));
   if (!is_pair(cdr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaddr_symbol, lst, Cdr_A_List_String);
   if (!is_pair(cddr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaddr_symbol, lst, Cddr_A_List_String);
   if (!is_pair(caddr(lst))) sole_arg_wrong_type_error_nr(sc, sc->cdaddr_symbol, lst, Caddr_A_List_String);
   return(cdaddr(lst));
+}
+
+static s7_pointer g_cdaddr(s7_scheme *sc, s7_pointer args)
+{
+  #define H_cdaddr "(cdaddr lst) returns (cdr (car (cdr (cdr lst)))): (cdaddr '(1 2 (3 4 5))) -> '(4 5)"
+  #define Q_cdaddr sc->pl_p
+  return(cdaddr_p_p(sc, car(args)));
 }
 
 /* -------- cddddr -------- */
@@ -66515,6 +66542,7 @@ static s7_pointer opt_p_pi_ss(opt_info *o) {return(q_func(o).p_pi_f(o->sc, slot_
 static s7_pointer opt_p_pi_ss_sref(opt_info *o) {return(string_ref_p_pi_unchecked(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_sref_direct(opt_info *o) {return(string_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_vref(opt_info *o) {return(t_vector_ref_p_pi_unchecked(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+/* replacing the p_pi_direct call with its innards does not speed up the following functions according to callgrind */
 static s7_pointer opt_p_pi_ss_vref_direct(opt_info *o) {return(t_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_fvref_direct(opt_info *o) {return(float_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_cvref_direct(opt_info *o) {return(complex_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
@@ -100414,6 +100442,11 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_p_function(sc, global_value(sc->cddar_symbol), cddar_p_p);
   s7_set_p_p_function(sc, global_value(sc->cdaar_symbol), cdaar_p_p);
   s7_set_p_p_function(sc, global_value(sc->caaar_symbol), caaar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->caaaar_symbol), caaaar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->caaadr_symbol), caaadr_p_p);
+  s7_set_p_p_function(sc, global_value(sc->caadar_symbol), caadar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cadaar_symbol), cadaar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cdaaar_symbol), cdaaar_p_p);
   s7_set_p_p_function(sc, global_value(sc->caddar_symbol), caddar_p_p);
   s7_set_p_p_function(sc, global_value(sc->caaddr_symbol), caaddr_p_p);
   s7_set_p_p_function(sc, global_value(sc->cadddr_symbol), cadddr_p_p);
@@ -100421,6 +100454,10 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_p_function(sc, global_value(sc->cddadr_symbol), cddadr_p_p);
   s7_set_p_p_function(sc, global_value(sc->cdddar_symbol), cdddar_p_p);
   s7_set_p_p_function(sc, global_value(sc->cddddr_symbol), cddddr_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cdadar_symbol), cdadar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cddaar_symbol), cddaar_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cdaddr_symbol), cdaddr_p_p);
+  s7_set_p_p_function(sc, global_value(sc->cdaadr_symbol), cdaadr_p_p);
 
   s7_set_p_p_function(sc, global_value(sc->string_symbol), string_p_p);
   s7_set_p_p_function(sc, global_value(sc->string_to_symbol_symbol), string_to_symbol_p_p);
@@ -103072,7 +103109,7 @@ int main(int argc, char **argv)
  * tstar              7121   5565   5237   5172   5172
  * tnum               6013   5396   5402   5336   5335
  * concordance 10.0   6095   5165   5345   5433   5423
- * tlist       9219   7546   6240   5770   5770   5770
+ * tlist       9219   7546   6240   5770   5770   5770  5756
  * trec        19.6   6980   6656   6015   5864   5864
  * tari        14.3   12.5   6662   6292   6032   6032
  * tgc                6720   5995   6092   6082   6082
