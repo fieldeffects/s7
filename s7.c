@@ -66197,11 +66197,12 @@ static s7_pointer opt_p_p_s_iterate_unchecked(opt_info *o) {s7_pointer iter = sl
 
 static s7_pointer opt_p_pi_ss(opt_info *o);
 static s7_pointer opt_p_pi_sf(opt_info *o);
-static s7_pointer opt_p_pi_ss_vref_direct(opt_info *o);
-static s7_pointer opt_p_pi_ss_fvref_direct(opt_info *o);
-static s7_pointer opt_p_pi_ss_ivref_direct(opt_info *o);
-static s7_pointer opt_p_pi_ss_fvref_direct_wrapped(opt_info *o);
-static s7_pointer opt_p_pi_ss_ivref_direct_wrapped(opt_info *o);
+
+static s7_pointer opt_p_pi_ss_vref_direct(opt_info *o) {return(t_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+static s7_pointer opt_p_pi_ss_fvref_direct(opt_info *o) {return(float_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+static s7_pointer opt_p_pi_ss_ivref_direct(opt_info *o) {return(int_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+static s7_pointer opt_p_pi_ss_fvref_direct_wrapped(opt_info *o) {return(float_vector_ref_p_pi_direct_wrapped(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+static s7_pointer opt_p_pi_ss_ivref_direct_wrapped(opt_info *o) {return(int_vector_ref_p_pi_direct_wrapped(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 
 static s7_pointer opt_p_p_fvref(opt_info *o) {return(q_func1(o).p_p_f(o->sc, opt_p_pi_ss_fvref_direct_wrapped(q_func2_arg(o).o1)));} /* unwrap to fvref is not faster */
 static s7_pointer opt_p_p_ivref(opt_info *o) {return(q_func1(o).p_p_f(o->sc, opt_p_pi_ss_ivref_direct_wrapped(q_func2_arg(o).o1)));} /* unwrap to ivref is not faster */
@@ -66543,12 +66544,8 @@ static s7_pointer opt_p_pi_ss_sref(opt_info *o) {return(string_ref_p_pi_unchecke
 static s7_pointer opt_p_pi_ss_sref_direct(opt_info *o) {return(string_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_vref(opt_info *o) {return(t_vector_ref_p_pi_unchecked(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 /* replacing the p_pi_direct call with its innards does not speed up the following functions according to callgrind */
-static s7_pointer opt_p_pi_ss_vref_direct(opt_info *o) {return(t_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
-static s7_pointer opt_p_pi_ss_fvref_direct(opt_info *o) {return(float_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
+/* see opt_p_p above for opt_p_pi_ss_vref_direct et al */
 static s7_pointer opt_p_pi_ss_cvref_direct(opt_info *o) {return(complex_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
-static s7_pointer opt_p_pi_ss_ivref_direct(opt_info *o) {return(int_vector_ref_p_pi_direct(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
-static s7_pointer opt_p_pi_ss_fvref_direct_wrapped(opt_info *o) {return(float_vector_ref_p_pi_direct_wrapped(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
-static s7_pointer opt_p_pi_ss_ivref_direct_wrapped(opt_info *o) {return(int_vector_ref_p_pi_direct_wrapped(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_ss_pref(opt_info *o) {return(list_ref_p_pi_unchecked(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_pi_sc(opt_info *o) {return(q_func(o).p_pi_f(o->sc, slot_value(q_arg1(o).p), q_arg2(o).i));}
 static s7_pointer opt_p_pi_sc_pref(opt_info *o) {return(list_ref_p_pi_unchecked(o->sc, slot_value(q_arg1(o).p), q_arg2(o).i));}
@@ -70045,7 +70042,7 @@ static s7_pointer opt_do_times(opt_info *o)
 static s7_pointer opt_do_list_simple(opt_info *o)
 {
   opt_info *o1 = do_stepper_init(o);
-  s7_pointer slot = let_slots(do_curlet(o));
+  const s7_pointer slot = let_slots(do_curlet(o));
   s7_scheme *sc = o->sc;
   s7_pointer (*fp)(opt_info *o);
   const s7_pointer old_let = sc->curlet;
@@ -70055,12 +70052,26 @@ static s7_pointer opt_do_list_simple(opt_info *o)
   o1 = do_any_body(o);
   fp = q_call(o1).fp;
   if (fp == opt_if_bp)
-    while (is_pair(slot_value(slot)))
-      {
-	if (do_end(o1).fb(q_arg2(o1).o1))
-	  q_p_func1_call(o1);
-	slot_set_value(slot, cdr(slot_value(slot)));
-      }
+    {
+      if (do_end(o1).fb == opt_car_equal_sf)              /* no need to check is_pair twice */
+	{
+	  s7_pointer p1 = T_Slt(q_arg1(q_arg2(o1).o1).p); /* is this a safe assumption? "sf" above so p1 is symbol->slot and we use slot_value(p1) below */
+	  while (is_pair(slot_value(slot)))
+	    {
+	      s7_pointer p = slot_value(slot);
+	      if ((s7_Debugging) && (p1 != q_arg1(q_arg2(o1).o1).p)) {fprintf(stderr, "%s[%d]: p1 changed\n", __func__, __LINE__); abort();}
+	      if (s7_is_equal(sc, slot_value(p1), car(p)))
+		q_p_func1_call(o1);
+	      slot_set_value(slot, cdr(p));
+	    }}
+      else
+	{
+	  while (is_pair(slot_value(slot)))
+	    {
+	      if (do_end(o1).fb(q_arg2(o1).o1)) /* breaking out vunion arg2 is slower */
+		q_p_func1_call(o1);
+	      slot_set_value(slot, cdr(slot_value(slot)));
+	    }}}
   else
     while (!is_null(slot_value(slot)))
       {
@@ -70697,8 +70708,9 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (is_null(cddr(ind_step))) &&
 	      (body_len == 1) &&
 	      (do_passes_safety_check(sc, cdddr(expr), ind, vars, &has_set)))
+	    /* s7test: (do ((b teq-vars (cdr b))) ((null? b)) (if (equal? vj (car b)) (if (not (eq? a b)) ...))) */
 	    q_call(opc).fp = opt_do_list_simple;
-    }}
+      }}
   return_true(sc, expr);
 }
 
@@ -103078,7 +103090,7 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
  * tlimit      3936   5371   5371    783    778    778
- * index              1016    967    988    992    991
+ * index              1016    967    988    992    992
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1581
@@ -103088,7 +103100,7 @@ int main(int argc, char **argv)
  * s7test             1831   1829   1849   1914   1930
  * dup                3788   2239   2012   1994   1994
  * tread              2421   2408   2241   2255   2253
- * tcopy              5546   2375   2352   2330   2326  2308
+ * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2520
  * tmat               3042   2578   2522   2626   2628
@@ -103098,7 +103110,7 @@ int main(int argc, char **argv)
  * tio                3752   3620   3127   3141   3142
  * tbit        3836   3305   3261   3181   3184   3184
  * tobj               3970   3577   3434   3459   3459
- * teq                4045   3486   3556   3552   3564
+ * teq                4045   3486   3556   3552   3564  3476
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4194
  * tmap               8774   4541   4380   4375   4372
@@ -103109,7 +103121,7 @@ int main(int argc, char **argv)
  * tstar              7121   5565   5237   5172   5172
  * tnum               6013   5396   5402   5336   5335
  * concordance 10.0   6095   5165   5345   5433   5423
- * tlist       9219   7546   6240   5770   5770   5770  5756
+ * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5864
  * tari        14.3   12.5   6662   6292   6032   6032
  * tgc                6720   5995   6092   6082   6082
@@ -103140,6 +103152,7 @@ int main(int argc, char **argv)
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
  * (...(set! var val) var) can ignore the redundant var.
  * is (eval 'expr (curlet)) the same as expr? and `expr if no unquote?
+ * sbcl 2.6.1 opts vector-dimensions to omit consing in (equal? (vector-dimensions a) (vector-dimensions b)) and (make-array (vector-dimensions a))
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
