@@ -6699,7 +6699,7 @@ static s7_pointer method_or_bust_with_type_and_loc_pp(s7_scheme *sc, s7_pointer 
 
 static s7_pointer sole_arg_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer method, s7_pointer args, s7_pointer typ)
 {
-  if (!has_active_methods(sc, obj))  sole_arg_wrong_type_error_nr(sc, method, obj, typ);
+  if (!has_active_methods(sc, obj)) sole_arg_wrong_type_error_nr(sc, method, obj, typ);
   return(find_and_apply_method(sc, obj, method, args));
 }
 
@@ -56750,14 +56750,12 @@ static s7_pointer fx_c_t_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p
 static s7_pointer fx_c_u_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, u_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_v_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, v_lookup(sc, cadr(expr), expr)));}
 
-
-#define fx_car_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  {							\
-    s7_pointer val = Lookup(sc, cadr(expr), expr);        \
-    return((is_pair(val)) ? car(val) : g_car(sc, set_plist_1(sc, val))); \
+#define fx_car_any(Name, Lookup)				\
+  static s7_pointer Name(s7_scheme *sc, s7_pointer expr)	\
+  {								\
+    return(car_p_p(sc, Lookup(sc, cadr(expr), expr)));		\
   }
-  /* using car_p_p(val) here is exactly the same in speed according to callgrind, also opt3_sym(expr) for cadr(expr) */
+/* lt: sole_arg 1892, car_p_p 1891, g_car 1891,   cb: sole_arg 9559, car_p_p 9555, g_car 9562,  but teq is better if sole_arg?! */
 
 fx_car_any(fx_car_s, s_lookup)
 fx_car_any(fx_car_t, t_lookup)
@@ -56767,11 +56765,10 @@ fx_car_any(fx_car_T, T_lookup)
 fx_car_any(fx_car_U, U_lookup)
 
 
-#define fx_cdr_any(Name, Lookup) \
+#define fx_cdr_any(Name, Lookup)			 \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  {							\
-    s7_pointer val = Lookup(sc, cadr(expr), expr);					\
-    return((is_pair(val)) ? cdr(val) : g_cdr(sc, set_plist_1(sc, val))); \
+  {							 \
+    return(cdr_p_p(sc, Lookup(sc, cadr(expr), expr)));	 \
   }
 
 fx_cdr_any(fx_cdr_s, s_lookup)
@@ -56783,11 +56780,10 @@ fx_cdr_any(fx_cdr_T, T_lookup)
 fx_cdr_any(fx_cdr_U, U_lookup)
 
 
-#define fx_cadr_any(Name, Lookup) \
+#define fx_cadr_any(Name, Lookup)			\
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr)\
-  { \
-    s7_pointer val = Lookup(sc, cadr(expr), expr); \
-    return(((is_pair(val)) && (is_pair(cdr(val)))) ? cadr(val) : g_cadr(sc, set_plist_1(sc, val))); \
+  {							\
+    return(cadr_p_p(sc, Lookup(sc, cadr(expr), expr)));	\
   }
 
 fx_cadr_any(fx_cadr_s, s_lookup)
@@ -56796,11 +56792,10 @@ fx_cadr_any(fx_cadr_u, u_lookup)
 fx_cadr_any(fx_cadr_o, o_lookup)
 
 
-#define fx_cddr_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr)\
-  { \
-    s7_pointer val = Lookup(sc, cadr(expr), expr); \
-    return(((is_pair(val)) && (is_pair(cdr(val)))) ? cddr(val) : g_cddr(sc, set_plist_1(sc, val))); \
+#define fx_cddr_any(Name, Lookup)				\
+  static s7_pointer Name(s7_scheme *sc, s7_pointer expr)	\
+  {								\
+    return(cddr_p_p(sc, Lookup(sc, cadr(expr), expr)));		\
   }
 
 fx_cddr_any(fx_cddr_s, s_lookup)
@@ -70041,42 +70036,50 @@ static s7_pointer opt_do_times(opt_info *o)
 
 static s7_pointer opt_do_list_simple(opt_info *o)
 {
+  s7_pointer p;
   opt_info *o1 = do_stepper_init(o);
   const s7_pointer slot = let_slots(do_curlet(o));
   s7_scheme *sc = o->sc;
   s7_pointer (*fp)(opt_info *o);
+  bool (*opt_do_fb)(opt_info *o);
   const s7_pointer old_let = sc->curlet;
   gc_protect_via_stack(sc, old_let);
   set_curlet(sc, do_curlet(o));
   slot_set_value(slot, q_call(o1).fp(o1));
   o1 = do_any_body(o);
+  opt_do_fb = do_end(o1).fb;
   fp = q_call(o1).fp;
   if (fp == opt_if_bp)
     {
-      if (do_end(o1).fb == opt_car_equal_sf)              /* no need to check is_pair twice */
+      if ((opt_do_fb == opt_car_equal_sf) || (opt_do_fb == opt_car_equivalent_sf))
 	{
+	  bool (*equal_func)(s7_scheme *sc, s7_pointer x, s7_pointer y) = (opt_do_fb == opt_car_equal_sf) ? s7_is_equal : s7_is_equivalent;
 	  s7_pointer p1 = T_Slt(q_arg1(q_arg2(o1).o1).p); /* is this a safe assumption? "sf" above so p1 is symbol->slot and we use slot_value(p1) below */
-	  while (is_pair(slot_value(slot)))
+	  while (!is_null(p = slot_value(slot)))
 	    {
-	      s7_pointer p = slot_value(slot);
 	      if ((s7_Debugging) && (p1 != q_arg1(q_arg2(o1).o1).p)) {fprintf(stderr, "%s[%d]: p1 changed\n", __func__, __LINE__); abort();}
-	      if (s7_is_equal(sc, slot_value(p1), car(p)))
+	      if (!is_pair(p))
+		sole_arg_wrong_type_error_nr(sc, sc->car_symbol, p, sc->type_names[T_PAIR]);
+	      if (equal_func(sc, slot_value(p1), car(p)))
 		q_p_func1_call(o1);
 	      slot_set_value(slot, cdr(p));
 	    }}
       else
-	{
-	  while (is_pair(slot_value(slot)))
-	    {
-	      if (do_end(o1).fb(q_arg2(o1).o1)) /* breaking out vunion arg2 is slower */
-		q_p_func1_call(o1);
-	      slot_set_value(slot, cdr(slot_value(slot)));
-	    }}}
+	while (!is_null(p = slot_value(slot)))
+	  {
+	    if (opt_do_fb(q_arg2(o1).o1)) /* breaking out vunion arg2 is slower */
+	      q_p_func1_call(o1);
+	    if (!is_pair(p))
+	      sole_arg_wrong_type_error_nr(sc, sc->cdr_symbol, p, sc->type_names[T_PAIR]);
+	    slot_set_value(slot, cdr(p));
+	  }}
   else
-    while (!is_null(slot_value(slot)))
+    while (!is_null(p = slot_value(slot)))
       {
 	fp(o1);
-	slot_set_value(slot, cdr(slot_value(slot)));
+	if (!is_pair(p))
+	  sole_arg_wrong_type_error_nr(sc, sc->cdr_symbol, p, sc->type_names[T_PAIR]);
+	slot_set_value(slot, cdr(p));
       }
   unstack_gc_protect(sc);
   set_curlet(sc, old_let);
@@ -70707,6 +70710,8 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	      (cadr(ind_step) == ind) &&
 	      (is_null(cddr(ind_step))) &&
 	      (body_len == 1) &&
+	      (is_unchanged_global(sc->car_symbol)) &&
+	      (is_unchanged_global(sc->cdr_symbol)) &&
 	      (do_passes_safety_check(sc, cdddr(expr), ind, vars, &has_set)))
 	    /* s7test: (do ((b teq-vars (cdr b))) ((null? b)) (if (equal? vj (car b)) (if (not (eq? a b)) ...))) */
 	    q_call(opc).fp = opt_do_list_simple;
@@ -103089,7 +103094,7 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    778
+ * tlimit      3936   5371   5371    783    778    779
  * index              1016    967    988    992    992
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
@@ -103097,7 +103102,7 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1827
  * lt          2222   2172   2185   1892   1895   1891
- * s7test             1831   1829   1849   1914   1930
+ * s7test             1831   1829   1849   1914   1922
  * dup                3788   2239   2012   1994   1994
  * tread              2421   2408   2241   2255   2253
  * tcopy              5546   2375   2352   2330   2308
@@ -103109,8 +103114,8 @@ int main(int argc, char **argv)
  * titer       4550   3349   2985   2917   2929   2928
  * tio                3752   3620   3127   3141   3142
  * tbit        3836   3305   3261   3181   3184   3184
+ * teq                4045   3486   3556   3552   3452
  * tobj               3970   3577   3434   3459   3459
- * teq                4045   3486   3556   3552   3564  3476
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4194
  * tmap               8774   4541   4380   4375   4372
@@ -103139,7 +103144,7 @@ int main(int argc, char **argv)
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.2
+ * calls              37.5   37.5   37.1   38.2   38.3
  * sg                        55.8   55.3   56.2   56.3
  * tbig              175.8  148.1  145.5  145.2  145.2
  * ------------------------------------------------------
@@ -103153,6 +103158,9 @@ int main(int argc, char **argv)
  * (...(set! var val) var) can ignore the redundant var.
  * is (eval 'expr (curlet)) the same as expr? and `expr if no unquote?
  * sbcl 2.6.1 opts vector-dimensions to omit consing in (equal? (vector-dimensions a) (vector-dimensions b)) and (make-array (vector-dimensions a))
+ *  (let* ((V (make-vector '(2 3)))
+ *         (V1 (make-vector (vector-dimensions V))))
+ *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
