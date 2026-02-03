@@ -4574,7 +4574,8 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_IF_B_A, OP_IF_B_P, OP_IF_B_R, OP_IF_B_A_P, OP_IF_B_P_A, OP_IF_B_P_P, OP_IF_B_N_N,
       OP_IF_A_A_P, OP_IF_A_P_A, OP_IF_S_P_A, OP_IF_S_A_P, OP_IF_S_P, OP_IF_S_P_P, OP_IF_S_R, OP_IF_S_N, OP_IF_S_N_N,
       OP_IF_opSq_P, OP_IF_opSq_P_P, OP_IF_opSq_R, OP_IF_opSq_N, OP_IF_opSq_N_N,
-      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N, OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P,
+      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_T_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N,
+      OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_T_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P, OP_IF_IS_TYPE_T_A_P,
       OP_IF_A_P, OP_IF_A_P_P, OP_IF_A_R, OP_IF_A_N, OP_IF_A_N_N,
       OP_IF_AND2_P, OP_IF_AND2_P_P, OP_IF_AND2_R, OP_IF_AND2_N, OP_IF_AND2_N_N,
       OP_IF_AND3_P, OP_IF_AND3_P_P, OP_IF_AND3_R, OP_IF_AND3_N, OP_IF_AND3_N_N,  /* or3 got few hits */
@@ -4786,7 +4787,8 @@ static const char *op_names[Num_Ops] =
       "if_b_a", "if_b_p", "if_b_r",  "if_b_a_p", "if_b_p_a", "if_b_p_p", "if_b_n_n",
       "if_a_a_p", "if_a_p_a", "if_s_p_a", "if_s_a_p", "if_s_p", "if_s_p_p", "if_s_r", "if_s_n", "if_s_n_n",
       "if_opsq_p", "if_opsq_p_p", "if_opsq_r", "if_opsq_n", "if_opsq_n_n",
-      "if_is_type_s_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_s_n", "if_is_type_s_n_n", "if_is_type_s_p_a", "if_is_type_s_a_a", "if_is_type_s_a_p",
+      "if_is_type_s_p", "if_is_type_t_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_s_n", "if_is_type_s_n_n",
+      "if_is_type_s_p_a", "if_is_type_t_p_a", "if_is_type_s_a_a", "if_is_type_s_a_p", "if_is_type_t_a_p",
       "if_a_p", "if_a_p_p", "if_a_r", "if_a_n", "if_a_n_n",
       "if_and2_p", "if_and2_p_p", "if_and2_r", "if_and2_n", "if_and2_n_n",
       "if_and3_p", "if_and3_p_p", "if_and3_r", "if_and3_n", "if_and3_n_n",
@@ -5449,7 +5451,8 @@ static s7_pointer check_ref_one(s7_pointer p, uint8_t expected_type, const char 
 
 static void check_let_set_slots(s7_scheme *sc, s7_pointer let, s7_pointer slot, const char *func, int32_t line)
 {
-  if ((!in_heap(let)) && (slot) && (in_heap(slot))) fprintf(stderr, "%s[%d]: let is not in the heap, but slot is\n", func, line);
+  /* if ((!in_heap(let)) && (slot) && (in_heap(slot))) {fprintf(stderr, "%s[%d]: let is not in the heap, but slot is\n", func, line); abort();} */
+  /*   probably a let wrapper */
   if ((let == sc->rootlet) && (slot != Slot_End)) {fprintf(stderr, "%s[%d]: setting rootlet slots!\n", func, line); abort();}
   T_Let(let)->object.let.slots = T_Sln(slot);
 }
@@ -56406,10 +56409,10 @@ static inline bool gen_type_match(s7_scheme *sc, s7_pointer val, uint8_t typ)  /
 }
 #else
 #define gen_type_match(Sc, Val, Typ) \
-         ({s7_pointer _val_ = Val; \
-           ((type(_val_) == Typ) || \
+         ({s7_pointer _val_ = Val; int32_t _typ_ = Typ; \
+           ((type(_val_) == _typ_) || \
             ((has_active_methods(Sc, _val_)) && \
-             (apply_boolean_method(Sc, _val_, Sc->type_to_typers[Typ]) != Sc->F)));})
+             (apply_boolean_method(Sc, _val_, Sc->type_to_typers[_typ_]) != Sc->F)));})
 #endif
 
 static void init_typers(s7_scheme *sc)
@@ -69546,6 +69549,7 @@ static s7_pointer opt_case(opt_info *o)
 	  for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
 	    if (selector == car(p))
 	      return(case_value(o1));
+	  /* according to callgrind, it is slower to pick out the single key cases here and avoid this loop; also a do loop here is slightly slower */
 	  if (p == sc->else_symbol)
 	    return(case_value(o1));
 	}}
@@ -74984,7 +74988,7 @@ static bool fxify_closure_a(s7_scheme *sc, s7_pointer func, bool one_form, bool 
 	    fx_tree(sc, body, car(closure_pars(func)), NULL, NULL, false);
 	    return(true);
 	  }}
-  return(false);
+ return(false);
 }
 
 static opt_t optimize_closure_sym(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, int32_t args, s7_pointer let_or_list)
@@ -81818,6 +81822,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
   s7_pointer test = car(code);
   bool not_case = false;
 
+  /* fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(form), display(sc->curlet)); */
   if ((!reversed) &&
       (is_pair(test)) &&
       (car(test) == sc->not_symbol))
@@ -81854,6 +81859,11 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 	      if (typ > T_FREE)
 		{
 		  pair_set_syntax_op(form, choose_if_optc(IF_IS_TYPE_S, one_branch, reversed, not_case));
+		  if ((optimize_op(form) == OP_IF_IS_TYPE_S_P) &&
+		      (curlet_has_slots(sc)) &&
+		      (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+		    pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P);
+
 		  set_opt3_byte(code, typ);
 		  if (optimize_op(form) == OP_IF_IS_TYPE_S_P_P)
 		    {
@@ -81871,6 +81881,9 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			      set_opt1_any(form, cadr(code));
 			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_P_A);
 			      fx_annotate_arg(sc, cddr(code), sc->curlet);
+			      if ((curlet_has_slots(sc)) &&
+				  (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+				pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P_A);
 			    }
 			  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 			}
@@ -81881,6 +81894,9 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			    set_opt1_pair(form, cdr(code));
 			    fx_annotate_arg(sc, cdr(code), sc->curlet);
 			    pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_P);
+			    if ((curlet_has_slots(sc)) &&
+				(cadar(code) == slot_symbol(let_slots(sc->curlet))))
+			      pair_set_syntax_op(form, OP_IF_IS_TYPE_T_A_P);
 			    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 			  }}}
 	      else
@@ -82002,6 +82018,7 @@ static s7_pointer check_if(s7_scheme *sc, s7_pointer form)
 {
   const s7_pointer code = cdr(form);
   s7_pointer cdr_code;
+
   if (!is_pair(code))                                /* (if) or (if . 1) */
     syntax_error_nr(sc, "(if): if needs at least 2 expressions: ~A", 41, form);
 
@@ -97187,17 +97204,21 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_IF_B_R:   if (call_bfunc(sc, cadr(sc->code))) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
 	case OP_IF_B_N_N: if (call_bfunc(sc, car(opt3_pair(sc->code)))) {sc->code = opt2_any(sc->code); goto Eval;} sc->code = opt1_any(sc->code); goto Eval;
 
-	  #define if_is_type_s_p(sc) if (gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
-	  #define if_is_not_type_s_p(sc) if (!gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
+	  #define if_is_type_s_p(sc) if (gen_type_match(sc, s_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
+	  #define if_is_type_t_p(sc) if (gen_type_match(sc, t_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
+	  #define if_is_not_type_s_p(sc) if (!gen_type_match(sc, s_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
 
 	case OP_IF_IS_TYPE_S_P:   if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
-	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
-	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_T_P:   if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue; /* titer 140 */
+	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval; /* tclo 39, io 13 */
+	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval; /* cb 29 */
 	case OP_IF_IS_TYPE_S_N:   if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
 	case OP_IF_IS_TYPE_S_N_N: if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_A_A: if_is_type_s_p(sc) sc->value = fx_call(sc, opt1_pair(sc->code)); else sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
 	case OP_IF_IS_TYPE_S_P_A: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_T_P_A: if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue; /* tstar 33 hash 22 map 17 */
+	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval; /* cb 12 */
+	case OP_IF_IS_TYPE_T_A_P: if_is_type_t_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval; /* cb 37 */
 
 	  #define if_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_true(sc, fn_proc(cadr(sc->code))(sc, sc->t1_1)))
 	  #define if_not_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_false(sc, fn_proc(opt1_pair(cdr(sc->code)))(sc, sc->t1_1))) /* cadadr */
@@ -102703,7 +102724,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 920) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 923) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -103102,28 +103123,28 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1827
  * lt          2222   2172   2185   1892   1895   1891
- * s7test             1831   1829   1849   1914   1922
+ * s7test             1831   1829   1849   1914   1915
  * dup                3788   2239   2012   1994   1994
- * tread              2421   2408   2241   2255   2253
+ * tread              2421   2408   2241   2255   2255
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2520
- * tmat               3042   2578   2522   2626   2628
+ * tmat               3042   2578   2522   2626   2638
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4550   3349   2985   2917   2929   2928
+ * titer       4550   3349   2985   2917   2929   2928  2858
  * tio                3752   3620   3127   3141   3142
  * tbit        3836   3305   3261   3181   3184   3184
  * teq                4045   3486   3556   3552   3452
  * tobj               3970   3577   3434   3459   3459
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4194
- * tmap               8774   4541   4380   4375   4372
+ * tmap               8774   4541   4380   4375   4372  4363 4355
  * tcase              4793   4430   4376   4385   4382
  * tlet        11.0   6974   5980   4470   4448   4441
- * tfft               7729   4476   4538   4550   4547
+ * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
- * tstar              7121   5565   5237   5172   5172
+ * tstar              7121   5565   5237   5172   5172  5146
  * tnum               6013   5396   5402   5336   5335
  * concordance 10.0   6095   5165   5345   5433   5423
  * tlist       9219   7546   6240   5770   5770   5756
@@ -103132,20 +103153,20 @@ int main(int argc, char **argv)
  * tgc                6720   5995   6092   6082   6082
  * tgsl               7802   6282   6208   6218   6218
  * tset                      6260   6278   6302   6302
- * tleft       12.2   9753   7331   6393   6326   6326
+ * tleft       12.2   9753   7331   6393   6326   6326  6265
  * tmisc                     7614   7130   7007   7004
  * tclo               8025   8809   7627   7645   7600
  * tlamb                     8003   7920   7925   7922
- * tform                     9992   9626   9030   9030
- * thash              11.7   9479   9283   9191   9175
- * cb          12.9   11.0   9564   9657   9551   9553
+ * tform                     9992   9626   9030   9037
+ * thash              11.7   9479   9283   9191   9175  9161
+ * cb          12.9   11.0   9564   9657   9551   9553  9531
  * tmap-hash                        10.3   10.2   10.2
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.3
- * sg                        55.8   55.3   56.2   56.3
+ * calls              37.5   37.5   37.1   38.2   38.2
+ * sg                        55.8   55.3   56.2   56.2
  * tbig              175.8  148.1  145.5  145.2  145.2
  * ------------------------------------------------------
  *
@@ -103161,6 +103182,7 @@ int main(int argc, char **argv)
  *  (let* ((V (make-vector '(2 3)))
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
+ *  also (car (vector-dimensions..)) in tnum
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

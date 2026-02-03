@@ -95,16 +95,16 @@
 ;;; --------------------------------------------------------------------------------
 ;OP_TC_IF_A_Z_IF_A_Z_IF_A_Z_LA
 
-(define (f7 x)
+(define-constant (f71 x)
   (if (= x 0)
       x
       (if (< x 0)
 	  'oops
 	  (if (= x 0)
 	      'oops
-	      (f7 (- x 1))))))
+	      (f71 (- x 1))))))
 
-(f7 tc-size) ; op_safe_closure_3a[checked] if_a_a_p[fx_lt_si] if_b_a_p[fb_num_eq_s0]
+(f71 tc-size) ; op_safe_closure_3a[checked] if_a_a_p[fx_lt_si] if_b_a_p[fb_num_eq_s0]
 
 ;;; --------------------------------------------------------------------------------
 ;OP_TC_COND_A_Z_L3A [24-June-24]
@@ -210,7 +210,7 @@
 
 ;OP_RECUR_OR_A_AND_A_opLA(AA)q?
 
-(define (rc3 lst) ; does this pattern ever happen? maybe opA_LAq is more likely
+(define-constant (rc3 lst) ; does this pattern ever happen? maybe opA_LAq is more likely
   (or (null? lst)
       (and (symbol? (car lst))
 	   (null? (rc3 (cdr lst))))))
