@@ -55720,6 +55720,17 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 ;; (let ((mlet (openlet (inlet 'abs abs)))) (abs mlet))                      ; infinite loop in find_and_apply_method
 (test (let ((mlet (openlet (inlet 'abs map)))) (abs mlet)) 'error)           ; map: 0 arguments for (inlet 'abs map)?
 
+(let ()
+  (define (f1 arg) 
+    (if (string? arg) (define abc 1))
+    (string? arg))
+  (test (f1 "123") #t)
+  
+  (define (f2 arg) 
+    (if (string? arg) (cutlet (curlet) 'arg))
+    (string? arg))
+  (test (f2 "123") 'error))
+
 (test (equivalent? (sublet (inlet) 'a 1 (inlet 'b 2)) (inlet 'b 2 'a 1)) #t)
 (test (equivalent? (sublet (inlet) (inlet 'b 2)) (inlet 'b 2)) #t)
 (test (equivalent? (sublet (inlet) (inlet 'b 2) 'a 1) (inlet 'a 1 'b 2)) #t)
