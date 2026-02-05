@@ -77874,37 +77874,41 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	}
       if (is_symbol(expr)) /* expr=car(form) */
 	{
-	  s7_pointer head_f, f_slot;
+	  s7_pointer head_f;
 	  bool c_safe;
 
 	  if (symbol_is_in_small_symbol_set(sc, expr)) return(Unsafe_Body);
 	  if ((is_slot(global_slot(expr))) && (is_syntax(global_value(expr))))
 	    return(Unsafe_Body); /* syntax hidden behind some other name */
 
-	  f_slot = s7_slot(sc, expr);
-	  if (!is_slot(f_slot)) return(Unsafe_Body);
+	  /* if expr=call-with-exit, make goto -> head_f, wrap_slot -> slot_f with that goto, else next block */
+	  /* if make-goto becomes onerous, use a prebuilt goto -- its data is unimportant */
+	  {
+	    s7_pointer f_slot = s7_slot(sc, expr);
+	    if (!is_slot(f_slot)) return(Unsafe_Body);
 
-	  head_f = slot_value(f_slot);
-	  if (is_c_function(head_f))
-	    {
-	      if ((expr == sc->apply_symbol) && (is_pair(cdr(form))) && (is_symbol(cadr(form)))) /* (apply <safe_c_function> ...) */
-		{
-		  s7_pointer apply_f = lookup_unexamined(sc, cadr(form)); /* "unexamined" to skip unbound_variable */
-		  c_safe = ((apply_f) && /* (apply_f != sc->undefined) && */
-			    ((is_safe_c_function(apply_f)) ||
-			     ((is_closure(apply_f)) && (is_very_safe_closure(apply_f)))));
-		}
-	      else c_safe = (is_safe_or_scope_safe_procedure(head_f));
-	    }
-	  else c_safe = false;
-
-	  result = ((is_simple_sequence(head_f)) || /* was is_sequence? */
-		    ((is_closure(head_f)) && (is_very_safe_closure(head_f))) ||
-		    ((c_safe) && ((is_immutable_slot(f_slot)) || (is_defined_global(expr))))) ? Very_Safe_Body : Safe_Body;
-
+	    head_f = slot_value(f_slot);
+	    if (is_c_function(head_f))
+	      {
+		if ((expr == sc->apply_symbol) && (is_pair(cdr(form))) && (is_symbol(cadr(form)))) /* (apply <safe_c_function> ...) */
+		  {
+		    s7_pointer apply_f = lookup_unexamined(sc, cadr(form)); /* "unexamined" to skip unbound_variable */
+		    c_safe = ((apply_f) && /* (apply_f != sc->undefined) && */
+			      ((is_safe_c_function(apply_f)) ||
+			       ((is_closure(apply_f)) && (is_very_safe_closure(apply_f)))));
+		  }
+		else c_safe = (is_safe_or_scope_safe_procedure(head_f));
+	      }
+	    else c_safe = false;
+	    
+	    result = ((is_simple_sequence(head_f)) || /* was is_sequence? */
+		      ((is_closure(head_f)) && (is_very_safe_closure(head_f))) ||
+		      ((c_safe) && ((is_immutable_slot(f_slot)) || (is_defined_global(expr))))) ? Very_Safe_Body : Safe_Body;
+	  }
 	  if ((c_safe) ||
 	      ((is_any_closure(head_f)) && (is_safe_closure(head_f))) ||
 	      (is_simple_sequence(head_f)))  /* was is_sequence? */
+	    /* if call-with-exit=expr, include || (is_goto(head_f)) use goto name as func?? */
 	    {
 	      bool follow = false;
 	      s7_pointer slow_form = form, p = cdr(form);
