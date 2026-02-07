@@ -23169,7 +23169,7 @@ static s7_pointer g_quotient(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- remainder -------------------------------- */
 #if With_Gmp
 #define Use_Floor true
-#define Dont_Use_Floot false
+#define Dont_Use_Floor false
 
 static s7_pointer big_mod_or_rem(s7_scheme *sc, s7_pointer x, s7_pointer y, bool use_floor)
 {
@@ -23480,7 +23480,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
    *   quotient is                                            truncate_p_p(sc, divide_p_pp(sc, x, y))
    *   remainder is subtract_p_pp(sc, x, multiply_p_pp(sc, y, quotient_p_pp(sc, x, y)))
    */
-  if (!is_zero(y)) return(big_mod_or_rem(sc, x, y, Use_Floor);
+  if (!is_zero(y)) return(big_mod_or_rem(sc, x, y, Use_Floor));
   if (is_real(x)) return(x);
   return(method_or_bust_pp(sc, x, sc->modulo_symbol, x, y, sc->type_names[T_REAL], 1));
 #else
