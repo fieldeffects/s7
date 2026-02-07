@@ -4574,7 +4574,8 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_IF_B_A, OP_IF_B_P, OP_IF_B_R, OP_IF_B_A_P, OP_IF_B_P_A, OP_IF_B_P_P, OP_IF_B_N_N,
       OP_IF_A_A_P, OP_IF_A_P_A, OP_IF_S_P_A, OP_IF_S_A_P, OP_IF_S_P, OP_IF_S_P_P, OP_IF_S_R, OP_IF_S_N, OP_IF_S_N_N,
       OP_IF_opSq_P, OP_IF_opSq_P_P, OP_IF_opSq_R, OP_IF_opSq_N, OP_IF_opSq_N_N,
-      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N, OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P,
+      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_T_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N,
+      OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_T_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P, OP_IF_IS_TYPE_T_A_P,
       OP_IF_A_P, OP_IF_A_P_P, OP_IF_A_R, OP_IF_A_N, OP_IF_A_N_N,
       OP_IF_AND2_P, OP_IF_AND2_P_P, OP_IF_AND2_R, OP_IF_AND2_N, OP_IF_AND2_N_N,
       OP_IF_AND3_P, OP_IF_AND3_P_P, OP_IF_AND3_R, OP_IF_AND3_N, OP_IF_AND3_N_N,  /* or3 got few hits */
@@ -4786,7 +4787,8 @@ static const char *op_names[Num_Ops] =
       "if_b_a", "if_b_p", "if_b_r",  "if_b_a_p", "if_b_p_a", "if_b_p_p", "if_b_n_n",
       "if_a_a_p", "if_a_p_a", "if_s_p_a", "if_s_a_p", "if_s_p", "if_s_p_p", "if_s_r", "if_s_n", "if_s_n_n",
       "if_opsq_p", "if_opsq_p_p", "if_opsq_r", "if_opsq_n", "if_opsq_n_n",
-      "if_is_type_s_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_s_n", "if_is_type_s_n_n", "if_is_type_s_p_a", "if_is_type_s_a_a", "if_is_type_s_a_p",
+      "if_is_type_s_p", "if_is_type_t_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_s_n", "if_is_type_s_n_n",
+      "if_is_type_s_p_a", "if_is_type_t_p_a", "if_is_type_s_a_a", "if_is_type_s_a_p", "if_is_type_t_a_p",
       "if_a_p", "if_a_p_p", "if_a_r", "if_a_n", "if_a_n_n",
       "if_and2_p", "if_and2_p_p", "if_and2_r", "if_and2_n", "if_and2_n_n",
       "if_and3_p", "if_and3_p_p", "if_and3_r", "if_and3_n", "if_and3_n_n",
@@ -23166,6 +23168,9 @@ static s7_pointer g_quotient(s7_scheme *sc, s7_pointer args)
 
 /* -------------------------------- remainder -------------------------------- */
 #if With_Gmp
+#define Use_Floor true
+#define Dont_Use_Floot false
+
 static s7_pointer big_mod_or_rem(s7_scheme *sc, s7_pointer x, s7_pointer y, bool use_floor)
 {
   if ((is_real(x)) && (is_real(y)))
@@ -23245,7 +23250,7 @@ static s7_pointer remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 #if With_Gmp
   if (is_zero(y))
     division_by_zero_error_2_nr(sc, sc->remainder_symbol, x, y);
-  return(big_mod_or_rem(sc, x, y, false));
+  return(big_mod_or_rem(sc, x, y, Dont_Use_Floor));
 #else
   s7_int quo, d1, d2, n1, n2;
   s7_double pre_quo;
@@ -23475,7 +23480,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
    *   quotient is                                            truncate_p_p(sc, divide_p_pp(sc, x, y))
    *   remainder is subtract_p_pp(sc, x, multiply_p_pp(sc, y, quotient_p_pp(sc, x, y)))
    */
-  if (!is_zero(y)) return(big_mod_or_rem(sc, x, y, true));
+  if (!is_zero(y)) return(big_mod_or_rem(sc, x, y, Use_Floor);
   if (is_real(x)) return(x);
   return(method_or_bust_pp(sc, x, sc->modulo_symbol, x, y, sc->type_names[T_REAL], 1));
 #else
@@ -35646,7 +35651,10 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
   iterator_carrier(iterator) = sc->nil;
 }
 
-static void slot_list_to_port(s7_scheme *sc, s7_pointer slot, s7_pointer port, shared_info_t *ci, bool bindings) /* bindings=let/inlet choice */
+#define Inlet_Style false
+#define Let_Style true
+
+static void slot_list_to_port(s7_scheme *sc, s7_pointer slot, s7_pointer port, shared_info_t *ci, bool bindings) /* bindings = inlet or let */
 {
   bool first_time = true;
   for (; is_slot_checked(slot); slot = next_slot(slot))
@@ -35832,7 +35840,7 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 	  if (let_has_setter(obj))           /* both explicit setters and immutable slots */
 	    {
 	      port_write_string(port)(sc, "(let (", 6, port);
-	      slot_list_to_port_with_cycle(sc, obj, let_slots(obj), port, ci, true);
+	      slot_list_to_port_with_cycle(sc, obj, let_slots(obj), port, ci, Let_Style);
 	      port_write_string(port)(sc, ") ", 2, port);
 	      immutable_slots_to_port(sc, obj, port, slot_setters_to_port(sc, obj, port, ci));
 	      port_write_string(port)(sc, " (curlet))", 10, port);
@@ -35840,7 +35848,7 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 	  else
 	    {
 	      port_write_string(port)(sc, "(inlet", 6, port);
-	      slot_list_to_port_with_cycle(sc, obj, let_slots(obj), port, ci, false);
+	      slot_list_to_port_with_cycle(sc, obj, let_slots(obj), port, ci, Inlet_Style);
 	      port_write_character(port)(sc, ')', port);
 	    }
 	  if (is_openlet(obj))
@@ -35858,7 +35866,7 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 	  if (let_has_setter(obj))
 	    {
 	      port_write_string(port)(sc, "(let (", 6, port);
-	      slot_list_to_port(sc, let_slots(obj), port, ci, true);
+	      slot_list_to_port(sc, let_slots(obj), port, ci, Let_Style);
 	      port_write_string(port)(sc, ") ", 2, port);
 	      immutable_slots_to_port(sc, obj, port, slot_setters_to_port(sc, obj, port, ci));
 	      /* perhaps set outlet here?? */
@@ -35884,7 +35892,7 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
 		      else let_to_port(sc, let_outlet(obj), port, use_write, ci);
 		    }}
 	      else port_write_string(port)(sc, "(inlet", 6, port);
-	      slot_list_to_port(sc, let_slots(obj), port, ci, false);
+	      slot_list_to_port(sc, let_slots(obj), port, ci, Inlet_Style);
 	      port_write_character(port)(sc, ')', port);
 	    }
 	  if (is_immutable_let(obj))
@@ -77610,10 +77618,13 @@ static void set_rec_tc_args(s7_scheme *sc, s7_int args)
 }
 
 typedef enum {Unsafe_Body=0, Recur_Body, Safe_Body, Very_Safe_Body} body_t;
+#define Not_At_End false
+#define At_End true
+/* TODO: new arg: goto_name */
 static body_t min_body(body_t b1, body_t b2) {return((b1 < b2) ? b1 : b2);}
-static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end);
+static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end, s7_pointer goto_name);
 
-static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool at_end) /* called only from body_is_safe */
+static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool at_end, s7_pointer goto_name) /* called only from body_is_safe */
 {
   const s7_pointer expr = car(form);
   body_t result = Very_Safe_Body;
@@ -77627,7 +77638,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	 */
 	{
 	case OP_OR: case OP_AND: case OP_BEGIN:	case OP_WITH_BAFFLE:
-	  return(body_is_safe(sc, func, cdr(form), at_end));
+	  return(body_is_safe(sc, func, cdr(form), at_end, goto_name));
 
 	case OP_MACROEXPAND:
 	  return(Unsafe_Body);
@@ -77639,27 +77650,27 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  if (!is_pair(cddr(form))) return(Unsafe_Body);
 	  if (is_pair(cadr(form)))
 	    {
-	      result = form_is_safe(sc, func, cadr(form), false);
+	      result = form_is_safe(sc, func, cadr(form), Not_At_End, goto_name);
 	      if (result == Unsafe_Body) return(Unsafe_Body);
 	    }
 	  if (is_pair(caddr(form)))
 	    {
-	      result = min_body(result, form_is_safe(sc, func, caddr(form), at_end));
+	      result = min_body(result, form_is_safe(sc, func, caddr(form), at_end, goto_name));
 	      if (result == Unsafe_Body) return(Unsafe_Body);
 	    }
 	  if ((is_pair(cdddr(form))) &&
 	      (is_pair(cadddr(form))))
-	    return(min_body(result, form_is_safe(sc, func, cadddr(form), at_end)));
+	    return(min_body(result, form_is_safe(sc, func, cadddr(form), at_end, goto_name)));
 	  return(result);
 
 	case OP_WHEN: case OP_UNLESS:
 	  if (!is_pair(cddr(form))) return(Unsafe_Body);
 	  if (is_pair(cadr(form)))
 	    {
-	      result = form_is_safe(sc, func, cadr(form), false);
+	      result = form_is_safe(sc, func, cadr(form), Not_At_End, goto_name);
 	      if (result == Unsafe_Body) return(Unsafe_Body);
 	    }
-	  return(min_body(result, body_is_safe(sc, func, cddr(form), at_end)));
+	  return(min_body(result, body_is_safe(sc, func, cddr(form), at_end, goto_name)));
 
 	case OP_COND:
 	  {
@@ -77671,12 +77682,12 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		if (!is_pair(clause)) return(Unsafe_Body);
 		if (is_pair(car(clause)))
 		  {
-		    result = min_body(result, form_is_safe(sc, func, car(clause), false));
+		    result = min_body(result, form_is_safe(sc, func, car(clause), Not_At_End, goto_name));
 		    if (result == Unsafe_Body) return(Unsafe_Body);
 		  }
 		if (is_pair(cdr(clause)))
 		  {
-		    result = min_body(result, body_is_safe(sc, func, cdr(clause), at_end));
+		    result = min_body(result, body_is_safe(sc, func, cdr(clause), at_end, goto_name));
 		    if (result == Unsafe_Body) return(Unsafe_Body);
 		  }
 		if (follow) {sp = cdr(sp); if (clauses == sp) return(Unsafe_Body);}
@@ -77692,7 +77703,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	    if (!is_pair(cddr(form))) return(Unsafe_Body);
 	    if (is_pair(cadr(form)))
 	      {
-		result = form_is_safe(sc, func, cadr(form), false);
+		result = form_is_safe(sc, func, cadr(form), Not_At_End, goto_name);
 		if (result == Unsafe_Body) return(Unsafe_Body);
 	      }
 	    sp = cdr(form);
@@ -77701,7 +77712,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		if (!is_pair(car(clauses))) return(Unsafe_Body);
 		if (is_pair(cdar(clauses)))
 		  {
-		    result = min_body(result, body_is_safe(sc, func, cdar(clauses), at_end)); /* null cdar(p) ok here */
+		    result = min_body(result, body_is_safe(sc, func, cdar(clauses), at_end, goto_name)); /* null cdar(p) ok here */
 		    if (result == Unsafe_Body) return(Unsafe_Body);
 		  }
 		if (follow) {sp = cdr(sp); if (clauses == sp) return(Unsafe_Body);}
@@ -77718,15 +77729,15 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  /* car(form) is set!, cadr(form) is settee or obj, caddr(form) is val */
 	  if (is_pair(caddr(form)))
 	    {
-	      result = form_is_safe(sc, func, caddr(form), false);
+	      result = form_is_safe(sc, func, caddr(form), Not_At_End, goto_name);
 	      if (result == Unsafe_Body) return(Unsafe_Body);
 	    }
-	  return((is_pair(cadr(form))) ? min_body(result, form_is_safe(sc, func, cadr(form), false)) : result);
+	  return((is_pair(cadr(form))) ? min_body(result, form_is_safe(sc, func, cadr(form), Not_At_End, goto_name)) : result);
 	  /* not OP_DEFINE even in simple cases (safe_closure assumes constant funclet) */
 
 	case OP_WITH_LET:
 	  if (!is_pair(cddr(form))) return(Unsafe_Body);
-	  return((is_pair(cadr(form))) ? Unsafe_Body : min_body(body_is_safe(sc, sc->F, cddr(form), at_end), Safe_Body));
+	  return((is_pair(cadr(form))) ? Unsafe_Body : min_body(body_is_safe(sc, sc->F, cddr(form), at_end, goto_name), Safe_Body));
 	  /* shadowing can happen in with-let -- symbols are global so local_slots are shadowable */
 
 	case OP_LET_TEMPORARILY:
@@ -77738,10 +77749,10 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		return(Unsafe_Body);
 	      if (is_pair(cadar(vars)))
 		{
-		  result = min_body(result, form_is_safe(sc, sc->F, cadar(vars), false));
+		  result = min_body(result, form_is_safe(sc, sc->F, cadar(vars), Not_At_End, goto_name));
 		  if (result == Unsafe_Body) return(Unsafe_Body);
 		}}
-	  return(min_body(result, body_is_safe(sc, sc->F, cddr(form), at_end)));
+	  return(min_body(result, body_is_safe(sc, sc->F, cddr(form), at_end, goto_name)));
 
 	  /* in the name binders, we first have to check that "func" actually is the same thing as the caller's func */
 	case OP_LET: case OP_LET_STAR: case OP_LETREC: case OP_LETREC_STAR:
@@ -77776,7 +77787,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 
 		  if (is_pair(cadr(let_var)))
 		    {
-		      result = min_body(result, form_is_safe(sc, let_name, cadr(let_var), false));
+		      result = min_body(result, form_is_safe(sc, let_name, cadr(let_var), Not_At_End, goto_name));
 		      if (result == Unsafe_Body) return(Unsafe_Body);
 		    }
 		  follow = (!follow);
@@ -77789,7 +77800,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 			  sp = cdr(sp);
 			  if (vars == sp) return(Unsafe_Body);
 			}}}}
-	    return(min_body(result, body_is_safe(sc, let_name, body, (let_name != func) || at_end)));
+	    return(min_body(result, body_is_safe(sc, let_name, body, (let_name != func) || at_end, goto_name)));
 	  }
 
 	case OP_DO:	  /* (do (...) (...) ...) */
@@ -77810,9 +77821,9 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		  add_symbol_to_small_symbol_set(sc, car(do_var));
 
 		  if (is_pair(cadr(do_var)))
-		    result = min_body(result, form_is_safe(sc, func, cadr(do_var), false));
+		    result = min_body(result, form_is_safe(sc, func, cadr(do_var), Not_At_End, goto_name));
 		  if ((is_pair(cddr(do_var))) && (is_pair(caddr(do_var))))
-		    result = min_body(result, form_is_safe(sc, func, caddr(do_var), false));
+		    result = min_body(result, form_is_safe(sc, func, caddr(do_var), Not_At_End, goto_name));
 		  if (result == Unsafe_Body)
 		    return(Unsafe_Body);
 		  if (slow_vars != vars)
@@ -77821,8 +77832,8 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		      follow = (!follow);
 		    }}}
 	  if (is_pair(caddr(form)))
-	    result = min_body(result, body_is_safe(sc, func, caddr(form), at_end));
-	  return(min_body(result, body_is_safe(sc, func, cdddr(form), false)));
+	    result = min_body(result, body_is_safe(sc, func, caddr(form), at_end, goto_name));
+	  return(min_body(result, body_is_safe(sc, func, cdddr(form), Not_At_End, goto_name)));
 
 	  /* define and friends are not safe: (define (a) (define b 3)...) tries to put b in the current let,
 	   *   but in a safe func, that's a constant.  See s7test L 1865 for an example.
@@ -77853,7 +77864,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		      sc->not_tc = true;
 		      result = Recur_Body;
 		    }
-		  result = min_body(result, form_is_safe(sc, func, car(p), false));
+		  result = min_body(result, form_is_safe(sc, func, car(p), Not_At_End, goto_name));
 		  if (result == Unsafe_Body) return(Unsafe_Body);
 		}
 	      else
@@ -77877,12 +77888,23 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  s7_pointer head_f;
 	  bool c_safe;
 
+	  if (expr == goto_name)
+	    return((is_pair(cdr(form)) && (is_pair(cddr(form)))) ? Unsafe_Body : Recur_Body);
+	  /* TODO: check the arg if any for the recur case */
+
 	  if (symbol_is_in_small_symbol_set(sc, expr)) return(Unsafe_Body);
 	  if ((is_slot(global_slot(expr))) && (is_syntax(global_value(expr))))
 	    return(Unsafe_Body); /* syntax hidden behind some other name */
 
-	  /* if expr=call-with-exit, make goto -> head_f, wrap_slot -> slot_f with that goto, else next block */
-	  /* if make-goto becomes onerous, use a prebuilt goto -- its data is unimportant */
+	  if (expr == sc->call_with_exit_symbol)
+	    {
+	      if ((is_pair(cdr(form))) && (is_pair(cadr(form))) && (is_pair(cdadr(form))) && (is_pair(cadadr(form))) && (is_symbol(caadr(cadr(form)))))
+		result = body_is_safe(sc, func, cddadr(form), at_end, caadr(cadr(form)));
+	      else result = Unsafe_Body;
+	      /* fprintf(stderr, "  result: %d, %s\n", (int)result, display(form)); */
+	      return(result);
+	    }
+
 	  {
 	    s7_pointer f_slot = s7_slot(sc, expr);
 	    if (!is_slot(f_slot)) return(Unsafe_Body);
@@ -77908,7 +77930,6 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  if ((c_safe) ||
 	      ((is_any_closure(head_f)) && (is_safe_closure(head_f))) ||
 	      (is_simple_sequence(head_f)))  /* was is_sequence? */
-	    /* if call-with-exit=expr, include || (is_goto(head_f)) use goto name as func?? */
 	    {
 	      bool follow = false;
 	      s7_pointer slow_form = form, p = cdr(form);
@@ -77938,10 +77959,10 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 				return(Unsafe_Body);
 			      add_symbol_to_small_symbol_set(sc, car(q));
 			    }
-			  lresult = body_is_safe(sc, func, lbody, false);
+			  lresult = body_is_safe(sc, func, lbody, Not_At_End, goto_name);
 			  result = min_body(result, lresult);
 			}
-		      else result = min_body(result, form_is_safe(sc, func, car(p), false));
+		      else result = min_body(result, form_is_safe(sc, func, car(p), Not_At_End, goto_name));
 		      if (result == Unsafe_Body) return(Unsafe_Body);
 		    }
 		  else
@@ -77961,7 +77982,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	    {
 	      if (is_null(cdr(form))) return(result);
 	      if ((is_pair(cdr(form))) && (is_null(cddr(form))))
-		return((is_pair(cadr(form))) ? min_body(result, form_is_safe(sc, func, cadr(form), false)) : result);
+		return((is_pair(cadr(form))) ? min_body(result, form_is_safe(sc, func, cadr(form), Not_At_End, goto_name)) : result);
 	    }}
       else
 	if (expr == sc->quote_function)
@@ -77972,7 +77993,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
   return(result);
 }
 
-static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end)
+static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end, s7_pointer goto_name)
 {
   bool follow = false;
   s7_pointer forms = body;
@@ -77981,7 +78002,7 @@ static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool
     {
       if (is_pair(car(forms)))
 	{
-	  result = min_body(result, form_is_safe(sc, func, car(forms), (at_end) && (is_null(cdr(forms)))));
+	  result = min_body(result, form_is_safe(sc, func, car(forms), (at_end) && (is_null(cdr(forms))), goto_name));
 	  if (result == Unsafe_Body) return(Unsafe_Body);
 	}
       if (forms != body) /* checking for cycles -- this can happen (t101-1.scm) */
@@ -77992,11 +78013,11 @@ static body_t body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool
   return((is_null(forms)) ? result : Unsafe_Body);
 }
 
-static body_t wrapped_body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end)
+static body_t wrapped_body_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer body, bool at_end, s7_pointer goto_name)
 {
   body_t result;
   begin_small_symbol_set(sc);
-  result = body_is_safe(sc, func, body, at_end);
+  result = body_is_safe(sc, func, body, at_end, goto_name);
   end_small_symbol_set(sc);
   return(result);
 }
@@ -79293,7 +79314,7 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
       sc->got_rec = false;
       sc->rec_tc_args = -1;
       /* I think cyclic code has already been caught in check_lambda et al */
-      result = ((is_symbol(func)) && (symbol_is_in_small_symbol_set(sc, func))) ? Unsafe_Body : body_is_safe(sc, func, body, true);  /* (define (f f)...) */
+      result = ((is_symbol(func)) && (symbol_is_in_small_symbol_set(sc, func))) ? Unsafe_Body : body_is_safe(sc, func, body, At_End, NULL);  /* (define (f f)...) */
       end_small_symbol_set(sc);
 
       /* if the body is safe, we can optimize the calling sequence */
@@ -80203,7 +80224,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
   if (optimize_op(form) >= OP_LET_NA_OLD)
     {
       if ((!in_heap(form)) &&
-	  (wrapped_body_is_safe(sc, sc->unused, cdr(code), true) >= Safe_Body)) /* Recur_Body is apparently never hit */
+	  (wrapped_body_is_safe(sc, sc->unused, cdr(code), At_End, NULL) >= Safe_Body)) /* Recur_Body is apparently never hit */
 	set_opt3_let(code, make_semipermanent_let(sc, car(code)));
       else
 	{
@@ -80825,7 +80846,7 @@ static bool check_let_star(s7_scheme *sc)
 	if (optimize_op(form) >= OP_LET_NA_OLD)
 	  {
 	    if ((!in_heap(form)) &&
-		(wrapped_body_is_safe(sc, sc->unused, cdr(code), true) >= Safe_Body))
+		(wrapped_body_is_safe(sc, sc->unused, cdr(code), At_End, NULL) >= Safe_Body))
 	      set_opt3_let(code, make_semipermanent_let(sc, car(code)));
 	    else
 	      {
@@ -81861,36 +81882,53 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		{
 		  pair_set_syntax_op(form, choose_if_optc(IF_IS_TYPE_S, one_branch, reversed, not_case));
 		  set_opt3_byte(code, typ);
-		  /* see ~/old/s7-if_type_t_p.c for is_type_t cases: these need is_fx_treeable which is not on if call-with-exit (sigh) */
 
-		  if (optimize_op(form) == OP_IF_IS_TYPE_S_P_P) /* do we need is_fx_treeable(code) here? */
+		  if ((is_fx_treeable(code)) &&
+		      (optimize_op(form) == OP_IF_IS_TYPE_S_P) &&
+		      (curlet_has_slots(sc)) &&
+		      (cadar(code) == slot_symbol(let_slots(sc->curlet))))
 		    {
-		      if (is_fxable(sc, caddr(code)))
-			{
-			  set_opt2_pair(form, cddr(code));
+		      /* if (s7_Debugging) fprintf(stderr, "use if_t_p: %s\n", display(code)); */
+		      pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P);
+		      fx_curlet_tree(sc, code);
+		    }
+		  else
+		    if (optimize_op(form) == OP_IF_IS_TYPE_S_P_P)
+		      {
+			if (is_fxable(sc, caddr(code)))
+			  {
+			    set_opt2_pair(form, cddr(code));
+			    if (is_fxable(sc, cadr(code)))
+			      {
+				set_opt1_pair(form, cdr(code));
+				fx_annotate_args(sc, cdr(code), sc->curlet);
+				pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_A);
+			      }
+			    else
+			      {
+				set_opt1_any(form, cadr(code));
+				pair_set_syntax_op(form, OP_IF_IS_TYPE_S_P_A);
+				fx_annotate_arg(sc, cddr(code), sc->curlet);
+				if ((is_fx_treeable(code)) &&
+				    (curlet_has_slots(sc)) &&
+				    (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+				  pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P_A);
+			      }
+			    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
+			  }
+			else
 			  if (is_fxable(sc, cadr(code)))
 			    {
+			      set_opt2_any(form, caddr(code));
 			      set_opt1_pair(form, cdr(code));
-			      fx_annotate_args(sc, cdr(code), sc->curlet);
-			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_A);
-			    }
-			  else
-			    {
-			      set_opt1_any(form, cadr(code));
-			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_P_A);
-			      fx_annotate_arg(sc, cddr(code), sc->curlet);
-			    }
-			  if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
-			}
-		      else
-			if (is_fxable(sc, cadr(code)))
-			  {
-			    set_opt2_any(form, caddr(code));
-			    set_opt1_pair(form, cdr(code));
-			    fx_annotate_arg(sc, cdr(code), sc->curlet);
-			    pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_P);
-			    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
-			  }}}
+			      fx_annotate_arg(sc, cdr(code), sc->curlet);
+			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_P);
+			      if ((is_fx_treeable(code)) &&
+				  (curlet_has_slots(sc)) &&
+				  (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+				pair_set_syntax_op(form, OP_IF_IS_TYPE_T_A_P);
+			      if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
+			    }}}
 	      else
 		{
 		  pair_set_syntax_op(form, choose_if_optc(IF_opSq, one_branch, reversed, not_case));
@@ -91242,7 +91280,7 @@ static s7_pointer fx_tc_if_a_z_if_a_l3a_l3a(s7_scheme *sc, s7_pointer arg)
   return(sc->value);
 }
 
-static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool zfirst) /* zfirst: z_l3a rather than l3a_z */
+static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool z_first) /* z_first: z_l3a rather than l3a_z */
 {
   const s7_pointer if1_test = cdr(code);
   s7_pointer endp;
@@ -91254,16 +91292,16 @@ static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool zfirst)
   const s7_pointer if2_test = cdr(if1_false);
   const s7_pointer if2_true = cdr(if2_test);
   const s7_pointer if2_false = cdr(if2_true);
-  const s7_pointer zendp = (zfirst) ? if2_true : if2_false;
-  const s7_pointer la2 = (zfirst) ? cdar(if2_false) : cdar(if2_true);
+  const s7_pointer zendp = (z_first) ? if2_true : if2_false;
+  const s7_pointer la2 = (z_first) ? cdar(if2_false) : cdar(if2_true);
   const s7_pointer l2a2 = cdr(la2);
   const s7_pointer l3a2 = cdr(l2a2);
-  tick_tc(sc, (zfirst) ? OP_TC_IF_A_Z_IF_A_Z_L3A : OP_TC_IF_A_Z_IF_A_L3A_Z);
+  tick_tc(sc, (z_first) ? OP_TC_IF_A_Z_IF_A_Z_L3A : OP_TC_IF_A_Z_IF_A_L3A_Z);
 
   while (true)
     {
       if (fx_call(sc, if1_test) != sc->F) {endp = if1_true; break;}
-      if ((fx_call(sc, if2_test) != sc->F) == zfirst) {endp = zendp; break;}
+      if ((fx_call(sc, if2_test) != sc->F) == z_first) {endp = zendp; break;}
       sc->rec_p1 = fx_call(sc, la2);
       sc->rec_p2 = fx_call(sc, l2a2);
       slot_set_value(l3a_slot, fx_call(sc, l3a2));
@@ -97195,17 +97233,21 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_IF_B_R:   if (call_bfunc(sc, cadr(sc->code))) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
 	case OP_IF_B_N_N: if (call_bfunc(sc, car(opt3_pair(sc->code)))) {sc->code = opt2_any(sc->code); goto Eval;} sc->code = opt1_any(sc->code); goto Eval;
 
-	  #define if_is_type_s_p(sc) if (gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
-	  #define if_is_not_type_s_p(sc) if (!gen_type_match(sc, lookup(sc, opt2_sym(cdr(sc->code))), opt3_byte(cdr(sc->code))))
+	  #define if_is_type_s_p(sc) if (gen_type_match(sc, s_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
+	  #define if_is_type_t_p(sc) if (gen_type_match(sc, t_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
+	  #define if_is_not_type_s_p(sc) if (!gen_type_match(sc, s_lookup(sc, opt2_sym(cdr(sc->code)), sc->code), opt3_byte(cdr(sc->code))))
 
 	case OP_IF_IS_TYPE_S_P:   if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
+	case OP_IF_IS_TYPE_T_P:   if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue; /* titer 140 */
 	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_N:   if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
 	case OP_IF_IS_TYPE_S_N_N: if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_A_A: if_is_type_s_p(sc) sc->value = fx_call(sc, opt1_pair(sc->code)); else sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
 	case OP_IF_IS_TYPE_S_P_A: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
+	case OP_IF_IS_TYPE_T_P_A: if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue; /* tstar 33 hash 22 map 17 */
 	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_T_A_P: if_is_type_t_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval; /* cb 37 */
 
 	  #define if_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_true(sc, fn_proc(cadr(sc->code))(sc, sc->t1_1)))
 	  #define if_not_opsq_p(sc) set_car(sc->t1_1, lookup(sc, opt2_sym(cdr(sc->code)))); if (is_false(sc, fn_proc(opt1_pair(cdr(sc->code)))(sc, sc->t1_1))) /* cadadr */
@@ -102711,7 +102753,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 920) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 923) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -103098,55 +103140,55 @@ int main(int argc, char **argv)
 #endif
 
 /* ------------------------------------------------------
- *             19.0   21.0   23.0   25.0   26.0   26.1
+ *             19.0   21.0   23.0   25.0   26.0   26.2
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
  * tlimit      3936   5371   5371    783    778    779
  * index              1016    967    988    992    992
- * tmock              1145   1042   1031   1032   1031
+ * tmock              1145   1042   1031   1032   1028
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1581
  * tauto                     2048   1760   1792   1786
- * texit                     3094   3093   1830   1827
- * lt          2222   2172   2185   1892   1895   1891
+ * texit                     3094   3093   1830   1826
+ * lt          2222   2172   2185   1892   1895   1890
  * s7test             1831   1829   1849   1914   1922
  * dup                3788   2239   2012   1994   1994
- * tread              2421   2408   2241   2255   2253
+ * tread              2421   2408   2241   2255   2260
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2520
- * tmat               3042   2578   2522   2626   2628
+ * fbench      2933   2583   2430   2536   2532   2522
+ * tmat               3042   2578   2522   2626   2643
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4550   3349   2985   2917   2929   2928
+ * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3142
  * tbit        3836   3305   3261   3181   3184   3184
  * teq                4045   3486   3556   3552   3452
  * tobj               3970   3577   3434   3459   3459
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4194
- * tmap               8774   4541   4380   4375   4372
+ * tmap               8774   4541   4380   4375   4370
  * tcase              4793   4430   4376   4385   4382
  * tlet        11.0   6974   5980   4470   4448   4441
  * tfft               7729   4476   4538   4550   4547
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5172
- * tnum               6013   5396   5402   5336   5335
- * concordance 10.0   6095   5165   5345   5433   5423
+ * tnum               6013   5396   5402   5336   5330
+ * concordance 10.0   6095   5165   5345   5433   5428
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5864
  * tari        14.3   12.5   6662   6292   6032   6032
  * tgc                6720   5995   6092   6082   6082
  * tgsl               7802   6282   6208   6218   6218
  * tset                      6260   6278   6302   6302
- * tleft       12.2   9753   7331   6393   6326   6326  6265
+ * tleft       12.2   9753   7331   6393   6326   6263
  * tmisc                     7614   7130   7007   7004
- * tclo               8025   8809   7627   7645   7600
+ * tclo               8025   8809   7627   7645   7611
  * tlamb                     8003   7920   7925   7922
  * tform                     9992   9626   9030   9030
  * thash              11.7   9479   9283   9191   9175
- * cb          12.9   11.0   9564   9657   9551   9553
+ * cb          12.9   11.0   9564   9657   9551   9533
  * tmap-hash                        10.3   10.2   10.2
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -103170,7 +103212,8 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * call-with-exit should be fxable/optable (see ~/old/s7-if_type_t_p.c)
+ * check rest of call/exit opts, op_set_s_s inlined?
+ * get rid of false/true (3600?)
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible

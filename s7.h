@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.7"
-#define S7_DATE "5-Feb-2026"
+#define S7_DATE "8-Feb-2026"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 7
 
