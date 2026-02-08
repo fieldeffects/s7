@@ -33638,6 +33638,7 @@ static bool collect_shared_info(s7_scheme *sc, shared_info_t *ci, s7_pointer top
    * As we collect objects (guaranteed to have structure) we set the collected bit.  If we ever
    *   encounter an object with that bit on, we've seen it before so we have a possible cycle.
    *   Once the collection pass is done, we run through our list, and clear all these bits.
+   * stop_at_print_length is only true when called in  load_shared_info in object_out_1 + :readable
    */
   bool top_cyclic;
 
@@ -35130,7 +35131,7 @@ static void pair_to_port(s7_scheme *sc, s7_pointer lst, s7_pointer port, use_wri
 	{
 	  new_ci = make_shared_info(sc);
 	  /* clear_shared_info(new_ci); */
-	  temp_ci = load_shared_info(sc, cadr(lst), false, new_ci); /* temp_ci can be NULL! */
+	  temp_ci = load_shared_info(sc, cadr(lst), false, new_ci); /* temp_ci can be NULL! false = dont stop at print length */
 	}
       else temp_ci = ci;
       if (need_new_ci) sc->object_out_locked = true;
@@ -37770,6 +37771,9 @@ static bool is_one_or_big_one(s7_scheme *sc, s7_pointer num)
 
 static s7_pointer object_to_list(s7_scheme *sc, s7_pointer obj);
 
+#define With_Result true
+#define Without_Result false
+
 static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *str, s7_pointer args,
 				   s7_pointer *next_arg, bool with_result, bool columnized, s7_int len, s7_pointer orig_str)
 {
@@ -37944,7 +37948,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 			while (is_pair(curly_arg))
 			  {
 			    s7_pointer new_arg = sc->nil;
-			    format_to_port_1(sc, port, curly_str, curly_arg, &new_arg, false, columnized, curly_len - 1, NULL);
+			    format_to_port_1(sc, port, curly_str, curly_arg, &new_arg, Without_Result, columnized, curly_len - 1, NULL);
 			    if (curly_arg == new_arg)
 			      {
 				if (cdr(curly_arg) == curly_arg) break;
@@ -37955,7 +37959,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 			    if ((!is_pair(curly_arg)) || (curly_arg == cycle_arg))
 			      break;
 			    cycle_arg = cdr(cycle_arg);
-			    format_to_port_1(sc, port, curly_str, curly_arg, &new_arg, false, columnized, curly_len - 1, NULL);
+			    format_to_port_1(sc, port, curly_str, curly_arg, &new_arg, Without_Result, columnized, curly_len - 1, NULL);
 			    curly_arg = new_arg;
 			  }
 			fdat->curly_arg = sc->nil;
@@ -38386,7 +38390,7 @@ static s7_pointer g_format_f(s7_scheme *sc, s7_pointer args)  /* port == #f, the
   sc->format_column = 0;
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->format_symbol, args, sc->type_names[T_STRING], 2));
-  return(format_to_port_1(sc, sc->F, string_value(str), cddr(args), NULL, true, true, string_length(str), str));
+  return(format_to_port_1(sc, sc->F, string_value(str), cddr(args), NULL, With_Result, true, string_length(str), str));
 }
 
 static s7_pointer g_format_nr(s7_scheme *unused_sc, s7_pointer unused_args)  /* port == #f, in do body, args already evaluated */
@@ -38452,7 +38456,7 @@ static s7_pointer g_format_no_column(s7_scheme *sc, s7_pointer args)
     return(format_to_port_1(sc, (port == sc->T) ? current_output_port(sc) : port,
 			    string_value(str), cddr(args), NULL,
 			    !is_output_port(port),   /* i.e. is boolean as port so we're returning a string */
-			    false,                 /* we checked in advance that it is not columnized */
+			    false,                   /* we checked in advance that it is not columnized */
 			    string_length(str), str));
   }
 }
@@ -41741,7 +41745,7 @@ static s7_pointer make_any_vector(s7_scheme *sc, int32_t type, s7_int len, s7_in
   const s7_pointer vect = make_vector_1(sc, len, Vector_Filled, type);
   if (dim_info)
     {
-      vector_set_dimension_info(vect, make_vdims(sc, false, dims, dim_info));
+      vector_set_dimension_info(vect, make_vdims(sc, false, dims, dim_info)); /* false = don't free elements */
       add_multivector(sc, vect);
     }
   else add_vector(sc, vect);
@@ -45134,7 +45138,7 @@ static int32_t opt_bool_sort_p(const void *v1, const void *v2, void *arg)
 
 #define sort_o1 1
 #define q_sort(o, i) o->v[sort_o1 + i]
-static inline int32_t begin_bool_sort_bp(s7_scheme *sc, const void *v1, const void *v2, bool int_expr)
+static inline int32_t begin_bool_sort_bp(s7_scheme *sc, const void *v1, const void *v2, bool bool_expr)
 {
   s7_int i;
   opt_info *top = sc->opts[0], *o;
@@ -45146,13 +45150,13 @@ static inline int32_t begin_bool_sort_bp(s7_scheme *sc, const void *v1, const vo
       q_call(o).fp(o);
     }
   o = q_sort(top, i).o1;
-  if (int_expr)
+  if (bool_expr)
     return((q_call(o).fb(o)) ? -1 : 1);
   return((q_call(o).fp(o) != sc->F) ? -1 : 1);
 }
 
-static int32_t opt_begin_bool_sort_b(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, true));}
-static int32_t opt_begin_bool_sort_p(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, false));}
+static int32_t opt_begin_bool_sort_b(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, true));}  /* bool_expr */
+static int32_t opt_begin_bool_sort_p(const void *v1, const void *v2, void *arg) {return(begin_bool_sort_bp((s7_scheme *)arg, v1, v2, false));} /* not bool_expr */
 
 static int32_t opt_begin_bool_sort_b2(const void *v1, const void *v2, void *arg)
 {
@@ -49091,6 +49095,9 @@ void *s7_c_object_value_checked(s7_pointer obj, s7_int type)
   return(NULL);
 }
 
+#define With_GC true
+#define Without_GC false
+
 static s7_pointer make_c_object_with_let(s7_scheme *sc, s7_int type, void *value, s7_pointer let, bool with_gc)
 {
   s7_pointer obj;
@@ -49110,17 +49117,17 @@ static s7_pointer make_c_object_with_let(s7_scheme *sc, s7_int type, void *value
 
 s7_pointer s7_make_c_object_with_let(s7_scheme *sc, s7_int type, void *value, s7_pointer let)
 {
-  return(make_c_object_with_let(sc, type, value, let, true));
+  return(make_c_object_with_let(sc, type, value, let, With_GC));
 }
 
 s7_pointer s7_make_c_object(s7_scheme *sc, s7_int type, void *value)
 {
-  return(make_c_object_with_let(sc, type, value, sc->rootlet, true));
+  return(make_c_object_with_let(sc, type, value, sc->rootlet, With_GC));
 }
 
 s7_pointer s7_make_c_object_without_gc(s7_scheme *sc, s7_int type, void *value)
 {
-  return(make_c_object_with_let(sc, type, value, sc->rootlet, false));
+  return(make_c_object_with_let(sc, type, value, sc->rootlet, Without_GC));
 }
 
 static s7_pointer c_object_length(s7_scheme *sc, s7_pointer obj)
@@ -55164,7 +55171,7 @@ static void fill_error_location(s7_scheme *sc)
 static void format_to_error_port(s7_scheme *sc, const char *str, s7_pointer args, s7_int len)
 {
   if (current_error_port(sc) != sc->F)
-    format_to_port_1(sc, current_error_port(sc), str, args, NULL, false, true /* is_columnizing(str) */, len, NULL);
+    format_to_port_1(sc, current_error_port(sc), str, args, NULL, Without_Result, true /* is_columnizing(str) */, len, NULL);
   /* is_columnizing on every call is much slower than ignoring the issue */
 }
 
@@ -77889,8 +77896,14 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 	  bool c_safe;
 
 	  if (expr == goto_name)
-	    return((is_pair(cdr(form)) && (is_pair(cddr(form)))) ? Unsafe_Body : Recur_Body);
-	  /* TODO: check the arg if any for the recur case */
+	    {
+	      if (!is_pair(cdr(form))) return(Recur_Body);  /* (call-with-exit (lambda (go) (go))) -> () */
+	      if (is_pair(cddr(form))) return(Unsafe_Body); /* implicit values -- is this actually safe? */
+	      if (!is_pair(cadr(form))) return(Recur_Body);
+	      result = min_body(Recur_Body, form_is_safe(sc, func, cadr(form), Not_At_End, NULL)); /* goto_name isn't safe here */
+	      /* fprintf(stderr, "  result: %d, %s\n", (int)result, display(form)); */
+	      return(result);
+	    }
 
 	  if (symbol_is_in_small_symbol_set(sc, expr)) return(Unsafe_Body);
 	  if ((is_slot(global_slot(expr))) && (is_syntax(global_value(expr))))
@@ -82068,7 +82081,7 @@ static s7_pointer check_if(s7_scheme *sc, s7_pointer form)
       syntax_error_nr(sc, "if: ~A has improper list?", 25, form);
 
   pair_set_syntax_op(form, OP_IF_UNCHECKED);
-  set_if_opts(sc, form, is_null(cdr(cdr_code)), false);
+  set_if_opts(sc, form, is_null(cdr(cdr_code)), false); /* false = not reversed */
   set_current_code(sc, sc->code);
   return(code);
 }
@@ -82111,7 +82124,7 @@ static void check_when(s7_scheme *sc)
 
   pair_set_syntax_op(form, OP_WHEN_P);
   if (is_null(cddr(code)))
-    set_if_opts(sc, form, true, false); /* use if where possible */
+    set_if_opts(sc, form, true, false); /* use if where possible, true = one_branch, false = not reversed */
   else
     {
       const s7_pointer test = car(code);
@@ -82246,7 +82259,7 @@ static void check_unless(s7_scheme *sc)
 
   pair_set_syntax_op(form, OP_UNLESS_P);
   if (is_null(cddr(code)))
-    set_if_opts(sc, form, true, true);
+    set_if_opts(sc, form, true, true); /* true = one_branch, true = reversed */
   else
     if (is_safe_symbol(sc, car(code)))
       {
@@ -91112,7 +91125,7 @@ static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
 
 static s7_pointer fx_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 {
-  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, true)) && (s7_Debugging))
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, true)) && (s7_Debugging)) /* true = z_first */
     {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
@@ -91120,7 +91133,7 @@ static s7_pointer fx_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer arg)
 static s7_pointer fx_tc_if_a_z_if_a_la_z(s7_scheme *sc, s7_pointer arg)
 {
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_LA_Z);
-  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, false)) && (s7_Debugging))
+  if ((!op_tc_if_a_z_if_a_z_la(sc, arg, false)) && (s7_Debugging)) /* false = not z_first */
     {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   return(sc->value);
 }
@@ -91313,7 +91326,7 @@ static bool op_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer code, bool z_first
 
 static s7_pointer fx_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 {
-  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, true)) && (s7_Debugging))
+  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, true)) && (s7_Debugging)) /* true = z_first */
     {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
@@ -91322,7 +91335,7 @@ static s7_pointer fx_tc_if_a_z_if_a_z_l3a(s7_scheme *sc, s7_pointer arg)
 
 static s7_pointer fx_tc_if_a_z_if_a_l3a_z(s7_scheme *sc, s7_pointer arg)
 {
-  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, false)) && (s7_Debugging))
+  if ((!op_tc_if_a_z_if_a_z_l3a(sc, arg, false)) && (s7_Debugging)) /* false = not z_first */
     {fprintf(stderr, "%s[%d]: no fx! %s\n", __func__, __LINE__, display(sc->code)); abort();}
   sc->rec_p1 = sc->unused;
   sc->rec_p2 = sc->unused;
@@ -103212,8 +103225,7 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * check rest of call/exit opts, op_set_s_s inlined?
- * get rid of false/true (3600?)
+ * check rest of call/exit opts
  *
  * old, maybe someday:
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
