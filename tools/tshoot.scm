@@ -313,8 +313,9 @@
           (vBv 0.0) (vV 0.0))
       
       (set! weights (make-float-vector (* 2 n)))
-      (do ((i 0 (+ i 1)))
-	  ((= i (* 2 n)))
+      (do ((len (* 2 n))
+	   (i 0 (+ i 1)))
+	  ((= i len))
 	(float-vector-set! weights i (+ (* 0.5 i (+ i 1)) 1.0)))
       
       (do ((i 0 (+ i 1)))

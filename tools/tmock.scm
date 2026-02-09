@@ -117,10 +117,11 @@
   data)
 
 (define cfft-size 1024)
+(define cfft-size/2 512)
 (define cfft-data (make-vector cfft-size 0.0))
 (do ((i 1 (+ i 1))
      (j (- cfft-size 1) (- j 1)))
-    ((= i (/ cfft-size 2)))
+    ((= i cfft-size/2))
   (set! (cfft-data i) (complex (- 1.0 (random 2.0)) (- 1.0 (random 2.0))))
   (set! (cfft-data j) (complex (real-part (cfft-data i)) (- (imag-part (cfft-data i))))))
 (define cfft-mdata (copy cfft-data))

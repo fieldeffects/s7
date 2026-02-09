@@ -329,14 +329,16 @@
 
 (define (unzero v)
   (let ((v1 (copy v)))
-    (do ((i 0 (+ i 1)))
-	((= i (vector-length v1)) v1)
+    (do ((len (vector-length v1))
+	 (i 0 (+ i 1)))
+	((= i len) v1)
       (if (zero? (v1 i))
 	  (set! (v1 i) 1)))))
 
 (define unzeros (unzero ivals)) ; avoid divide by zero error
 (define unzeros1 (unzero ivals1))
 (define funzeros (unzero fvals))
+(define ratzeros (unzero ratvals))
 
 (define (quorem)
   (let ((iv (make-int-vector 1))
@@ -407,8 +409,6 @@
 
 ;;; -------- expt --------
 
-;(define zratvals (unzero ratvals))
-
 (define (exptest)
   (do ((i 0 (+ i 1)))
       ((= i log-size))
@@ -424,11 +424,11 @@
     (expt (funzeros i) (ratvals i))
     (expt (funzeros i) (cvals i))
 
-    (expt (ratvals i) (ivals i))
-    (expt (ratvals i) (fvals i))
-    (expt (ratvals i) (ivals1 i))
-    (expt (ratvals i) (ratvals i))
-    (expt (ratvals i) (cvals i))
+    (expt (ratzeros i) (ivals i))
+    (expt (ratzeros i) (fvals i))
+    (expt (ratzeros i) (ivals1 i))
+    (expt (ratzeros i) (ratvals i))
+    (expt (ratzeros i) (cvals i))
 
     (expt (cvals i) (ivals i))
     (expt (cvals i) (fvals i))
@@ -444,6 +444,7 @@
 (set! unzeros #f)
 (set! funzeros #f)
 (set! unzeros1 #f)
+(set! ratzeros #f)
 (set! ivals #f)
 (set! fvals #f)
 (set! fvals1 #f)

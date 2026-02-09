@@ -131,8 +131,9 @@
 
 (define (ftest9)
   (let ((b (make-block 10)))
-    (do ((i 0 (+ i 1)))
-	((= i (/ size 10)))
+    (do ((len (/ size 10))
+	 (i 0 (+ i 1)))
+	((= i len))
       (map abs b))))
 
 (ftest9)
@@ -163,8 +164,9 @@
 
 (define (ftest12)
   (let ((b (make-block 10)))
-    (do ((i 0 (+ i 1)))
-	((= i (/ size 10)))
+    (do ((len (/ size 10))
+	 (i 0 (+ i 1)))
+	((= i len))
       ;(sort! b >)             ; needs sort! method (s7.h does not try to export g_sort)
       (object->let b)
       (object->string b))))

@@ -109,8 +109,9 @@
 	(complex-vector-set! cv1 i (complex i (- i))))
       (sort! cv1 magmore)
       ;; (let-temporarily (((*s7* 'print-length) 10)) (display cv1) (newline))
-      (do ((i 0 (+ i 1)))
-	  ((= i (- len 1)))
+      (do ((len-1 (- len 1))
+	   (i 0 (+ i 1)))
+	  ((= i len-1))
 	(if (<= (magnitude (complex-vector-ref cv1 i)) (magnitude (complex-vector-ref cv1 (+ i 1))))
 	    (display 'oops))))))
 

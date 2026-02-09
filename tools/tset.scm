@@ -76,8 +76,9 @@
     (set! y (+ y 1))))
 
 (define (f5-test)
-  (do ((i 0 (+ i 1)))
-      ((= i (/ size 10)))
+  (do ((len (/ size 10))
+       (i 0 (+ i 1)))
+      ((= i len))
     (f5 i)))
 
 (f5-test)
@@ -91,8 +92,9 @@
     (set! y (+ y 1))))
 
 (define (f6-test)
-  (do ((i 0 (+ i 1)))
-      ((= i (/ size 10)))
+  (do ((len (/ size 10))
+       (i 0 (+ i 1)))
+      ((= i len))
     (f6 i)))
 
 (f6-test)
