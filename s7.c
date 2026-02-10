@@ -56767,18 +56767,7 @@ static s7_pointer fx_c_t_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p
 static s7_pointer fx_c_u_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, u_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_v_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, v_lookup(sc, cadr(expr), expr)));}
 
-#define WITH_P_P 1
-#if WITH_P_P
 #define fx_car_any(Name, Lookup) static s7_pointer Name(s7_scheme *sc, s7_pointer expr)	{return(car_p_p(sc, Lookup(sc, cadr(expr), expr)));}
-#else
-#define fx_car_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
-  {							\
-    s7_pointer val = Lookup(sc, cadr(arg), arg);        \
-    return((is_pair(val)) ? car(val) : g_car(sc, set_plist_1(sc, val))); \
-  }
-#endif
-/* lt: sole_arg 1892, car_p_p 1891, g_car 1891,   cb: sole_arg 9559, car_p_p 9555, g_car 9562,  but teq is better if sole_arg?! */
 
 fx_car_any(fx_car_s, s_lookup)
 fx_car_any(fx_car_t, t_lookup)
@@ -56787,16 +56776,7 @@ fx_car_any(fx_car_o, o_lookup)
 fx_car_any(fx_car_T, T_lookup)
 fx_car_any(fx_car_U, U_lookup)
 
-#if WITH_P_P
 #define fx_cdr_any(Name, Lookup) static s7_pointer Name(s7_scheme *sc, s7_pointer expr) {return(cdr_p_p(sc, Lookup(sc, cadr(expr), expr)));}
-#else
-#define fx_cdr_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
-  {							\
-    s7_pointer val = Lookup(sc, cadr(arg), arg);					\
-    return((is_pair(val)) ? cdr(val) : g_cdr(sc, set_plist_1(sc, val))); \
-  }
-#endif
 
 fx_cdr_any(fx_cdr_s, s_lookup)
 fx_cdr_any(fx_cdr_t, t_lookup)
@@ -56806,32 +56786,14 @@ fx_cdr_any(fx_cdr_o, o_lookup)
 fx_cdr_any(fx_cdr_T, T_lookup)
 fx_cdr_any(fx_cdr_U, U_lookup)
 
-#if WITH_P_P
 #define fx_cadr_any(Name, Lookup) static s7_pointer Name(s7_scheme *sc, s7_pointer expr) {return(cadr_p_p(sc, Lookup(sc, cadr(expr), expr)));}
-#else
-#define fx_cadr_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer arg)\
-  { \
-    s7_pointer val = Lookup(sc, cadr(arg), arg); \
-    return(((is_pair(val)) && (is_pair(cdr(val)))) ? cadr(val) : g_cadr(sc, set_plist_1(sc, val))); \
-  }
-#endif
 
 fx_cadr_any(fx_cadr_s, s_lookup)
 fx_cadr_any(fx_cadr_t, t_lookup)
 fx_cadr_any(fx_cadr_u, u_lookup)
 fx_cadr_any(fx_cadr_o, o_lookup)
 
-#if WITH_P_P
 #define fx_cddr_any(Name, Lookup) static s7_pointer Name(s7_scheme *sc, s7_pointer expr) {return(cddr_p_p(sc, Lookup(sc, cadr(expr), expr)));}
-#else
-#define fx_cddr_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer arg)\
-  { \
-    s7_pointer val = Lookup(sc, cadr(arg), arg); \
-    return(((is_pair(val)) && (is_pair(cdr(val)))) ? cddr(val) : g_cddr(sc, set_plist_1(sc, val))); \
-  }
-#endif
 
 fx_cddr_any(fx_cddr_s, s_lookup)
 fx_cddr_any(fx_cddr_t, t_lookup)
@@ -57075,7 +57037,6 @@ fx_is_eq_sc_any(fx_is_eq_sc, s_lookup)
 fx_is_eq_sc_any(fx_is_eq_tc, t_lookup)
 fx_is_eq_sc_any(fx_is_eq_uc, u_lookup)
 
-#if WITH_P_P
 #define fx_is_eq_car_sq_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
@@ -57083,220 +57044,109 @@ fx_is_eq_sc_any(fx_is_eq_uc, u_lookup)
     s7_pointer lst = Lookup(sc, opt3_sym(a), expr); \
     return(make_boolean(sc, car_p_p(sc, lst) == opt2_con(a))); \
   }
-#else
-#define fx_is_eq_car_sq_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer arg) \
-  { \
-    s7_pointer a = cdr(arg); \
-    s7_pointer lst = Lookup(sc, opt3_sym(a), arg); \
-    return(make_boolean(sc, (is_pair(lst)) ? (car(lst) == opt2_con(a)) : s7_is_eq(g_car(sc, set_plist_1(sc, lst)), opt2_con(a)))); \
-  }
-#endif
 
 fx_is_eq_car_sq_any(fx_is_eq_car_sq, s_lookup)
 fx_is_eq_car_sq_any(fx_is_eq_car_tq, t_lookup)
 
-#if WITH_P_P
 static s7_pointer fx_is_eq_caar_sq(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer a = cdr(expr);
   s7_pointer lst = lookup(sc, opt3_sym(a));
   return(make_boolean(sc, caar_p_p(sc, lst) == opt2_con(a)));
 }
-#else
-static s7_pointer fx_is_eq_caar_sq(s7_scheme *sc, s7_pointer expr)
-{
-  s7_pointer a = cdr(expr);
-  s7_pointer lst = lookup(sc, opt3_sym(a));
-  if ((is_pair(lst)) && (is_pair(car(lst))))
-    return(make_boolean(sc, caar(lst) == opt2_con(a)));
-  return(make_boolean(sc, s7_is_eq(g_caar(sc, set_plist_1(sc, lst)), opt2_con(a))));
-}
-#endif
 
-#if WITH_P_P
 static s7_pointer fx_not_is_eq_car_sq(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer lst = lookup(sc, opt1_sym(cdr(expr)));
   return(make_boolean(sc, car_p_p(sc, lst) != opt3_con(cdr(expr))));
 }
-#else
-static s7_pointer fx_not_is_eq_car_sq(s7_scheme *sc, s7_pointer expr)
-{
-  s7_pointer lst = lookup(sc, opt1_sym(cdr(expr)));
-  if (is_pair(lst))
-    return(make_boolean(sc, car(lst) != opt3_con(cdr(expr))));
-  return(make_boolean(sc, !s7_is_eq(g_car(sc, set_plist_1(sc, lst)), opt3_con(cdr(expr)))));
-}
-#endif
 
-#if WITH_P_P
 #define fx_is_pair_car_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_pair(car_p_p(sc, p)))); \
   }
-#else
-#define fx_is_pair_car_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return((is_pair(p)) ? make_boolean(sc, is_pair(car(p))) : g_is_pair(sc, set_plist_1(sc, g_car(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_pair_car_s_any(fx_is_pair_car_s, s_lookup)
 fx_is_pair_car_s_any(fx_is_pair_car_t, t_lookup)
 
-
-#if WITH_P_P
 #define fx_is_pair_cdr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_pair(cdr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_pair_cdr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return((is_pair(p)) ? make_boolean(sc, is_pair(cdr(p))) : g_is_pair(sc, set_plist_1(sc, g_cdr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_pair_cdr_s_any(fx_is_pair_cdr_s, s_lookup)
 fx_is_pair_cdr_s_any(fx_is_pair_cdr_t, t_lookup)
 fx_is_pair_cdr_s_any(fx_is_pair_cdr_u, u_lookup)
 
-#if WITH_P_P
 #define fx_is_pair_cadr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_pair(cadr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_pair_cadr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return(((is_pair(p)) && (is_pair(cdr(p)))) ? make_boolean(sc, is_pair(cadr(p))) : g_is_pair(sc, set_plist_1(sc, g_cadr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_pair_cadr_s_any(fx_is_pair_cadr_s, s_lookup)
 fx_is_pair_cadr_s_any(fx_is_pair_cadr_t, t_lookup)
 
-#if WITH_P_P
 #define fx_is_pair_cddr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_pair(cddr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_pair_cddr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return(((is_pair(p)) && (is_pair(cdr(p)))) ? make_boolean(sc, is_pair(cddr(p))) : g_is_pair(sc, set_plist_1(sc, g_cddr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_pair_cddr_s_any(fx_is_pair_cddr_s, s_lookup)
 fx_is_pair_cddr_s_any(fx_is_pair_cddr_t, t_lookup)
 
-#if WITH_P_P
 #define fx_is_null_cdr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_null(cdr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_null_cdr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return((is_pair(p)) ? make_boolean(sc, is_null(cdr(p))) : g_is_null(sc, set_plist_1(sc, g_cdr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_null_cdr_s_any(fx_is_null_cdr_s, s_lookup)
 fx_is_null_cdr_s_any(fx_is_null_cdr_t, t_lookup)
 
-#if WITH_P_P
 #define fx_is_null_cadr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_null(cadr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_null_cadr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return(((is_pair(p)) && (is_pair(cdr(p)))) ? make_boolean(sc, is_null(cadr(p))) : g_is_null(sc, set_plist_1(sc, g_cadr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_null_cadr_s_any(fx_is_null_cadr_s, s_lookup)
 fx_is_null_cadr_s_any(fx_is_null_cadr_t, t_lookup)
 
-#if WITH_P_P
 #define fx_is_null_cddr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_null(cddr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_null_cddr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return(((is_pair(p)) && (is_pair(cdr(p)))) ? make_boolean(sc, is_null(cddr(p))) : g_is_null(sc, set_plist_1(sc, g_cddr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_null_cddr_s_any(fx_is_null_cddr_s, s_lookup)
 fx_is_null_cddr_s_any(fx_is_null_cddr_t, t_lookup)
 
-#if WITH_P_P
 #define fx_is_symbol_cadr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
     return(make_boolean(sc, is_symbol(cadr_p_p(sc, p)))); \
   }
-#else
-#define fx_is_symbol_cadr_s_any(Name, Lookup) \
-  static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
-  { \
-    s7_pointer p = Lookup(sc, opt3_sym(expr), expr); \
-    return(((is_pair(p)) && (is_pair(cdr(p)))) ? make_boolean(sc, is_symbol(cadr(p))) : g_is_symbol(sc, set_plist_1(sc, g_cadr(sc, set_plist_1(sc, p))))); \
-  }
-#endif
 
 fx_is_symbol_cadr_s_any(fx_is_symbol_cadr_s, s_lookup)
 fx_is_symbol_cadr_s_any(fx_is_symbol_cadr_t, t_lookup)
 
-#if WITH_P_P
 static s7_pointer fx_is_symbol_car_t(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer val = t_lookup(sc, opt3_sym(expr), expr);
   return(make_boolean(sc, is_symbol(car_p_p(sc, val))));
 }
-#else
-static s7_pointer fx_is_symbol_car_t(s7_scheme *sc, s7_pointer expr)
-{
-  s7_pointer val = t_lookup(sc, opt3_sym(expr), expr);
-  return(make_boolean(sc, (is_pair(val)) ? is_symbol(car(val)) : is_symbol(g_car(sc, set_plist_1(sc, val)))));
-}
-#endif
 
 static s7_pointer fx_floor_sqrt_s(s7_scheme *sc, s7_pointer expr)
 {
@@ -58092,7 +57942,7 @@ static s7_pointer fx_c_optq_direct(s7_scheme *sc, s7_pointer expr)
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer val = Lookup(sc, opt3_sym(expr), expr); \
-    set_car(sc->t1_1, (is_pair(val)) ? car(val) : g_car(sc, set_plist_1(sc, val))); \
+    set_car(sc->t1_1, car_p_p(sc, val)); \
     return(fn_proc(expr)(sc, sc->t1_1)); \
   }
 
@@ -58104,7 +57954,7 @@ fx_c_car_s_any(fx_c_car_u, u_lookup)
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer val = Lookup(sc, opt3_sym(expr), expr); \
-    set_car(sc->t1_1, (is_pair(val)) ? cdr(val) : g_cdr(sc, set_plist_1(sc, val))); \
+    set_car(sc->t1_1, cdr_p_p(sc, val)); \
     return(fn_proc(expr)(sc, sc->t1_1)); \
   }
 
@@ -58124,9 +57974,7 @@ fx_is_type_opsq_any(fx_is_type_optq, t_lookup)
 static s7_pointer fx_is_type_car_s(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer val = lookup(sc, opt3_sym(expr));
-  return(make_boolean(sc, (is_pair(val)) ?
-		            ((uint8_t)(opt3_byte(cdr(expr))) == type(car(val))) :
-		            ((uint8_t)(opt3_byte(cdr(expr))) == type(g_car(sc, set_plist_1(sc, val))))));
+  return(make_boolean(sc, ((uint8_t)(opt3_byte(cdr(expr)))) == type(car_p_p(sc, val))));
 }
 
 static s7_pointer fx_is_type_car_t(s7_scheme *sc, s7_pointer expr)
@@ -58171,8 +58019,7 @@ fx_not_opsq_any(fx_not_optq, t_lookup)
 static s7_pointer fx_not_car_t(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer p = t_lookup(sc, opt3_sym(expr), expr); /* cadadr */
-  s7_pointer result = (is_pair(p)) ? car(p) : g_car(sc, set_plist_1(sc, p));
-  return((result == sc->F) ? sc->T : sc->F);
+  return((car_p_p(sc, p) == sc->F) ? sc->T : sc->F);
 }
 
 
@@ -58574,8 +58421,7 @@ static s7_pointer fx_c_optq_i_direct(s7_scheme *sc, s7_pointer expr)
 static s7_pointer fx_memq_car_s(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer lst = opt2_con(cdr(expr));
-  s7_pointer obj = lookup(sc, opt1_sym(cdr(expr)));
-  obj = (is_pair(obj)) ? car(obj) : g_car(sc, set_plist_1(sc, obj));
+  s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
   while (true) Loop_4(if (obj == car(lst)) return(lst); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
   return(sc->F);
 }
@@ -58583,8 +58429,7 @@ static s7_pointer fx_memq_car_s(s7_scheme *sc, s7_pointer expr)
 static s7_pointer fx_memq_car_s_2(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer lst = opt2_con(cdr(expr));
-  s7_pointer obj = lookup(sc, opt1_sym(cdr(expr)));
-  obj = (is_pair(obj)) ? car(obj) : g_car(sc, set_plist_1(sc, obj));
+  s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
   if (obj == car(lst)) return(lst);
   return((obj == cadr(lst)) ? cdr(lst) : sc->F);
 }
@@ -58756,7 +58601,7 @@ fx_c_s_opsq_direct_any(fx_c_o_opoq_direct, o_lookup, o_lookup)
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer val = Lookup2(sc, opt2_sym(cdr(expr)), expr); \
-    set_car(sc->t2_2, (is_pair(val)) ? car(val) : g_car(sc, set_plist_1(sc, val))); \
+    set_car(sc->t2_2, car_p_p(sc, val)); \
     set_car(sc->t2_1, Lookup1(sc, cadr(expr), expr)); \
     return(fn_proc(expr)(sc, sc->t2_1)); \
   }
@@ -58766,13 +58611,11 @@ fx_c_s_car_s_any(fx_c_s_car_t, s_lookup, t_lookup)
 fx_c_s_car_s_any(fx_c_t_car_u, t_lookup, u_lookup) /* trec */
 fx_c_s_car_s_any(fx_c_t_car_v, t_lookup, v_lookup)
 
-
 #define fx_add_s_car_s_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
     s7_pointer val1 = Lookup1(sc, cadr(expr), expr); \
-    s7_pointer val2 = Lookup2(sc, opt2_sym(cdr(expr)), expr); \
-    val2 = (is_pair(val2)) ? car(val2) : g_car(sc, set_plist_1(sc, val2)); \
+    s7_pointer val2 = car_p_p(sc, Lookup2(sc, opt2_sym(cdr(expr)), expr)); \
     return(((is_t_integer(val1)) && (is_t_integer(val2))) ? make_integer(sc, integer(val1) + integer(val2)) : add_p_pp(sc, val1, val2)); \
   }
 
@@ -58789,8 +58632,7 @@ static s7_pointer fx_add_u_car_t_direct(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_cons_s_cdr_s(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer val = lookup(sc, opt2_sym(cdr(expr)));
-  val = (is_pair(val)) ? cdr(val) : g_cdr(sc, set_plist_1(sc, val));
+  s7_pointer val = cdr_p_p(sc, lookup(sc, opt2_sym(cdr(expr))));
   return(cons(sc, s_lookup(sc, cadr(expr), expr), val));
 }
 
@@ -58874,28 +58716,23 @@ static s7_pointer fx_c_optq_optq_direct(s7_scheme *sc, s7_pointer expr)
   { \
     s7_pointer p1 = Lookup1(sc, opt1_sym(cdr(expr)), expr); \
     s7_pointer p2 = Lookup2(sc, opt2_sym(cdr(expr)), expr);  /* cadaddr(expr) */ \
-    return(((s7_p_pp_t)opt3_direct(expr))(sc, (is_pair(p1)) ? car(p1) : g_car(sc, set_plist_1(sc, p1)), \
-                                             (is_pair(p2)) ? car(p2) : g_car(sc, set_plist_1(sc, p2)))); \
+    return(((s7_p_pp_t)opt3_direct(expr))(sc, car_p_p(sc, p1), car_p_p(sc, p2))); \
   }
 
 fx_car_s_car_s_any(fx_car_s_car_s, s_lookup, s_lookup)
 fx_car_s_car_s_any(fx_car_t_car_u, t_lookup, u_lookup)
 
-
 static s7_pointer fx_cdr_s_cdr_s(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer p1 = lookup(sc, opt1_sym(cdr(expr)));
   s7_pointer p2 = lookup(sc, opt2_sym(cdr(expr)));  /* cadaddr(expr) */
-  return(((s7_p_pp_t)opt3_direct(expr))(sc, (is_pair(p1)) ? cdr(p1) : g_cdr(sc, set_plist_1(sc, p1)),
-				           (is_pair(p2)) ? cdr(p2) : g_cdr(sc, set_plist_1(sc, p2))));
+  return(((s7_p_pp_t)opt3_direct(expr))(sc, cdr_p_p(sc, p1), cdr_p_p(sc, p2)));
 }
 
 static s7_pointer fx_is_eq_car_car_tu(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer p1 = t_lookup(sc, opt1_sym(cdr(expr)), expr);
-  s7_pointer p2 = u_lookup(sc, opt2_sym(cdr(expr)), expr);
-  p1 = (is_pair(p1)) ? car(p1) : g_car(sc, set_plist_1(sc, p1));
-  p2 = (is_pair(p2)) ? car(p2) : g_car(sc, set_plist_1(sc, p2));
+  s7_pointer p1 = car_p_p(sc, t_lookup(sc, opt1_sym(cdr(expr)), expr));
+  s7_pointer p2 = car_p_p(sc, u_lookup(sc, opt2_sym(cdr(expr)), expr));
   return(make_boolean(sc, (p1 == p2) || ((is_unspecified(p1)) && (is_unspecified(p2)))));
 }
 
@@ -103274,53 +103111,53 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    779
- * index              1016    967    988    992    992
+ * tlimit      3936   5371   5371    783    778    780
+ * index              1016    967    988    992    994
  * tmock              1145   1042   1031   1032   1028
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1581
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1826
  * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   1994  2004
+ * s7test             1831   1829   1849   1914   1930
+ * dup                3788   2239   2012   1994   1994
  * tread              2421   2408   2241   2255   2255
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
- * tmat               3042   2578   2522   2626   2630
+ * tmat               3042   2578   2522   2626   2638
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
- * tio                3752   3620   3127   3141   3142
- * tbit        3836   3305   3261   3181   3184   3184
- * teq                4045   3486   3556   3552   3452
+ * tio                3752   3620   3127   3141   3148
+ * tbit        3836   3305   3261   3181   3184   3186
+ * teq                4045   3486   3556   3552   3460
  * tobj               3970   3577   3434   3459   3459
  * tmac               4373   4193   4024   3825   3723
- * tcomplex           3869   3844   4215   4194   4194  4149
+ * tcomplex           3869   3844   4215   4194   4150
  * tmap               8774   4541   4380   4375   4370
- * tcase              4793   4430   4376   4385   4382
- * tlet        11.0   6974   5980   4470   4448   4441
- * tfft               7729   4476   4538   4550   4547
+ * tcase              4793   4430   4376   4385   4385
+ * tlet        11.0   6974   5980   4470   4448   4443
+ * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
- * tstar              7121   5565   5237   5172   5172
- * tnum               6013   5396   5402   5336   5330
- * concordance 10.0   6095   5165   5345   5433   5428
+ * tstar              7121   5565   5237   5172   5175
+ * tnum               6013   5396   5402   5336   5339
+ * concordance 10.0   6095   5165   5345   5433   5433
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5864
  * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6082
+ * tgc                6720   5995   6092   6082   6084
  * tgsl               7802   6282   6208   6218   6218
- * tset                      6260   6278   6302   6302  6278
+ * tset                      6260   6278   6302   6278
  * tleft       12.2   9753   7331   6393   6326   6263
  * tmisc                     7614   7130   7007   7004
- * tclo               8025   8809   7627   7645   7611
+ * tclo               8025   8809   7627   7645   7608
  * tlamb                     8003   7920   7925   7922
  * tform                     9992   9626   9030   9030
  * thash              11.7   9479   9283   9191   9164
- * cb          12.9   11.0   9564   9657   9551   9533  9540 cddr_p_p 9466 (lims)
+ * cb          12.9   11.0   9564   9657   9551   9469
  * tmap-hash                        10.3   10.2   10.1
- * tgen               11.4   12.1   12.4   12.7   12.7  [form_is_safe +30]
+ * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
@@ -103340,9 +103177,7 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * check rest of call/exit opts, and callg -- form_is_safe?
- * *_p_p substitution? do-loop lims as exprs
- * #pragma lang_ver stdc89??
+ * check rest of call/exit opts, do-loop lims as exprs
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
