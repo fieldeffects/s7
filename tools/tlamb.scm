@@ -1,9 +1,12 @@
+;;; tlamb.scm
+;;;   using define_constant a lt here to get past closure_is_ok et al, this part of s7 is a mess
+
 (set! (*s7* 'heap-size) 1024000)
 
 (define size 1000000)
 
 ;;; -------- [416] --------
-(define (f1 x) (x 123))           ; op_closure_a for (x 123)
+(define-constant (f1 x) (x 123))   ; op_closure_a for (x 123)
 
 ;(display (f1 (lambda (y) (+ y 1)))) (newline)
 
@@ -16,8 +19,8 @@
 
 
 ;;; -------- [467] --------
-(define (f2 x)                    ; 465 if define-constant, 675 if both are define-constant
-  (define (f2_1 y) (+ y 1))       ; define_funchecked + make_funclet, op_safe_closure_s
+(define-constant (f2 x)           ; 465 if define-constant, 675 if both are define-constant
+  (define (f2_1 y) (+ y 1))       ; define_funchecked + make_funclet, op_safe_closure_s -- don't declare this define-constant
   (f2_1 x))
 
 ;(display (f2 123)) (newline)
@@ -31,17 +34,17 @@
 
 
 ;;; -------- [110] --------
-(define f3 (let ()                
-	     (define (f3_1 y) (+ y 1))
-	     (lambda (x)
-	       (f3_1 x))))        ; fx_safe_closure_s_to_add1 [s_to_sc]
+(define-constant f3 (let ()                
+		      (define-constant (f3_1 y) (+ y 1))
+		      (lambda (x)
+			(f3_1 x))))        ; fx_safe_closure_s_to_add1 [s_to_sc]
 
 ;(display (f3 123)) (newline)
 
 (define (f3-test)
   (do ((i 0 (+ i 1)))
       ((= i size))
-    (f3 123)))                    ; op_safe_closure_a_o from op_safe_dotimes_step_o
+    (f3 123)))                   ; op_safe_closure_a_o from op_safe_dotimes_step_o
 
 (f3-test)
 
@@ -63,7 +66,7 @@
 
 
 ;;; -------- [237] --------
-(define (f5 x) ((lambda (y) (+ y 1)) x))
+(define-constant (f5 x) ((lambda (y) (+ y 1)) x))
 
 ;(display (f5 123)) (newline)
 
@@ -76,9 +79,9 @@
 
 
 ;;; -------- [216] --------
-(define f6 (let ((f6_1 (lambda (y) (+ y 1)))) ; use letrec (f7) or define (f3) 2x faster??
-	     (lambda (x)
-	       (f6_1 x))))       ; op_closure_s_o
+(define-constant f6 (let ((f6_1 (lambda (y) (+ y 1)))) ; use letrec (f7) or define (f3) 2x faster??
+		      (lambda (x)
+			(f6_1 x))))       ; op_closure_s_o
 
 ;(display (f6 123)) (newline)
 
@@ -91,9 +94,9 @@
 
 
 ;;; -------- [110] --------
-(define f7 (letrec ((f7_1 (lambda (y) (+ y 1)))) ; 110?!? letrec* same,  fx_safe_closure_s_to_add1
-	     (lambda (x)
-	       (f7_1 x))))       ; op_safe_closure_a_o via letrec_setup_closures
+(define-constant f7 (letrec ((f7_1 (immutable! (lambda (y) (+ y 1))))) ; 110?!? letrec* same,  fx_safe_closure_s_to_add1
+		      (lambda (x)
+			(f7_1 x))))       ; op_safe_closure_a_o via letrec_setup_closures
 
 ;(display (f7 123)) (newline)
 
@@ -103,7 +106,6 @@
     (f7 123)))
 
 (f7-test)
-
 
 
 ;;; -------- [61] --------
@@ -119,9 +121,8 @@
 (f8-test)
 
 
-
 ;;; -------- [375] --------
-(define (f9 x)
+(define-constant (f9 x)
   (let ((f9_1 (lambda (y) (+ y 1)))) ; faster than define (f2)??  make_closure_unchecked
     (f9_1 x)))
 
@@ -135,10 +136,9 @@
 (f9-test)
 
 
-
 ;;; -------- [140] --------
-(define (f10 x) (f10_1 x))  ; call before definition, 134 if define-constant
-(define (f10_1 y) (+ y 1))  ; fx_safe_closure_s_to_add1
+(define-constant (f10 x) (f10_1 x))  ; call before definition, 134 if define-constant
+(define-constant (f10_1 y) (+ y 1))  ; fx_safe_closure_s_to_add1
                            
 ;(display (f10 123)) (newline)
 
@@ -150,10 +150,9 @@
 (f10-test)
 
 
-
 ;;; -------- [614] --------
 (define-macro (f11_1 y) `(+ ,y 1)) ; 97 if expansion
-(define (f11 x) (f11_1 x))
+(define-constant (f11 x) (f11_1 x))
                            
 ;(display (f11 123)) (newline)
 
@@ -163,7 +162,6 @@
     (f11 123)))
 
 (f11-test)
-
 
 
 ;;; -------- [43] --------
@@ -180,7 +178,6 @@
 (f12-test)
 
 
-
 ;;; -------- [18] --------
 (define-expansion (f13_1 y) `(+ ,y 1))
 (define-expansion (f13 x) `(f13_1 ,x))   ; perhaps f4 expanded to fx of body?
@@ -195,10 +192,9 @@
 (f13-test)
 
 
-
 ;;; -------- [174] --------
 (define* (f14_1 (y 0)) (+ y 1))
-(define* (f14 (x 0)) (f14_1 x))
+(define-constant f14 (lambda* ((x 0)) (f14_1 x)))
                            
 ;(display (f14 123)) (newline)
 
@@ -210,12 +206,11 @@
 (f14-test)
 
 
-
 ;;; -------- [209] --------
-(define f15 (letrec ((f15_1 (lambda (y) (+ y 1)))
-		     (f15_2 (lambda (y) (* y 2))))
-	     (lambda (x)
-	       (f15_2 (f15_1 x)))))
+(define-constant f15 (letrec ((f15_1 (immutable! (lambda (y) (+ y 1))))
+			      (f15_2 (immutable! (lambda (y) (* y 2)))))
+		       (lambda (x)
+			 (f15_2 (f15_1 x)))))
 
 ;(display (f15 61)) (newline)
 
@@ -227,24 +222,23 @@
 (f15-test)
 
 
-
 ;;; -------- [715] --------
-(define (f16 f1 f2) (f2 (f1 61)))
+(define-constant (f16 f_1 f_2) (f_2 (f_1 61))) ; f_2 here hop=1
 
 ;(display (f16 (lambda (y) (+ y 1)) (lambda (y) (* y 2)))) (newline)
 
 (define (f16-test)
   (do ((i 0 (+ i 1)))
       ((= i size))
-    (f16 (lambda (y) (+ y 1)) (lambda (y) (* y 2)))))
+    (f16 (lambda (y) (+ y 1))
+	 (lambda (y) (* y 2)))))
 
 (f16-test)
 
 
-
 ;;; -------- [342] --------
-(define (f16_1 y) (+ y 1))
-(define (f16_2 y) (* y 2))
+(define-constant (f16_1 y) (+ y 1))
+(define-constant (f16_2 y) (* y 2))
 
 ;(display (f16 f16_1 f16_2)) (newline)
 
@@ -257,7 +251,7 @@
 
 
 ;;; -------- [313] --------
-(define (f18 . args)           ; [346] -> 318 (safe_thunk) but tmisc up 10 6341 if op_safe_thunk_any -> 313 (fx_is_null_t)
+(define-constant (f18 . args)           ; [346] -> 318 (safe_thunk) but tmisc up 10 6341 if op_safe_thunk_any -> 313 (fx_is_null_t)
   (if (null? args) 1 0))       ; fx_is_null_t if safe_thunk_any
 
 (define (dof18)
@@ -270,7 +264,7 @@
 	    
 
 ;;; -------- [449] --------
-(define (f19 . args)     ; [449] => 310 if (define (g arg)...)
+(define-constant (f19 . args)     ; [449] => 310 if (define (g arg)...)
   (+ (car args) 1))      ; eval:fx_c_opsq_c_any -> car add_x1 (eval)
 
 (define (dof19)
@@ -283,10 +277,10 @@
 
 
 ;;; -------- [520] --------
-(define (f20 a . b)
+(define-constant (f20 a . b)
   (+ a (car b)))         ; fx_c_s_opsq -> g_add_2 + g_car
 
-(define (dof20)          ;[618 -> 609 -> 520] op_any_closure_a_sym
+(define (dof20) ;[618 -> 609 -> 520] op_any_closure_a_sym
   (do ((sum 0)           ; op_dox_step_o
        (i 0 (+ i 1)))    ; fx_add_t1
       ((= i size) sum)   ; fx_num_eq_ti
@@ -296,11 +290,11 @@
 
 
 ;;; --------------------------------
-(define (f31 x)
+(define-constant (f31 x)
   (define (f32 y) (+ y 1))
   (- (f32 x) 1))
 
-(define (g31)
+(define-constant (g31)
   (let loop ((z size))
     (if (positive? (f31 z))
 	(loop (- z 1)))))
@@ -308,11 +302,11 @@
 (g31) ; 760
 
 
-(define (f33 x)
+(define-constant (f33 x)
   (let ((f34 (lambda (y) (+ y 1))))
     (- (f34 x) 1)))
 
-(define (g32)
+(define-constant (g32)
   (let loop ((z size))
     (if (positive? (f33 z))
 	(loop (- z 1)))))
@@ -323,7 +317,7 @@
 (define-constant (f36 y) (+ y 1))
 (define-constant (f35 x) (- (f36 x) 1))
 
-(define (g33)
+(define-constant (g33)
   (let loop ((z size))
     (if (positive? (f35 z))
 	(loop (- z 1)))))
@@ -331,10 +325,10 @@
 (g33) ; 255 -> 242 g_sub_xi -> 225 fx_sub_a1
 
 
-(define (f38 y) (+ y 1))
-(define (f37 x) (- (f38 x) 1))
+(define-constant (f38 y) (+ y 1))
+(define-constant (f37 x) (- (f38 x) 1))
 
-(define (g34)
+(define-constant (g34)
   (let loop ((z size))
     (if (positive? (f37 z))
 	(loop (- z 1)))))
@@ -345,7 +339,7 @@
 (define-constant (f310 y) (- y 1))
 (define-constant (f39 x) (+ (f310 x) 1))
 
-(define (g35)
+(define-constant (g35)
   (let loop ((z (- size)))
     (if (negative? (f39 z))
 	(loop (+ z 1)))))

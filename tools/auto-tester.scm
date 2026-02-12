@@ -125,7 +125,7 @@
 (require case.scm)
 (define match?  ((funclet 'case*) 'case*-match?))
 
-(define-constant _uhoh_ (immutable! (catch #t (lambda () (sin)) (lambda (t i) (car i)))))
+;(define-constant _uhoh_ (immutable! (catch #t (lambda () (sin)) (lambda (t i) (car i)))))
 
 (when with-mock-data
   (load "mockery.scm")
@@ -803,7 +803,6 @@
 			     (set-cdr! <L1> (cons 2 (immutable! (cons 3 ()))))
 			     (set-cdr! (list-tail <L1> 2) (list 4))
 			     (set-cdr! (list-tail <L1> 3) <L1>)
-					;(display (object->string <L1> :readable)) (newline))
 			     <L1>))
 
 (define-constant a1 (immutable! (let ((H (make-hash-table 8 #f (cons real? integer?)))) (set! (H +nan.0) 1) H)))
@@ -1193,7 +1192,7 @@
 		    "(#t ())"
 		    "`(+ ,a ,@b)" "`(+ ,a ,b)" "`(+ ,a ,b ,@c)" "`(+ ,a b ,@c ',d)"
 		    "_definee_"
-		    "_uhoh_"
+;		    "_uhoh_" ; irritating output of "'~A: not enough arguments: (~A~{~^ ~S~})"
 		    "(hash-table 'a 1.5)" "(hash-table)" "(hash-table 'a (hash-table 'b 1))"
 		    "(weak-hash-table 1.0 'a 2.0 'b 3.0 'c)"
 		    "(make-iterator (list 11 22 33))" "(make-iterator (int-vector 1 2 3))" "(make-iterator (string #\\1))" "(make-iterator x)"

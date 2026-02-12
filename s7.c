@@ -3564,7 +3564,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define vector_dimension_info(p)       ((vdims_t *)(T_Vec(p))->object.vector.block->ex.ex_info)
 #define vector_set_dimension_info(p, d) (T_Vec(p))->object.vector.block->ex.ex_info = (void  *)d
 #define vector_ndims(p)                vdims_rank(vector_dimension_info(p))
-#define vector_dimension(p, i)         vdims_dims(vector_dimension_info(p))[i]
+#define vector_dimension(p, i)         vdims_dims(vector_dimension_info(p))[i]     /* vdims_dims(p) is p->dx.i_ptr */
 #define vector_dimensions(p)           vdims_dims(vector_dimension_info(p))
 #define vector_offset(p, i)            vdims_offsets(vector_dimension_info(p))[i]
 #define vector_offsets(p)              vdims_offsets(vector_dimension_info(p))
@@ -94963,13 +94963,18 @@ static bool unknown_unknown(s7_scheme *sc, s7_pointer code, opcode_t op)
 
 static bool is_immutable_and_stable(s7_scheme *sc, s7_pointer func)
 {
-  if (symbol_ctr(func) != 1) /* protect against (define-constant (p) (define-constant (p) ...)) */
+#if 0
+  if (symbol_ctr(func) != 1) /* protect against (define-constant (p) (define-constant (p) ...)) -- ??? */
     return(false);
+#endif
   if ((is_defined_global(func)) && (is_immutable_slot(global_slot(func))))
     return(true);
   for (s7_pointer let = sc->curlet; let; let = let_outlet(let))
-    if ((is_funclet(let)) && (funclet_function(let) != func))
-      return(false);
+    if (is_funclet(let))
+      {
+	if (funclet_function(let) != func) return(false); /* this is confused */
+	break;
+      }
   return(is_immutable_slot(s7_t_slot(sc, func)));
 }
 
@@ -103152,7 +103157,7 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6326   6263
  * tmisc                     7614   7130   7007   7004
  * tclo               8025   8809   7627   7645   7608
- * tlamb                     8003   7920   7925   7922
+ * tlamb                     8003   7920   7925   7922  7578
  * tform                     9992   9626   9030   9030
  * thash              11.7   9479   9283   9191   9164
  * cb          12.9   11.0   9564   9657   9551   9469
@@ -103166,18 +103171,14 @@ int main(int argc, char **argv)
  * tbig              175.8  148.1  145.5  145.2  145.2
  * ------------------------------------------------------
  *
- * immutable! + circular list + readable:
- *   (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
- *     (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
- * (...(set! var val) var) can ignore the redundant var.
+ * (...(set! var val) var) can ignore the redundant var|val.
  * is (eval 'expr (curlet)) the same as expr? and `expr if no unquote?
  * sbcl 2.6.1 opts vector-dimensions to omit consing in (equal? (vector-dimensions a) (vector-dimensions b)) and (make-array (vector-dimensions a))
  *  (let* ((V (make-vector '(2 3)))
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * check rest of call/exit opts, do-loop lims as exprs
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
@@ -103194,4 +103195,7 @@ int main(int argc, char **argv)
  *     ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *     there's room for int32_t in cell func
+ *   immutable! + circular list + readable:
+ *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
+ *       (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
  */
