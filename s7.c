@@ -37774,6 +37774,8 @@ static s7_pointer object_to_list(s7_scheme *sc, s7_pointer obj);
 
 #define With_Result true
 #define Without_Result false
+#define Columnized true
+#define Not_Columnized false
 
 static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *str, s7_pointer args,
 				   s7_pointer *next_arg, bool with_result, bool columnized, s7_int len, s7_pointer orig_str)
@@ -38375,7 +38377,7 @@ is #t, the string is also sent to the current-output-port."
     if (!is_string(str))
       return(method_or_bust(sc, str, sc->format_symbol, args, sc->type_names[T_STRING], 2));
     return(format_to_port_1(sc, (port == sc->T) ? current_output_port(sc) : port,
-			    string_value(str), cddr(args), NULL, !is_output_port(port), true, string_length(str), str));
+			    string_value(str), cddr(args), NULL, !is_output_port(port), Columnized, string_length(str), str));
   }
 }
 
@@ -38391,7 +38393,7 @@ static s7_pointer g_format_f(s7_scheme *sc, s7_pointer args)  /* port == #f, the
   sc->format_column = 0;
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->format_symbol, args, sc->type_names[T_STRING], 2));
-  return(format_to_port_1(sc, sc->F, string_value(str), cddr(args), NULL, With_Result, true, string_length(str), str));
+  return(format_to_port_1(sc, sc->F, string_value(str), cddr(args), NULL, With_Result, Columnized, string_length(str), str));
 }
 
 static s7_pointer g_format_nr(s7_scheme *unused_sc, s7_pointer unused_args)  /* port == #f, in do body, args already evaluated */
@@ -38457,7 +38459,7 @@ static s7_pointer g_format_no_column(s7_scheme *sc, s7_pointer args)
     return(format_to_port_1(sc, (port == sc->T) ? current_output_port(sc) : port,
 			    string_value(str), cddr(args), NULL,
 			    !is_output_port(port),   /* i.e. is boolean as port so we're returning a string */
-			    false,                   /* we checked in advance that it is not columnized */
+			    Not_Columnized,          /* we checked this in advance */
 			    string_length(str), str));
   }
 }
@@ -55172,7 +55174,7 @@ static void fill_error_location(s7_scheme *sc)
 static void format_to_error_port(s7_scheme *sc, const char *str, s7_pointer args, s7_int len)
 {
   if (current_error_port(sc) != sc->F)
-    format_to_port_1(sc, current_error_port(sc), str, args, NULL, Without_Result, true /* is_columnizing(str) */, len, NULL);
+    format_to_port_1(sc, current_error_port(sc), str, args, NULL, Without_Result, Columnized /* is_columnizing(str) */, len, NULL);
   /* is_columnizing on every call is much slower than ignoring the issue */
 }
 
@@ -67919,13 +67921,23 @@ static s7_pointer opt_p_call_4g(opt_info *o)
   return(q_p_call_f(o).call(o->sc, set_plist_4(sc, q_call(o1).fp(o1), q_call(o2).fp(o2), q_call(o3).fp(o3), q_call(o4).fp(o4))));
 }
 
+static s7_pointer opt_p_call_4c(opt_info *o)
+{
+  s7_scheme *sc = o->sc;
+  opt_info *o1 = q_p_call_arg(o, 0 + p_call_o1).o1;
+  opt_info *o2 = q_p_call_arg(o, 1 + p_call_o1).o1;
+  opt_info *o3 = q_p_call_arg(o, 2 + p_call_o1).o1;
+  opt_info *o4 = q_p_call_arg(o, 3 + p_call_o1).o1;
+  return(q_p_call_f(o).call(o->sc, set_plist_4(sc, q_arg1(o1).p, q_arg1(o2).p, q_arg1(o3).p, q_arg1(o4).p)));
+}
+
 static bool p_call_any_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr, int32_t len)
 {
   if ((len < (Num_Vunions - p_call_o1)) &&
       (is_safe_procedure(s_func)) &&
       (c_function_is_aritable(s_func, len - 1)))
     {
-      bool safe = true;
+      bool safe = true, safe_c = true;
       s7_pointer p = cdr(expr);      /* (vector-set! v k i 2) gets here, as does (float-vector-set! v k i n (+ 0.0 i3 k3 n)) from tvect */
       q_arg1(opc).i = (len - 1);     /*   also ccff in cb.scm I think */
       for (int32_t pctr = p_call_o1; is_pair(p); pctr++, p = cdr(p))
@@ -67933,10 +67945,13 @@ static bool p_call_any_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func,
 	  q_p_call_arg(opc, pctr).o1 = sc->opts[sc->pc];
 	  if (!cell_optimize(sc, p)) break;
 	  if (is_pair(car(p))) safe = false;
+	  else if (is_symbol(car(p))) safe_c = false;
 	}
       if (is_null(p))
 	{
-	  q_call(opc).fp = ((len == 5) && (safe)) ? opt_p_call_4g : opt_p_call_any;
+	  if ((len == 5) && safe)
+	    q_call(opc).fp = (safe_c) ? opt_p_call_4c : opt_p_call_4g;
+	  else q_call(opc).fp = opt_p_call_any;
 	  q_p_call_f(opc).call = cf_call(sc, expr, s_func, len - 1);
 	  return_true(sc, expr);
 	}}
@@ -103158,7 +103173,7 @@ int main(int argc, char **argv)
  * tmisc                     7614   7130   7007   7004
  * tclo               8025   8809   7627   7645   7608
  * tlamb                     8003   7920   7925   7922  7578
- * tform                     9992   9626   9030   9030
+ * tform                     9992   9626   9030   9030  9018
  * thash              11.7   9479   9283   9191   9164
  * cb          12.9   11.0   9564   9657   9551   9469
  * tmap-hash                        10.3   10.2   10.1
@@ -103179,6 +103194,7 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
+ * opt_p_call_5g (tshoot)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
