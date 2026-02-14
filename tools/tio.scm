@@ -356,3 +356,5 @@
 (exit)
 
 ;; this is dominated by fopen, fwrite, and fclose -- mallocs everywhere!, so I multiplied the string ports by 5
+
+;; if define -> define-constant throughout, saves 7 in callgrind

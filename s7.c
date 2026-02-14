@@ -4575,7 +4575,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_IF_B_A, OP_IF_B_P, OP_IF_B_R, OP_IF_B_A_P, OP_IF_B_P_A, OP_IF_B_P_P, OP_IF_B_N_N,
       OP_IF_A_A_P, OP_IF_A_P_A, OP_IF_S_P_A, OP_IF_S_A_P, OP_IF_S_P, OP_IF_S_P_P, OP_IF_S_R, OP_IF_S_N, OP_IF_S_N_N,
       OP_IF_opSq_P, OP_IF_opSq_P_P, OP_IF_opSq_R, OP_IF_opSq_N, OP_IF_opSq_N_N,
-      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_T_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N,
+      OP_IF_IS_TYPE_S_P, OP_IF_IS_TYPE_T_P, OP_IF_IS_TYPE_S_P_P, OP_IF_IS_TYPE_S_R, OP_IF_IS_TYPE_T_R, OP_IF_IS_TYPE_S_N, OP_IF_IS_TYPE_S_N_N,
       OP_IF_IS_TYPE_S_P_A, OP_IF_IS_TYPE_T_P_A, OP_IF_IS_TYPE_S_A_A, OP_IF_IS_TYPE_S_A_P, OP_IF_IS_TYPE_T_A_P,
       OP_IF_A_P, OP_IF_A_P_P, OP_IF_A_R, OP_IF_A_N, OP_IF_A_N_N,
       OP_IF_AND2_P, OP_IF_AND2_P_P, OP_IF_AND2_R, OP_IF_AND2_N, OP_IF_AND2_N_N,
@@ -4788,7 +4788,7 @@ static const char *op_names[Num_Ops] =
       "if_b_a", "if_b_p", "if_b_r",  "if_b_a_p", "if_b_p_a", "if_b_p_p", "if_b_n_n",
       "if_a_a_p", "if_a_p_a", "if_s_p_a", "if_s_a_p", "if_s_p", "if_s_p_p", "if_s_r", "if_s_n", "if_s_n_n",
       "if_opsq_p", "if_opsq_p_p", "if_opsq_r", "if_opsq_n", "if_opsq_n_n",
-      "if_is_type_s_p", "if_is_type_t_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_s_n", "if_is_type_s_n_n",
+      "if_is_type_s_p", "if_is_type_t_p", "if_is_type_s_p_p", "if_is_type_s_r", "if_is_type_t_r", "if_is_type_s_n", "if_is_type_s_n_n",
       "if_is_type_s_p_a", "if_is_type_t_p_a", "if_is_type_s_a_a", "if_is_type_s_a_p", "if_is_type_t_a_p",
       "if_a_p", "if_a_p_p", "if_a_r", "if_a_n", "if_a_n_n",
       "if_and2_p", "if_and2_p_p", "if_and2_r", "if_and2_n", "if_and2_n_n",
@@ -56516,7 +56516,7 @@ static s7_pointer g_emergency_exit(s7_scheme *sc, s7_pointer args)
   #define Q_emergency_exit s7_make_signature(sc, 2, sc->T, sc->T)
 
   s7_pointer obj;
-  if (is_null(args)) _exit(EXIT_SUCCESS);  /* r7rs spec says use _exit here (which does not call any functions registered with atexit or on_exit */
+  if (is_null(args)) _exit(EXIT_SUCCESS);  /* r7rs spec says use _exit here (it does not call any functions registered with atexit or on_exit) */
   obj = car(args);
   if (obj == sc->F) _exit(EXIT_FAILURE);
   if ((obj == sc->T) || (!s7_is_integer(obj))) _exit(EXIT_SUCCESS);
@@ -81866,12 +81866,12 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		  set_opt3_byte(code, typ);
 
 		  if ((is_fx_treeable(code)) &&
-		      (optimize_op(form) == OP_IF_IS_TYPE_S_P) &&
+		      ((optimize_op(form) == OP_IF_IS_TYPE_S_P) || (optimize_op(form) == OP_IF_IS_TYPE_S_R)) &&
 		      (curlet_has_slots(sc)) &&
 		      (cadar(code) == slot_symbol(let_slots(sc->curlet))))
 		    {
 		      /* if (s7_Debugging) fprintf(stderr, "use if_t_p: %s\n", display(code)); */
-		      pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P);
+		      pair_set_syntax_op(form, (optimize_op(form) == OP_IF_IS_TYPE_S_P) ? OP_IF_IS_TYPE_T_P : OP_IF_IS_TYPE_T_R);
 		      fx_curlet_tree(sc, code);
 		    }
 		  else
@@ -97227,12 +97227,13 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_IF_IS_TYPE_S_P:   if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
 	case OP_IF_IS_TYPE_T_P:   if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue; /* titer 140 */
 	case OP_IF_IS_TYPE_S_R:   if_is_type_s_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
+	case OP_IF_IS_TYPE_T_R:   if_is_type_t_p(sc) {sc->value = sc->unspecified; continue;} sc->code = opt1_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_P_P: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_N:   if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = sc->unspecified; continue;
 	case OP_IF_IS_TYPE_S_N_N: if_is_not_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_S_A_A: if_is_type_s_p(sc) sc->value = fx_call(sc, opt1_pair(sc->code)); else sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
 	case OP_IF_IS_TYPE_S_P_A: if_is_type_s_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue;
-	case OP_IF_IS_TYPE_T_P_A: if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue; /* tstar 33 hash 22 map 17 */
+	case OP_IF_IS_TYPE_T_P_A: if_is_type_t_p(sc) {sc->code = opt1_any(sc->code); goto Eval;} sc->value = fx_call(sc, opt2_pair(sc->code)); continue; /* tstar 33 hash 22 */
 	case OP_IF_IS_TYPE_S_A_P: if_is_type_s_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval;
 	case OP_IF_IS_TYPE_T_A_P: if_is_type_t_p(sc) {sc->value = fx_call(sc, opt1_pair(sc->code)); continue;} sc->code = opt2_any(sc->code); goto Eval; /* cb 37 */
 
@@ -102740,7 +102741,7 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 923) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 924) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -103139,8 +103140,8 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1826
  * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1930
- * dup                3788   2239   2012   1994   1994
+ * s7test             1831   1829   1849   1914   1915
+ * dup                3788   2239   2012   1994   2002
  * tread              2421   2408   2241   2255   2255
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
@@ -103149,31 +103150,31 @@ int main(int argc, char **argv)
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
- * tio                3752   3620   3127   3141   3148
+ * tio                3752   3620   3127   3141   3145
  * tbit        3836   3305   3261   3181   3184   3186
- * teq                4045   3486   3556   3552   3460
- * tobj               3970   3577   3434   3459   3459
+ * teq                4045   3486   3556   3552   3445
+ * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
  * tmap               8774   4541   4380   4375   4370
  * tcase              4793   4430   4376   4385   4385
- * tlet        11.0   6974   5980   4470   4448   4443
+ * tlet        11.0   6974   5980   4470   4448   4449
  * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
  * tnum               6013   5396   5402   5336   5339
- * concordance 10.0   6095   5165   5345   5433   5433
+ * concordance 10.0   6095   5165   5345   5433   5429
  * tlist       9219   7546   6240   5770   5770   5756
- * trec        19.6   6980   6656   6015   5864   5864
+ * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5912
  * tgc                6720   5995   6092   6082   6084
  * tgsl               7802   6282   6208   6218   6218
- * tset                      6260   6278   6302   6278
  * tleft       12.2   9753   7331   6393   6326   6263
+ * tset                      6260   6278   6302   6278
  * tmisc                     7614   7130   7007   7004
- * tclo               8025   8809   7627   7645   7608
- * tlamb                     8003   7920   7925   7922  7578
- * tform                     9992   9626   9030   9030  9018
+ * tclo               8025   8809   7627   7645   7579
+ * tlamb                     8003   7920   7925   7578
+ * tform                     9992   9626   9030   9015
  * thash              11.7   9479   9283   9191   9164
  * cb          12.9   11.0   9564   9657   9551   9469
  * tmap-hash                        10.3   10.2   10.1
@@ -103194,7 +103195,6 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * opt_p_call_5g (tshoot)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

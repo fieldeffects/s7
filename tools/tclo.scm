@@ -110,6 +110,10 @@
 	(+ (key-fib :n (- n 2))
            (key-fib :n (- n 1))))))
 
+(define (kcall)
+  (no-key-fib kf-size)
+  (key-fib kf-size))
+
 (define (f12 a b)
   (when (> a b)
     (+ a b)))
@@ -191,9 +195,7 @@
     (apply k100 args))))
 
 ;;; --------------------------------
-(define (kcall)
-  (no-key-fib kf-size)
-  (key-fib kf-size))
+
 (kcall)
 
 (g1)
