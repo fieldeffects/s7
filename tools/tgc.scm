@@ -1,7 +1,7 @@
 (set! (*s7* 'heap-size) 128000) ; old-style -- makes little difference (30 in callgrind)
 (load "s7test-block.so" (sublet (curlet) (cons 'init_func 'block_init)))
 
-(define (check-cyclic p1)
+(define-constant (check-cyclic p1)
   (let ((c1 (cyclic-sequences p1))
 	(c2 (cyclic-sequences (copy p1)))
 	(c3 (cyclic-sequences (object->let p1))))

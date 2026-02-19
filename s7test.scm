@@ -274,7 +274,7 @@ end
 	 (defined? 'mus-rand-seed))
     (set! (mus-rand-seed) (current-time)))
 
-(define (ok? otst ola oexp)
+(define-constant (ok? otst ola oexp)
   (let ((result (catch #t ola
 		       (lambda (type info)
 			 (unless (eq? oexp 'error)
@@ -307,7 +307,7 @@ end
     (list 'ok? (list quote tst) (list-values lambda () tst) expected))
     )
 
-(define (tok? otst ola)
+(define-constant (tok? otst ola)
   (let* ((data #f)
 	 (result (catch #t ola
 			(lambda args
@@ -328,7 +328,7 @@ end
 	 (format #t "~A: (~A ~S) got ~S but expected 'error~%~%" (port-line-number) ,op ,arg result))))
 
 
-(define (op-error op result expected)
+(define-constant (op-error op result expected)
   (case op
     ((acosh)
      (/ (magnitude (- (cosh result) (cosh expected)))
@@ -361,7 +361,7 @@ end
 
 ;;; relative error (/ (abs (- x res) (abs x)))
 
-(define (number-ok? tst result expected)
+(define-constant (number-ok? tst result expected)
   (unless (eqv? result expected)
     (if (or (not (number? result))
 	    (not (eq? (nan? expected) (nan? result)))
@@ -375,7 +375,7 @@ end
 			 " ")
 		     expected))))
 
-(define (nok? otst ola oexp)
+(define-constant (nok? otst ola oexp)
   (let ((result (catch #t ola
 		       (lambda args
 			 'error))))
@@ -399,7 +399,7 @@ end
 			 'error))))
      (number-ok? (list ,proc ,val1 ,val2) result ,expected)))
 
-(define (string-wi=? s1 s2) ; string=? ignoring white-space
+(define-constant (string-wi=? s1 s2) ; string=? ignoring white-space
   (let ((iter1 (make-iterator s1))
 	(iter2 (make-iterator s2)))
     (let wi-loop ((i1 (iterate iter1)) (i2 (iterate iter2)))
@@ -438,13 +438,13 @@ end
 
 ;; ----------------
 
-(define (reinvert n op1 op2 arg)
+(define-constant (reinvert n op1 op2 arg)
   (let ((body (op2 (op1 arg))))
     (do ((i3 1 (+ i3 1)))
 	((= i3 n) body)
       (set! body (op2 (op1 body)))))) ; opt_set_p_i_f
 
-(define (recompose n op arg)
+(define-constant (recompose n op arg)
   (define (recompose-1 n)
     (if (= n 1)
 	(op arg)
@@ -11722,7 +11722,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (when full-s7test
   (catch #t (lambda () (make-vector 1001 '(1) hash-table?)) (lambda args 'error))
   (gc)
-  
+
   (for-each
    (lambda (typ1 arg1)
      (for-each
@@ -12414,28 +12414,28 @@ i" (lambda (p) (eval (read p)))) pi)
                    (_L_ (- x 1))
                    (float-vector-set! V1 0 _undef_))))
         'error)
-  
+
   (test (let ((V1 (make-vector 8 'a)))
              (let _L_ ((x 1))
                (if (> x 0)
                    (_L_ (- x 1))
                    (int-vector-set! V1 0 _undef_))))
         'error)
-  
+
   (test (let ((V1 (make-vector 8 'a)))
              (let _L_ ((x 1))
                (if (> x 0)
                    (_L_ (- x 1))
                    (byte-vector-set! V1 0 _undef_))))
         'error)
-  
+
   (test (let ((V1 (make-vector 8 'a)))
              (let _L_ ((x 1))
                (if (> x 0)
                    (_L_ (- x 1))
                    (complex-vector-set! V1 0 _undef_))))
         'error)
-  
+
   (test (let ((V1 (make-vector '(2 4) 'a)))
              (let _L_ ((x 1)) ; op_tc_if_a_z_la tc_z -> float_vector_set_p_ppp bug
                (if (> x 0)
@@ -16565,7 +16565,7 @@ i" (lambda (p) (eval (read p)))) pi)
                                                : (* 2 a) -> 8         ((b . 2) (a . 4))
                                                : (> (* 2 a) b) -> #t  ((b . 2) (a . 4))
                                                ")))
-              (lambda (type info) 
+              (lambda (type info)
                 (apply format *stderr* info)
                 'error))))
 
@@ -21178,9 +21178,9 @@ i" (lambda (p) (eval (read p)))) pi)
       (list pos1 pos11 pos2 pos3)))
   (test (pos8) '(4 4 8 8))
 #|
-  (with-input-from-string "1\n2\n\n345" 
-      (lambda () 
-        (read-string 4) 
+  (with-input-from-string "1\n2\n\n345"
+      (lambda ()
+        (read-string 4)
         (display (port-line-number)) (newline))) ; 0 -- see read_string_line_numbers
 
   ;; read-string timing test for line-numbers
@@ -30439,7 +30439,7 @@ in s7:
 	  (if (eqv? 3 (+ (car L) (car L1)))
 	      (set! sum (+ sum 1)))))))
   (test (teq1) 2) ; 70073 opt_if_bp from opt_do_list_simple
-  
+
   (define (teq2)
     (let ((lst '(1 2 3))
 	  (sum 0))
@@ -32692,7 +32692,7 @@ in s7:
 	    ((= i 2) fv)
           (float-vector-set! fv (+ i 0) (+ i 1) (* 2.0 3.0)))))
     (test (f1) #r2d((0.0 6.0 0.0) (0.0 0.0 6.0)))
-    
+
     (define (f2) ; opt_d_7piid_sssf
       (let ((fv (make-float-vector '(2 3))))
 	(do ((i 0 (+ i 1))
@@ -32700,14 +32700,14 @@ in s7:
 	    ((= i 2) fv)
           (float-vector-set! fv i j (* 2.0 3.0)))))
     (test (f2) #r2d((6.0 0.0 0.0) (0.0 6.0 0.0)))
-    
+
     (define (f3) ; opt_d_7piid_sssc
       (let ((fv (make-float-vector '(2 3))))
 	(do ((i 0 (+ i 1)))
 	    ((= i 2) fv)
           (float-vector-set! fv i i 2.0))))
     (test (f3) #r2d((2.0 0.0 0.0) (0.0 2.0 0.0)))
-    
+
     (define (f4) ; opt_d_7piid_scsf
       (let ((fv (make-float-vector '(2 3))))
 	(do ((i 0 (+ i 1)))
@@ -33193,7 +33193,7 @@ in s7:
     (test (f29) abs))
 
   (let ()
-    (define (f1) (do ((x ()) (y 2/3) (z 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (list y y z)))) ; opt_p_ppp_sss 
+    (define (f1) (do ((x ()) (y 2/3) (z 3) (i 0 (+ i 1))) ((= i 2) x) (set! x (list y y z)))) ; opt_p_ppp_sss
     (test (f1) '(2/3 2/3 3))
     (define (f2) (do ((x 1) (y 3-i) (z 3+i) (i 0 (+ i 1))) ((= i 1) x) (set! x (* x y z)))) ; opt_p_ppp_sss_mul
     (test (f2) 10.0)
@@ -33322,7 +33322,7 @@ in s7:
 	    ((= i 2) sum)
 	  (set! sum (+ sum (* i (V2 1 1)))))))
     (test (f1) 1.0) ; opt_p_pii_sff
-    
+
     (define (matrix-transpose mat)
       (let* ((dims (vector-dimensions mat))
 	     (new-mat (make-vector (reverse dims)))
@@ -33333,7 +33333,7 @@ in s7:
 	  (do ((j 0 (+ j 1)))
 	      ((= j end2))
 	    (set! (new-mat j i) (mat i j)))))) ; vector_ref_pii_sss_unchecked
-    
+
     (test (matrix-transpose #2d((0 1 2 3 4) (0 1 2 3 4) (0 1 2 3 4) (0 1 2 3 4)))
                             #2d((0 0 0 0) (1 1 1 1) (2 2 2 2) (3 3 3 3) (4 4 4 4)))
 
@@ -33358,7 +33358,7 @@ in s7:
     (define (f8 size)
       (let ((sym-hash (make-hash-table size))
 	    (strings (make-vector size)))
-	(do ((i 0 (+ i 1))) 
+	(do ((i 0 (+ i 1)))
 	    ((= i size) (sym-hash (symbol "1")))
 	  (hash-table-set! sym-hash (string->symbol (vector-set! strings i (number->string i))) i))))
     (test (f8 2) 1)
@@ -33385,9 +33385,9 @@ in s7:
 	    ((= k 2) (v 0 0))
 	  (do ((i 0 (+ i 1)))
 	      ((= i 2))
-	    (set! (v k i) #\a))))) 
+	    (set! (v k i) #\a)))))
     (test (f1) #\a) ; opt_p_piip_sssc
-    
+
     (define (f2)
       (let ((v (make-vector (list 3 3) 21)))
 	(do ((k 0 (+ k 1)))
@@ -33396,7 +33396,7 @@ in s7:
 	      ((= i 2))
 	    (set! (v k i) (integer->char 100))))))
     (test (f2) #\d) ; vector_set_piip_sssf_unchecked
-    
+
     (define (f3)
       (let ((v (make-vector (list 3 3) 21)))
 	(do ((k 0 (+ k 1)))
@@ -33405,7 +33405,7 @@ in s7:
 	      ((= i 2))
 	    (vector-set! v 0 i i)))))
     (test (f3) 0) ; opt_p_piip_sfff!
-    
+
     (define (f4 lim)
       (let ((v (make-vector (list lim lim) 21)))
 	(do ((k (- lim 1) (- k 1)))
@@ -33453,7 +33453,7 @@ in s7:
 
   (let ()
     (define (f1 N) ; opt_if_bpp_bit (from tshoot collatz)
-      (do ((x 0) 
+      (do ((x 0)
 	   (i 0 (+ i 1)))
 	  ((= i N) x)
 	(do ((j 0 (+ j 1)))
@@ -33477,7 +33477,7 @@ in s7:
 	  (if (char-alphabetic? (string-ref str i))
 	      (set! count (+ count 1))))))
     (test (f3) 4)
-    
+
     (define (f4) ; opt_if_nbp
       (do ((x (make-vector 3 2))
 	   (i 0 (+ i 1)))
@@ -33579,26 +33579,26 @@ in s7:
     (define (f1)
       (assoc 3 '((#\a . 3) (#() . 2) (3.0 . 1) ("3" . 0)) (lambda (a b) (or (number? b) (eqv? a b)))))  ; opt_or_bb
     (test (f1) '(3.0 . 1))
-    
+
     (define (f2)
       (assoc 3 '((#\a . 3) (#() . 2) (3.0 . 1) ("3" . 0)) (lambda (a b) (and (number? b) (= a b)))))  ; opt_and_bb
     (test (f2) '(3.0 . 1))
-    
+
     (define (f3)
       (let ((v '((a) (char-position b))))
 	(member #f v (lambda (a b) (and (pair? b) (memq (car b) '(char-position string-position))))))) ; opt_and_pp
     (test (f3) '((char-position b)))
-    
+
     (define (f4)
       (let ((v '((a) (char-position b))))
 	(member #f v (lambda (a b) (and (pair? b) (not a) (memq (car b) '(char-position string-position))))))) ; opt_and_any_p
     (test (f4) '((char-position b)))
-    
+
     (define (f5)
       (let ((v '((a) (char-position b))))
 	(member #f v (lambda (a b) (or a (memq (car b) '(char-position string-position))))))) ; opt_or_pp
     (test (f5) '((char-position b)))
-    
+
     (define (f6)
       (let ((v '((a) (char-position b))))
 	(member #f v (lambda (a b) (or a (not (pair? b)) (memq (car b) '(char-position string-position))))))) ; opt_or_any_p
@@ -42047,21 +42047,21 @@ in s7:
   (lambda args 'error))
 
 (test (let ((f (lambda () ; from comp.lang.scheme I think
-                     (letrec ((a 4) (j (call/cc (lambda (cc) cc)))) 
-                         (if (eqv? j 0) 
-                             a 
-                             (begin 
-                              (set! a 9) 
-                              (j 0))))))) 
+                     (letrec ((a 4) (j (call/cc (lambda (cc) cc))))
+                         (if (eqv? j 0)
+                             a
+                             (begin
+                              (set! a 9)
+                              (j 0)))))))
          (f))
       4)
-(test (let ((f (lambda () 
-                     (letrec* ((a 4) (j (call/cc (lambda (cc) cc)))) 
-                         (if (eqv? j 0) 
-                             a 
-                             (begin 
-                              (set! a 9) 
-                              (j 0))))))) 
+(test (let ((f (lambda ()
+                     (letrec* ((a 4) (j (call/cc (lambda (cc) cc))))
+                         (if (eqv? j 0)
+                             a
+                             (begin
+                              (set! a 9)
+                              (j 0)))))))
          (f))
       9)
 
@@ -55725,12 +55725,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((mlet (openlet (inlet 'abs map)))) (abs mlet)) 'error)           ; map: 0 arguments for (inlet 'abs map)?
 
 (let ()
-  (define (f1 arg) 
+  (define (f1 arg)
     (if (string? arg) (define abc 1))
     (string? arg))
   (test (f1 "123") #t)
-  
-  (define (f2 arg) 
+
+  (define (f2 arg)
     (if (string? arg) (cutlet (curlet) 'arg))
     (string? arg))
   (test (f2 "123") 'error))
@@ -56431,7 +56431,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let () (set! unlet 2)) 'error)
 (test (let ((unlet 2)) unlet) 'error)
 (test (let () (with-let (unlet) (define xx 1) (list (defined? 'xx) (defined? 'xx (curlet))))) '(#t #t))
-(unless (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet))))) 
+(unless (equivalent? (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet)))))
                      (list (inlet 'xx 1) (inlet 'xx 123)))
   (format *stderr* "~A is not equivalent to ~A~%"
           (let ((xx 123)) (with-let (unlet) (define xx 1) (list (curlet) (outlet (curlet)))))
@@ -58503,38 +58503,38 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       (let-temporarily ((x 1)) (test x 1) (throw 'oops)))
     (lambda args 'error))
   (test x 0)
-  
+
   (catch #t
     (lambda ()
       (let-temporarily ((x 1)) (test x 1) (car 3)))
     (lambda args 'error))
   (test x 0)
-  
+
   (set! x 0)
   (call-with-exit
    (lambda (return)
      (let-temporarily ((x 1)) (test x 1) (newline) (return 3))))
   (test x 0)
-  
+
   (define L (inlet 'x 0))
   (catch #t
     (lambda ()
       (let-temporarily (((L 'x) 1)) (test (L 'x) 1) (throw 'oops)))
     (lambda args 'error))
   (test (L 'x) 0)
-  
+
   (set! (L 'x) 0)
   (call-with-exit
    (lambda (return)
      (let-temporarily (((L 'x) 1)) (test (L 'x) 1) (return 'oops))))
   (test (L 'x) 0)
-  
+
   (set! (*s7* 'print-length) 10)
   (call-with-exit
    (lambda (return)
      (let-temporarily (((*s7* 'print-length) 100)) (test (*s7* 'print-length) 100) (return 'oops))))
   (test (*s7* 'print-length) 10)
-  
+
   (define V (vector 0))
   (call-with-exit
    (lambda (return)
@@ -100552,28 +100552,28 @@ etc
       (values (mean values values)
               (mean exp log)
               (mean / /))))
-  
+
   (let*-values (((a b c) (means '(8 5 99 1 22))))
     (test a 27)
     (test c 1800/497))
-  
+
   (let*-values (((root rem) (exact-integer-sqrt 32)))
     (test (* root rem) 35))
-  
+
   (test (let*-values (((root rem) (exact-integer-sqrt (expt 2 60))))  (list root rem)) '(1073741824 0))
   (test (let*-values (((root rem) (exact-integer-sqrt (expt 2 61)))) (list root rem)) '(1518500249 3000631951))
-  
+
   (test (let ((a 'a) (b 'b) (x 'x) (y 'y))
 	  (let*-values (((a b) (values x y))
 			((x y) (values a b)))
 	    (list a b x y)))
 	'(x y x y))
-  
+
   (test (let-values () 'ok) 'ok)
   (test (let ((x 1)) (let*-values () (define x 2) #f) x) 1)
-  
+
   (test (force (delay (+ 1 2))) 3)
-  
+
   (test (let ((p (delay (+ 1 2)))) (list (force p) (force p))) '(3 3))
   (let ()
     (define x 5)
@@ -100585,66 +100585,66 @@ etc
 			(force p)))))
     (test (force p) 6)
     (test (begin (set! x 10) (force p)) 6))
-  
+
   (test (promise? (delay (+ 2 2))) #t)
   (test (promise? (make-promise (+ 2 2))) #t)
   (test (let ((x (delay (+ 2 2)))) (force x) (promise? x)) #t)
   (test (let ((x (make-promise (+ 2 2)))) (force x) (promise? x)) #t)
   (test (force (make-promise (+ 2 2))) 4)
   (test (force (make-promise (make-promise (+ 2 2)))) 4)
-  
+
   (define any-arity
-    (case-lambda 
+    (case-lambda
      (() 'zero)
      ((x) x)
      ((x y) (cons x y))
      ((x y z) (list x y z))
      (args (cons 'many args))))
-  
+
   (test (any-arity) 'zero)
   (test (any-arity 1) 1)
   (test (any-arity 1 2) '(1 . 2))
   (test (any-arity 1 2 3) '(1 2 3))
   (test (any-arity 1 2 3 4) '(many 1 2 3 4))
-  
+
   (define rest-arity
-    (case-lambda 
+    (case-lambda
      (() '(zero))
      ((x) (list 'one x))
      ((x y) (list 'two x y))
      ((x y . z) (list 'more x y z))))
-  
+
   (test '(zero) (rest-arity))
   (test '(one 1) (rest-arity 1))
   (test '(two 1 2) (rest-arity 1 2))
   (test '(more 1 2 (3)) (rest-arity 1 2 3))
-  
+
   (define dead-clause
     (case-lambda
      ((x . y) 'many)
      (() 'none)
      (foo 'unreachable)))
-  
+
   (test (dead-clause) 'none)
   (test (dead-clause 1) 'many)
   (test (dead-clause 1 2) 'many)
   (test (dead-clause 1 2 3) 'many)
-  
+
   (test (let () (define-values () (values)) 'ok) 'ok)
   (test (let () (define-values (x) (values 1)) x) 1)
   (test (let () (define-values x (values 1 2)) (apply + x)) 3)
   (test (let () (define-values (x y) (values 1 2)) (+ x y)) 3)
   (test (let () (define-values (x y z) (values 1 2 3)) (+ x y z)) 6)
   (test (let () (define-values (x y . z) (values 1 2 3 4)) (+ x y (car z) (cadr z))) 10)
-  
+
   (define-record-type <pare> (kons x y) pare? (x kar set-kar!) (y kdr))
-  
+
   (test (pare? (kons 1 2)) #t)
   (test (pare? (cons 1 2)) #f)
   (test (kar (kons 1 2)) 1)
   (test (kdr (kons 1 2)) 2)
   (test (let ((k (kons 1 2))) (set-kar! k 3) (kar k)) 3)
-  
+
   (test (string-copy "") "")
   (test (string-copy "" 0) "")
   (test (string-copy "" 0 0) "")
@@ -100653,7 +100653,7 @@ etc
   (test (string-copy "abc" 1) "bc")
   (test (string-copy "abc" 1 2) "b")
   (test (string-copy "abc" 1 3) "bc")
-  
+
   (test (let ((str (string-copy "abcde"))) (string-copy! str 1 "12345" 0 2) str) "a12de")
   (test (let ((str (make-string 5 #\x))) (string-copy! str 0 "-----") str) "-----")
   (test (let ((str (make-string 5 #\x))) (string-copy! str 0 "-----" 2) str) "---xx")
@@ -100661,10 +100661,10 @@ etc
   (test (let ((str (make-string 5 #\x))) (string-copy! str 2 "-----" 2 3) str) "xx-xx")
   (test (let ((str (string-copy "abcde"))) (string-copy! str 1 str 0 2) str) "aabde")
   (test (let ((str (string-copy "abcde"))) (string-copy! str 3 str 0 2) str) "abcab")
-  
+
   (define compose (lambda (f g) (lambda args (f (apply g args)))))
   (test (call-with-values (lambda () ((compose exact-integer-sqrt *) 12 75)) list) '(30 0))
-  
+
   (test (string-map char-foldcase "AbdEgH") "abdegh")
   (test (vector-map cadr #((a b) (d e) (g h))) #(b e h))
   (test (vector-map (lambda (n) (expt n n)) #(1 2 3 4 5)) #(1 4 27 256 3125))
@@ -100697,10 +100697,10 @@ etc
 	   #(0 1 2 3 4))
 	  v)
 	'(0 1 4 9 16))
-  
+
   (test (call-with-values (lambda () (values 4 5)) (lambda (a b) b)) 5)
   (test (call-with-values * -) -1)
-  
+
   (test (let ((path '())
               (c #f))
 	  (let ((add (lambda (s)
@@ -100717,14 +100717,14 @@ etc
 		(c 'talk2)
 		(reverse path))))
 	'(connect talk1 disconnect connect talk2 disconnect))
-  
+
   (test (textual-port? (open-input-string "abc")) #t)
   (test (textual-port? (open-output-string)) #t)
   (test (binary-port? (open-input-bytevector #u8(0 1 2))) #t)
   (test (binary-port? (open-output-bytevector)) #t)
   (test (input-port-open? (open-input-string "abc")) #t)
   (test (output-port-open? (open-output-string)) #t)
-  
+
   (test (let ((in (open-input-string "abc"))) (close-input-port in) (input-port-open? in)) #f)
   (test (let ((out (open-output-string))) (close-output-port out) (output-port-open? out)) #f)
   (test (let ((out (open-output-string))) (close-port out) (output-port-open? out)) #f)
@@ -100736,49 +100736,49 @@ etc
   (test (read-bytevector 3 (open-input-bytevector #u8(1 2 3))) #u8(1 2 3))
   (test (read-bytevector 3 (open-input-bytevector #u8(1 2 3 4))) #u8(1 2 3))
   (test (let ((bv (bytevector 1 2 3 4 5))) (eof-object? (read-bytevector! bv (open-input-bytevector #u8())))) #t)
-  
+
   (test (let ((bv (bytevector 1 2 3 4 5)))
 	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 0 5)
 	  bv)
 	#u8(6 7 8 9 10))
-  
+
   (test (let ((bv (bytevector 1 2 3 4 5)))
 	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 0 3)
 	  bv)
 	#u8(6 7 8 4 5))
-  
+
   (test (let ((bv (bytevector 1 2 3 4 5)))
 	  (read-bytevector! bv (open-input-bytevector #u8(6 7 8 9 10)) 3 4)
 	  bv)
 	#u8(1 2 3 6 5))
-  
+
   (test (let ((out (open-output-bytevector)))
 	  (write-u8 1 out)
 	  (write-u8 2 out)
 	  (write-u8 3 out)
 	  (get-output-bytevector out))
 	#u8(1 2 3))
-  
+
   (test (let ((out (open-output-bytevector)))
 	  (write-bytevector #u8(1 2 3 4 5) out)
 	  (get-output-bytevector out))
 	#u8(1 2 3 4 5))
-  
+
   (test (let ((out (open-output-bytevector)))
 	  (write-bytevector #u8(1 2 3 4 5) out 2)
 	  (get-output-bytevector out))
 	#u8(3 4 5))
-  
+
   (test (let ((out (open-output-bytevector)))
 	  (write-bytevector #u8(1 2 3 4 5) out 2 4)
 	  (get-output-bytevector out))
 	#u8(3 4))
-  
+
   (test (let ((out (open-output-bytevector)))
 	  (flush-output-port out)
 	  (get-output-bytevector out))
 	#u8())
-  
+
   (let ((env (get-environment-variables)))
     (define (env-pair? x)
       (and (pair? x) (string? (car x)) (string? (cdr x))))
@@ -100786,7 +100786,7 @@ etc
       (or (null? ls) (and (pred (car ls)) (all? pred (cdr ls)))))
     (test (list? env) #t)
     (test (all? env-pair? env) #t))
-  
+
   (unless (provided? 'osx) (test (list? (command-line)) #t))
   (test (real? (current-second)) #t)
   (test (inexact? (current-second)) #t)
@@ -104152,49 +104152,49 @@ etc
 (when (and scheme-version-is-s7 (provided? 'r7rs))
   (let ()
     (let-temporarily (((*s7* 'scheme-version) 'r5rs))
-      (test (eq? +nan.0 +nan.0) #f) 
+      (test (eq? +nan.0 +nan.0) #f)
       (test (defined? 'vector-map) #f) ))
-  
+
   (let ()
     (let-temporarily (((*s7* 'scheme-version) 'r7rs))
-      (test (eq? +nan.0 +nan.0) #f) 
+      (test (eq? +nan.0 +nan.0) #f)
       (test (defined? 'vector-map) #t)
       (test (eq? string-copy substring) #t)))
-    
+
   (test (eq? eq? eqv?) #f)
-  (test (*s7* 'scheme-version) 's7) 
-  (test (eq? +nan.0 +nan.0) #t) 
-  (test (defined? 'vector-map) #f) 
-  
+  (test (*s7* 'scheme-version) 's7)
+  (test (eq? +nan.0 +nan.0) #t)
+  (test (defined? 'vector-map) #f)
+
   (let ()
     (let-temporarily (((*s7* 'scheme-version) 'r5rs))
-      (test (eq? +nan.0 +nan.0) #f) 
-      (test (defined? 'vector-map) #f) 
+      (test (eq? +nan.0 +nan.0) #f)
+      (test (defined? 'vector-map) #f)
       (test (*s7* 'scheme-version) 'r5rs)
       (let-temporarily (((*s7* 'scheme-version) 'r7rs))
-	(test (eq? +nan.0 +nan.0) #f) 
-	(test (defined? 'vector-map) #t) 
+	(test (eq? +nan.0 +nan.0) #f)
+	(test (defined? 'vector-map) #t)
 	(test (*s7* 'scheme-version) 'r7rs)
 	(let-temporarily (((*s7* 'scheme-version) 's7))
-	  (test (eq? +nan.0 +nan.0) #t) 
+	  (test (eq? +nan.0 +nan.0) #t)
 	  (test (defined? 'vector-map) #t) ))))
-  
-  (test (*s7* 'scheme-version) 's7) 
-  (test (eq? +nan.0 +nan.0) #t) 
-  (test (defined? 'vector-map) #f) 
-  
+
+  (test (*s7* 'scheme-version) 's7)
+  (test (eq? +nan.0 +nan.0) #t)
+  (test (defined? 'vector-map) #f)
+
   (let-temporarily (((*s7* 'scheme-version) 'r5rs))
-    (test (eq? +nan.0 +nan.0) #f) 
-    (test (defined? 'vector-map) #f) 
+    (test (eq? +nan.0 +nan.0) #f)
+    (test (defined? 'vector-map) #f)
     (let-temporarily (((*s7* 'scheme-version) 'r7rs))
-      (test (eq? +nan.0 +nan.0) #f) 
-      (test (defined? 'vector-map) #t) 
+      (test (eq? +nan.0 +nan.0) #f)
+      (test (defined? 'vector-map) #t)
       (let-temporarily (((*s7* 'scheme-version) 's7))
-	(test (eq? +nan.0 +nan.0) #t) 
+	(test (eq? +nan.0 +nan.0) #t)
 	(test (defined? 'vector-map) #t) )))
-  
-  (test (*s7* 'scheme-version) 's7) 
-  (test (eq? +nan.0 +nan.0) #t) 
+
+  (test (*s7* 'scheme-version) 's7)
+  (test (eq? +nan.0 +nan.0) #t)
   (test (defined? 'vector-map) #t)
   (test (eq? string-copy substring) #f)
   (test (eq? eq? eqv?) #f)

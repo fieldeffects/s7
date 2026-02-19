@@ -4412,6 +4412,7 @@ static char *pos_int_to_str_direct_1(s7_scheme *sc, s7_int num)
   #define lookup_checked(Sc, Sym) lookup(Sc, Sym)
 #endif
 static s7_pointer symbol_to_local_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer let);
+static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 
 
 /* ---------------- evaluator ops ---------------- */
@@ -6395,8 +6396,6 @@ static s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
 }
 
 s7_pointer s7_function_let(s7_scheme *sc, s7_pointer obj) {return(c_function_let(obj));}
-
-static inline s7_pointer lookup_slot_from(s7_pointer symbol, s7_pointer let);
 
 static s7_pointer find_method(s7_scheme *sc, s7_pointer let, s7_pointer symbol)
 {
@@ -75471,6 +75470,7 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 	      /* arg2 case: (let () (define (func) (let ((i 0)) (define + *) (quotient  10001 (+ i 1)))) (func)) -> division by zero error */
 	      /* arg1 case: (let () (define (func) (let ((i 0)) (define + *) (remainder (+ i 1) 101))) (func)) ; 0 */
 
+	      /* if (is_fx_treeable(expr)) fprintf(stderr, "%d: check %s\n", __LINE__, display_truncated(expr)); */
 	      if ((((op == OP_SAFE_C_SP) || (op == OP_SAFE_C_CP)) &&
 		   (is_fxable(sc, arg2))) ||
 		  (((op == OP_SAFE_C_PS) || (op == OP_SAFE_C_PC)) &&
@@ -77908,7 +77908,7 @@ static body_t form_is_safe(s7_scheme *sc, s7_pointer func, s7_pointer form, bool
 		else c_safe = (is_safe_or_scope_safe_procedure(head_f));
 	      }
 	    else c_safe = false;
-	    
+
 	    result = ((is_simple_sequence(head_f)) || /* was is_sequence? */
 		      ((is_closure(head_f)) && (is_very_safe_closure(head_f))) ||
 		      ((c_safe) && ((is_immutable_slot(f_slot)) || (is_defined_global(expr))))) ? Very_Safe_Body : Safe_Body;
@@ -79262,15 +79262,27 @@ static bool check_tc(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer ar
   return(false);
 }
 
+static void mark_fx_treeable_args(s7_scheme *sc, s7_pointer body)
+{
+  for (s7_pointer p = body; is_pair(p); p = cdr(p))
+    if (is_pair(car(p)))
+      {
+	set_is_fx_treeable(car(p));
+	mark_fx_treeable_args(sc, car(p));
+      }
+}
+
 static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
-{ /* it is possible to encounter a cyclic body here: (define (f) (set-car! '(#1=(1 2 3 0.0+nan.0i . #1#) 1) patchwork)) but I'm missing context here */
+{
+  /* it is possible to encounter a cyclic body here: (define (f) (set-car! '(#1=(1 2 3 0.0+nan.0i . #1#) 1) patchwork)) but I'm missing context here */
   if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
     {
       if ((s7_Debugging) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "%s[%d]: body is circular: %s\n", __func__, __LINE__, display(body)); abort();}
+      set_is_fx_treeable(body);
       if (is_pair(car(body)))
 	{
-	  set_is_fx_treeable(body);
-	  mark_fx_treeable(sc, car(body));
+	  set_is_fx_treeable(car(body));
+	  mark_fx_treeable_args(sc, cdar(body));
 	}
       mark_fx_treeable(sc, cdr(body));
     }
@@ -79338,13 +79350,15 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 	}
       else lst = sc->nil;
 
+      if (result >= Recur_Body) mark_fx_treeable(sc, body); /* was after optimize below, 18-Feb-26 */
+
       if (optimize(sc, body, 1, cleared_pars = collect_parameters(sc, pars, lst)) == Opt_Oops)
 	clear_all_optimizations(sc, body);
       else
 	if (result >= Recur_Body)
 	  {
 	    int32_t npars;
-	    mark_fx_treeable(sc, body);
+	    /* mark_fx_treeable(sc, body); */
 	    if ((!unstarred_lambda) && (is_pair(cleared_pars)))
 	      {
 		cleared_pars = proper_list_reverse_in_place(sc, cleared_pars);
@@ -103201,6 +103215,7 @@ int main(int argc, char **argv)
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * 70167: possibly Oft_d_7pid_do
+ * is_treeable checks, how is the var value posted? show-variables in t725
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
