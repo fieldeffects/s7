@@ -200,8 +200,8 @@ repl s7test.scm
 echo ' '
 echo '-------- yet more silly stuff (compilation only) --------'
 echo ' '
-gcc s7.c -c -I. -DS7_DEBUGGING=1 -DOPT_PRINT=1 -DDO_PRINT=1 -DSHOW_EVAL_OPS=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
-gcc s7.c -c -I. -DWITH_GMP=1 -DS7_DEBUGGING=1 -DOPT_PRINT=1 -DDO_PRINT=1 -DSHOW_EVAL_OPS=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
+gcc s7.c -c -I. -DS7_DEBUGGING=1 -DOPT_PRINT=1 -DDO_PRINT=1 -DEVAL_PRINT=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
+gcc s7.c -c -I. -DWITH_GMP=1 -DS7_DEBUGGING=1 -DOPT_PRINT=1 -DDO_PRINT=1 -DEVAL_PRINT=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
 
 echo ' '
 echo '-------- gc 0.5 --------'

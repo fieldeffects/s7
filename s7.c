@@ -340,11 +340,11 @@
 #endif
 #define s7_Debugging S7_DEBUGGING
 
-#ifndef SHOW_EVAL_OPS        /* print info about eval ops */
-  #define SHOW_EVAL_OPS 0
+#ifndef EVAL_PRINT          /* print info about eval ops */
+  #define EVAL_PRINT 0
 #endif
-#define Show_Eval_Ops SHOW_EVAL_OPS
-#if Show_Eval_Ops && !s7_Debugging
+#define Eval_Print EVAL_PRINT
+#if Eval_Print && !s7_Debugging
   #undef s7_Debugging
   #define s7_Debugging 1
 #endif
@@ -1189,7 +1189,7 @@ typedef struct {
 
 typedef enum {No_Jump, Call_With_Exit_Jump, Throw_Jump, Catch_Jump, Error_Jump, Error_Quit_Jump} jump_loc_t;
 typedef enum {No_Set_Jump, Read_Set_Jump, Load_Set_Jump, Dynamic_Wind_Set_Jump, s7_Call_Set_Jump, Eval_Set_Jump} setjmp_loc_t;
-#if SHOW_EVAL_OPS
+#if Eval_Print
   static const char *jump_string[6] = {"No_Jump", "Call_With_Exit_Jump", "Throw_Jump", "Catch_Jump", "Error_Jump", "Error_Quit_Jump"};
 #endif
 
@@ -8611,7 +8611,7 @@ static void pop_stack_no_op_1(s7_scheme *sc, const char *func, int32_t line)
 
 static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer code, s7_pointer *end, const char *func, int32_t line)
 {
-  if ((Show_Eval_Ops) && (op == OP_EVAL_DONE)) fprintf(stderr, "  %s[%d]: push eval_done\n", func, line);
+  if ((Eval_Print) && (op == OP_EVAL_DONE)) fprintf(stderr, "  %s[%d]: push eval_done\n", func, line);
   if (sc->stack_end >= sc->stack_start + sc->stack_size)
     {
       fprintf(stderr, "%s%s[%d]: stack overflow, %u > %u, trigger: %u %s\n",
@@ -11735,7 +11735,7 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 {
   s7_pointer mac, body, mac_name = NULL;
   s7_uint typ;
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %d, %s\n", __func__, __LINE__, named, display_truncated(sc->code));
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %d, %s\n", __func__, __LINE__, named, display_truncated(sc->code));
   switch (op)
     {
     case OP_DEFINE_MACRO:      case OP_MACRO:      typ = T_MACRO;      break;
@@ -32661,7 +32661,7 @@ static s7_pointer op_eval_string(s7_scheme *sc)
 static s7_pointer call_with_input(s7_scheme *sc, s7_pointer port, s7_pointer args)
 {
   const s7_pointer proc = cadr(args);
-  if (Show_Eval_Ops) fprintf(stderr, "  call_with_input %s %s\n", display(car(args)), display(proc));
+  if (Eval_Print) fprintf(stderr, "  call_with_input %s %s\n", display(car(args)), display(proc));
   port_set_string_or_function(port, car(args));
   push_stack(sc, OP_UNWIND_INPUT, sc->unused, port); /* #<unused> here is a marker (needed) */
   push_stack(sc, OP_APPLY, list_1(sc, port), proc);
@@ -36734,7 +36734,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
       return;
     }
 #endif
-  if (c_object_to_string(sc, obj)) /* plist here and below can clobber args if Show_Eval_Ops */
+  if (c_object_to_string(sc, obj)) /* plist here and below can clobber args if Eval_Print */
     {
       set_mlist_2(sc, obj, (use_write == p_Readable) ? sc->readable_keyword : ((use_write == p_Write) ? sc->T : sc->F));
       port_display(port)(sc, s7_string((*(c_object_to_string(sc, obj)))(sc, sc->mlist_2)), port);
@@ -48875,7 +48875,7 @@ static void op_unwind_input(s7_scheme *sc)
 static bool op_dynamic_wind(s7_scheme *sc)
 {
   const s7_pointer dwind = T_Dyn(sc->code);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(dwind));
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(dwind));
   if (dynamic_wind_state(dwind) == Dwind_Init)
     {
       dynamic_wind_state(dwind) = Dwind_Body;
@@ -54493,7 +54493,7 @@ static s7_pointer g_catch(s7_scheme *sc, s7_pointer args)
    *   the local error handler).
    */
   /* if ((is_let(err)) && (is_openlet(err))) if_let_method_exists_return_value(sc, err, sc->catch_symbol, args); */ /* causes exit from s7! */
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
 
   if (!is_pair(cdr(args))) /* (let ((mlet (openlet (inlet 'abs catch)))) (abs mlet)) -- this is a special case, avoid calling this everywhere */
     error_nr(sc, sc->syntax_error_symbol,
@@ -54549,7 +54549,7 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
   if (sc->stack_end == sc->stack_start) /* no stack! */
     push_stack_direct(sc, OP_EVAL_DONE);
 
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]\n", __func__, __LINE__);
   new_cell(sc, new_catch, T_CATCH);
   catch_tag(new_catch) = tag;
   catch_goto_loc(new_catch) = stack_top(sc);
@@ -54561,20 +54561,20 @@ s7_pointer s7_call_with_catch(s7_scheme *sc, s7_pointer tag, s7_pointer body, s7
     Track(sc);
     store_jump_info(sc);
     set_jump_info(sc, s7_Call_Set_Jump);
-#if Show_Eval_Ops
+#if Eval_Print
     fprintf(stderr, "jump_loc: %s\n", jump_string[(int)jump_loc]);
 #endif
     if (jump_loc == No_Jump)
       {
 	catch_cstack(new_catch) = &new_goto_start;
-	if (Show_Eval_Ops) fprintf(stderr, "  longjmp call %s\n", display_truncated(body));
+	if (Eval_Print) fprintf(stderr, "  longjmp call %s\n", display_truncated(body));
 	push_stack(sc, OP_CATCH, error_handler, new_catch);
 	result = s7_call(sc, body, sc->nil);
 	if (stack_top_op(sc) == OP_CATCH) sc->stack_end -= 4;
       }
     else
       {
-#if Show_Eval_Ops
+#if Eval_Print
 	fprintf(stderr, "  jump back with %s (%d)\n", jump_string[(int)jump_loc], (sc->stack_end == sc->stack_start));
 #endif
 	if (jump_loc != Error_Jump)
@@ -54744,7 +54744,7 @@ static void load_catch_cstack(s7_scheme *sc, s7_pointer catcher)
 static bool catch_all_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer unused_info)
 {
   const s7_pointer catcher = T_Cat(stack_code(sc->stack, catch_loc));
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   sc->value = stack_args(sc->stack, catch_loc);      /* error result, optimize_func_three_args -> op_c_catch_all etc */
   if (sc->value == sc->unused) sc->value = type;
   sc->op_stack_now = (s7_pointer *)(sc->op_stack + catch_op_loc(catcher));
@@ -54760,7 +54760,7 @@ static bool catch_2_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
    *    (let () (define-macro (m . args) (apply (car args) (cadr args))) (catch #t (lambda () (error abs -1)) m))
    */
   const s7_pointer cat = T_Cat(stack_code(sc->stack, catch_loc));
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   if ((catch_tag(cat) == sc->T) || (catch_tag(cat) == type) || (type == sc->T))
     {
       sc->op_stack_now = (s7_pointer *)(sc->op_stack + catch_op_loc(cat));
@@ -54779,7 +54779,7 @@ static bool catch_2_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s7_pointer info)
 {
   const s7_pointer catcher = T_Cat(stack_code(sc->stack, catch_loc));
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   if ((catch_tag(catcher) == sc->T) ||  /* the normal case */
       (catch_tag(catcher) == type) ||
       (type == sc->T))
@@ -54850,7 +54850,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 		    val = type;
 	  if (val)
 	    {
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
 	      if (loc > 4) {fprintf(stderr, "  about to pop_stack: \n"); s7_show_stack(sc);}
 #endif
 	      if (loc > 4)
@@ -54920,7 +54920,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 static bool catch_dynamic_wind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
   const s7_pointer dw = T_Dyn(stack_code(sc->stack, catch_loc));
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   if (dynamic_wind_state(dw) == Dwind_Body)
     {
       dynamic_wind_state(dw) = Dwind_Finish;    /* make sure an uncaught error in the exit thunk doesn't cause us to loop */
@@ -54933,7 +54933,7 @@ static bool catch_dynamic_wind_function(s7_scheme *sc, s7_int catch_loc, s7_poin
 static bool catch_out_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
   s7_pointer port = T_Pro(stack_code(sc->stack, catch_loc));   /* "code" = port that we opened */
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   s7_close_output_port(sc, port);
   port = stack_args(sc->stack, catch_loc);                     /* "args" = port that we shadowed, if not #<unused> */
   if (port != sc->unused)
@@ -54944,7 +54944,7 @@ static bool catch_out_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unuse
 static bool catch_in_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
   s7_pointer port = T_Pri(stack_code(sc->stack, catch_loc));   /* "code" = port that we opened */
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   s7_close_input_port(sc, port);
   port = stack_args(sc->stack, catch_loc);                     /* "args" = port that we shadowed, if not #<unused> */
   if (port != sc->unused)
@@ -54954,14 +54954,14 @@ static bool catch_in_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused
 
 static bool catch_read_function(s7_scheme *sc, s7_int unused_catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   pop_input_port(sc);
   return(false);
 }
 
 static bool catch_eval_function(s7_scheme *sc, s7_int unused_catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   s7_close_input_port(sc, current_input_port(sc));
   pop_input_port(sc);
   return(false);
@@ -54969,7 +54969,7 @@ static bool catch_eval_function(s7_scheme *sc, s7_int unused_catch_loc, s7_point
 
 static bool catch_barrier_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 { /* can this happen? is it doing the right thing? read/eval/call_begin_hook push_stack op_barrier but only s7_read includes a port (this is not hit in s7test.scm) */
-  if (Show_Eval_Ops || s7_Debugging) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print || s7_Debugging) fprintf(stderr, "catcher: %s\n", __func__);
   if (is_input_port(stack_args(sc->stack, catch_loc)))
     {
       if (current_input_port(sc) == stack_args(sc->stack, catch_loc))
@@ -54981,7 +54981,7 @@ static bool catch_barrier_function(s7_scheme *sc, s7_int catch_loc, s7_pointer u
 
 static bool catch_error_hook_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 { /* from op_error_hook_quit */
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   let_set_2(sc, closure_let(sc->error_hook), sc->body_symbol, stack_code(sc->stack, catch_loc));
   /* apparently there was an error during *error-hook* evaluation, but Rick wants the hook re-established anyway */
   sc->reset_error_hook = true;
@@ -54991,14 +54991,14 @@ static bool catch_error_hook_function(s7_scheme *sc, s7_int catch_loc, s7_pointe
 
 static bool catch_goto_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   call_exit_active(stack_args(sc->stack, catch_loc)) = false;
   return(false);
 }
 
 static bool catch_map_unwind_function(s7_scheme *sc, s7_int unused_catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   sc->map_call_ctr--;
   if ((s7_Debugging) && (sc->map_call_ctr < 0)) {fprintf(stderr, "%s[%d]: map ctr: %" ld64 "\n", __func__, __LINE__, sc->map_call_ctr); sc->map_call_ctr = 0;}
   return(false);
@@ -55006,7 +55006,7 @@ static bool catch_map_unwind_function(s7_scheme *sc, s7_int unused_catch_loc, s7
 
 static bool catch_let_temporarily_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   let_temp_done(sc, stack_args(sc->stack, catch_loc), T_Let(stack_let(sc->stack, catch_loc)));
   return(false);
 }
@@ -55015,7 +55015,7 @@ static bool catch_let_temp_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_p
 {
   const s7_pointer slot = stack_code(sc->stack, catch_loc);
   const s7_pointer val = stack_args(sc->stack, catch_loc);
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s, unwind setting %s to %s\n", __func__, display_truncated(slot), display_truncated(val));
+  if (Eval_Print) fprintf(stderr, "catcher: %s, unwind setting %s to %s\n", __func__, display_truncated(slot), display_truncated(val));
   if (is_immutable_slot(slot)) /* we're already in an error/throw situation, so raising an error here leads to an infinite loop */
     s7_warn(sc, 512, "let-temporarily can't reset %s to %s: it is immutable!", symbol_name(slot_symbol(slot)), display(val));
   else slot_set_value(slot, val);
@@ -55025,7 +55025,7 @@ static bool catch_let_temp_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_p
 static bool catch_let_temp_s7_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
   const s7_pointer symbol = stack_code(sc->stack, catch_loc);
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   if (starlet_symbol_id(symbol) != sl_No_Field) /* we could be unwinding from an error that the symbol is not defined in *s7*! */
     starlet_set_1(sc, symbol, stack_args(sc->stack, catch_loc));
   return(false);
@@ -55033,7 +55033,7 @@ static bool catch_let_temp_s7_unwind_function(s7_scheme *sc, s7_int catch_loc, s
 
 static bool catch_let_temp_s7_openlets_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   sc->has_openlets = (stack_args(sc->stack, catch_loc) != sc->F);
   return(false);
 }
@@ -55041,7 +55041,7 @@ static bool catch_let_temp_s7_openlets_unwind_function(s7_scheme *sc, s7_int cat
 static bool catch_dynamic_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
   /* if func has an error, s7_error will call it as it unwinds the stack -- an infinite loop. So, cancel the unwind first */
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   set_stack_op(sc->stack, catch_loc, OP_GC_PROTECT);
 
   /* we're in an error or throw, so there is no return value to report, but we need to decrement *debug-spaces* (if in debug)
@@ -55058,9 +55058,9 @@ static bool catch_dynamic_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_po
 
 static bool catch_load_close_function(s7_scheme *sc, s7_int unused_catch_loc, s7_pointer unused_type, s7_pointer unused_info)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "catcher: %s\n", __func__);
+  if (Eval_Print) fprintf(stderr, "catcher: %s\n", __func__);
   if ((s7_Debugging) && (!is_loader_port(current_input_port(sc)))) fprintf(stderr, "%s[%d]: %s not loading?\n", __func__, __LINE__, display(current_input_port(sc)));
-  if (Show_Eval_Ops) fprintf(stderr, "%s closing %s\n", __func__, display(current_input_port(sc)));
+  if (Eval_Print) fprintf(stderr, "%s closing %s\n", __func__, display(current_input_port(sc)));
 
   /* this looks like catch_eval_function */
   s7_close_input_port(sc, current_input_port(sc));
@@ -55265,13 +55265,13 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
   for (s7_int op_loc = stack_top(sc) - 1; op_loc >= 3; op_loc -= 4)
     {
       catch_function_t catcher = catchers[stack_op(sc->stack, op_loc)];
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
       if (catcher) {fprintf(stderr, "before catch:\n"); s7_show_stack(sc);}
 #endif
       if ((catcher) &&
 	  (catcher(sc, op_loc, type, info)))
 	{
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
 	  fprintf(stderr, "  after catch: \n"); s7_show_stack(sc);
 	  if (!sc->longjmp_ok) fprintf(stderr, "s7_error jump not available?\n");
 #endif
@@ -56366,7 +56366,7 @@ s7_pointer s7_call(s7_scheme *sc, s7_pointer func, s7_pointer args)
     declare_jump_info();
     Track(sc);
     set_current_code(sc, history_cons(sc, func, args));
-    if (Show_Eval_Ops) safe_print(fprintf(stderr, "%s: %s %s\n", __func__, display_truncated(func), display_truncated(args)));
+    if (Eval_Print) safe_print(fprintf(stderr, "%s: %s %s\n", __func__, display_truncated(func), display_truncated(args)));
 
     sc->temp4 = T_App(func);                  /* this is feeble GC protection */
     sc->temp2 = T_Lst(args);                  /* only use of temp2 */
@@ -72946,7 +72946,7 @@ static s7_pointer splice_safe_c_pp_6_mv(s7_scheme *sc, s7_pointer args) /* both 
 static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer arglist;
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
   safe_print(fprintf(stderr, "  %s[%d]: splice %s %s\n", __func__, __LINE__,
 		     (sc->stack_end > sc->stack_start) ? op_names[stack_top_op(sc)] : "no stack!", display_truncated(args)));
 #endif
@@ -73180,7 +73180,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     case OP_EVAL_MACRO_MV: /* perhaps reader-cond expansion at eval-time (not at run-time) via ((let () reader-cond) ...)? */
       {
 	const opcode_t s_op = stack_top4_op(sc);
-#if s7_Debugging && (Show_Eval_Ops == 1) /* the == 1 business is for clang++ */
+#if s7_Debugging && (Eval_Print == 1) /* the == 1 business is for clang++ */
 	fprintf(stderr, "  eval_macro_mv splice %s with %s, code: %s, args: %s, value: %s\n",
 		display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args), display_truncated(sc->value));
 #endif
@@ -73197,7 +73197,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 	    for (arglist = args; is_pair(cdr(arglist)); arglist = cdr(arglist))
 	      stack_top4_args(sc) = cons(sc, car(arglist), stack_top4_args(sc));
 	    end_temp(sc->y);
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
 	    fprintf(stderr, "  eval_macro splice %s with %s, code: %s, args: %s, value: %s -> %s %s\n",
 		    display_truncated(args), op_names[s_op], display_truncated(sc->code), display_truncated(sc->args),
 		    display_truncated(sc->value), display_truncated(stack_top4_args(sc)), display_truncated(car(arglist)));
@@ -73218,7 +73218,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
        *    and that it will be expecting the next arg entry in sc->value; but it could be OP_LOAD_RETURN_IF_EOF if the expansion is at top level).
        * (+ (reader-cond (#t 1 (values 2 3) 4)))
        */
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
 	{
 	  s7_int old_print_length = sc->print_length;
 	  if (old_print_length > 40) sc->print_length = 40;
@@ -73251,7 +73251,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
     default:
       /* (let () (define (f1) (do ((i 0 (+ i 1))) ((= i 1)) (values (append "" (block)) 1))) (f1)) safe_dotimes_step_o */
       /* ((values memq (values #\a '(#\A 97 #\a)))) eval_args */
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
       fprintf(stderr, "  %s[%d]: splice gives up: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)]);
 #endif
       break;
@@ -74359,9 +74359,16 @@ static void fx_annotate_args(s7_scheme *sc, s7_pointer args, s7_pointer let_or_l
 #endif
 }
 
+static bool t_lookup_ok(s7_scheme *sc, s7_pointer code, s7_pointer symbol)
+{
+  return((is_fx_treeable(code)) &&
+	 (curlet_has_slots(sc)) &&
+	 (symbol == slot_symbol(let_slots(sc->curlet))));
+}
+
 static opt_t optimize_thunk(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, s7_pointer let_or_list)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, let_or_list: %s\n",
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, let_or_list: %s\n",
 			     __func__, __LINE__, display_truncated(expr), display(func), hop, display_truncated(let_or_list));
   if ((hop != 1) && (is_constant_symbol(sc, car(expr)))) hop = 1;
   if ((is_closure(func)) || (is_closure_star(func)))
@@ -74725,7 +74732,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
   const s7_pointer arg1 = cadr(expr);
   const bool func_is_safe = is_safe_procedure(func);
   if (hop == 0) hop = hop_if_constant(sc, car(expr));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s, func_is_safe: %d, pairs: %d, hop: %d\n", __func__, __LINE__, display_truncated(expr), func_is_safe, pairs, hop);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s, func_is_safe: %d, pairs: %d, hop: %d\n", __func__, __LINE__, display_truncated(expr), func_is_safe, pairs, hop);
   if (pairs == 0)
     {
       if ((func_is_safe) || (c_function_call(func) == g_values))  /* safe c function */
@@ -75082,7 +75089,7 @@ static opt_t optimize_func_one_arg(s7_scheme *sc, s7_pointer expr, s7_pointer fu
 				   int32_t hop, int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer let_or_list)
 {
   s7_pointer arg1 = cadr(expr);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, let_or_list: %s\n",
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, let_or_list: %s\n",
 			     __func__, __LINE__, display_truncated(expr), display(func), hop, pairs, symbols, quotes, bad_pairs, display_truncated(let_or_list));
   /* very often, expr is already optimized, quoted stuff is counted under "bad_pairs"! as well as quotes */
   if (quotes > 0)
@@ -75287,7 +75294,7 @@ static opt_t optimize_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer f
 				    int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer let_or_list)
 {
   const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr), arg2 = caddr(expr);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, let_or_list: %s\n",
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, let_or_list: %s\n",
 			     __func__, __LINE__, display_truncated(expr), display(func), hop, pairs, symbols, quotes, bad_pairs, display_truncated(let_or_list));
   if (quotes > 0)
     {
@@ -76598,7 +76605,7 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
   s7_pointer body = cdr(expr), vars;
   const s7_pointer init_let_or_list = let_or_list;
   bool body_export_ok = true;
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
   fprintf(stderr, "  %s[%d]: expr: %s, func: %s, let_or_list: %s, op: %s, hop: %d, export_ok: %d\n", __func__, __LINE__,
 	  display_truncated(expr), display(func), display(let_or_list), op_names[op], hop, export_ok);
 #endif
@@ -76774,7 +76781,7 @@ static opt_t optimize_syntax(s7_scheme *sc, s7_pointer expr, s7_pointer func, in
 	   */
 	  if (initial_value_is_defined(sc, vars))
 	    {
-	      if ((Show_Eval_Ops) && (!is_maybe_shadowed(vars))) fprintf(stderr, "  %s set maybe shadowed\n", display(vars));
+	      if ((Eval_Print) && (!is_maybe_shadowed(vars))) fprintf(stderr, "  %s set maybe shadowed\n", display(vars));
 	      set_is_maybe_shadowed(vars);
 	    }
 	  sc->temp7 = let_or_list;
@@ -77122,7 +77129,7 @@ static opt_t optimize_funcs(s7_scheme *sc, s7_pointer expr, s7_pointer func, int
 {
   int32_t pairs = 0, symbols = 0, args = 0, bad_pairs = 0, quotes = 0;
   s7_pointer p;
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s, func: %s, hop: %d\n", __func__, __LINE__, display_truncated(expr), display(func), hop);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s, func: %s, hop: %d\n", __func__, __LINE__, display_truncated(expr), display(func), hop);
   for (p = cdr(expr); is_pair(p); p = cdr(p), args++) /* check the calling expression */
     {
       const s7_pointer arg = car(p);
@@ -77173,7 +77180,7 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 {
   const s7_pointer head = car(expr), args = cdr(expr);
   const int32_t orig_hop = hop;
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s, let_or_list: %s, hop: %d\n", __func__, __LINE__, display_truncated(expr), display(let_or_list), hop);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s, let_or_list: %s, hop: %d\n", __func__, __LINE__, display_truncated(expr), display(let_or_list), hop);
   set_checked(expr);
 
   if (is_symbol(head))
@@ -77377,7 +77384,7 @@ static opt_t optimize_expression(s7_scheme *sc, s7_pointer expr, int32_t hop, s7
 static opt_t optimize(s7_scheme *sc, s7_pointer code, int32_t hop, s7_pointer let_or_list)
 {
   s7_pointer expr;
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s, let_or_list: %s, hop: %d\n", __func__, __LINE__, display_truncated(code), display(let_or_list), hop);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s, let_or_list: %s, hop: %d\n", __func__, __LINE__, display_truncated(code), display(let_or_list), hop);
   for (expr = code; (is_pair(expr)) && (!is_checked(expr)); expr = cdr(expr))
     {
       const s7_pointer obj = car(expr);
@@ -79291,7 +79298,7 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
 static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer func, s7_pointer pars, s7_pointer body)
 {                                                                 /* func is either sc->unused or a symbol */
   const s7_int len = s7_list_length(sc, body);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s %s %s\n", __func__, __LINE__, display(func), display(pars), display_truncated(body));
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %s %s\n", __func__, __LINE__, display(func), display(pars), display_truncated(body));
   if (len < 0)                /* (define (hi) 1 . 2) */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_3(sc, wrap_string(sc, "~A: function body messed up, ~A", 31),
@@ -79350,7 +79357,7 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 	}
       else lst = sc->nil;
 
-      if (result >= Recur_Body) mark_fx_treeable(sc, body); /* was after optimize below, 18-Feb-26 */
+      /* if (result >= Recur_Body) mark_fx_treeable(sc, body); */ /* no good because curlet is not correct yet */
 
       if (optimize(sc, body, 1, cleared_pars = collect_parameters(sc, pars, lst)) == Opt_Oops)
 	clear_all_optimizations(sc, body);
@@ -79358,7 +79365,7 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 	if (result >= Recur_Body)
 	  {
 	    int32_t npars;
-	    /* mark_fx_treeable(sc, body); */
+	    mark_fx_treeable(sc, body); /* not sure about this or fx_tree below -- curlet seems premature t903.scm or s7test.scm 27202 */
 	    if ((!unstarred_lambda) && (is_pair(cleared_pars)))
 	      {
 		cleared_pars = proper_list_reverse_in_place(sc, cleared_pars);
@@ -81883,10 +81890,8 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 		  pair_set_syntax_op(form, choose_if_optc(IF_IS_TYPE_S, one_branch, reversed, not_case));
 		  set_opt3_byte(code, typ);
 
-		  if ((is_fx_treeable(code)) &&
-		      ((optimize_op(form) == OP_IF_IS_TYPE_S_P) || (optimize_op(form) == OP_IF_IS_TYPE_S_R)) &&
-		      (curlet_has_slots(sc)) &&
-		      (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+		  if (((optimize_op(form) == OP_IF_IS_TYPE_S_P) || (optimize_op(form) == OP_IF_IS_TYPE_S_R)) &&
+		      (t_lookup_ok(sc, code, cadar(code))))
 		    {
 		      /* if (s7_Debugging) fprintf(stderr, "use if_t_p: %s\n", display(code)); */
 		      pair_set_syntax_op(form, (optimize_op(form) == OP_IF_IS_TYPE_S_P) ? OP_IF_IS_TYPE_T_P : OP_IF_IS_TYPE_T_R);
@@ -81909,9 +81914,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 				set_opt1_any(form, cadr(code));
 				pair_set_syntax_op(form, OP_IF_IS_TYPE_S_P_A);
 				fx_annotate_arg(sc, cddr(code), sc->curlet);
-				if ((is_fx_treeable(code)) &&
-				    (curlet_has_slots(sc)) &&
-				    (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+				if (t_lookup_ok(sc, code, cadar(code)))
 				  pair_set_syntax_op(form, OP_IF_IS_TYPE_T_P_A);
 			      }
 			    if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
@@ -81923,9 +81926,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 			      set_opt1_pair(form, cdr(code));
 			      fx_annotate_arg(sc, cdr(code), sc->curlet);
 			      pair_set_syntax_op(form, OP_IF_IS_TYPE_S_A_P);
-			      if ((is_fx_treeable(code)) &&
-				  (curlet_has_slots(sc)) &&
-				  (cadar(code) == slot_symbol(let_slots(sc->curlet))))
+			      if (t_lookup_ok(sc, code, cadar(code)))
 				pair_set_syntax_op(form, OP_IF_IS_TYPE_T_A_P);
 			      if ((is_fx_treeable(code)) && (curlet_has_slots(sc))) fx_curlet_tree(sc, code);
 			    }}}
@@ -82985,7 +82986,7 @@ static void op_finish_expansion(s7_scheme *sc)
   /* after the expander has finished, if a list was returned, we need to add some annotations.
    *   if the expander returned (values), the list-in-progress vanishes! (This mimics map and *#readers*).
    */
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
   fprintf(stderr, "  %s[%d]: op: %s, value: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(sc->value));
 #endif
   if (sc->value == sc->no_value)
@@ -83039,7 +83040,7 @@ static s7_pointer fx_with_let_s(s7_scheme *sc, s7_pointer arg)
 static bool check_with_let(s7_scheme *sc)
 {
   const s7_pointer form = cdr(sc->code);
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
   fprintf(stderr, "  %s[%d]: op: %s, form: %s\n", __func__, __LINE__, op_names[stack_top_op(sc)], display_truncated(form));
 #endif
   if (!is_pair(form))                            /* (with-let . "hi") */
@@ -86344,7 +86345,7 @@ static goto_t op_dox(s7_scheme *sc)
   bool got_bignum = false;
 #endif
   const s7_pointer let = inline_make_let(sc, sc->curlet);   /* new let is not tied into the symbol lookup process yet */
-  if (Show_Eval_Ops) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(form));
+  if (Eval_Print) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(form));
   sc->temp1 = let;
   sc->code = cdr(sc->code);
   for (s7_pointer vars = car(sc->code); is_pair(vars); vars = cdr(vars))
@@ -94830,7 +94831,7 @@ static bool pop_read_list(s7_scheme *sc)
 
 static bool op_load_return_if_eof(s7_scheme *sc)
 {
-  if (Show_Eval_Ops) fprintf(stderr, "  op_load_return_if_eof: value: %s\n", display_truncated(sc->value));
+  if (Eval_Print) fprintf(stderr, "  op_load_return_if_eof: value: %s\n", display_truncated(sc->value));
   if (sc->tok != Token_Eof)
     {
       push_stack_op_let(sc, OP_LOAD_RETURN_IF_EOF);
@@ -94857,7 +94858,7 @@ static bool op_load_close_and_pop_if_eof(s7_scheme *sc)
     }
   if ((s7_Debugging) && (!is_loader_port(current_input_port(sc)))) fprintf(stderr, "%s[%d]: %s not loading?\n", __func__, __LINE__, display(current_input_port(sc)));
   /* if *#readers* func hits error, clear_loader_port might not be undone? */
-  if (Show_Eval_Ops) fprintf(stderr, "%s closing %s\n", __func__, display(current_input_port(sc)));
+  if (Eval_Print) fprintf(stderr, "%s closing %s\n", __func__, display(current_input_port(sc)));
 
   s7_close_input_port(sc, current_input_port(sc));
   pop_input_port(sc);
@@ -95016,7 +95017,7 @@ static bool op_unknown(s7_scheme *sc)
   const s7_pointer code = sc->code, func = sc->last_function;
   if (!func) /* can be NULL if unbound variable */
     unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s %s\n", __func__, display_truncated(func), s7_type_names[type(func)]);
+  if (Eval_Print) fprintf(stderr, "  %s %s %s\n", __func__, display_truncated(func), s7_type_names[type(func)]);
 
   switch (type(func))
     {
@@ -95157,7 +95158,7 @@ static bool op_unknown_s(s7_scheme *sc)
   const s7_pointer code = sc->code, func = sc->last_function;
 
   if (!func) unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
+  if (Eval_Print) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
   if ((s7_Debugging) && (!is_normal_symbol(cadr(code)))) fprintf(stderr, "%s[%d]: not a symbol: %s\n", __func__, __LINE__, display(code));
   if ((!is_any_macro(func)) &&   /* if func is a macro, its argument can be unbound legitimately */
       (!is_bound_symbol(sc, cadr(code))))
@@ -95246,7 +95247,7 @@ static bool op_unknown_a(s7_scheme *sc)
 {
   const s7_pointer code = sc->code, func = sc->last_function;
   if (!func) unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
+  if (Eval_Print) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   switch (type(func))
     {
@@ -95326,7 +95327,7 @@ static bool op_unknown_gg(s7_scheme *sc) /* we assume in eval that this always r
   bool s1, s2;
   const s7_pointer code = sc->code, func = sc->last_function;
   if (!func) unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
+  if (Eval_Print) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   s1 = is_normal_symbol(cadr(code));
   if ((s1) &&
@@ -95460,7 +95461,7 @@ static bool op_unknown_ns(s7_scheme *sc) /* we assume in eval that this always r
   const int32_t num_args = opt3_arglen(cdr(code));
 
   if (!func) unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
+  if (Eval_Print) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   for (s7_pointer arg = cdr(code); is_pair(arg); arg = cdr(arg))
     if (!is_bound_symbol(sc, car(arg)))
@@ -95533,7 +95534,7 @@ static bool op_unknown_aa(s7_scheme *sc) /* we assume in eval that this always r
   const s7_pointer code = sc->code, func = sc->last_function, head = car(sc->code);
 
   if (!func) unbound_variable_error_nr(sc, head);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
+  if (Eval_Print) fprintf(stderr, "  %s %s\n", __func__, display_truncated(func));
 
   switch (type(func))
     {
@@ -95620,7 +95621,7 @@ static bool op_unknown_na(s7_scheme *sc) /* we assume in eval that this always r
   const int32_t num_args = (is_pair(cdr(code))) ? opt3_arglen(cdr(code)) : 0;
 
   if (!func) unbound_variable_error_nr(sc, car(sc->code));
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s %s\n", __func__, __LINE__, display_truncated(func), display_truncated(sc->code));
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %s\n", __func__, __LINE__, display_truncated(func), display_truncated(sc->code));
   if (num_args == 0) return(fixup_unknown_op(sc, code, func, OP_S));  /* via op_closure*-fx where original had 0 args, safe case -> op_safe_closure*_0 */
 
   switch (type(func))
@@ -95737,7 +95738,7 @@ static bool op_unknown_np(s7_scheme *sc) /* we assume in eval that this always r
   const int32_t num_args = (is_pair(cdr(code))) ? opt3_arglen(cdr(code)) : 0;
 
   if (!func) unbound_variable_error_nr(sc, head);
-  if (Show_Eval_Ops) fprintf(stderr, "  %s[%d]: %s %s %s\n",
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %s %s\n",
 			     __func__, __LINE__, display_truncated(func), type_name(sc, func, No_Article), display_truncated(sc->code));
   switch (type(func))
     {
@@ -95970,7 +95971,7 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 /* ---------------- eval ---------------- */
 static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 {
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
     safe_print(fprintf(stderr, "  eval[%d]: %s%s%s %s %s\n",
 		       __LINE__, Bold_Text, op_names[first_op], Unbold_Text, display_truncated(sc->code), display_truncated(sc->args)));
 #endif
@@ -95994,7 +95995,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       sc->cur_op = optimize_op(sc->code); /* sc->code can be anything, optimize_op examines a type field (opt_bits) */
 
     Top_No_Pop:
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
       safe_print(fprintf(stderr, "  %s%s%s (%d), code: %s\n",
 			 Bold_Text, op_names[sc->cur_op], Unbold_Text, (int)(sc->cur_op), display_truncated(sc->code)));
 #endif
@@ -96872,7 +96873,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	   */
 	Apply:
 	case OP_APPLY:
-	  if (Show_Eval_Ops) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__, Bold_Text, Unbold_Text,
+	  if (Eval_Print) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__, Bold_Text, Unbold_Text,
 						display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
 	  /* pulling out T_C_FUNCTION (to avoid the switch) does not gain anything in the timing tests */
 	  switch (type(sc->code))
@@ -97592,7 +97593,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_GC_PROTECT: case OP_BARRIER: case OP_NO_VALUES:
 	case OP_CATCH_ALL: case OP_CATCH: case OP_CATCH_1: case OP_CATCH_2:
-#if Show_Eval_Ops && s7_Debugging
+#if Eval_Print && s7_Debugging
 	  fprintf(stderr, "  flush %s\n", op_names[sc->cur_op]);
 #endif
 	  continue;
@@ -97792,7 +97793,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
       clear_all_optimizations(sc, sc->code);
 
     Unopt:
-      if (Show_Eval_Ops) fprintf(stderr, "    %d: unopt trailers %s\n", __LINE__, display_truncated(sc->code));
+      if (Eval_Print) fprintf(stderr, "    %d: unopt trailers %s\n", __LINE__, display_truncated(sc->code));
       set_current_code(sc, sc->code);
       if (is_pair(sc->code))
 	{
@@ -102313,7 +102314,7 @@ s7_scheme *s7_init(void)
   sc->F =           make_unique(sc, "#f",             T_BOOLEAN);
   sc->undefined =   make_unique(sc, "#<undefined>",   T_UNDEFINED);
   sc->unspecified = make_unique(sc, "#<unspecified>", T_UNSPECIFIED);
-  sc->no_value =    make_unique(sc, (Show_Eval_Ops || s7_Debugging) ? "#<no-value>" : "#<unspecified>", T_UNSPECIFIED);
+  sc->no_value =    make_unique(sc, (Eval_Print || s7_Debugging) ? "#<no-value>" : "#<unspecified>", T_UNSPECIFIED);
 
   unique_car(sc->nil) = sc->unspecified; /* see op_if1 */
   unique_cdr(sc->nil) = sc->unspecified;
