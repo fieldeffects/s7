@@ -12561,6 +12561,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (append #c(1+i 2+2i) #i(1 2)) #c(1+i 2+2i 1 2))
 (test (let ((cv (make-complex-vector 8 1-i)) (v (make-vector 8 #f))) (copy cv v)) (make-vector 8 1-i))
 (test (let ((cv (make-complex-vector 8 1+i)) (v (make-vector 8 1-i))) (copy v cv)) (make-complex-vector 8 1-i))
+(test (catch #t (lambda () (make-complex-vector (+ (*s7* 'max-vector-length) 1))) (lambda (type info) (apply format #f info)))
+      "make-complex-vector first argument 4294967297 is greater than (*s7* 'max-vector-length), 4294967296")
 
 (when with-block
   (test (let () (define (func) (complex-vector-ref (block 1.0 2.0 3.0) 0)) (func)) 'error)
@@ -20023,6 +20025,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let ((this-file (open-input-file "s7test.scm"))) (let ((res (input-port? this-file))) (close-input-port this-file) res)) #t)
 (if (not (eq? start-input-port (current-input-port)))
     (format #t "open-input-file clobbered current-input-port? ~A from ~A~%" start-input-port (current-input-port)))
+(test (catch #t (lambda () (open-input-file "s7test.scm" 123)) (lambda (typ info) (apply format #f info)))
+      "open-input-file second argument, 123, is an integer but should be a string (a mode such as \"r\")")
 
 (test (call-with-input-string "(+ 1 2)" input-port?) #t)
 (test (let ((this-file (open-input-string "(+ 1 2)"))) (let ((res (input-port? this-file))) (close-input-port this-file) res)) #t)
@@ -29242,6 +29246,9 @@ in s7:
    (test (iterator-at-end? arg) 'error))
  (list "hi" '(1 2) (integer->char 65) 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
        3.14 3/4 1.0+1.0i #\f (lambda (a) (+ a 1)) :hi #<unspecified> #<eof> #<undefined>))
+
+(test (catch #t (lambda () (make-iterator "asdf" (cons 1 2))) (lambda (type info) (apply format #f info)))
+      "make-iterator carrier argument (1 . 2) is a pair, but \"asdf\" is a string, not a hash-table or a let")
 
 (for-each
  (lambda (arg)

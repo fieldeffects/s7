@@ -4058,8 +4058,7 @@ static void init_small_ints(void)
    */
   for (int32_t i = 0; i < Num_Small_Ints; i++)
     {
-      s7_pointer p;
-      p = &small_ints[i];
+      s7_pointer p = &small_ints[i];
       full_type(p) = T_Immutable | T_INTEGER | T_Unheap;
       set_integer(p, i);
       set_alloc_info(p, __func__, __LINE__);
@@ -9483,7 +9482,7 @@ static s7_pointer g_symbol_set_initial_value(s7_scheme *sc, s7_pointer args)
   if (!is_symbol(symbol))
     wrong_type_error_nr(sc, wrap_string(sc, "set! symbol-initial-value", 25), 1, symbol, sc->type_names[T_SYMBOL]);
   if (initial_value_is_defined(sc, symbol))
-    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value ~$); it is immutable", 54), symbol));
+    immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "can't set! (symbol-initial-value ~$); it is immutable", 53), symbol));
   set_initial_value(symbol, value);
   if (in_heap(value)) add_semipermanent_object(sc, value);
   /* should this tie into unlet? */
@@ -10202,7 +10201,7 @@ static s7_pointer g_openlet(s7_scheme *sc, s7_pointer args)
     }
   else new_let = let;
   if ((new_let == sc->rootlet) || (new_let == sc->starlet))
-    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't openlet ~S", 17), let));
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "can't openlet ~S", 16), let));
   if (is_unlet(new_let)) /* protect against infinite loop: (let () (define + -) (with-let (unlet) (+ (openlet (unlet)) 2))) */
     error_nr(sc, sc->out_of_range_symbol, set_elist_1(sc, wrap_string(sc, "can't openlet unlet", 19)));
   if ((has_active_methods(sc, let)) &&
@@ -15063,8 +15062,7 @@ static int32_t dtoa_filter_special(double fp, char *dest, bool neg)
   if (bits & dtoa_fracmask)
     {
       s7_int payload = nan_payload(fp);
-      int32_t len;
-      len = (int32_t)snprintf(dest, 22, "nan.%" ld64, payload); /* dest size = 23, below */
+      int32_t len = (int32_t)snprintf(dest, 22, "nan.%" ld64, payload); /* dest size = 23, below */
       return((neg) ? len : len + 1);
     }
   dest[0] = 'i'; dest[1] = 'n'; dest[2] = 'f'; dest[3] = '.'; dest[4] = '0';
@@ -30837,7 +30835,7 @@ static s7_pointer g_open_input_file(s7_scheme *sc, s7_pointer args)
   {
     s7_pointer mode = cadr(args);
     if (!is_string(mode))
-      return(method_or_bust(sc, mode, sc->open_input_file_symbol, args, wrap_string(sc, "a string (a mode such as \"r\")", 29), 2));
+      return(method_or_bust(sc, mode, sc->open_input_file_symbol, args, wrap_string(sc, "a string (a mode such as \"r\")", 29), 2)); /* 29 checked in s7test.scm */
     /* since scheme allows embedded nulls, dumb stuff is accepted here: (open-input-file file "a\x00b") -- should this be an error? */
     return(open_input_file_1(sc, string_value(name), string_value(mode), "open-input-file"));
   }
@@ -33431,7 +33429,7 @@ or #t; in the latter case s7 chooses an appropriate value."
 	    immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->make_iterator_symbol, carrier));
 	  if ((!is_hash_table(seq)) && (!is_let(seq)))
 	    error_nr(sc, sc->wrong_type_arg_symbol,
-		     set_elist_4(sc, wrap_string(sc, "make-iterator carrier argument ~S is a pair, but ~S is ~S, not a hash-table or let", 79),
+		     set_elist_4(sc, wrap_string(sc, "make-iterator carrier argument ~S is a pair, but ~S is ~A, not a hash-table or a let", 84),
 				 carrier, seq, object_type_name(sc, seq)));
 	  if (seq != sc->rootlet)
 	    {
@@ -43549,7 +43547,7 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
     out_of_range_error_nr(sc, sc->make_complex_vector_symbol, Int_One, size, It_Is_Negative_String);
   if (len > sc->max_vector_length)
     error_nr(sc, sc->out_of_range_symbol,
-	     set_elist_3(sc, wrap_string(sc, "make-complex-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 81),
+	     set_elist_3(sc, wrap_string(sc, "make-complex-vector first argument ~D is greater than (*s7* 'max-vector-length), ~D", 83),
 			 wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
   {
     block_t *arr = mallocate_vector(sc, len * sizeof(s7_complex));
@@ -60546,9 +60544,8 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		    {
 		      if (opt3_direct(arg1p) == (s7_pointer)g_sub_xi)
 			return(fx_sub_a1);
-		      else
-			if (opt3_direct(arg1p) == (s7_pointer)add_p_pi)
-			  return(fx_add_a1);
+		      if (opt3_direct(arg1p) == (s7_pointer)add_p_pi)
+			return(fx_add_a1);
 		    }
 		  return(fx_c_ai_direct);
 		}
@@ -64882,8 +64879,7 @@ static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_
       if ((indexp3) &&
 	  (vector_rank(vect) == 3))
 	{
-	  s7_pointer ind3_slot;
-	  ind3_slot = opt_integer_symbol(sc, car(indexp3));
+	  s7_pointer ind3_slot = opt_integer_symbol(sc, car(indexp3));
 	  if (ind3_slot)
 	    {
 	      s7_pointer ind2_slot;
@@ -66493,8 +66489,7 @@ static bool p_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	}}
   if (is_t_real(arg1))
     {
-      s7_pointer arg2_slot;
-      arg2_slot = opt_real_symbol(sc, arg2);
+      s7_pointer arg2_slot = opt_real_symbol(sc, arg2);
       if (arg2_slot)
 	{
 	  q_arg1(opc).x = real(arg1);
@@ -67607,8 +67602,7 @@ static bool p_ppp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 	      q_arg2(opc).p = arg2_slot;
 	      if (is_symbol(arg3))
 		{
-		  s7_pointer arg3_slot;
-		  arg3_slot = opt_simple_symbol(sc, arg3);
+		  s7_pointer arg3_slot = opt_simple_symbol(sc, arg3);
 		  if (arg3_slot)
 		    {
 		      s7_p_ppp_t func1 = q_func(opc).p_ppp_f;
@@ -74357,13 +74351,6 @@ static void fx_annotate_args(s7_scheme *sc, s7_pointer args, s7_pointer let_or_l
     if (!has_fx(p))
       set_fx(p, fx_choose(sc, p, let_or_list, (is_list(let_or_list)) ? pair_symbol_is_safe : let_symbol_is_safe));
 #endif
-}
-
-static bool t_lookup_ok(s7_scheme *sc, s7_pointer code, s7_pointer symbol)
-{
-  return((is_fx_treeable(code)) &&
-	 (curlet_has_slots(sc)) &&
-	 (symbol == slot_symbol(let_slots(sc->curlet))));
 }
 
 static opt_t optimize_thunk(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, s7_pointer let_or_list)
@@ -81839,6 +81826,13 @@ static void fb_if_annotate(s7_scheme *sc, s7_pointer code, s7_pointer form)
 	  }
 	else fb_annotate(sc, form, code, OP_IF_B_P_P);
     }
+}
+
+static bool t_lookup_ok(s7_scheme *sc, s7_pointer code, s7_pointer symbol)
+{
+  return((is_fx_treeable(code)) &&
+	 (curlet_has_slots(sc)) &&
+	 (symbol == slot_symbol(let_slots(sc->curlet))));
 }
 
 #define choose_if_optc(Opc, One, Reversed, Not) \
@@ -102051,8 +102045,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->_function__symbol =            defun("*function*",        function,	        0, 2, false);
   sc->dilambda_symbol =              defun("dilambda",          dilambda,               2, 0, false);
   {
-    s7_pointer get_func;
-    get_func = s7_typed_dilambda(sc, "setter", g_setter, 1, 1, g_set_setter, 2, 1, H_setter, Q_setter, NULL);
+    s7_pointer get_func = s7_typed_dilambda(sc, "setter", g_setter, 1, 1, g_set_setter, 2, 1, H_setter, Q_setter, NULL);
     set_immutable(c_function_setter(get_func));
   }
   sc->arity_symbol =                 defun("arity",		arity,			1, 0, false);
@@ -103216,7 +103209,7 @@ int main(int argc, char **argv)
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * 70167: possibly Oft_d_7pid_do
- * is_treeable checks, how is the var value posted? show-variables in t725
+ * how is the var value posted? show-variables in t725
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
