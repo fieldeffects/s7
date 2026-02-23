@@ -20132,6 +20132,16 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (call-with-input-string "(let ((x 21)) (+ x 1))" (lambda (p) (eval (read p)))) 22)
 (test (call-with-input-string "(1 2 3) (4 5 6)" (lambda (p) (list (read p) (read p)))) '((1 2 3) (4 5 6)))
 
+;; In:
+;;  (let ((x #f) (i 0))
+;;    (let* ((s1 (begin (floor (read (call-with-input-string (symbol->string 'x)
+;;                                                           (dilambda (lambda* (a b) a) (lambda* (a b c) c)))))))
+;; 	     (s2 (copy s1)))
+;;      (member s1 (list s2))))
+;; raises a read-error "read input port is closed" because (call-with-input-string "x" (lambda* (a b) a)) returns the port
+;;   closed by call-with-input-string when it returns (via op_unwind_input) -- the proc arg is applied to the newly opened
+;;   port, and here simply returns it.
+
 (test (let ()
 	(call-with-output-file "empty-file" (lambda (p) (write '(lambda (a) (+ a 1)) p)))
 	(call-with-input-file "empty-file" (lambda (p) (let ((f (eval (read p)))) (f 123)))))

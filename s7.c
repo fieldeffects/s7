@@ -10865,7 +10865,7 @@ static /* inline */ s7_pointer let_ref(s7_scheme *sc, s7_pointer let, s7_pointer
       if (has_let_ref_fallback(let))
 	return(call_let_ref_fallback(sc, let, symbol));
     }
-  return((is_slot(global_slot(symbol))) ? global_value(symbol) : sc->undefined); /* (let () ((curlet) 'pi)) */
+  return((is_slot(global_slot(symbol))) ? global_value(symbol) : sc->undefined); /* (let () ((curlet) 'pi)), but also confusingly: ((inlet 'a 1) :if) -> if */
 }
 
 s7_pointer s7_let_ref(s7_scheme *sc, s7_pointer let, s7_pointer symbol) {return(let_ref(sc, let, symbol));}
@@ -56364,7 +56364,7 @@ s7_pointer s7_call(s7_scheme *sc, s7_pointer func, s7_pointer args)
     declare_jump_info();
     Track(sc);
     set_current_code(sc, history_cons(sc, func, args));
-    if (Eval_Print) safe_print(fprintf(stderr, "%s: %s %s\n", __func__, display_truncated(func), display_truncated(args)));
+    if (Eval_Print) safe_print(fprintf(stderr, "  %s: %s %s\n", __func__, display_truncated(func), display_truncated(args)));
 
     sc->temp4 = T_App(func);                  /* this is feeble GC protection */
     sc->temp2 = T_Lst(args);                  /* only use of temp2 */
