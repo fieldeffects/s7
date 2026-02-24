@@ -39774,6 +39774,10 @@ static s7_pointer cons_p_pp(s7_scheme *sc, s7_pointer p1, s7_pointer p2)
   return(p);
 }
 
+/* PERHAPS: g_cons_checked and cons_p_pp_checked -- if "cons" seen as let var name, global_slot_value(g_cons) = g_cons_checked etc --
+ *   would this handle the method cons without slowing down the normal cons?  What about g_vector, g_list?
+ */
+
 
 /* -------- car -------- */
 
@@ -50176,6 +50180,16 @@ static bool c_objects_are_equal(s7_scheme *sc, s7_pointer a, s7_pointer b, share
   }
 }
 
+#define check_equal_method(Sc, X, Y) \
+  do {						 \
+    if (has_active_methods(sc, X))					\
+      {									\
+	s7_pointer _Equal_Func_ = find_method_with_let(Sc, X, Sc->is_equal_symbol); \
+	if (_Equal_Func_ != Sc->undefined)				\
+	  return(s7_boolean(Sc, s7_apply_function(Sc, _Equal_Func_, set_plist_2(Sc, X, Y)))); \
+      }}								\
+    while (0)
+
 #define check_equivalent_method(Sc, X, Y) \
   do {						 \
     if (has_active_methods(sc, X))					\
@@ -50208,6 +50222,7 @@ static bool hash_table_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
     {
       if (equivalent)
 	check_equivalent_method(sc, y, x);
+      else check_equal_method(sc, y, x);
       return(false);
     }
   if ((ci) && (equal_ref(sc, x, y, ci))) return(true);
@@ -50342,7 +50357,13 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_info_t *ci)
 {
   /* x_let == y_let if all unshadowed vars match, leaving aside the rootlet, so that for any local variable, we get the same value in either x_let or y_let */
-  return((x_let == y_let) || (let_equal_1(sc, x_let, y_let, ci, false)));
+  if (x_let == y_let) return(true);
+  if (!is_global(sc->is_equal_symbol))
+    {
+      check_equal_method(sc, x_let, y_let);
+      check_equal_method(sc, y_let, x_let);
+    }
+  return(let_equal_1(sc, x_let, y_let, ci, false));
 }
 
 /* what should these do if there are setters? */
@@ -50363,7 +50384,8 @@ static bool closure_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info
     return(true);
   if (type(x) != type(y))
     return(false);
-  if ((has_active_methods(sc, x)) &&
+  if ((!is_global(sc->is_equal_symbol)) &&
+      (has_active_methods(sc, x)) &&
       (has_active_methods(sc, y)))
     {
       s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equal_symbol);
@@ -50379,8 +50401,14 @@ static bool closure_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
     return(true);
   if (type(x) != type(y))
     return(false);
-  if (has_active_methods(sc, y))
-    check_equivalent_method(sc, x, y);
+  if ((!is_global(sc->is_equivalent_symbol)) &&
+      (has_active_methods(sc, x)) &&
+      (has_active_methods(sc, y)))
+    {
+      s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equivalent_symbol);
+      if (equal_func != sc->undefined)
+	return(s7_boolean(sc, s7_apply_function(sc, equal_func, set_plist_2(sc, x, y))));
+    }
   /* not sure about this -- we can't simply check let_equal(closure_let(x), closure_let(y))
    *   because locally defined constant functions on the second pass find the outer let.
    */
