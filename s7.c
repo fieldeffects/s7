@@ -103238,6 +103238,7 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * 70167: possibly Oft_d_7pid_do
  * how is the var value posted? show-variables in t725
+ * no method: cons vector list inlet/sublet/varlet [but cutlet has them?]
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

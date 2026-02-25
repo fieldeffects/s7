@@ -104962,6 +104962,46 @@ etc
 
 (test (*s7* 'symbol-quote?) #f)
 
+(let ((a (openlet (inlet 'value 3 '* (lambda (a . b)
+				       (#_* (if (let? a) (a 'value) a) (apply #_* b)))))))
+  (let ((b (openlet (inlet 'value 2 '* (lambda (a . b)
+					 (#_* (if (let? a) (a 'value) a) (apply #_* b)))))))
+    (test (* a 7) 21)
+    (test (* 7 a) 21)
+    (test (* b 7) 14)
+    (test (* 7 b) 14)
+    (test (* a b) 6)
+    (test (* b a) 6)
+    (test (* 5 a b) 30)
+    (test (* 5 b a) 30)
+    (test (* 5 a) 15)
+    (test (* a 5) 15)
+    (test (* a 5 b) 30)
+    (test (* a b 5) 30)
+    (test (* 7 a 5) 105)
+    (test (* 5 a a b 7) 630)))
+
+(let () ; from Norman Gray
+  (define (make-tstring s)
+    (openlet
+     (inlet 'content s
+            'object->string (lambda* (ts1 (write #t) (max-len 'ignored))
+                              (format #f "[[~a]]" s))
+            'equal? (lambda (a b)
+                      (string=? (a 'content) (b 'content)))
+            'equivalent? (lambda (a b)
+                           (string=? (a 'content) (b 'content))))))
+  (define a (make-tstring "alpha"))
+  (define a2 (make-tstring "alpha"))
+  (define b (make-tstring "beta"))
+  (test (format #f "a -> ~a" a) "a -> [[alpha]]")
+  (test (format #f "b -> ~a" b) "b -> [[beta]]")
+  (test (equal? a b) #f)
+  (test (equal? b a) #f)
+  (test (equal? a a2) #t)
+  (test (equivalent? a b) #f)
+  (test (equivalent? a a2) #t))
+  
 
 ;;; --------------------------------------------------------------------------------
 
