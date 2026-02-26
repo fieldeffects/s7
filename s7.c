@@ -10119,7 +10119,13 @@ static s7_pointer g_is_let(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_let "(let? obj) returns #t if obj is a let."
   #define Q_is_let sc->pl_bt
-  check_boolean_method(sc, is_let, sc->is_let_symbol, args);
+  s7_pointer let = car(args), func;
+  if (!has_active_methods(sc, let))
+    return(make_boolean(sc, is_let(let)));
+  func = find_method_with_let(sc, let, sc->is_let_symbol);
+  if (func == sc->undefined)
+    return(make_boolean(sc, is_let(let)));
+  return(s7_apply_function(sc, func, set_mlist_1(sc, let)));
 }
 
 
@@ -25772,8 +25778,8 @@ static bool is_nan_b_7p(s7_scheme *sc, s7_pointer x)
     case T_BIG_COMPLEX: return((mpfr_nan_p(mpc_realref(big_complex(x))) != 0) || (mpfr_nan_p(mpc_imagref(big_complex(x))) != 0));
 #endif
     default:
-      if (is_number(x))
-	return(method_or_bust_p(sc, x, sc->is_nan_symbol, A_Number_String) != sc->F);
+      if (!has_active_methods(sc, x)) return(false);
+      return(apply_boolean_method(sc, x, sc->is_nan_symbol) != sc->F);
     }
   return(false);
 }
@@ -25804,8 +25810,8 @@ static bool is_infinite_b_7p(s7_scheme *sc, s7_pointer x)
 	     (mpfr_inf_p(mpc_imagref(big_complex(x))) != 0));
 #endif
     default:
-      if (is_number(x))
-	return(method_or_bust_p(sc, x, sc->is_infinite_symbol, A_Number_String) != sc->F);
+      if (!has_active_methods(sc, x)) return(false);
+      return(apply_boolean_method(sc, x, sc->is_infinite_symbol) != sc->F);
     }
   return(false);
 }
@@ -47963,7 +47969,7 @@ static s7_pointer g_is_procedure(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_procedure "(procedure? obj) returns #t if obj is a procedure"
   #define Q_is_procedure sc->pl_bt
-  return(make_boolean(sc, is_procedure(car(args))));
+  check_boolean_method(sc, is_procedure, sc->is_procedure_symbol, args);
 }
 
 
@@ -49505,7 +49511,14 @@ static s7_pointer g_is_sequence(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_sequence "(sequence? obj) returns #t if obj is a sequence (vector, string, pair, etc)"
   #define Q_is_sequence sc->pl_bt
-  check_boolean_method(sc, is_simple_sequence, sc->is_sequence_symbol, args);
+  /* is_simple_sequence includes T_LET, so check_boolean_method will never call a method */
+  s7_pointer seq = car(args), func;
+  if (!has_active_methods(sc, seq))
+    return(make_boolean(sc, is_simple_sequence(seq)));
+  func = find_method_with_let(sc, seq, sc->is_sequence_symbol);
+  if (func == sc->undefined)
+    return(make_boolean(sc, is_simple_sequence(seq)));
+  return(s7_apply_function(sc, func, set_mlist_1(sc, seq)));
 }
 
 static bool is_sequence_b(s7_pointer seq) {return(is_simple_sequence(seq));}
@@ -103238,8 +103251,13 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * 70167: possibly Oft_d_7pid_do
  * how is the var value posted? show-variables in t725
- * no method: cons vector list inlet/sublet/varlet [but cutlet has them?]
- *
+ * no method: apply apply-values arity catch cons constant? current-error-port current-input-port current-output-port cyclic-sequences dilambda 
+ *            directory? eq? eqv? error eval file-exists? for-each hash-table hook-functions immutable! immutable? inlet list list-values 
+ *            make-hook make-rectangular map open-output-string outlet proper-list? sublet throw tree-cyclic? type-of values varlet vector 
+ *   add methods: vector/list/list-values/cons/hash-table/inlet/io stuff/cyclic-sequences
+ *   use check_boolean_method: constant?/directory?/file-exists?/immutable?/proper-list?/tree-cyclic?
+ *   method: make-rectangular via complex, but it currently looks for sc->complex_symbol
+ * 
  * old, maybe someday:
  *   pcg random algorithm [64]
  *   gettext for errors?
