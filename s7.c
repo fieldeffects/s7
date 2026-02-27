@@ -6809,7 +6809,13 @@ static s7_pointer g_is_constant(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_constant "(constant? obj) returns #t if obj either evaluates to itself, or is a symbol whose binding is constant"
   #define Q_is_constant sc->pl_bt
-  return(make_boolean(sc, is_constant(sc, car(args))));
+  s7_pointer obj = car(args), func;
+  if (!has_active_methods(sc, obj))
+    return(make_boolean(sc, is_constant(sc, obj)));
+  func = find_method_with_let(sc, obj, sc->is_constant_symbol);
+  if (func == sc->undefined)
+    return(make_boolean(sc, is_constant(sc, obj)));
+  return(s7_apply_function(sc, func, set_mlist_1(sc, obj))); /* plist here and below will probably not work (_pp case known bad) */
 }
 
 static bool is_constant_b_7p(s7_scheme *sc, s7_pointer p) {return(is_constant(sc, p));}
@@ -12005,7 +12011,11 @@ static s7_pointer g_tree_is_cyclic(s7_scheme *sc, s7_pointer args)
 {
   #define H_tree_is_cyclic "(tree-cyclic? tree) returns #t if the tree has a cycle."
   #define Q_tree_is_cyclic sc->pl_bt
-  return(make_boolean(sc, tree_is_cyclic(sc, car(args))));
+  /* return(make_boolean(sc, tree_is_cyclic(sc, car(args)))); */
+  s7_pointer tree = car(args);
+  if (tree_is_cyclic(sc, tree)) return(sc->T);
+  if (!has_active_methods(sc, tree)) return(sc->F);
+  return(apply_boolean_method(sc, tree, sc->tree_is_cyclic_symbol));
 }
 
 static inline s7_int tree_len(s7_scheme *sc, s7_pointer p);
@@ -38517,7 +38527,7 @@ static s7_pointer format_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 static bool is_directory_b_7p(s7_scheme *sc, s7_pointer p)
 {
   if (!is_string(p))
-    sole_arg_wrong_type_error_nr(sc, sc->is_directory_symbol, p, sc->type_names[T_STRING]);
+    return(sole_arg_method_or_bust(sc, p, sc->is_directory_symbol, set_mlist_1(sc, p), sc->type_names[T_STRING]));
   if (string_length(p) >= 2)
     {
       block_t *b = expand_filename(sc, string_value(p));
@@ -38553,7 +38563,7 @@ static bool file_probe(const char *arg)
 static bool file_exists_b_7p(s7_scheme *sc, s7_pointer filename)
 {
   if (!is_string(filename))
-    sole_arg_wrong_type_error_nr(sc, sc->file_exists_symbol, filename, sc->type_names[T_STRING]);
+    return(sole_arg_method_or_bust(sc, filename, sc->file_exists_symbol, set_mlist_1(sc, filename), sc->type_names[T_STRING]));
   if (string_length(filename) >= 2)
     {
       block_t *b = expand_filename(sc, string_value(filename));
@@ -39385,7 +39395,14 @@ static s7_pointer g_is_proper_list(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_proper_list "(proper-list? x) returns #t is x is a list that is neither circular nor dotted."
   #define Q_is_proper_list sc->pl_bt
-  return(make_boolean(sc, s7_is_proper_list(sc, car(args))));
+  s7_pointer obj = car(args), func;
+  if (!has_active_methods(sc, obj))
+    return(make_boolean(sc, s7_is_proper_list(sc, obj)));
+  func = find_method_with_let(sc, obj, sc->is_proper_list_symbol);
+  if (func == sc->undefined)
+    return(make_boolean(sc, s7_is_proper_list(sc, obj)));
+  return(s7_apply_function(sc, func, set_mlist_1(sc, obj)));
+  /* return(make_boolean(sc, s7_is_proper_list(sc, car(args)))); */
 }
 
 static s7_pointer is_proper_list_p_p(s7_scheme *sc, s7_pointer arg) {return(make_boolean(sc, s7_is_proper_list(sc, arg)));}
@@ -50371,7 +50388,7 @@ static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_
 {
   /* x_let == y_let if all unshadowed vars match, leaving aside the rootlet, so that for any local variable, we get the same value in either x_let or y_let */
   if (x_let == y_let) return(true);
-  if (!is_global(sc->is_equal_symbol))
+  if (!is_global(sc->is_equal_symbol)) /* TODO: this is too expensive -- why not has_active_methods? */
     {
       check_equal_method(sc, x_let, y_let);
       check_equal_method(sc, y_let, x_let);
@@ -56531,7 +56548,15 @@ static s7_pointer g_type_of(s7_scheme *sc, s7_pointer args)
 {
   #define H_type_of "(type-of obj) returns a symbol describing obj's type: (type-of 1): 'integer?"
   #define Q_type_of s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->not_symbol), sc->T)
-  return(sc->type_to_typers[type(car(args))]);
+
+  s7_pointer obj = car(args), func;
+  if (!has_active_methods(sc, obj))
+    return(sc->type_to_typers[type(obj)]);
+  func = find_method_with_let(sc, obj, sc->type_of_symbol);
+  if (func == sc->undefined)
+    return(sc->type_to_typers[type(obj)]);
+  return(s7_apply_function(sc, func, set_mlist_1(sc, obj)));
+  /* return(sc->type_to_typers[type(car(args))]); */
 }
 
 
@@ -79297,6 +79322,7 @@ static bool check_tc(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer ar
   return(false);
 }
 
+#if 0
 static void mark_fx_treeable_args(s7_scheme *sc, s7_pointer body)
 {
   for (s7_pointer p = body; is_pair(p); p = cdr(p))
@@ -79322,6 +79348,22 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
       mark_fx_treeable(sc, cdr(body));
     }
 }
+#else
+static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
+{ /* it is possible to encounter a cyclic body here: (define (f) (set-car! '(#1=(1 2 3 0.0+nan.0i . #1#) 1) patchwork)) but I'm missing context here */
+  if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
+    {
+      if ((s7_Debugging) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "%s[%d]: body is circular: %s\n", __func__, __LINE__, display(body)); abort();}
+      set_is_fx_treeable(body);
+      if (is_pair(car(body)))
+	{
+	  /* set_is_fx_treeable(body); */
+	  mark_fx_treeable(sc, car(body));
+	}
+      mark_fx_treeable(sc, cdr(body));
+    }
+}
+#endif
 
 static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer func, s7_pointer pars, s7_pointer body)
 {                                                                 /* func is either sc->unused or a symbol */
@@ -103191,11 +103233,11 @@ int main(int argc, char **argv)
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1581
  * tauto                     2048   1760   1792   1786
- * texit                     3094   3093   1830   1826
+ * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1915
- * dup                3788   2239   2012   1994   2002
- * tread              2421   2408   2241   2255   2255
+ * s7test             1831   1829   1849   1914   1922
+ * dup                3788   2239   2012   1994   2005
+ * tread              2421   2408   2241   2255   2258
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
@@ -103205,7 +103247,7 @@ int main(int argc, char **argv)
  * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3145
  * tbit        3836   3305   3261   3181   3184   3186
- * teq                4045   3486   3556   3552   3445
+ * teq                4045   3486   3556   3552   3471 [let_equal/hash_table_equal_1 cf 74, let=17]
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
@@ -103215,27 +103257,27 @@ int main(int argc, char **argv)
  * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
- * tnum               6013   5396   5402   5336   5339
+ * tnum               6013   5396   5402   5336   5333
  * concordance 10.0   6095   5165   5345   5433   5429
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6084
+ * tgc                6720   5995   6092   6082   6080
  * tgsl               7802   6282   6208   6218   6218
  * tleft       12.2   9753   7331   6393   6326   6263
  * tset                      6260   6278   6302   6278
  * tmisc                     7614   7130   7007   7004
- * tclo               8025   8809   7627   7645   7579
- * tlamb                     8003   7920   7925   7578
+ * tclo               8025   8809   7627   7645   7580
+ * tlamb                     8003   7920   7925   7575
  * tform                     9992   9626   9030   9015
  * thash              11.7   9479   9283   9191   9164
- * cb          12.9   11.0   9564   9657   9551   9469
- * tmap-hash                        10.3   10.2   10.1
- * tgen               11.4   12.1   12.4   12.7   12.7
+ * cb          12.9   11.0   9564   9657   9551   9468
+ * tmap-hash                        10.3   10.2   10.2 [let_equal 12]
+ * tgen               11.4   12.1   12.4   12.7   12.8 [mark_fx_treeable +34]
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.3
+ * calls              37.5   37.5   37.1   38.2   38.2
  * sg                        55.8   55.3   56.2   56.3
  * tbig              175.8  148.1  145.5  145.2  145.2
  * ------------------------------------------------------
@@ -103251,13 +103293,11 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * 70167: possibly Oft_d_7pid_do
  * how is the var value posted? show-variables in t725
- * no method: apply apply-values arity catch cons constant? current-error-port current-input-port current-output-port cyclic-sequences dilambda 
- *            directory? eq? eqv? error eval file-exists? for-each hash-table hook-functions immutable! immutable? inlet list list-values 
- *            make-hook make-rectangular map open-output-string outlet proper-list? sublet throw tree-cyclic? type-of values varlet vector 
- *   add methods: vector/list/list-values/cons/hash-table/inlet/io stuff/cyclic-sequences
- *   use check_boolean_method: constant?/directory?/file-exists?/immutable?/proper-list?/tree-cyclic?
- *   method: make-rectangular via complex, but it currently looks for sc->complex_symbol
- * 
+ * no method: apply apply-values arity catch cons cyclic-sequences dilambda eq? eqv? error eval for-each hash-table hook-functions
+ *            immutable! immutable? inlet list list-values make-hook map outlet sublet throw values varlet vector
+ *    there's repeated code here (type-of/let? etc)
+ * see let_equal, t903 -> s7test
+ *
  * old, maybe someday:
  *   pcg random algorithm [64]
  *   gettext for errors?
