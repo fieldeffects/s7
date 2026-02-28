@@ -6870,8 +6870,16 @@ static s7_pointer g_is_immutable(s7_scheme *sc, s7_pointer args)
 	return(make_boolean(sc, is_immutable_slot(slot)));
     }
   else
-    if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable? 1 2) */
-      wrong_type_error_nr(sc, sc->is_immutable_symbol, 2, cadr(args), A_Let_String);
+    {
+      if (has_active_methods(sc, obj))
+	{
+	  s7_pointer func = find_method_with_let(sc, obj, sc->is_immutable_symbol);
+	  if (func != sc->undefined)
+	    return(s7_apply_function(sc, func, (is_pair(cdr(args))) ? set_mlist_2(sc, obj, cadr(args)) : set_mlist_1(sc, obj)));
+	}
+      if ((is_pair(cdr(args))) && (!is_let(cadr(args)))) /* (immutable? 1 2) */
+	wrong_type_error_nr(sc, sc->is_immutable_symbol, 2, cadr(args), A_Let_String);
+    }
   return(make_boolean(sc, (is_immutable(obj)) || (t_immutable_p[type(obj)]) ||
 		           ((is_any_vector(obj)) && (vector_length(obj) == 0))));
 }
@@ -6965,7 +6973,16 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	      set_immutable(p);
 	      slow = cdr(slow);
 	    }}}
-  else set_immutable(obj);
+  else
+    {
+      if (has_active_methods(sc, obj))
+	{
+	  s7_pointer func = find_method_with_let(sc, obj, sc->immutable_symbol);
+	  if (func != sc->undefined)
+	    return(s7_apply_function(sc, func, (is_pair(cdr(args))) ? set_mlist_2(sc, obj, cadr(args)) : set_mlist_1(sc, obj)));
+	}
+      set_immutable(obj);
+    }
   return(obj);
 }
 
@@ -11288,6 +11305,12 @@ static s7_pointer outlet_p_p(s7_scheme *sc, s7_pointer let)
       if (!is_let(new_let))
 	find_let_error_nr(sc, sc->outlet_symbol, let, new_let, 1, set_mlist_1(sc, let));
       let = new_let;
+    }
+  if (has_active_methods(sc, let))
+    {
+      s7_pointer func = find_method(sc, let, sc->outlet_symbol);
+      if (func != sc->undefined)
+	return(s7_apply_function(sc, func, set_mlist_1(sc, let)));
     }
   return((let == sc->rootlet) ? sc->rootlet : let_outlet(let)); /* rootlet check is needed(!) */
 }
@@ -33968,7 +33991,14 @@ static s7_pointer cyclic_sequences_p_p(s7_scheme *sc, s7_pointer obj)
 {
   if (has_structure(obj))
     {
-      shared_info_t *ci = (sc->object_out_locked) ? sc->circle_info : load_shared_info(sc, obj, false, sc->circle_info); /* false=don't stop at print length (vectors etc) */
+      shared_info_t *ci;
+      if (has_active_methods(sc, obj))
+	{
+	  s7_pointer func = find_method_with_let(sc, obj, sc->cyclic_sequences_symbol);
+	  if (func != sc->undefined)
+	    return(s7_apply_function(sc, func, set_mlist_1(sc, obj)));
+	}
+      ci = (sc->object_out_locked) ? sc->circle_info : load_shared_info(sc, obj, false, sc->circle_info); /* false=don't stop at print length (vectors etc) */
       if (ci)
 	{
 	  check_free_heap_size(sc, ci->top);
@@ -50388,11 +50418,15 @@ static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_
 {
   /* x_let == y_let if all unshadowed vars match, leaving aside the rootlet, so that for any local variable, we get the same value in either x_let or y_let */
   if (x_let == y_let) return(true);
-  if (!is_global(sc->is_equal_symbol)) /* TODO: this is too expensive -- why not has_active_methods? */
+#if 1
+  check_equal_method(sc, x_let, y_let);
+#else
+  if (!is_global(sc->is_equal_symbol)) /* !has_active_methods here (twice) is slower, but this is also slow */
     {
       check_equal_method(sc, x_let, y_let);
       check_equal_method(sc, y_let, x_let);
     }
+#endif
   return(let_equal_1(sc, x_let, y_let, ci, false));
 }
 
@@ -50400,11 +50434,15 @@ static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_
 static bool let_equivalent(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_info_t *ci)
 {
   if (x_let == y_let) return(true);
+#if 1
+  check_equivalent_method(sc, x_let, y_let);
+#else
   if (!is_global(sc->is_equivalent_symbol))
     {
       check_equivalent_method(sc, x_let, y_let);
       check_equivalent_method(sc, y_let, x_let);
     }
+#endif
   return(let_equal_1(sc, x_let, y_let, ci, true));
 }
 
@@ -79322,33 +79360,6 @@ static bool check_tc(s7_scheme *sc, s7_pointer name, int32_t pars, s7_pointer ar
   return(false);
 }
 
-#if 0
-static void mark_fx_treeable_args(s7_scheme *sc, s7_pointer body)
-{
-  for (s7_pointer p = body; is_pair(p); p = cdr(p))
-    if (is_pair(car(p)))
-      {
-	set_is_fx_treeable(car(p));
-	mark_fx_treeable_args(sc, car(p));
-      }
-}
-
-static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
-{
-  /* it is possible to encounter a cyclic body here: (define (f) (set-car! '(#1=(1 2 3 0.0+nan.0i . #1#) 1) patchwork)) but I'm missing context here */
-  if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
-    {
-      if ((s7_Debugging) && (s7_list_length(sc, body) == 0)) {fprintf(stderr, "%s[%d]: body is circular: %s\n", __func__, __LINE__, display(body)); abort();}
-      set_is_fx_treeable(body);
-      if (is_pair(car(body)))
-	{
-	  set_is_fx_treeable(car(body));
-	  mark_fx_treeable_args(sc, cdar(body));
-	}
-      mark_fx_treeable(sc, cdr(body));
-    }
-}
-#else
 static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
 { /* it is possible to encounter a cyclic body here: (define (f) (set-car! '(#1=(1 2 3 0.0+nan.0i . #1#) 1) patchwork)) but I'm missing context here */
   if (is_pair(body)) /* slightly faster than the other way of writing this, checking treeable (to catch cyclic trees) slows us down by a lot! */
@@ -79363,7 +79374,6 @@ static void mark_fx_treeable(s7_scheme *sc, s7_pointer body)
       mark_fx_treeable(sc, cdr(body));
     }
 }
-#endif
 
 static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer func, s7_pointer pars, s7_pointer body)
 {                                                                 /* func is either sc->unused or a symbol */
@@ -103247,7 +103257,7 @@ int main(int argc, char **argv)
  * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3145
  * tbit        3836   3305   3261   3181   3184   3186
- * teq                4045   3486   3556   3552   3471 [let_equal/hash_table_equal_1 cf 74, let=17]
+ * teq                4045   3486   3556   3552   3452
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
@@ -103267,12 +103277,12 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6326   6263
  * tset                      6260   6278   6302   6278
  * tmisc                     7614   7130   7007   7004
- * tclo               8025   8809   7627   7645   7580
  * tlamb                     8003   7920   7925   7575
+ * tclo               8025   8809   7627   7645   7580
  * tform                     9992   9626   9030   9015
  * thash              11.7   9479   9283   9191   9164
  * cb          12.9   11.0   9564   9657   9551   9468
- * tmap-hash                        10.3   10.2   10.2 [let_equal 12]
+ * tmap-hash                        10.3   10.2   10.2
  * tgen               11.4   12.1   12.4   12.7   12.8 [mark_fx_treeable +34]
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103291,12 +103301,12 @@ int main(int argc, char **argv)
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
- * 70167: possibly Oft_d_7pid_do
  * how is the var value posted? show-variables in t725
- * no method: apply apply-values arity catch cons cyclic-sequences dilambda eq? eqv? error eval for-each hash-table hook-functions
- *            immutable! immutable? inlet list list-values make-hook map outlet sublet throw values varlet vector
+ * no method: apply[??] apply-values arity catch[??] cons dilambda[??] eq? eqv? error[??] eval for-each[??] hash-table
+ *            inlet list list-values map[??] sublet throw[??] values varlet vector
  *    there's repeated code here (type-of/let? etc)
- * see let_equal, t903 -> s7test
+ * t903 -> s7test
+ * test evall'd func in error et al -- does not work, and may not make any sense.
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
