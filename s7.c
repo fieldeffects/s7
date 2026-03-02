@@ -2290,7 +2290,7 @@ static void init_types(void)
 #define is_procedure(P)                ((t_procedure_p[type(P)]) || ((is_c_object(P)) && (is_safe_procedure(P))))
 #define is_t_procedure(P)              (t_procedure_p[type(P)])
 
-/* the layout of these bits does matter in several cases -- don't shadow SYNTACTIC_PAIR and OPTIMIZED_PAIR */
+/* the layout of these bits does matter in several cases -- don't shadow syntactic_pair and optimized_pair (leave low bits alone) */
 
 #define set_type_bit(P, B)             full_type(P) |= (B)
 #define clear_type_bit(P, B)           full_type(P) &= (~(B))
@@ -2441,7 +2441,7 @@ static void init_types(void)
 #define T_Has_Setter                   T_Mid_Location
 #define slot_has_setter(P)             has_mid_type_bit(T_Slt(P), T_Has_Setter)
 #define slot_set_has_setter(P)         set_mid_type_bit(T_Slt(P), T_Has_Setter)
-/* marks a slot that has a setter or symbol that might have a setter */
+/* marks a slot that has a setter */
 
 #define T_With_Let_Let                 T_Mid_Location
 #define is_with_let_let(P)             has_mid_type_bit(T_Let(P), T_With_Let_Let)
@@ -2476,7 +2476,7 @@ static void init_types(void)
 
 #define T_Initial_Value                T_Mid_Low_Count
 #define is_initial_value(P)            has_mid_type_bit(P, T_Initial_Value)
-#define set_is_initial_value(P)        set_mid_type_bit(P, T_Initial_Value)
+#define set_is_initial_value(P)        set_mid_type_bit(P, T_Initial_Value) /* this marks the value, not the symbol */
 #define initial_value_is_defined(Sc, P) (initial_value(T_Sym(P)) != Sc->undefined)
 
 #define T_Safe_Procedure               (1 << (16 + 5))
@@ -50366,6 +50366,22 @@ static bool slots_equivalent_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer 
   return(false);
 }
 
+static bool simple_slots_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
+{
+  for (s7_pointer y_slot = let_slots(y_let); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
+    if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
+      return(is_equal_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+  return(false);
+}
+
+static bool simple_slots_equivalent_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
+{
+  for (s7_pointer y_slot = let_slots(y_let); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
+    if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
+      return(is_equivalent_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+  return(false);
+}
+
 static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_info_t *ci, bool equivalent)
 {
   int32_t x_len, y_len;
@@ -50374,6 +50390,42 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
     return(false);
 
   if ((ci) && (equal_ref(sc, x_let, y_let, ci))) return(true);
+
+  if (let_outlet(x_let) == let_outlet(y_let)) /* not great savings in time */
+    {
+      clear_small_symbol_set(sc); /* not begin, slots_match below calls equal_1 -> let_equal_1 */
+      x_len = 0;
+      for (s7_pointer slot = let_slots(x_let); is_slot_checked(slot); slot = next_slot(slot))
+	if (!symbol_is_in_small_symbol_set(sc, slot_symbol(slot)))
+	  {
+	    add_symbol_to_small_symbol_set(sc, slot_symbol(slot));
+	    x_len++;
+	  }
+      for (s7_pointer slot = let_slots(y_let); is_slot_checked(slot); slot = next_slot(slot))
+	if (!symbol_is_in_small_symbol_set(sc, slot_symbol(slot)))     /* symbol in y, not in x */
+	  return(false);
+      y_len = 0;
+      for (s7_pointer slot = let_slots(y_let); is_slot_checked(slot); slot = next_slot(slot))
+	if (small_symbol_tag(slot_symbol(slot)) != 0)
+	  {
+	    y_len++;
+	    set_small_symbol_tag(slot_symbol(slot), 0);
+	  }
+      if (x_len != y_len)
+	return(false);
+      {
+	shared_info_t *nci = ci;
+	if (!nci) nci = clear_shared_info(sc->circle_info);
+	for (s7_pointer slot = let_slots(x_let); is_slot_checked(slot); slot = next_slot(slot))
+	  if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
+	    {
+	      set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);  /* values don't match */
+	      if (((!equivalent) && (!simple_slots_match(sc, slot, y_let, nci))) ||
+		  ((equivalent) && (!simple_slots_equivalent_match(sc, slot, y_let, nci))))
+		return(false);
+	    }}
+      return(true);
+    }
 
   clear_small_symbol_set(sc); /* not begin, slots_match below calls equal_1 -> let_equal_1 */
   x_len = 0;
@@ -50397,6 +50449,7 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 	  y_len++;
 	  set_small_symbol_tag(slot_symbol(slot), 0);
 	}
+
   if (x_len != y_len)                                             /* symbol in x, not in y */
     return(false);
   {
@@ -103247,7 +103300,7 @@ int main(int argc, char **argv)
  * lt          2222   2172   2185   1892   1895   1892
  * s7test             1831   1829   1849   1914   1922
  * dup                3788   2239   2012   1994   2005
- * tread              2421   2408   2241   2255   2258
+ * tread              2421   2408   2241   2255   2258  2253
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
@@ -103257,7 +103310,7 @@ int main(int argc, char **argv)
  * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3145
  * tbit        3836   3305   3261   3181   3184   3186
- * teq                4045   3486   3556   3552   3452
+ * teq                4045   3486   3556   3552   3452  3437
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
@@ -103282,8 +103335,8 @@ int main(int argc, char **argv)
  * tform                     9992   9626   9030   9015
  * thash              11.7   9479   9283   9191   9164
  * cb          12.9   11.0   9564   9657   9551   9468
- * tmap-hash                        10.3   10.2   10.2
- * tgen               11.4   12.1   12.4   12.7   12.8 [mark_fx_treeable +34]
+ * tmap-hash                        10.3   10.2   10.2  10.1
+ * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
@@ -103305,7 +103358,7 @@ int main(int argc, char **argv)
  * no method: apply[??] apply-values arity catch[??] cons dilambda[??] eq? eqv? error[??] eval for-each[??] hash-table
  *            inlet list list-values map[??] sublet throw[??] values varlet vector
  *    there's repeated code here (type-of/let? etc)
- * t903 -> s7test
+ * t903 -> s7test. let_equal combine bool arg
  * test evall'd func in error et al -- does not work, and may not make any sense.
  *
  * old, maybe someday:
@@ -103323,7 +103376,7 @@ int main(int argc, char **argv)
  *     unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
  *     ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- *     there's room for int32_t in cell func
+ *     there's room for int32_t in s7_cell func (ends with 23 arity)
  *   immutable! + circular list + readable:
  *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *       (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
