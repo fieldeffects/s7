@@ -1038,6 +1038,9 @@ typedef struct s7_cell {
       uint32_t ctr;                /* how many times has symbol been bound */
       uint32_t small_symbol_tag;   /* symbol as member of a (small) set (tree-set-memq etc), assumed to be uint32_t in clear_small_symbol_set */
     } sym;
+    /* ctr really only has 3 values, 0=declared but no associated value, 1=has first value, >1=given various values
+     *   and it's possible to free this field by using 2 bits in the type field (T_Location and T_High_Has_Let_File), but it's slightly slower using bits
+     */
 
     struct {                       /* syntax */
       s7_pointer symbol;
@@ -49450,7 +49453,7 @@ static s7_pointer g_arity(s7_scheme *sc, s7_pointer args) /* arity-uncopied coul
 {
   #define H_arity "(arity obj) the min and max number of args that obj can be applied to.  Returns #f if the object is not applicable."
   #define Q_arity s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), sc->T)
-  /* if_method_exists_return_value(sc, p, sc->arity_symbol, args); */
+  if_method_exists_return_value(sc, car(args), sc->arity_symbol, args);
   return(s7_arity(sc, car(args)));
 }
 
@@ -103355,11 +103358,7 @@ int main(int argc, char **argv)
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
  * how is the var value posted? show-variables in t725
- * no method: apply[??] apply-values arity catch[??] cons dilambda[??] eq? eqv? error[??] eval for-each[??] hash-table
- *            inlet list list-values map[??] sublet throw[??] values varlet vector
- *    there's repeated code here (type-of/let? etc)
- * t903 -> s7test. let_equal combine bool arg
- * test evall'd func in error et al -- does not work, and may not make any sense.
+ * new methods: there's repeated code here (type-of/let? etc)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

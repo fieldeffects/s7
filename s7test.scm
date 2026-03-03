@@ -103016,7 +103016,7 @@ etc
       (test (car lst) 1)
       (test (cdr lst) '(2 3))
       (test (length lst) 3)
-      (test (arity lst) (cons 1 1))
+      (test (arity lst) (cons 1 536870912)) ; pre-method: (cons 1 1)
       (test (reverse lst) '(3 2 1))
       (unless pure-s7 (test (list->vector lst) #(1 2 3)))
       (test (map values lst) '(1 2 3))
@@ -104078,6 +104078,74 @@ etc
     (test (read-line p) "all done!")
     (when with-system-extras (test (eof-object? (read-line p)) #t))
     (close-input-port p))))
+
+(when full-s7test
+  (let ((built-in-functions ; thunks omitted
+	 '(symbol? gensym? keyword? let? openlet? iterator? macro? c-pointer? c-object? c-object-type c-object-let constant? subvector?
+	   input-port? output-port? eof-object? integer? number? real? complex? complex-vector? rational? random-state?
+	   char? string? list? pair? vector? float-vector? int-vector? byte-vector? hash-table?
+	   continuation? procedure? dilambda? boolean? float? proper-list? sequence? null? gensym
+	   symbol->string string->symbol symbol symbol->value symbol->dynamic-value
+	   string->keyword symbol->keyword keyword->symbol outlet cutlet coverlet openlet make-iterator iterate iterator-sequence
+	   iterator-at-end? provided? provide defined? c-pointer port-line-number port-filename
+	   pair-line-number pair-filename port-closed? let->list char-ready? close-input-port close-output-port flush-output-port
+	   open-input-file open-output-file open-input-string get-output-string
+	   with-input-from-file call-with-output-string call-with-output-file with-output-to-string
+	   with-output-to-file real-part imag-part numerator denominator even? odd? zero? positive?
+	   negative? infinite? nan? complex magnitude angle rationalize abs exp log sin cos tan asin
+	   acos atan sinh cosh tanh asinh acosh atanh sqrt expt floor ceiling truncate round lcm gcd
+	   + - * / max min quotient remainder modulo = < > <= >= logior logxor logand lognot ash
+	   random-state random inexact->exact exact->inexact integer-length make-polar
+	   logbit? integer-decode-float exact? inexact? random-state->list number->string string->number
+	   char-upcase char-downcase char->integer integer->char char-upper-case? char-lower-case?
+	   char-alphabetic? char-numeric? char-whitespace? char=? char<? char>? char<=? char>=?
+	   char-position string-position make-string string-ref string-set! string=? string<? string>?
+	   string<=? string>=? char-ci=? char-ci<? char-ci>? char-ci<=? char-ci>=? string-ci=? string-ci<?
+	   string-ci>? string-ci<=? string-ci>=? string-copy string-fill! list->string string-length
+	   string->list string-downcase string-upcase string-append substring string object->string
+	   format car cdr set-car! set-cdr! caar cadr cdar cddr caaar caadr cadar cdaar caddr
+	   cdddr cdadr cddar caaaar caaadr caadar cadaar caaddr cadddr cadadr caddar cdaaar cdaadr
+	   cdadar cddaar cdaddr cddddr cddadr cdddar assoc member list-ref list-set! list-tail
+	   make-list length copy fill! reverse reverse! sort! append assq assv memq memv vector-append
+	   list->vector vector-fill! vector-length vector->list vector-ref vector-set! vector-dimensions vector-dimension
+	   make-vector subvector float-vector make-float-vector float-vector-set! vector-rank vector-typer
+	   float-vector-ref int-vector make-int-vector int-vector-set! int-vector-ref string->byte-vector
+	   byte-vector make-byte-vector make-hash-table hash-table-ref hash-table-key-typer hash-table-value-typer
+	   complex-vector make-complex-vector complex-vector-ref complex-vector-set!
+	   hash-table-set! hash-table-entries cyclic-sequences call/cc call-with-current-continuation
+	   call-with-exit load autoload eval-string dynamic-wind documentation signature help procedure-arglist procedure-source funclet
+	   setter arity aritable? equal? equivalent? gc symbol-initial-value stacktrace tree-leaves tree-memq object->let
+	   getenv directory? file-exists? type-of immutable! immutable? byte-vector-set! syntax?
+	   set-current-output-port unspecified? undefined? byte-vector-ref
+	   set-current-input-port set-current-error-port directory->list system subvector-position
+	   tree-count tree-set-memq tree-cyclic?)))
+    ;; can't decide:  sublet varlet inlet cons list vector hash-table eval apply for-each map values catch throw error eq? eqv? dilambda list-values apply-values
+    ;;                newline write display read-char peek-char write-char write-string read-byte write-byte
+    ;;                read-line read-string read call-with-input-string call-with-input-file with-input-from-string
+    (let ((ht (make-hash-table)))
+      (for-each
+       (lambda (op)
+	 (set! (ht op) (symbol->value op)))
+       built-in-functions)
+      (for-each
+       (lambda (func)
+	 (let ((bfunc (ht func))
+	       (called #f))
+					;(format *stderr* "bfunc: ~S~%" bfunc)
+	   (let ((meth (openlet (inlet func (lambda args
+					      (set! called #t)
+					      (catch #t (apply bfunc (cdr args)) (lambda eargs #f)))))))
+	     (catch #t
+	       (lambda ()
+		 (catch #t (lambda () (apply bfunc (list meth))) (lambda (t i) t))
+		 (catch #t (lambda () (apply bfunc (list meth meth))) (lambda (t i) t))
+		 (catch #t (lambda () (apply bfunc (list meth 1))) (lambda (t i) t))
+		 (catch #t (lambda () (apply bfunc (list meth meth meth))) (lambda (t i) t))
+		 (catch #t (lambda () (apply bfunc (list meth meth meth meth))) (lambda (t i) t)))
+	       (lambda err #f))
+	     (unless called
+	       (format *stderr* " no method ~S~%" func)))))
+     built-in-functions))))
 
 
 ;;; *s7* --------
