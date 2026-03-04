@@ -7617,17 +7617,17 @@ static void mark_owlet(s7_scheme *sc)
       }}
 #endif
   /* sc->error_type and friends are slots in owlet */
-  mark_slot(sc->error_type);
+  gc_mark(slot_value(sc->error_type));
   slot_set_value(sc->error_data, sc->F); /* or maybe mark_tree(slot_value(sc->error_data)) ? */
-  mark_slot(sc->error_data);
-  mark_slot(sc->error_code);
-  mark_slot(sc->error_line);
-  mark_slot(sc->error_file);
-  mark_slot(sc->error_position);
+  gc_mark(slot_value(sc->error_data));
+  gc_mark(slot_value(sc->error_code));
+  gc_mark(slot_value(sc->error_line));
+  gc_mark(slot_value(sc->error_file));
+  gc_mark(slot_value(sc->error_position));
 #if With_History
-  mark_slot(sc->error_history);
+  gc_mark(slot_value(sc->error_history));
 #endif
-  set_mark(sc->owlet);
+  /* set_mark(sc->owlet); */
   mark_let(let_outlet(sc->owlet));
 }
 
@@ -9906,21 +9906,23 @@ static s7_pointer update_let_with_four_slots(s7_scheme *sc, s7_pointer let, s7_p
 
 static s7_pointer make_semipermanent_let(s7_scheme *sc, s7_pointer vars)
 {
-  s7_pointer slot;
+  s7_pointer slot, symbol;
   const s7_pointer let = alloc_pointer(sc);
   set_full_type(let, T_LET | T_Safe_Procedure | T_Unheap);
   let_set_id(let, ++sc->let_number);
   let_set_outlet(let, sc->curlet);
-  slot = make_semipermanent_slot(sc, caar(vars), sc->F);
+  symbol = is_pair(car(vars)) ? caar(vars) : car(vars);
+  slot = make_semipermanent_slot(sc, symbol, sc->F);
   add_semipermanent_let_or_slot(sc, slot);
-  symbol_set_local_slot(caar(vars), sc->let_number, slot);
+  symbol_set_local_slot(symbol, sc->let_number, slot);
   let_set_slots(let, slot);
   for (s7_pointer var = cdr(vars); is_pair(var); var = cdr(var))
     {
       s7_pointer last_slot = slot;
-      slot = make_semipermanent_slot(sc, caar(var), sc->F);
+      symbol = is_pair(car(var)) ? caar(var) : car(var);
+      slot = make_semipermanent_slot(sc, symbol, sc->F);
       add_semipermanent_let_or_slot(sc, slot);
-      symbol_set_local_slot(caar(var), sc->let_number, slot);
+      symbol_set_local_slot(symbol, sc->let_number, slot);
       slot_set_next(last_slot, slot);
     }
   slot_set_next(slot, Slot_End);
@@ -50351,37 +50353,28 @@ static bool hash_table_equal_1(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
 static bool hash_table_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)      {return(hash_table_equal_1(sc, x, y, ci, false));}
 static bool hash_table_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) {return(hash_table_equal_1(sc, x, y, ci, true));}
 
-static bool slots_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
+static bool slots_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, bool use_equal, shared_info_t *nci)
 {
   for (s7_pointer e = y_let; e; e = let_outlet(e))
     for (s7_pointer y_slot = let_slots(e); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
       if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
-	return(is_equal_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+	{
+	  if (use_equal)
+	    return(is_equal_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+	  return(is_equivalent_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+	}
   return(false);
 }
 
-static bool slots_equivalent_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
+static bool simple_slots_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, bool use_equal, shared_info_t *nci)
 {
-  for (s7_pointer e = y_let; e; e = let_outlet(e))
-    for (s7_pointer y_slot = let_slots(e); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
-      if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
+  for (s7_pointer y_slot = let_slots(y_let); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
+    if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
+      {
+	if (use_equal)
+	  return(is_equal_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
 	return(is_equivalent_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
-  return(false);
-}
-
-static bool simple_slots_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
-{
-  for (s7_pointer y_slot = let_slots(y_let); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
-    if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
-      return(is_equal_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
-  return(false);
-}
-
-static bool simple_slots_equivalent_match(s7_scheme *sc, s7_pointer x_slot, s7_pointer y_let, shared_info_t *nci)
-{
-  for (s7_pointer y_slot = let_slots(y_let); is_slot_checked(y_slot); y_slot = next_slot(y_slot))
-    if (slot_symbol(x_slot) == slot_symbol(y_slot)) /* we know something will match */
-      return(is_equivalent_1(sc, slot_value(x_slot), slot_value(y_slot), nci));
+      }
   return(false);
 }
 
@@ -50422,9 +50415,8 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 	for (s7_pointer slot = let_slots(x_let); is_slot_checked(slot); slot = next_slot(slot))
 	  if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
 	    {
-	      set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);  /* values don't match */
-	      if (((!equivalent) && (!simple_slots_match(sc, slot, y_let, nci))) ||
-		  ((equivalent) && (!simple_slots_equivalent_match(sc, slot, y_let, nci))))
+	      set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag); /* so we don't see shadowed values(?) */
+	      if (!simple_slots_match(sc, slot, y_let, !equivalent, nci))
 		return(false);
 	    }}
       return(true);
@@ -50462,9 +50454,8 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
       for (s7_pointer slot = let_slots(e); is_slot_checked(slot); slot = next_slot(slot))
 	if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
 	  {
-	    set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);  /* values don't match */
-	    if (((!equivalent) && (!slots_match(sc, slot, y_let, nci))) ||
-		((equivalent) && (!slots_equivalent_match(sc, slot, y_let, nci))))
+	    set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);
+	    if (!slots_match(sc, slot, y_let, !equivalent, nci))
 	      return(false);
 	  }}
   return(true);
@@ -50474,15 +50465,7 @@ static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_
 {
   /* x_let == y_let if all unshadowed vars match, leaving aside the rootlet, so that for any local variable, we get the same value in either x_let or y_let */
   if (x_let == y_let) return(true);
-#if 1
   check_equal_method(sc, x_let, y_let);
-#else
-  if (!is_global(sc->is_equal_symbol)) /* !has_active_methods here (twice) is slower, but this is also slow */
-    {
-      check_equal_method(sc, x_let, y_let);
-      check_equal_method(sc, y_let, x_let);
-    }
-#endif
   return(let_equal_1(sc, x_let, y_let, ci, false));
 }
 
@@ -50490,15 +50473,7 @@ static bool let_equal(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_
 static bool let_equivalent(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, shared_info_t *ci)
 {
   if (x_let == y_let) return(true);
-#if 1
   check_equivalent_method(sc, x_let, y_let);
-#else
-  if (!is_global(sc->is_equivalent_symbol))
-    {
-      check_equivalent_method(sc, x_let, y_let);
-      check_equivalent_method(sc, y_let, x_let);
-    }
-#endif
   return(let_equal_1(sc, x_let, y_let, ci, true));
 }
 
@@ -54789,21 +54764,36 @@ static void op_c_catch_all_a(s7_scheme *sc)
 
 static s7_pointer init_owlet(s7_scheme *sc)
 {
-  s7_pointer p; /* watch out for order below */
-  const s7_pointer let = make_let(sc, sc->rootlet);
-  begin_temp(sc->x, let);
-  sc->error_type = add_slot_checked_with_id(sc, let, make_symbol(sc, "error-type", 10), sc->F);    /* the error type or tag ('division-by-zero) */
-  sc->error_data = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-data", 10), sc->F);  /* the message or information passed by the error function */
-  sc->error_code = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-code", 10), sc->F);  /* the code that s7 thinks triggered the error */
-  sc->error_line = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-line", 10), p = make_permanent_integer(0));  /* the line number of that code */
-  add_saved_pointer(sc, p);
-  sc->error_file = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-file", 10), sc->F);  /* the file name of that code */
-  sc->error_position = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-position", 14), p = make_permanent_integer(0)); /* file-byte position of that code */
-  add_saved_pointer(sc, p);
+  s7_pointer p = set_elist_7(sc, 
+			     make_symbol(sc, "error-type", 10),
+			     make_symbol(sc, "error-data", 10),
+			     make_symbol(sc, "error-code", 10),
+			     make_symbol(sc, "error-line", 10),
+			     make_symbol(sc, "error-file", 10),
+			     make_symbol(sc, "error-position", 14),
+			     make_symbol(sc, "error-history", 13));
+  const s7_pointer let = make_semipermanent_let(sc, p); /* all values are sc->F */
+  s7_pointer slot = let_slots(let);
+  sc->error_type = slot;     /* the error type or tag ('division-by-zero) */
+  slot = next_slot(slot);
+  sc->error_data = slot;     /* the message or information passed by the error function */
+  slot = next_slot(slot);
+  sc->error_code = slot;     /* the code that s7 thinks triggered the error */
+  slot = next_slot(slot);
+  sc->error_line = slot;     /* the line number of that code */
+  slot_set_value(slot, make_permanent_integer(0));
+  add_saved_pointer(sc, slot_value(slot));
+  slot = next_slot(slot);
+  sc->error_file = slot;     /* the file name of that code */
+  slot = next_slot(slot);
+  sc->error_position = slot; /* file-byte position of that code */
+  slot_set_value(slot, make_permanent_integer(0));
+  add_saved_pointer(sc, slot_value(slot));
 #if With_History
-  sc->error_history = add_slot_unchecked_with_id(sc, let, make_symbol(sc, "error-history", 13), sc->F); /* buffer of previous evaluations */
+  slot = next_slot(slot);
+  sc->error_history = slot;  /* buffer of previous evaluations */
 #endif
-  end_temp(sc->x);
+  let_set_outlet(let, sc->rootlet);
   return(let);
 }
 
@@ -56761,6 +56751,7 @@ static s7_pointer s_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
   return(lookup(sc, symbol));
 }
 
+#if 0
 static s7_pointer s1_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func, s7_pointer expr)
 {
   if ((curlet_has_slots(sc)) &&
@@ -56779,6 +56770,7 @@ static s7_pointer s1_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func
 }
 
 #define s1_lookup(Sc, Symbol, Expr) s1_lookup_1(Sc, Symbol, __func__, Expr)
+#endif
 
 static void check_t_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
@@ -61616,11 +61608,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
 static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer var2, s7_pointer var3, bool more_vars)
 {
-#if 0
-  if (is_pair(tree))
-    fprintf(stderr, "fx_tree %s %s %s %s %d\n", display(tree),
-	    (var1) ? display(var1) : "nil", (var2) ? display(var2) : "nil", (var3) ? display(var3) : "nil", more_vars);
-#endif
   if (!is_pair(tree)) return;
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
@@ -79636,7 +79623,8 @@ static void check_lambda_star(s7_scheme *sc)
 static inline bool is_undefined_feed_to(s7_scheme *sc, const s7_pointer sym)
 {
   return((sym == sc->feed_to_symbol) &&
-	 ((symbol_ctr(sc->feed_to_symbol) == 0) || (s7_symbol_value(sc, sc->feed_to_symbol) == sc->undefined)));
+	 ((symbol_ctr(sc->feed_to_symbol) == 0) || /* => has no associated value normally */
+	  (s7_symbol_value(sc, sc->feed_to_symbol) == sc->undefined)));
 }
 
 static bool is_all_fxable(s7_scheme *sc, s7_pointer exprs)
@@ -95140,10 +95128,6 @@ static bool unknown_unknown(s7_scheme *sc, s7_pointer code, opcode_t op)
 
 static bool is_immutable_and_stable(s7_scheme *sc, s7_pointer func)
 {
-#if 0
-  if (symbol_ctr(func) != 1) /* protect against (define-constant (p) (define-constant (p) ...)) -- ??? */
-    return(false);
-#endif
   if ((is_defined_global(func)) && (is_immutable_slot(global_slot(func))))
     return(true);
   for (s7_pointer let = sc->curlet; let; let = let_outlet(let))
