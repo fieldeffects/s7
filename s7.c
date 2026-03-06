@@ -10059,7 +10059,7 @@ static void remove_function_from_heap(s7_scheme *sc, s7_pointer value)
 	  }}}
 }
 
-static void add_slot_to_rootlet(s7_scheme *sc, s7_pointer slot)
+static void add_to_rootlet(s7_scheme *sc, s7_pointer slot)
 {
   set_in_rootlet(slot);
   slot_set_next(slot, sc->rootlet_slots);
@@ -10097,28 +10097,21 @@ s7_pointer s7_make_slot(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_poi
 	}
 
       slot = make_semipermanent_slot(sc, symbol, value);
-      add_slot_to_rootlet(sc, slot);
+      add_to_rootlet(sc, slot);
       set_global_slot(symbol, slot);
       if (is_global(symbol))                  /* never defined locally (symbol_id tracks let_id) */
 	{
 	  if ((!is_gensym(symbol)) &&
 	      (!initial_value_is_defined(sc, symbol)) &&
 	      (!in_heap(value)) &&         /* else initial_value can be GC'd if symbol set! (initial != global, initial unprotected) */
-	       ((!sc->string_signature) || /* from init_signatures -- maybe need a boolean for this */
-	       (is_c_function(value))))    /* || (is_syntax(value)) -- we need 'else as a special case? */
-	    /* the string_signature business means only the initial rootlet c_functions take part in unlet.  It would be neat if any
-	     *   cload library's c_functions could be there as well, but then (unlet) needs to know which lets are in the chain.
-	     *   The current shadow_rootlet could be saved in each initial_value, these could be marked in some way, then the chain
-	     *   searched in (unlet) to get the currently active lets -- maybe too complex?  We could also provide a way to overrule
-	     *   the string_signature check, but then symbol collisions would probably be resolved as the last loaded (which might not
-	     *   be in the active chain).
-	     * Also, the c_function check is overly paranoid -- all we need is that the value is semipermanent (T_Unheap?).
-	     * But I don't see any interesting omissions.
-	     */
+	      ((!sc->string_signature) || /* from init_signatures -- why is this here? */
+	       (is_c_function(value))))   /* || (is_syntax(value)) -- we need 'else as a special case? */
+	    /* the c_function check is overly paranoid -- all we need is that the value is semipermanent (T_Unheap?) */
 	    {
 	      set_initial_value(symbol, value);
-	      if ((!sc->string_signature) && ((is_c_function(value)) || (is_syntax(value)))) /* syntax probably can't happen here (handled explicitly in syntax procedure) */
+	      if (/* (!sc->string_signature) && */ (is_c_function(value))) /* syntax can't happen here (it's handled explicitly in syntax procedure) */
 		add_to_unlet(sc, symbol);
+	      /* else fprintf(stderr, "%s unlet: %s\n", display(symbol), display(value)); */
 	    }
 	  set_local_slot(symbol, slot);
 	}
@@ -11817,7 +11810,7 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 	    immutable_object_error_nr(sc, set_elist_3(sc, wrap_string(sc, "can't ~S ~S; it is immutable", 28), cur_op_to_caller(sc, op), mac_name));
 
 	  if ((sc->curlet == sc->nil) && (!in_rootlet(mac_slot)))
-	    add_slot_to_rootlet(sc, mac_slot);
+	    add_to_rootlet(sc, mac_slot);
 	  slot_set_value_with_hook(mac_slot, mac);
 	}
       else s7_make_slot(sc, sc->curlet, mac_name, mac); /* was current but we've checked immutable already */
@@ -45182,14 +45175,6 @@ static int32_t opt_bool_sort(const void *v1, const void *v2, void *arg)
   return((sc->sort_fb(sc->sort_o)) ? -1 : 1);
 }
 
-static int32_t opt_bool_sort_0(const void *v1, const void *v2, void *arg)
-{
-  s7_scheme *sc = (s7_scheme *)arg;
-  slot_set_value(sc->sort_v1, (*(const s7_pointer *)v1)); /* first slot in curlet */
-  slot_set_value(sc->sort_v2, (*(const s7_pointer *)v2)); /* second slot in curlet */
-  return((sc->sort_fb(sc->sort_o)) ? -1 : 1);
-}
-
 static int32_t opt_bool_sort_p(const void *v1, const void *v2, void *arg)
 {
   s7_scheme *sc = (s7_scheme *)arg;
@@ -45395,7 +45380,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 				{
 				  sc->sort_o = sc->opts[0];
 				  sc->sort_fb = q_call(sc->sort_o).fb;
-				  sort_func = (sc->pc == 1) ? opt_bool_sort_0 : opt_bool_sort;
+				  sort_func = opt_bool_sort;
 				}}
 			  else set_no_bool_opt(lessp_body);
 			}}
@@ -85469,13 +85454,13 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 		    else
 		      {
 			const s7_pointer end_and_result = caddr(code); /* sc->code */
-			/* I think this is trying to catch (set! end i) [do-test-20 s7test] etc and needs the end-and-result form to check that */
-#if 1
+			/* this is trying to catch (set! end i) [do-test-20 s7test] etc and needs the end-and-result form to check that */
 			if ((is_pair(end_and_result)) &&
 			    (is_pair(car(end_and_result))) &&
 			    (!is_syntax(caar(end_and_result))))  /* 10-Jan-24 but why? */
 			  {
 			    bool result;
+			    /* fprintf(stderr, "%d: %s %s %s\n", __LINE__, display(end_and_result), display(settee), display(expr)); */
 			    set_match_symbol(settee);
 			    result = tree_match(car(end_and_result));  /* (set! end ...) in some fashion */
 			    clear_match_symbol(settee);
@@ -85485,7 +85470,6 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
 				  fprintf(stderr, "%s[%d]: %s in %s\n", __func__, __LINE__, display(settee), display_truncated(end_and_result));
 				do_return_false(expr);
 			      }}
-#endif
 			if (!direct_memq(settee, var_list)) /* is some local variable being set? */
 			  {
 			    const s7_pointer val = lookup_unexamined(sc, settee);
@@ -89592,13 +89576,11 @@ static bool op_thunk_c(s7_scheme *sc)
       sc->value = car(body);
       return(false);
     }
-#if 1
   if (caar(body) == sc->quote_function)      /* #_quote can't be refined */
     {
       sc->value = cadar(body);
       return(false);
     }
-#endif
   set_curlet(sc, inline_make_let(sc, closure_let(func)));
   sc->code = car(body);
   return(true); /* goto Eval */
@@ -103340,9 +103322,7 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1)))
  *  also (car (vector-dimensions..)) in tnum
- * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?)
- * how is the var value posted? show-variables in t725
- * new methods: there's repeated code here (type-of/let? etc)
+ * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

@@ -104116,12 +104116,13 @@ etc
 	   call-with-exit load autoload eval-string dynamic-wind documentation signature help procedure-arglist procedure-source funclet
 	   setter arity aritable? equal? equivalent? gc symbol-initial-value stacktrace tree-leaves tree-memq object->let
 	   getenv directory? file-exists? type-of immutable! immutable? byte-vector-set! syntax?
-	   set-current-output-port unspecified? undefined? byte-vector-ref
+	   set-current-output-port unspecified? undefined? byte-vector-ref with-input-from-string
 	   set-current-input-port set-current-error-port directory->list system subvector-position
+           ;; newline write display ; these 3 cause unwanted printout
+           read-char peek-char write-char write-string read-byte write-byte 
+           read-line read-string read call-with-input-string call-with-input-file
 	   tree-count tree-set-memq tree-cyclic?)))
     ;; can't decide:  sublet varlet inlet cons list vector hash-table eval apply for-each map values catch throw error eq? eqv? dilambda list-values apply-values
-    ;;                newline write display read-char peek-char write-char write-string read-byte write-byte
-    ;;                read-line read-string read call-with-input-string call-with-input-file with-input-from-string
     (let ((ht (make-hash-table)))
       (for-each
        (lambda (op)
