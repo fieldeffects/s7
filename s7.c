@@ -8105,7 +8105,7 @@ static s7_int gc(s7_scheme *sc)
   /* free up all unmarked objects */
   old_free_heap_top = sc->free_heap_top;
   {
-    s7_pointer *fp = sc->free_heap_top;
+    s7_pointer *fp = sc->free_heap_top; /* why does callgrind say this is very expensive? */
     s7_pointer *tp = sc->heap;
     s7_pointer *heap_top = (s7_pointer *)(sc->heap + sc->heap_size);
 
@@ -64890,6 +64890,8 @@ static bool d_7piiid_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, c
   return_false(sc, expr);
 }
 
+static bool float_optimize_1(s7_scheme *sc, s7_pointer form);
+
 static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_pointer indexp1, s7_pointer indexp2, s7_pointer indexp3, s7_pointer valp)
 {
   const s7_pointer settee = s7_slot(sc, v);
@@ -64981,7 +64983,8 @@ static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_
 		      return_true(sc, NULL);
 		    }
 		  q_func3_arg(opc).o1 = sc->opts[sc->pc];
-		  if (float_optimize(sc, valp))
+		  if /* (float_optimize(sc, valp)) */
+		    ((float_optimize_1(sc, valp)) && (sc->pc < Opts_Size))
 		    {
 		      q_call(opc).fd = opt_d_7piid_sssf;
 		      q_func3(opc).fd = q_func3_arg(opc).q_call(o1).fd;
@@ -67281,7 +67284,7 @@ static bool p_pip_ssf_combinable(s7_scheme *sc, opt_info *opc, int32_t start)
 	  q_func3(opc).p_pi_f = q_func(o1).p_pi_f;
 	  q_arg3(opc).p = q_arg1(o1).p;
 	  q_arg4(opc).p = q_arg2(o1).p;
-	  q_call(opc).fp = opt_p_pip_sso;
+	  q_call(opc).fp = opt_p_pip_sso; /* (set! (obj j) (sequence i)) and the like */
 	  backup_pc(sc);
 	  return_true(sc, NULL);
 	}}
@@ -70233,7 +70236,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 	  }}
   else
     {
-      if (f == opt_p_pip_sso) /* is this code dead? does it belong above? */
+      if (f == opt_p_pip_sso) /* tref */
 	{ /* vector-set from vector-ref (i.e. copy), but treating vector-* as generic */
 	  if ((let_dox_slot1(do_curlet_unchecked(o)) == q_arg2(o1).p) && (q_arg2(o1).p == q_arg4(o1).p))
 	    {
@@ -70877,19 +70880,17 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
 {
   const s7_pointer expr = car(form);
   s7_pointer head, s_func, s_slot = NULL;
-  s7_int len;
   if (Opt_Print) fprintf(stderr, "     float_optimize[%d] %s\n", __LINE__, display(form));
   if (With_Gmp) return(false);
 
   if (!is_pair(expr)) /* wrap constants/symbols */
     return_bool(sc, opt_float_not_pair(sc, expr), expr);
   head = car(expr);
-  len = s7_list_length(sc, expr);
   if (is_symbol(head))
     {
       if ((is_syntactic_symbol(head)) ||
 	  (is_syntactic_pair(expr)))
-	return_bool(sc, d_syntax_ok(sc, expr, len), expr);
+	return_bool(sc, d_syntax_ok(sc, expr, s7_list_length(sc, expr)), expr);
 
       s_slot = s7_slot(sc, head);
       if (!is_slot(s_slot)) return_false(sc, expr);
@@ -70902,7 +70903,10 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
 
   if (is_c_function(s_func))
     {
+      s7_int len;
       opt_info *opc = alloc_opt_info(sc);
+      len = s7_list_length(sc, expr);
+
       switch (len)
 	{
 	case 1:
@@ -70949,7 +70953,7 @@ static bool float_optimize_1(s7_scheme *sc, s7_pointer form)
 	      return(float_optimize(sc, set_plist_1(sc, result)));
 	    }}
       if (!s_slot) return_false(sc, expr);
-      return_bool(sc, d_implicit_ok(sc, s_slot, expr, len), expr);
+      return_bool(sc, d_implicit_ok(sc, s_slot, expr, s7_list_length(sc, expr)), expr);
     }
   return_false(sc, expr);
 }
@@ -103259,33 +103263,33 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    780
+ * tlimit      3936   5371   5371    783    778    778
  * index              1016    967    988    992    994
- * tmock              1145   1042   1031   1032   1028
+ * tmock              1145   1042   1031   1032   1027
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1581
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   2005
- * tread              2421   2408   2241   2255   2258  2253
+ * s7test             1831   1829   1849   1914   1919
+ * dup                3788   2239   2012   1994   2050
+ * tread              2421   2408   2241   2255   2256
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
- * tmat               3042   2578   2522   2626   2638
+ * tmat               3042   2578   2522   2626   2627
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3145
  * tbit        3836   3305   3261   3181   3184   3186
- * teq                4045   3486   3556   3552   3452  3437
+ * teq                4045   3486   3556   3552   3434
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
- * tmap               8774   4541   4380   4375   4370
- * tcase              4793   4430   4376   4385   4385
- * tlet        11.0   6974   5980   4470   4448   4449
+ * tmap               8774   4541   4380   4375   4367
+ * tcase              4793   4430   4376   4385   4380
+ * tlet        11.0   6974   5980   4470   4448   4447
  * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
@@ -103294,24 +103298,24 @@ int main(int argc, char **argv)
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6080
+ * tgc                6720   5995   6092   6082   6084
  * tgsl               7802   6282   6208   6218   6218
- * tleft       12.2   9753   7331   6393   6326   6263
- * tset                      6260   6278   6302   6278
+ * tleft       12.2   9753   7331   6393   6326   6265
+ * tset                      6260   6278   6302   6266
  * tmisc                     7614   7130   7007   7004
  * tlamb                     8003   7920   7925   7575
  * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9015
+ * tform                     9992   9626   9030   9011
  * thash              11.7   9479   9283   9191   9164
- * cb          12.9   11.0   9564   9657   9551   9468
- * tmap-hash                        10.3   10.2   10.2  10.1
+ * cb          12.9   11.0   9564   9657   9551   9463
+ * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.2
  * sg                        55.8   55.3   56.2   56.3
- * tbig              175.8  148.1  145.5  145.2  145.2
+ * tbig              175.8  148.1  145.5  145.2  145.1 [gc -145?]
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
