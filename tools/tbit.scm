@@ -43,23 +43,23 @@
 ;; (bit-test1) ; 543, eval 191, fx_num_eq_us 52, fx_c_s_opsiq_direct 37, fx_c_aa 36, int_vector_ref_p_pp 32, fx_random_i 27
 
 
-(define (bit-reverse int)
+(define (bit-reverse x)
   ;; from "Hacker's Delight" Henry Warren p101, but 64 bit
-  (let ((x int))
-    (set! x (logior (ash (logand x #x5555555555555555) 1)
-		    (ash (logand x #xAAAAAAAAAAAAAAAA) -1)))
-    (set! x (logior (ash (logand x #x3333333333333333) 2)
-		    (ash (logand x #xCCCCCCCCCCCCCCCC) -2)))
-    (set! x (logior (ash (logand x #x0F0F0F0F0F0F0F0F) 4)
-		    (ash (logand x #xF0F0F0F0F0F0F0F0) -4)))
-    (set! x (logior (ash (logand x #x00FF00FF00FF00FF) 8)
-		    (ash (logand x #xFF00FF00FF00FF00) -8)))
-    (set! x (logior (ash (logand x #x0000FFFF0000FFFF) 16)
-		    (ash (logand x #xFFFF0000FFFF0000) -16)))
-    (logior (ash (logand x #x00000000FFFFFFFF) 32)
-	    (ash (logand x #xFFFFFFFF00000000) -32))))
+  (set! x (logior (ash (logand x #x5555555555555555) 1)
+		  (ash (logand x #xAAAAAAAAAAAAAAAA) -1)))
+  (set! x (logior (ash (logand x #x3333333333333333) 2)
+		  (ash (logand x #xCCCCCCCCCCCCCCCC) -2)))
+  (set! x (logior (ash (logand x #x0F0F0F0F0F0F0F0F) 4)
+		  (ash (logand x #xF0F0F0F0F0F0F0F0) -4)))
+  (set! x (logior (ash (logand x #x00FF00FF00FF00FF) 8)
+		  (ash (logand x #xFF00FF00FF00FF00) -8)))
+  (set! x (logior (ash (logand x #x0000FFFF0000FFFF) 16)
+		  (ash (logand x #xFFFF0000FFFF0000) -16)))
+  (logior (ash (logand x #x00000000FFFFFFFF) 32)
+	  (ash (logand x #xFFFFFFFF00000000) -32)))
 
-;; (let ((x (ash (bit-reverse #x01234566) -32))) (test x 1721943168)) ; #x66a2c480
+;; (let ((x (ash (bit-reverse #x01234566) -32))) (display x) (newline)) ; 1721943168 == #x66a2c480
+;; or #b00000001001000110100010101100110 -> #b01100110101000101100010010000000
 
 (define (bit-test2)
   (do ((i 0 (+ i 1)))
@@ -68,6 +68,8 @@
 
 ;; (bit-test2) ; 499, g_logand 96, fx_c_opscq_c 92, g_ash 86, eval 83, g_logior 49
                ; 480, g_ash_ii 74
+	       ; 392, fx_c_optcq_c 79, eval 72, g_ash_ii 67, g_logand_2 60, fx_c_aa 43, gc 37, g_logior_ii 25
+               ; 333  -> g_ash_2_wrapped 54, g_logand_2_wrapped 42, gc 8
 
 
 (define 2^n?
@@ -176,7 +178,7 @@
     (dpb (ldb (byte 8 0) #x123) (byte 8 1) #x100)))
 
 ;; (bit-test5) ; 321, eval 48, g_ash 45
-               ; 308, g_logand_2
+               ; 307, g_logand_2[_wrapped]
 
 
 ;; from slib
@@ -220,8 +222,9 @@
 	((= i size/5))
       (rotate-byte i b -3))))
 
-(bit-test7) ; 405, eval 93, gc 35, op_let_star_na 32, g_ash 29
-               ; 387. g_logand_2
+;; (bit-test7) ; 405, eval 93, gc 35, op_let_star_na 32, g_ash 29
+               ; 387, g_logand_2 5
+               ; 374, gc 29, g_logior_ii_wrapped 3, g_lognot_wrapped 3
 
 
 (define (bit-test)
@@ -233,4 +236,6 @@
   (bit-test6)
   (bit-test7))
 
-;(bit-test)
+(bit-test)
+;(bit-test7)
+

@@ -368,7 +368,7 @@
 #endif
 
 #ifndef _GNU_SOURCE
-  #define _GNU_SOURCE  /* for qsort_r, grumble... */
+  #define _GNU_SOURCE       /* for qsort_r, grumble... */
 #endif
 
 #if !MS_Windows
@@ -2737,7 +2737,7 @@ static void init_types(void)
 #define T_Symbol_From_Symbol           T_Mid_Iter_Ok
 #define is_symbol_from_symbol(P)       has_mid_type_bit(T_Sym(P), T_Symbol_From_Symbol)
 #define set_is_symbol_from_symbol(P)   set_mid_type_bit(T_Sym(P), T_Symbol_From_Symbol)
-#define clear_symbol_from_symbol(P)    clear_mid_type_bit(T_Sym(P), T_Symbol_From_Symbol) /* was high_type?? 20-Dec-23 */
+#define clear_symbol_from_symbol(P)    clear_mid_type_bit(T_Sym(P), T_Symbol_From_Symbol)
 
 
 /* -------- high type bits -------- */
@@ -7051,7 +7051,7 @@ void s7_gc_unprotect_at(s7_scheme *sc, s7_int loc)
 {
   if (loc < sc->protected_objects_size)
     {
-      if (vector_element(sc->protected_objects, loc) != sc->unused) /* ?? */
+      if (vector_element(sc->protected_objects, loc) != sc->unused)
 	sc->protected_objects_free_list[++sc->protected_objects_free_list_loc] = loc;
       else if (s7_Debugging) fprintf(stderr, "redundant gc_unprotect_at location %" ld64 "\n", loc);
       vector_element(sc->protected_objects, loc) = sc->unused;
@@ -9981,7 +9981,7 @@ static s7_int let_length(s7_scheme *sc, s7_pointer let)
       if (length_func != sc->undefined)
 	{
 	  s7_pointer num = s7_apply_function(sc, length_func, set_plist_1(sc, let));
-	  return((s7_is_integer(num)) ? s7_integer(num) : -1); /* ?? */
+	  return((s7_is_integer(num)) ? s7_integer(num) : -1); /* we want an s7_int here, should we raise an error? */
 	}}
   {
     s7_int i = 0;
@@ -26309,6 +26309,8 @@ static s7_int logior_i_ii(s7_int i1, s7_int i2) {return(i1 | i2);}
 static s7_int logior_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 | i2 | i3);}
 
 static s7_pointer g_logior_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(sc, integer(car(args)) | integer(cadr(args))));}
+static s7_pointer g_logior_ii_wrapped(s7_scheme *sc, s7_pointer args) {return(wrap_integer(sc, integer(car(args)) | integer(cadr(args))));}
+
 static s7_pointer g_logior_2(s7_scheme *sc, s7_pointer args)
 {
   s7_pointer arg1 = car(args), arg2 = cadr(args);
@@ -26317,10 +26319,34 @@ static s7_pointer g_logior_2(s7_scheme *sc, s7_pointer args)
   return(g_logior(sc, args));
 }
 
+static s7_pointer g_logior_2_wrapped(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
+    return(wrap_integer(sc, integer(arg1) | integer(arg2)));
+  return(g_logior(sc, args));
+}
+
+static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args);
+static s7_pointer g_ash_ii_wrapped(s7_scheme *sc, s7_pointer args);
+static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args);
+static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args);
+
 static s7_pointer logior_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   if (args == 2)
     {
+      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      if ((is_pair(arg1)) && (has_fn(arg1)))
+	{
+	  if (fn_proc(arg1) == g_ash_ii) set_fn_direct(arg1, g_ash_ii_wrapped);
+	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
+	}
+      if ((is_pair(arg2)) && (has_fn(arg2)))
+	{
+	  if (fn_proc(arg2) == g_ash_ii) set_fn_direct(arg2, g_ash_ii_wrapped);
+	  if (fn_proc(arg2) == g_logand_2) set_fn_direct(arg2, g_logand_2_wrapped);
+	}
       if (has_two_int_args(sc, expr)) return(sc->logior_ii);
       return(sc->logior_2);
     }
@@ -26452,10 +26478,32 @@ static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args)
   return(g_logand(sc, args));
 }
 
+static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
+    return(wrap_integer(sc, integer(arg1) & integer(arg2)));
+  return(g_logand(sc, args));
+}
+
+static s7_pointer g_lognot(s7_scheme *sc, s7_pointer args);
+#if !With_Gmp
+  static s7_pointer g_lognot_wrapped(s7_scheme *sc, s7_pointer args);
+#endif
+
 static s7_pointer logand_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   if (args == 2)
     {
+#if !With_Gmp
+      s7_pointer arg2 = caddr(expr);
+      if ((is_pair(arg2)) && (has_fn(arg2)))
+	{
+	  if (fn_proc(arg2) == g_lognot) set_fn_direct(arg2, g_lognot_wrapped);
+	  if (fn_proc(arg2) == g_logior_2) set_fn_direct(arg2, g_logior_2_wrapped); /* ok if gmp */
+	  if (fn_proc(arg2) == g_logior_ii) set_fn_direct(arg2, g_logior_ii_wrapped); /* ok if gmp */
+	}
+#endif
       if (has_two_int_args(sc, expr)) return(sc->logand_ii);
       return(sc->logand_2);
     }
@@ -26484,6 +26532,16 @@ static s7_pointer g_lognot(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_int lognot_i_i(s7_int i1) {return(~i1);}
+
+#if !With_Gmp
+static s7_pointer g_lognot_wrapped(s7_scheme *sc, s7_pointer args)
+{
+  const s7_pointer x = car(args);
+  if (is_t_integer(x))
+    return(wrap_integer(sc, ~integer(x)));
+  return(sole_arg_method_or_bust(sc, x, sc->lognot_symbol, args, sc->type_names[T_INTEGER]));
+}
+#endif
 
 
 /* -------------------------------- logbit? -------------------------------- */
@@ -26650,6 +26708,7 @@ static s7_int ash_i_7ii(s7_scheme *sc, s7_int i1, s7_int i2) {return(c_ash(sc, i
 /* this duplication (with c_ash) makes a big difference to callgrind -- why? */
 
 static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(sc, c_ash(sc, integer(car(args)), integer(cadr(args)))));}
+static s7_pointer g_ash_ii_wrapped(s7_scheme *sc, s7_pointer args) {return(wrap_integer(sc, c_ash(sc, integer(car(args)), integer(cadr(args)))));}
 
 static s7_pointer g_ash_ic(s7_scheme *sc, s7_pointer args)
 {
@@ -26664,7 +26723,11 @@ static s7_pointer ash_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 {
   if (args == 2)
     {
-      s7_pointer arg2 = caddr(expr);
+      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      if ((is_pair(arg1)) && (has_fn(arg1)))
+	{
+	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
+	}
       if (has_two_int_args(sc, expr)) return(sc->ash_ii);
       if ((is_t_integer(arg2)) && (integer(arg2) > 0) && (integer(arg2) < s7_Int_Bits)) return(sc->ash_ic);
     }
@@ -44804,9 +44867,20 @@ static s7_pointer g_iv_set_3(s7_scheme *sc, s7_pointer args)
   }
 }
 
-static s7_pointer int_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
+static s7_pointer int_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
-  return((args == 3) ? sc->iv_set_3 : func);
+  if (args == 3)
+    {
+      s7_pointer arg3 = cadddr(expr);
+      if ((is_pair(arg3)) && (has_fn(arg3)))
+	{
+	  if (fn_proc(arg3) == g_logand_2) set_fn_direct(arg3, g_logand_2_wrapped);
+	  if (fn_proc(arg3) == g_logior_2) set_fn_direct(arg3, g_logior_2_wrapped);
+	  if (fn_proc(arg3) == g_lognot) set_fn_direct(arg3, g_lognot_wrapped);
+	}
+      return(sc->iv_set_3);
+    }
+  return(func);
 }
 
 
@@ -58454,6 +58528,16 @@ static s7_pointer fx_c_opscq_c(s7_scheme *sc, s7_pointer expr)
   return(fn_proc(expr)(sc, sc->t2_1));
 }
 
+static s7_pointer fx_c_optcq_c(s7_scheme *sc, s7_pointer expr)
+{
+  const s7_pointer arg1 = cadr(expr);
+  set_car(sc->t2_1, t_lookup(sc, cadr(arg1), expr));
+  set_car(sc->t2_2, opt1_con(cdr(arg1)));
+  set_car(sc->t2_1, fn_proc(arg1)(sc, sc->t2_1));
+  set_car(sc->t2_2, caddr(expr));
+  return(fn_proc(expr)(sc, sc->t2_1));
+}
+
 #define fx_c_opssq_c_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
@@ -60169,6 +60253,10 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	    }
 	  return(fx_c_scs);
 
+	case HOP_SAFE_C_SAS:
+	  if ((!With_Gmp) && (fx_proc(cddr(expr)) == fx_random_i)) set_fx_direct(cddr(expr), fx_random_i_wrapped); /* g_vector_set_3 tgc */
+	  return(fx_c_sas);
+
 	case HOP_SAFE_C_AAA:
 	  if ((fx_proc(cdr(expr)) == fx_g) && (fx_proc(cdddr(expr)) == fx_c)) return(fx_c_gac);
 	  if ((is_unquoted_pair(sc, cadr(expr))) || (is_unquoted_pair(sc, caddr(expr))) || (is_unquoted_pair(sc, cadddr(expr)))) return(fx_c_aaa);
@@ -61474,6 +61562,11 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    }
 	  return(with_fx(tree, fx_c_opstq_c));
 	}
+      break;
+
+    case HOP_SAFE_C_opSCq_C:
+      if ((pfunc == fx_c_opscq_c) && (cadr(arg1) == var1))
+	return(with_fx(tree, fx_c_optcq_c));
       break;
 
     case HOP_SAFE_C_S_opSCq:
@@ -64983,8 +65076,7 @@ static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_
 		      return_true(sc, NULL);
 		    }
 		  q_func3_arg(opc).o1 = sc->opts[sc->pc];
-		  if /* (float_optimize(sc, valp)) */
-		    ((float_optimize_1(sc, valp)) && (sc->pc < Opts_Size))
+		  if ((float_optimize_1(sc, valp)) && (sc->pc < Opts_Size))
 		    {
 		      q_call(opc).fd = opt_d_7piid_sssf;
 		      q_func3(opc).fd = q_func3_arg(opc).q_call(o1).fd;
@@ -95044,7 +95136,7 @@ static bool op_read_unquote(s7_scheme *sc)
 }
 
 /* safety check is at read time, so (immutable? (let-temporarily (((*s7* 'safety) 2)) #(1 2 3))) is #f
- *    but (immutable? (let-temporarily (((*s7* 'safety) 2)) (eval-string "#(1 2 3)"))) is #t
+ *                              but (immutable? (let-temporarily (((*s7* 'safety) 2)) (eval-string "#(1 2 3)"))) is #t
  */
 static bool op_read_vector(s7_scheme *sc)
 {
@@ -103282,7 +103374,7 @@ int main(int argc, char **argv)
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
  * tio                3752   3620   3127   3141   3145
- * tbit        3836   3305   3261   3181   3184   3186
+ * tbit        3836   3305   3261   3181   3184   3186  3088
  * teq                4045   3486   3556   3552   3434
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
@@ -103298,7 +103390,7 @@ int main(int argc, char **argv)
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6084
+ * tgc                6720   5995   6092   6082   6084  6069
  * tgsl               7802   6282   6208   6218   6218
  * tleft       12.2   9753   7331   6393   6326   6265
  * tset                      6260   6278   6302   6266
@@ -103324,9 +103416,10 @@ int main(int argc, char **argv)
  * sbcl 2.6.1 opts vector-dimensions to omit consing in (equal? (vector-dimensions a) (vector-dimensions b)) and (make-array (vector-dimensions a))
  *  (let* ((V (make-vector '(2 3)))
  *         (V1 (make-vector (vector-dimensions V))))
- *    (equal? (vector-dimensions V) (vector-dimensions V1)))
+ *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common?
+ * let/slot wrappers (etc), make_real if e.g. (+ (float-vector...)...)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
