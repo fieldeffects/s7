@@ -14472,13 +14472,11 @@ s7_pointer s7_make_complex(s7_scheme *sc, s7_double a, s7_double b)
     {
       new_cell(sc, x, T_REAL);
       set_real(x, a);
+      return(x);
     }
-  else
-    {
-      new_cell(sc, x, T_COMPLEX);
-      set_real_part(x, a);
-      set_imag_part(x, b);
-    }
+  new_cell(sc, x, T_COMPLEX);
+  set_real_part(x, a);
+  set_imag_part(x, b);
   return(x);
 }
 
@@ -22239,6 +22237,10 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   arg1 = cadr(expr);
   if ((is_pair(arg1)) && (has_fn(arg1)))
     {
+#if 0
+      if (car(arg1) == sc->float_vector_ref_symbol) gdb_break();    /* tfft, shoot: g_fv_ref_2 */
+      if (car(arg1) == sc->complex_vector_ref_symbol) gdb_break();  /* tcomplex: g_cv_ref_2 but opt'd out? */
+#endif
       if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
       if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
       if (fn_proc(arg1) == g_add_3) set_fn_direct(arg1, g_add_3_wrapped);
@@ -22248,6 +22250,10 @@ static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   arg2 = caddr(expr);
   if ((is_pair(arg2)) && (has_fn(arg2)))
     {
+#if 0
+      if (car(arg2) == sc->float_vector_ref_symbol) gdb_break();    /* tbig, tshoot, tpeak: g_fv_ref_2 */
+      if (car(arg2) == sc->complex_vector_ref_symbol) gdb_break();  /* tbig, tcomplex: g_cv_ref_2 same */
+#endif
       if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
       if (fn_proc(arg2) == g_add_ii) set_fn_direct(arg2, g_add_ii_wrapped);
       if (fn_proc(arg2) == g_add_3) set_fn_direct(arg2, g_add_3_wrapped);
@@ -60081,6 +60087,20 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
 
+static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg)
+{
+  if (opt3_direct(arg) == (s7_pointer)add_p_pp)
+    set_opt3_direct(arg, add_p_pp_wrapped);
+  else
+    if (opt3_direct(arg) == (s7_pointer)subtract_p_pp)
+      set_opt3_direct(arg, subtract_p_pp_wrapped);
+    else
+      if (opt3_direct(arg) == (s7_pointer)multiply_p_pp)
+	set_opt3_direct(arg, multiply_p_pp_wrapped);
+      /* else fprintf(stderr, "%d: %s\n", __LINE__, display(arg)); *//* complex-vector-ref float-vector-ref modulo remainder int-vector-ref complex / floor */
+  /* need wrapped_func(f) -- could be added to opt_func_t and handled in s7_set_p_ii_function et al */
+}
+
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
 #if s7_Debugging
@@ -60280,14 +60300,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		const s7_pointer arg1p = cdr(expr);
 		set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
 		set_opt3_direct(arg1p, s7_p_pp_function(global_value(car(s2))));
-		if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		  set_opt3_direct(arg1p, add_p_pp_wrapped);
-		else
-		  if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		    set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		  else
-		    if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-		      set_opt3_direct(arg1p, multiply_p_pp_wrapped);
+		fixup_add_wrapper(sc, arg1p);
 		set_opt3_pair(expr, cdr(s2));
 		if (car(s2) == sc->vector_ref_symbol)
 		  {
@@ -60311,14 +60324,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	      const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr);
 	      set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
 	      set_opt3_direct(arg1p, s7_p_pp_function(global_value(caar(arg1p))));
-	      if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		set_opt3_direct(arg1p, add_p_pp_wrapped);
-	      else
-		if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		  set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		else
-		  if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-		    set_opt3_direct(arg1p, multiply_p_pp_wrapped);
+	      fixup_add_wrapper(sc, arg1p);
 	      set_opt3_pair(expr, cdar(arg1p));
 	      if (car(arg1) == sc->vector_ref_symbol)
 		{
@@ -60596,14 +60602,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		  set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
 		  set_opt3_direct(arg1p, s7_p_pp_function(global_value(car(arg2))));
 		  set_opt3_sym(expr, cadr(arg2));
-		  if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		    set_opt3_direct(arg1p, add_p_pp_wrapped);
-		  else
-		    if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		      set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		    else
-		      if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-			set_opt3_direct(arg1p, multiply_p_pp_wrapped);
+		  fixup_add_wrapper(sc, arg1p);
 		  set_opt1_con(arg1p, (is_pair(caddr(arg2))) ? cadaddr(arg2) : caddr(arg2));
 		  return(fx_c_s_opscq_direct);
 		}}
@@ -60621,14 +60620,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	      const s7_pointer arg1p = cdr(expr);
 	      set_opt2_direct(arg1p, s7_p_p_function(global_value(head)));
 	      set_opt3_direct(arg1p, s7_p_pp_function(global_value(caar(arg1p))));
-	      if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		set_opt3_direct(arg1p, add_p_pp_wrapped);
-	      else
-		if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		  set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		else
-		  if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-		    set_opt3_direct(arg1p, multiply_p_pp_wrapped);
+	      fixup_add_wrapper(sc, arg1p);
 	      return(fx_c_opssq_direct);
 	    }
 	  return(fx_c_opssq);
@@ -60653,14 +60645,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	      {
 		set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
 		set_opt3_direct(arg1p, s7_p_pp_function(global_value(caaddr(expr))));
-		if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		  set_opt3_direct(arg1p, add_p_pp_wrapped);
-		else
-		  if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		    set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		  else
-		    if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-		      set_opt3_direct(arg1p, multiply_p_pp_wrapped);
+		fixup_add_wrapper(sc, arg1p);
 		set_opt3_sym(expr, cadr(s2));
 		set_opt1_sym(arg1p, caddr(s2));
 		if ((is_t_real(car(arg1p))) && (head == car(s2)) && (head == sc->multiply_symbol)) return(fx_multiply_c_opssq);
@@ -60702,15 +60687,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		set_opt3_direct(expr, s7_p_pp_function(global_value(head)));
 		set_opt2_direct(arg1p, s7_p_p_function(global_value(car(arg1))));
 		set_opt3_direct(arg1p, s7_p_pp_function(global_value(caadr(arg1))));
-		if (opt3_direct(arg1p) == (s7_pointer)add_p_pp)
-		  set_opt3_direct(arg1p, add_p_pp_wrapped);
-		else
-		  if (opt3_direct(arg1p) == (s7_pointer)subtract_p_pp)
-		    set_opt3_direct(arg1p, subtract_p_pp_wrapped);
-		  else
-		    if (opt3_direct(arg1p) == (s7_pointer)multiply_p_pp)
-		      set_opt3_direct(arg1p, multiply_p_pp_wrapped);
-
+		fixup_add_wrapper(sc, arg1p);
 		return(fx_c_op_opssqq_s_direct);
 	      }}
 	  return(fx_c_op_opssqq_s);
@@ -101164,7 +101141,7 @@ static void init_features(s7_scheme *sc)
   s7_provide(sc, "pure-s7");
 #endif
 #if With_r7rs
-  s7_provide(sc, "r7rs");
+  s7_provide(sc, "r7rs"); /* should this (provide "r7rs.scm") as well? */
 #endif
 #if With_Notcurses
   s7_provide(sc, "notcurses");
@@ -101816,7 +101793,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->symbol_to_keyword_symbol =     defun("symbol->keyword",	symbol_to_keyword,	1, 0, false);
   sc->keyword_to_symbol_symbol =     defun("keyword->symbol",	keyword_to_symbol,	1, 0, false);
 
-  sc->curlet_symbol =                /* semisafe_ */ defun("curlet",   curlet,			0, 0, false); /* was unsafe 29-Mar-25 */
+  sc->curlet_symbol =                /* semisafe_ */ defun("curlet",   curlet,		0, 0, false); /* was unsafe 29-Mar-25 */
   set_func_is_definer(sc->curlet_symbol);
   set_is_escaper_function(sc->curlet_symbol);
   set_is_saver(sc->curlet_symbol);
@@ -101878,8 +101855,8 @@ static void init_rootlet(s7_scheme *sc)
   sc->pair_filename_symbol =         defun("pair-filename",     pair_filename,	        1, 0, false);
   sc->is_port_closed_symbol =        defun("port-closed?",	is_port_closed,		1, 0, false);
 
-  sc->current_input_port_symbol =    defun("current-input-port",  current_input_port,  0, 0, false);
-  sc->current_output_port_symbol =   defun("current-output-port", current_output_port, 0, 0, false);
+  sc->current_input_port_symbol =    defun("current-input-port",  current_input_port,   0, 0, false);
+  sc->current_output_port_symbol =   defun("current-output-port", current_output_port,  0, 0, false);
   sc->current_error_port_symbol =    defun("current-error-port", current_error_port,    0, 0, false);
   sc->set_current_error_port_symbol = defun("set-current-error-port", set_current_error_port, 1, 0, false);
 #if !With_Pure_s7
@@ -103373,8 +103350,8 @@ int main(int argc, char **argv)
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
+ * tbit        3836   3305   3261   3181   3184   3088
  * tio                3752   3620   3127   3141   3145
- * tbit        3836   3305   3261   3181   3184   3186  3088
  * teq                4045   3486   3556   3552   3434
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
@@ -103390,7 +103367,7 @@ int main(int argc, char **argv)
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6084  6069
+ * tgc                6720   5995   6092   6082   6069
  * tgsl               7802   6282   6208   6218   6218
  * tleft       12.2   9753   7331   6393   6326   6265
  * tset                      6260   6278   6302   6266
@@ -103418,8 +103395,9 @@ int main(int argc, char **argv)
  *         (V1 (make-vector (vector-dimensions V))))
  *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
  *  also (car (vector-dimensions..)) in tnum
- * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common?
- * let/slot wrappers (etc), make_real if e.g. (+ (float-vector...)...)
+ * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
+ * let/slot wrappers (etc)
+ * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
