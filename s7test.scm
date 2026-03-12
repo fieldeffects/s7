@@ -104079,7 +104079,7 @@ etc
     (when with-system-extras (test (eof-object? (read-line p)) #t))
     (close-input-port p))))
 
-(when full-s7test
+(when (and full-s7test (not pure-s7))
   (let ((built-in-functions ; thunks omitted
 	 '(symbol? gensym? keyword? let? openlet? iterator? macro? c-pointer? c-object? c-object-type c-object-let constant? subvector?
 	   input-port? output-port? eof-object? integer? number? real? complex? complex-vector? rational? random-state?

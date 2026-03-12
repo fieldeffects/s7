@@ -26333,8 +26333,10 @@ static s7_pointer g_logior_2_wrapped(s7_scheme *sc, s7_pointer args)
   return(g_logior(sc, args));
 }
 
+#if !With_Gmp
 static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_ash_ii_wrapped(s7_scheme *sc, s7_pointer args);
+#endif
 static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args);
 static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args);
 
@@ -26345,12 +26347,16 @@ static s7_pointer logior_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
       s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       if ((is_pair(arg1)) && (has_fn(arg1)))
 	{
+#if !With_Gmp
 	  if (fn_proc(arg1) == g_ash_ii) set_fn_direct(arg1, g_ash_ii_wrapped);
+#endif
 	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
 	}
       if ((is_pair(arg2)) && (has_fn(arg2)))
 	{
+#if !With_Gmp
 	  if (fn_proc(arg2) == g_ash_ii) set_fn_direct(arg2, g_ash_ii_wrapped);
+#endif
 	  if (fn_proc(arg2) == g_logand_2) set_fn_direct(arg2, g_logand_2_wrapped);
 	}
       if (has_two_int_args(sc, expr)) return(sc->logior_ii);
@@ -26501,15 +26507,15 @@ static s7_pointer logand_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 {
   if (args == 2)
     {
-#if !With_Gmp
       s7_pointer arg2 = caddr(expr);
       if ((is_pair(arg2)) && (has_fn(arg2)))
 	{
+#if !With_Gmp
 	  if (fn_proc(arg2) == g_lognot) set_fn_direct(arg2, g_lognot_wrapped);
-	  if (fn_proc(arg2) == g_logior_2) set_fn_direct(arg2, g_logior_2_wrapped); /* ok if gmp */
-	  if (fn_proc(arg2) == g_logior_ii) set_fn_direct(arg2, g_logior_ii_wrapped); /* ok if gmp */
-	}
 #endif
+	  if (fn_proc(arg2) == g_logior_2) set_fn_direct(arg2, g_logior_2_wrapped);
+	  if (fn_proc(arg2) == g_logior_ii) set_fn_direct(arg2, g_logior_ii_wrapped);
+	}
       if (has_two_int_args(sc, expr)) return(sc->logand_ii);
       return(sc->logand_2);
     }
@@ -44882,7 +44888,9 @@ static s7_pointer int_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t
 	{
 	  if (fn_proc(arg3) == g_logand_2) set_fn_direct(arg3, g_logand_2_wrapped);
 	  if (fn_proc(arg3) == g_logior_2) set_fn_direct(arg3, g_logior_2_wrapped);
+#if !With_Gmp
 	  if (fn_proc(arg3) == g_lognot) set_fn_direct(arg3, g_lognot_wrapped);
+#endif
 	}
       return(sc->iv_set_3);
     }
@@ -103340,9 +103348,9 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1786
  * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1919
+ * s7test             1831   1829   1849   1914   1914
  * dup                3788   2239   2012   1994   2050
- * tread              2421   2408   2241   2255   2256
+ * tread              2421   2408   2241   2255   2254
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
