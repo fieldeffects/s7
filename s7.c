@@ -657,8 +657,6 @@ typedef enum {No_Article, Indefinite_Article} article_t;
 typedef enum {Dwind_Init, Dwind_Body, Dwind_Finish} dwind_t;
 enum {No_Safety = 0, Immutable_Vector_Safety, More_Safety_Warnings};  /* (*s7* 'safety) settings, if typedef'd becomes uint32_t (but we want -1) */
 
-typedef enum {File_Port, String_Port, Function_Port} port_type_t;
-
 typedef struct {
   int32_t (*read_character)(s7_scheme *sc, s7_pointer port);             /* function to read a character, int32_t for EOF */
   void (*write_character)(s7_scheme *sc, uint8_t c, s7_pointer port);    /* function to write a character */
@@ -674,7 +672,6 @@ typedef struct {
 
 typedef struct {
   bool needs_free, is_closed;
-  port_type_t ptype;
   FILE *file;
   char *filename;
   block_t *filename_block;
@@ -1512,7 +1509,8 @@ struct s7_scheme {
              simple_inlet, simple_list_values, starlet_ref, starlet_set,
              string_append_2, string_c1, string_equal_2, string_equal_2c, string_greater_2, string_less_2, sublet_curlet, substring_uncopied, subtract_1,
              subtract_2, subtract_2f, subtract_3, subtract_f2, subtract_x1, sv_unlet_ref, symbol_to_string_uncopied, tree_set_memq_syms,
-             unlet_disabled, unlet_ref, unlet_set, values_uncopied, vector_2, vector_3, vector_ref_2, vector_ref_3, vector_set_3, vector_set_4, write_2;
+             unlet_disabled, unlet_ref, unlet_set, values_uncopied, vector_2, vector_3, vector_ref_2, vector_ref_3, vector_set_3, vector_set_4,
+             write_2, write_char_c;
 
   s7_pointer divide_2, divide_by_2, geq_xf, geq_xi, greater_2, greater_xf, greater_xi, invert_1, invert_x, leq_2, leq_ixx,
              leq_xi, less_2, less_x0, less_xf, less_xi, max_2, max_3, min_2, min_3,
@@ -2417,6 +2415,10 @@ static void init_types(void)
 #define is_maybe_shadowed(P)           has_mid_type_bit(T_Sym(P), T_Mid_Maybe_Shadowed)
 #define set_is_maybe_shadowed(P)       set_mid_type_bit(T_Sym(P), T_Mid_Maybe_Shadowed)
 
+#define T_Mid_String_Port              T_Mid_Unsafe_Do
+#define is_string_port(P)              has_mid_type_bit(T_Prt(P), T_Mid_String_Port)
+#define set_is_string_port(P)          set_mid_type_bit(T_Prt(P), T_Mid_String_Port)
+
 #define T_Collected                    (1 << (16 + 1))
 #define T_Mid_Collected                (1 << 1)
 #define is_collected(P)                has_mid_type_bit(T_Seq(P), T_Mid_Collected)
@@ -2527,6 +2529,10 @@ static void init_types(void)
 #define set_has_dox_slot2(P)           set_mid_type_bit(T_Let(P), T_Dox_Slot2)
 /* marks a let that includes the dox_slot2 */
 
+#define T_Mid_File_Port                T_Mid_Unsafe
+#define is_file_port(P)                has_mid_type_bit(T_Prt(P), T_Mid_File_Port)
+#define set_is_file_port(P)            set_mid_type_bit(T_Prt(P), T_Mid_File_Port)
+
 #define T_Immutable                    (1 << (16 + 8))
 #define T_Mid_Immutable                (1 << 8)
 #define is_immutable(P)                has_mid_type_bit(T_Exs(P), T_Mid_Immutable)
@@ -2564,6 +2570,10 @@ static void init_types(void)
 #define T_Has_Expression               T_Mid_Allow_Other_Keys
 #define slot_set_has_expression(P)     set_mid_type_bit(T_Slt(P), T_Has_Expression)
 #define slot_has_expression(P)         has_mid_type_bit(T_Slt(P), T_Has_Expression)
+
+#define T_Mid_Function_Port            T_Mid_Allow_Other_Keys
+#define is_function_port(P)            has_mid_type_bit(T_Prt(P), T_Mid_Function_Port)
+#define set_is_function_port(P)        set_mid_type_bit(T_Prt(P), T_Mid_Function_Port)
 
 #define T_Mutable                      (1 << (16 + 10))
 #define T_Mid_Mutable                  (1 << 10)
@@ -3653,9 +3663,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define is_input_port(P)               (type(P) == T_INPUT_PORT)
 #define is_output_port(P)              (type(P) == T_OUTPUT_PORT)
 #define port_port(P)                   (T_Prt(P))->object.prt.port
-#define is_string_port(P)              (port_type(P) == String_Port)
-#define is_file_port(P)                (port_type(P) == File_Port)
-#define is_function_port(P)            (port_type(P) == Function_Port)
+#define is_any_port(P)                 ((is_input_port(P)) || (is_output_port(P)))
 #define port_filename_block(P)         port_port(P)->filename_block
 #define port_filename(P)               port_port(P)->filename
 #define port_filename_length(P)        port_port(P)->filename_length
@@ -3668,7 +3676,6 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define port_data_size(P)              (T_Prt(P))->object.prt.size
 #define port_position(P)               (T_Prt(P))->object.prt.point
 #define port_block(P)                  (T_Prt(P))->object.prt.block
-#define port_type(P)                   port_port(P)->ptype
 #define port_is_closed(P)              port_port(P)->is_closed
 #define port_set_closed(P, Val)        port_port(P)->is_closed = Val
 #define port_needs_free(P)             port_port(P)->needs_free
@@ -5035,7 +5042,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						  ((is_let(obj)) ? " dox-slot1" :
 						   ((is_any_c_function(obj)) ? " even-args" :
 						    ((is_symbol(obj)) ? " maybe-shadowed" :
-						     " ?8?")))) : "",
+						     ((is_any_port(obj)) ? " string-port" :
+						      " ?8?"))))) : "",
 	  /* bit 17 */
 	  ((full_typ & T_Collected) != 0) ?      " collected" : "",
 	  /* bit 18 */
@@ -5060,7 +5068,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						  ((is_slot(obj)) ? " has-stepper" :
 						   ((is_pair(obj)) ? " unsafely-opt|no-float-opt" :
 						    ((is_let(obj)) ? " dox-slot2" :
-						     " ?15?")))) : "",
+						     ((is_any_port(obj)) ? " file-port" :
+						      " ?15?"))))) : "",
 	  /* bit 24 */
 	  ((full_typ & T_Immutable) != 0) ?      " immutable" : "",
 	  /* bit 25 */
@@ -5068,7 +5077,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						    ((is_slot(obj)) ? " has-expression" :
 						     ((is_c_function_star(obj)) ? " allow-other-keys" :
 						      ((is_let(obj)) ? " let-removed-from-heap" :
-						       " ?17?")))) : "",
+						       ((is_any_port(obj)) ? " function-port" :
+							" ?17?"))))) : "",
 	  /* bit 26 */
 	  ((full_typ & T_Mutable) != 0) ?        ((is_number(obj)) ? " mutable" :
 						  ((is_symbol(obj)) ? " has-keyword" :
@@ -5253,10 +5263,10 @@ static bool has_odd_bits(s7_pointer obj)
   if (((full_typ & T_Safe_Procedure) != 0) && (!is_applicable(obj))) return(true);
   if (((full_typ & T_Expansion) != 0) && (!is_normal_symbol(obj)) && (!is_any_macro(obj))) return(true);
   if (((full_typ & T_Multiple_Value) != 0) && (!is_symbol(obj)) && (!is_pair(obj))) return(true);
-  if (((full_typ & T_Unsafe_Do) != 0) && (!is_pair(obj)) && (!is_let(obj)) && (!is_any_c_function(obj)) && (!is_symbol(obj))) return(true);
+  if (((full_typ & T_Unsafe_Do) != 0) && (!is_pair(obj)) && (!is_let(obj)) && (!is_any_c_function(obj)) && (!is_symbol(obj)) && (!is_any_port(obj))) return(true);
   if (((full_typ & T_Iter_Ok) != 0) && (!is_iterator(obj)) && (!is_pair(obj)) && (!is_slot(obj)) && (!is_c_function(obj)) && (!is_symbol(obj))) return(true);
   /* if (((full_typ & T_Low_Count) != 0) && (!is_pair(obj))) return(true); */
-  if (((full_typ & T_Unsafe) != 0) && (!is_symbol(obj)) && (!is_slot(obj)) && (!is_let(obj)) && (!is_pair(obj))) return(true);
+  if (((full_typ & T_Unsafe) != 0) && (!is_symbol(obj)) && (!is_slot(obj)) && (!is_let(obj)) && (!is_pair(obj)) && (!is_any_port(obj))) return(true);
   if (((full_typ & T_Very_Safe_Closure) != 0) && (!is_pair(obj)) && (!is_any_closure(obj)) && (!is_let(obj))) return(true);
   if (((full_typ & T_Case_Key) != 0) && (!is_symbol(obj)) && (!is_pair(obj))) return(true);
   if (((full_typ & T_Unknopt) != 0) && (!is_pair(obj)) && (!is_symbol(obj)) && (!is_c_function(obj))) return(true);
@@ -5264,7 +5274,8 @@ static bool has_odd_bits(s7_pointer obj)
   if (((full_typ & T_Dont_Eval_Args) != 0) && (!is_any_macro(obj)) && (!is_syntax(obj))) return(true);
   if (((full_typ & T_Checked) != 0) && (!is_slot(obj)) && (!is_pair(obj)) && (!is_symbol(obj))) return(true);
   if (((full_typ & T_Shared) != 0) && (!t_sequence_p[type(obj)]) && (!t_structure_p[type(obj)]) && (!is_any_closure(obj))) return(true);
-  if (((full_typ & T_Allow_Other_Keys) != 0) && (!is_slot(obj)) && (!is_pair(obj)) && (!is_let(obj)) && (!is_c_function_star(obj)) && (!is_let(obj))) return(true);
+  if (((full_typ & T_Allow_Other_Keys) != 0) && (!is_slot(obj)) && (!is_pair(obj)) && (!is_let(obj)) && (!is_c_function_star(obj)) &&
+      (!is_let(obj)) && (!is_any_port(obj))) return(true);
   if (((full_typ & T_Copy_Args) != 0) && (!is_pair(obj)) &&
       (!is_any_macro(obj)) && (!is_any_closure(obj)) && (!is_c_function(obj)) && (!is_syntax(obj)))
     return(true);
@@ -29445,7 +29456,7 @@ static s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args)
   #define Q_is_port_closed s7_make_signature(sc, 2, sc->is_boolean_symbol, \
                               s7_make_signature(sc, 3, sc->is_input_port_symbol, sc->is_output_port_symbol, sc->not_symbol))
   s7_pointer port = car(args);
-  if ((is_input_port(port)) || (is_output_port(port)))
+  if (is_any_port(port))
     return(make_boolean(sc, port_is_closed(port)));
   if ((port == current_output_port(sc)) && (port == sc->F))
     return(sc->F);
@@ -29454,7 +29465,7 @@ static s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args)
 
 static bool is_port_closed_b_7p(s7_scheme *sc, s7_pointer port)
 {
-  if ((is_input_port(port)) || (is_output_port(port)))
+  if (is_any_port(port))
     return(port_is_closed(port));
   if ((port == current_output_port(sc)) && (port == sc->F))
     return(false);
@@ -29469,7 +29480,7 @@ static s7_pointer g_port_string(s7_scheme *sc, s7_pointer args)
   #define Q_port_string s7_make_signature(sc, 2, sc->is_string_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
 
   const s7_pointer port = car(args);
-  if ((!is_input_port(port)) && (!is_output_port(port)))
+  if (!is_any_port(port))
     return(method_or_bust_p(sc, port, sc->port_string_symbol, wrap_string(sc, "a port", 6)));
   if (!is_string_port(port))
     wrong_type_error_nr(sc, wrap_string(sc, "port-string", 11), 1, port, wrap_string(sc, "a string port", 13));
@@ -29535,7 +29546,7 @@ static s7_pointer g_set_port_string(s7_scheme *sc, s7_pointer args)
 {
   const s7_pointer port = car(args);
   s7_pointer str;
-  if ((!is_input_port(port)) && (!is_output_port(port)))
+  if (!is_any_port(port))
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-string", 16), 1, port, wrap_string(sc, "an input or output port", 23));
   if (!is_string_port(port))
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-string", 16), 1, port, wrap_string(sc, "a string port", 13));
@@ -29608,7 +29619,7 @@ static s7_pointer g_port_file(s7_scheme *sc, s7_pointer args)
   #define Q_port_file s7_make_signature(sc, 2, sc->is_c_pointer_symbol, s7_make_signature(sc, 2, sc->is_input_port_symbol, sc->is_output_port_symbol))
 
   const s7_pointer port = car(args);
-  if ((!is_input_port(port)) && (!is_output_port(port)))
+  if (!is_any_port(port))
     return(method_or_bust_p(sc, port, sc->port_file_symbol, wrap_string(sc, "a port", 6)));
   if (port_is_closed(port))
     sole_arg_wrong_type_error_nr(sc, sc->port_file_symbol, port, wrap_string(sc, "an open port", 12));
@@ -29665,16 +29676,14 @@ static s7_pointer g_set_port_line_number(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- port-filename -------------------------------- */
 const char *s7_port_filename(s7_scheme *sc, s7_pointer port)
 {
-  if (((is_input_port(port)) || (is_output_port(port))) &&
-      (!port_is_closed(port)))
+  if ((is_any_port(port)) && (!port_is_closed(port)))
     return(port_filename(port));
   return(NULL);
 }
 
 static s7_pointer port_filename_p_p(s7_scheme *sc, s7_pointer port)
 {
-  if (((is_input_port(port)) || (is_output_port(port))) &&
-      (!port_is_closed(port)))
+  if ((is_any_port(port)) && (!port_is_closed(port)))
     {
       if (port_filename(port))
 	{
@@ -30778,7 +30787,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
       fclose(fp);
 
       port_file(port) = NULL; /* make valgrind happy */
-      port_type(port) = String_Port;
+      set_is_string_port(port);
       port_data(port) = content;
       port_data_block(port) = block;
       port_data_size(port) = size;
@@ -30789,7 +30798,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
   else
     {
       port_file(port) = fp;
-      port_type(port) = File_Port;
+      set_is_file_port(port);
       port_data(port) = NULL;
       port_data_block(port) = NULL;
       port_data_size(port) = 0;
@@ -30803,7 +30812,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
    *    fread until done takes too long on big files, so use a file port
    */
   port_file(port) = fp;
-  port_type(port) = File_Port;
+  set_is_file_port(port);
   port_needs_free(port) = false;
   port_data(port) = NULL;
   port_data_block(port) = NULL;
@@ -30972,7 +30981,7 @@ static s7_pointer alloc_standard_output_port(s7_scheme *sc)
   const s7_pointer port = alloc_pointer(sc);
   set_full_type(port, T_OUTPUT_PORT | T_Immutable | T_Unheap);
   port_port(port) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(port) = File_Port;
+  set_is_file_port(port);
   port_data(port) = NULL;
   port_data_block(port) = NULL;
   port_set_closed(port, false);
@@ -31006,7 +31015,7 @@ static void init_standard_ports(s7_scheme *sc)
   port = alloc_pointer(sc);
   set_full_type(port, T_INPUT_PORT | T_Immutable | T_Unheap);
   port_port(port) = (port_t *)Calloc(1, sizeof(port_t));
-  port_type(port) = File_Port;
+  set_is_file_port(port);
   port_set_closed(port, false);
   port_set_string_or_function(port, sc->nil);
   port_filename_length(port) = 7;
@@ -31056,7 +31065,7 @@ s7_pointer s7_open_output_file(s7_scheme *sc, const char *name, const char *mode
   b = mallocate_port(sc);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = File_Port;
+  set_is_file_port(port);
   port_set_closed(port, false);
   port_filename_length(port) = safe_strlen(name);
   port_set_filename(sc, port, name, port_filename_length(port));
@@ -31107,7 +31116,7 @@ static s7_pointer open_input_string(s7_scheme *sc, const char *input_string, s7_
   new_cell(sc, port, T_INPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = String_Port;
+  set_is_string_port(port);
   port_set_closed(port, false);
   port_set_string_or_function(port, sc->nil);
   port_data(port) = (uint8_t *)input_string;
@@ -31180,7 +31189,7 @@ s7_pointer s7_open_output_string(s7_scheme *sc)
   new_cell(sc, port, T_OUTPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = String_Port;
+  set_is_string_port(port);
   port_set_closed(port, false);
   port_data_size(port) = sc->initial_string_port_length;
   port_data_block(port) = block;
@@ -31336,7 +31345,7 @@ static const port_functions_t input_function_functions =
 
 static void function_port_set_defaults(s7_pointer port)
 {
-  port_type(port) = Function_Port;
+  set_is_function_port(port);
   port_data(port) = NULL;
   port_data_block(port) = NULL;
   port_set_closed(port, false);
@@ -31577,6 +31586,21 @@ static s7_pointer g_write_char(s7_scheme *sc, s7_pointer args)
   return(write_char_p_pp(sc, car(args), (is_pair(cdr(args))) ? cadr(args) : current_output_port(sc)));
 }
 
+static s7_pointer g_write_char_c(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer port = current_output_port(sc), c = car(args);
+  if (port != sc->F)
+    port_write_character(port)(sc, character(c), port);
+  return(c);
+}
+
+static s7_pointer write_char_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if ((args == 1) && (is_character(cadr(expr))))
+    return(sc->write_char_c);
+  return(func);
+}
+
 /* (with-output-to-string (lambda () (write-char #\space))) -> " "
  * (with-output-to-string (lambda () (write #\space))) -> "#\\space"
  * (with-output-to-string (lambda () (display #\space))) -> " "
@@ -31608,6 +31632,8 @@ static s7_pointer g_peek_char(s7_scheme *sc, s7_pointer args)
     return(method_or_bust_p(sc, port, sc->peek_char_symbol, An_Input_Port_String));
   if (port_is_closed(port))
     sole_arg_wrong_type_error_nr(sc, sc->peek_char_symbol, port, An_Open_Input_Port_String);
+  if (is_string_port(port))
+    return((port_data_size(port) <= port_position(port)) ? eof_object : chars[(uint8_t)port_data(port)[port_position(port)]]);
   if (!is_function_port(port))
     return(s7_peek_char(sc, port));
 
@@ -37132,7 +37158,7 @@ static s7_pointer new_format_port(s7_scheme *sc)
   set_full_type(port, T_OUTPUT_PORT);
   port_block(port) = b;
   port_port(port) = (port_t *)block_data(b);
-  port_type(port) = String_Port;
+  set_is_string_port(port);
   port_set_closed(port, false);
   port_data_size(port) = len;
   port_next(port) = NULL;
@@ -50218,15 +50244,16 @@ static bool port_equivalent(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, sh
   if (type(x) != type(y)) return(false);
   if ((port_is_closed(x)) && (port_is_closed(y))) return(true);
   if ((port_is_closed(x)) || (port_is_closed(y))) return(false); /* if either is closed, port_port (below) might be null */
-  if (port_type(x) != port_type(y)) return(false);
-  switch (port_type(x))
+  if (is_string_port(x))
     {
-    case String_Port:
+      if (!is_string_port(y)) return(false);
       return((port_position(x) == port_position(y)) &&
 	     (port_data_size(x) == port_data_size(y)) &&
 	     (local_strncmp((const char *)port_data(x), (const char *)port_data(y), (is_input_port(x)) ? port_data_size(x) : port_position(x))));
-
-    case File_Port:
+    }
+  if (is_file_port(x))
+    {
+      if (!is_file_port(y)) return(false);
       if (!local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))) return(false);
       if (is_input_port(x)) return(port_position(x) == port_position(y));
 #if MS_Windows
@@ -50234,12 +50261,12 @@ static bool port_equivalent(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, sh
 #else
       return(ftell(port_file(x)) == ftell(port_file(y)));
 #endif
-    case Function_Port:
-      if (is_input_port(x))
-	return(port_input_function(x) == port_input_function(y));
-      return(port_output_function(x) == port_output_function(y));
     }
-  return(false);
+  /* else must be a function port */
+  if (!is_function_port(y)) return(false);
+  if (is_input_port(x))
+    return(port_input_function(x) == port_input_function(y));
+  return(port_output_function(x) == port_output_function(y));
 }
 
 static void add_shared_ref(shared_info_t *ci, s7_pointer x, int32_t ref_x)
@@ -54837,7 +54864,7 @@ static void op_c_catch_all_a(s7_scheme *sc)
 
 static s7_pointer init_owlet(s7_scheme *sc)
 {
-  s7_pointer p = set_elist_7(sc, 
+  s7_pointer p = set_elist_7(sc,
 			     make_symbol(sc, "error-type", 10),
 			     make_symbol(sc, "error-data", 10),
 			     make_symbol(sc, "error-code", 10),
@@ -74030,6 +74057,10 @@ static void init_choosers(s7_scheme *sc)
   /* write */
   func = set_function_chooser(sc->write_symbol, write_chooser);
   sc->write_2 = make_function_with_class(sc, func, "write", g_write_2, 2, 0, false);
+
+  /* write-char */
+  func = set_function_chooser(sc->write_char_symbol, write_char_chooser);
+  sc->write_char_c = make_function_with_class(sc, func, "write-char", g_write_char_c, 1, 0, false);
 
   /* vector */
   func = set_function_chooser(sc->vector_symbol, vector_chooser);
@@ -103349,8 +103380,8 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1892
  * s7test             1831   1829   1849   1914   1914
- * dup                3788   2239   2012   1994   2050
- * tread              2421   2408   2241   2255   2254
+ * dup                3788   2239   2012   1994   2053
+ * tread              2421   2408   2241   2255   2250
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
@@ -103359,8 +103390,8 @@ int main(int argc, char **argv)
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
  * tbit        3836   3305   3261   3181   3184   3088
- * tio                3752   3620   3127   3141   3145
- * teq                4045   3486   3556   3552   3434
+ * tio                3752   3620   3127   3141   3121
+ * teq                4045   3486   3556   3552   3430
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3723
  * tcomplex           3869   3844   4215   4194   4150
@@ -103371,20 +103402,20 @@ int main(int argc, char **argv)
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
  * tnum               6013   5396   5402   5336   5333
- * concordance 10.0   6095   5165   5345   5433   5429
+ * concordance 10.0   6095   5165   5345   5433   5433
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
- * tari        14.3   12.5   6662   6292   6032   5912
- * tgc                6720   5995   6092   6082   6069
+ * tari        14.3   12.5   6662   6292   6032   5911
+ * tgc                6720   5995   6092   6082   6068
  * tgsl               7802   6282   6208   6218   6218
  * tleft       12.2   9753   7331   6393   6326   6265
  * tset                      6260   6278   6302   6266
  * tmisc                     7614   7130   7007   7004
  * tlamb                     8003   7920   7925   7575
  * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9011
+ * tform                     9992   9626   9030   9008
  * thash              11.7   9479   9283   9191   9164
- * cb          12.9   11.0   9564   9657   9551   9463
+ * cb          12.9   11.0   9564   9657   9551   9458
  * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -103392,7 +103423,7 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.2
  * sg                        55.8   55.3   56.2   56.3
- * tbig              175.8  148.1  145.5  145.2  145.1 [gc -145?]
+ * tbig              175.8  148.1  145.5  145.2  145.1
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
