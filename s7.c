@@ -1129,7 +1129,7 @@ typedef struct s7_cell {
 
     struct {                       /* dynamic-wind */
       s7_pointer in, out, body;
-      dwind_t state;
+      dwind_t state;               /* this could be three bits in the type field (init, body, finish) */
       /* 1 unused */
     } winder;
   } object;
@@ -1314,7 +1314,7 @@ struct s7_scheme {
 
   s7_pointer v, w, x, y, z;
   s7_pointer temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, read_dims;
-  s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, u1_1;
+  s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, t4_2, t4_3, t4_4, u1_1;
   s7_pointer elist_1, elist_2, elist_3, elist_4, elist_5, elist_6, elist_7;
   s7_pointer plist_1, plist_2, plist_2_2, plist_3, plist_4;
   s7_pointer qlist_2, qlist_3, clist_1, clist_2, dlist_1, mlist_1, mlist_2; /* dlist|clist and ulist must not overlap */
@@ -3298,7 +3298,6 @@ static void init_types(void)
 #define with_list_t1(Sc, A)            (set_car(Sc->t1_1, A), Sc->t1_1) /* this is slower than explicit code, esp t3, procedures are same as this */
 #define with_list_t2(Sc, A, B)         (set_car(Sc->t2_1, A), set_car(Sc->t2_2, B), Sc->t2_1)
 #define with_list_t3(Sc, A, B, C)      (set_car(Sc->t3_1, A), set_car(Sc->t3_2, B), set_car(Sc->t3_3, C), Sc->t3_1)
-/* #define with_list_t4(Sc, A, B, C, D) (set_car(Sc->t4_1, A), set_car(Sc->t3_1, B), set_car(Sc->t3_2, C), set_car(Sc->t3_3, D), Sc->t4_1) */
 
 #define is_string(P)                   (type(P) == T_STRING)
 #define is_mutable_string(P)           ((full_type(T_Ext(P)) & (Type_Mask | T_Immutable)) == T_STRING)
@@ -8026,7 +8025,7 @@ static s7_int gc(s7_scheme *sc)
   gc_mark(car(sc->t1_1));
   gc_mark(car(sc->t2_1)); gc_mark(car(sc->t2_2));
   gc_mark(car(sc->t3_1)); gc_mark(car(sc->t3_2)); gc_mark(car(sc->t3_3));
-  gc_mark(car(sc->t4_1));
+  gc_mark(car(sc->t4_1)); gc_mark(car(sc->t4_2)); gc_mark(car(sc->t4_3)); gc_mark(car(sc->t4_4));
   gc_mark(car(sc->mlist_1));
   gc_mark(car(sc->mlist_2)); gc_mark(cadr(sc->mlist_2));
   gc_mark(car(sc->plist_1));
@@ -28022,7 +28021,7 @@ static Inline s7_pointer inline_make_empty_string(s7_scheme *sc, s7_int len, cha
 {
   s7_pointer new_string;
   block_t *b;
-  if (len == 0) return(nil_string);
+  if ((s7_Debugging) && (len == 0)) {fprintf(stderr, "%s[%d]: len == 0\n", __func__, __LINE__); return(nil_string);}
   new_cell(sc, new_string, T_STRING);
   b = inline_mallocate(sc, len + 1);
   string_block(new_string) = b;
@@ -28254,21 +28253,22 @@ static s7_pointer g_string_downcase(s7_scheme *sc, s7_pointer args)
     return(method_or_bust_p(sc, str, sc->string_downcase_symbol, sc->type_names[T_STRING]));
   {
     const s7_int len = string_length(str);
-    const s7_pointer newstr = make_empty_string(sc, len, '\0');
-    const uint8_t *ostr = (const uint8_t *)string_value(str);
-    uint8_t *nstr = (uint8_t *)string_value(newstr);
-
-    if (len >= 128)
-      {
-	s7_int i = len - 1;
-	while (i >= 8)
-	  Loop_8(nstr[i] = lowers[(uint8_t)ostr[i]]; i--);
-	while (i >= 0) {nstr[i] = lowers[(uint8_t)ostr[i]]; i--;}
-      }
-    else
-      for (s7_int i = 0; i < len; i++) nstr[i] = lowers[(uint8_t)ostr[i]];
-    return(newstr);
-  }
+    if (len == 0) return(nil_string);
+    {
+      const s7_pointer newstr = make_empty_string(sc, len, '\0');
+      const uint8_t *ostr = (const uint8_t *)string_value(str);
+      uint8_t *nstr = (uint8_t *)string_value(newstr);
+      if (len >= 128)
+	{
+	  s7_int i = len - 1;
+	  while (i >= 8)
+	    Loop_8(nstr[i] = lowers[(uint8_t)ostr[i]]; i--);
+	  while (i >= 0) {nstr[i] = lowers[(uint8_t)ostr[i]]; i--;}
+	}
+      else
+	for (s7_int i = 0; i < len; i++) nstr[i] = lowers[(uint8_t)ostr[i]];
+      return(newstr);
+    }}
 }
 
 static s7_pointer g_string_upcase(s7_scheme *sc, s7_pointer args)
@@ -28282,21 +28282,22 @@ static s7_pointer g_string_upcase(s7_scheme *sc, s7_pointer args)
 
   {
     const s7_int len = string_length(str);
-    const s7_pointer newstr = make_empty_string(sc, len, '\0');
-    const uint8_t *ostr = (const uint8_t *)string_value(str);
-    uint8_t *nstr = (uint8_t *)string_value(newstr);
-
-    if (len >= 128)
-      {
-	s7_int i = len - 1;
-	while (i >= 8)
-	  Loop_8(nstr[i] = uppers[(uint8_t)ostr[i]]; i--);
-	while (i >= 0) {nstr[i] = uppers[(uint8_t)ostr[i]]; i--;}
-      }
-    else
-      for (s7_int i = 0; i < len; i++) nstr[i] = uppers[(uint8_t)ostr[i]];
-    return(newstr);
-  }
+    if (len == 0) return(nil_string);
+    {
+      const s7_pointer newstr = make_empty_string(sc, len, '\0');
+      const uint8_t *ostr = (const uint8_t *)string_value(str);
+      uint8_t *nstr = (uint8_t *)string_value(newstr);
+      if (len >= 128)
+	{
+	  s7_int i = len - 1;
+	  while (i >= 8)
+	    Loop_8(nstr[i] = uppers[(uint8_t)ostr[i]]; i--);
+	  while (i >= 0) {nstr[i] = uppers[(uint8_t)ostr[i]]; i--;}
+	}
+      else
+	for (s7_int i = 0; i < len; i++) nstr[i] = uppers[(uint8_t)ostr[i]];
+      return(newstr);
+    }}
 }
 
 
@@ -31793,8 +31794,8 @@ static s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
   if (port_is_closed(port))
     wrong_type_error_nr(sc, sc->read_string_symbol, 2, port, An_Open_Input_Port_String);
 
+  if (nchars == 0) return(nil_string);
   str = make_empty_string(sc, nchars, '\0');
-  if (nchars == 0) return(str);
   str_chars = (uint8_t *)string_value(str);
   if (is_string_port(port))
     {
@@ -35936,14 +35937,12 @@ static void let_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_writ
       if (print_func != sc->undefined)
 	{
 	  s7_pointer str;
-	  /* what needs to be protected here? for one, the function might not return a string! */
-
+	  /* what needs to be protected here? for one, the function might not return a string! see fx_c_4a and t903 example */
 	  clear_has_methods(obj);
 	  if ((use_write == p_Write) || (use_write == p_Code))
 	    str = s7_apply_function(sc, print_func, set_plist_1(sc, obj));
 	  else str = s7_apply_function(sc, print_func, set_plist_2(sc, obj, (use_write == p_Display) ? sc->F : sc->readable_keyword));
 	  set_has_methods(obj);
-
 	  if ((is_string(str)) &&
 	      (string_length(str) > 0))
 	    port_write_string(port)(sc, string_value(str), string_length(str), port);
@@ -42504,6 +42503,7 @@ static s7_pointer g_byte_vector_to_string(s7_scheme *sc, s7_pointer args)
   s7_pointer bv = car(args);
   if (!is_byte_vector(bv))
     return(method_or_bust_p(sc, bv, sc->byte_vector_to_string_symbol, sc->type_names[T_BYTE_VECTOR]));
+  if (byte_vector_length(bv) == 0) return(nil_string);
   if (byte_vector_length(bv) > sc->max_string_length)
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_3(sc, wrap_string(sc, "byte-vector->string byte-vector is too large: (> ~D ~D) (*s7* 'max-string-length)", 81),
@@ -52617,11 +52617,14 @@ static s7_pointer string_reverse(s7_scheme *sc, s7_pointer str)
 {
   const char *source = string_value(str);
   const s7_int len = string_length(str);
-  const char *end = (char *)(source + len);
-  const s7_pointer new_str = make_empty_string(sc, len, '\0');
-  char *dest = (char *)(string_value(new_str) + len);
-  while (source < end) *(--dest) = *source++;
-  return(new_str);
+  if (len == 0) return(nil_string);
+  {
+    const char *end = (char *)(source + len);
+    const s7_pointer new_str = make_empty_string(sc, len, '\0');
+    char *dest = (char *)(string_value(new_str) + len);
+    while (source < end) *(--dest) = *source++;
+    return(new_str);
+  }
 }
 
 static s7_pointer byte_vector_reverse(s7_scheme *sc, s7_pointer bv)
@@ -59527,14 +59530,30 @@ static s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer expr)
   check_stack_size(sc); /* t718 pp cycles #f */
   gc_protect_2_via_stack(sc, fx_call(sc, code), fx_call(sc, cdr(code)));
   code = cddr(code);
-  set_gc_protected3(sc, fx_call(sc, code));
-  set_car(sc->t3_3, fx_call(sc, cdr(code)));
-  set_car(sc->t3_2, gc_protected3(sc));
-  set_car(sc->t3_1, gc_protected2(sc));
+  set_gc_protected3(sc, fx_call(sc, code));  /* cddr! */
+  set_car(sc->t4_4, fx_call(sc, cdr(code))); /* cdddr */
+  set_car(sc->t4_3, gc_protected3(sc));
+  set_car(sc->t4_2, gc_protected2(sc));
   set_car(sc->t4_1, gc_protected1(sc));
+#if s7_Debugging
+  {
+    s7_pointer a1 = car(sc->t4_1), a2 = car(sc->t4_2), a3 = car(sc->t4_3), a4 = car(sc->t4_4);
+    result = fn_proc(expr)(sc, sc->t4_1);
+    if ((a1 != car(sc->t4_1)) || (a2 != car(sc->t4_2)) || (a3 != car(sc->t4_3)) || (a4 != car(sc->t4_4)))
+      fprintf(stderr, "%s[%d]: %s != (%s %s %s %s)\n", __func__, __LINE__, display(sc->t4_1), display(a1), display(a2), display(a3), display(a4));
+    /* TODO: this doesn't always mean anything has gone wrong -- how to check callers? */
+    /*   perhaps the actual problem is let_to_port but how does it know what to protect? whose args? */
+    /*   it has to be a method (via let_to_port) calling a method (also via let_to_port)  I think */
+    /*   so the problem is in format? line 37940 -- fdat->args = copy_proper_list(sc, args); fixes this */
+    /* so... go back to t4->t3 version, and somehow protect fdat->args.  Maybe a list of growable lists (unheap/ungc) like wrappers just for format */
+    /*  this is only needed if there are openlets as args -- maybe copy arglist if so? -- copy arglist from current? */
+    /*  and protection not needed if arg list is in the heap */
+  }
+#else
   result = fn_proc(expr)(sc, sc->t4_1);
+#endif
   unstack_gc_protect(sc);
-  set_car(sc->t4_1, sc->F);
+  /* set_car(sc->t4_1, sc->F); */
   return(result);
 }
 
@@ -59543,11 +59562,11 @@ static s7_pointer fx_c_4g(s7_scheme *sc, s7_pointer expr)
   const s7_pointer code = cdr(expr);
   s7_pointer result;
   set_car(sc->t4_1, fx_call(sc, code));
-  set_car(sc->t3_1, fx_call(sc, cdr(code)));
-  set_car(sc->t3_2, fx_call(sc, opt3_pair(expr)));      /* cddr(res) */
-  set_car(sc->t3_3, fx_call(sc, cdr(opt3_pair(expr)))); /* cdddr(res) */
+  set_car(sc->t4_2, fx_call(sc, cdr(code)));
+  set_car(sc->t4_3, fx_call(sc, opt3_pair(expr)));      /* cddr(res) */
+  set_car(sc->t4_4, fx_call(sc, cdr(opt3_pair(expr)))); /* cdddr(res) */
   result = fn_proc(expr)(sc, sc->t4_1);
-  set_car(sc->t4_1, sc->F);
+  /* set_car(sc->t4_1, sc->F); */
   return(result);
 }
 
@@ -98303,6 +98322,9 @@ void s7_heap_analyze(s7_scheme *sc)
   mark_holdee(NULL, car(sc->t3_2), "car(sc->t3_2)");
   mark_holdee(NULL, car(sc->t3_3), "car(sc->t3_3)");
   mark_holdee(NULL, car(sc->t4_1), "car(sc->t4_1)");
+  mark_holdee(NULL, car(sc->t4_2), "car(sc->t4_2)");
+  mark_holdee(NULL, car(sc->t4_3), "car(sc->t4_3)");
+  mark_holdee(NULL, car(sc->t4_4), "car(sc->t4_4)");
   mark_holdee(NULL, car(sc->u1_1), "car(sc->u1_1)");
   mark_holdee(NULL, car(sc->plist_1), "car(sc->plist_1)");
   mark_holdee(NULL, car(sc->plist_2), "car(sc->plist_2)");
@@ -102546,7 +102568,10 @@ s7_scheme *s7_init(void)
   sc->t3_3 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable);
   sc->t3_2 = semipermanent_cons(sc, sc->unused, sc->t3_3, T_PAIR | T_Immutable);
   sc->t3_1 = semipermanent_cons(sc, sc->unused, sc->t3_2, T_PAIR | T_Immutable);
-  sc->t4_1 = semipermanent_cons(sc, sc->unused, sc->t3_1, T_PAIR | T_Immutable);
+  sc->t4_4 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable);
+  sc->t4_3 = semipermanent_cons(sc, sc->unused, sc->t4_4, T_PAIR | T_Immutable);
+  sc->t4_2 = semipermanent_cons(sc, sc->unused, sc->t4_3, T_PAIR | T_Immutable);
+  sc->t4_1 = semipermanent_cons(sc, sc->unused, sc->t4_2, T_PAIR | T_Immutable);
   sc->u1_1 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable); /* ulist */
 
   sc->safe_lists[0] = sc->nil;
