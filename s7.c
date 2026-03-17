@@ -1312,9 +1312,18 @@ struct s7_scheme {
   char *read_line_buf;
   s7_int read_line_buf_size;
 
+#define WITH_T4_N true /* is sc->t4* independent of sc->t3*? */
+
   s7_pointer v, w, x, y, z;
   s7_pointer temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, read_dims;
-  s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, t4_2, t4_3, t4_4, u1_1;
+  s7_pointer t1_1, t2_1, t2_2, t3_1, t3_2, t3_3, t4_1, u1_1;
+#if WITH_T4_N
+  s7_pointer t4_2, t4_3, t4_4;
+#else
+  #define t4_2 t3_1
+  #define t4_3 t3_2
+  #define t4_4 t3_3
+#endif
   s7_pointer elist_1, elist_2, elist_3, elist_4, elist_5, elist_6, elist_7;
   s7_pointer plist_1, plist_2, plist_2_2, plist_3, plist_4;
   s7_pointer qlist_2, qlist_3, clist_1, clist_2, dlist_1, mlist_1, mlist_2; /* dlist|clist and ulist must not overlap */
@@ -8025,7 +8034,10 @@ static s7_int gc(s7_scheme *sc)
   gc_mark(car(sc->t1_1));
   gc_mark(car(sc->t2_1)); gc_mark(car(sc->t2_2));
   gc_mark(car(sc->t3_1)); gc_mark(car(sc->t3_2)); gc_mark(car(sc->t3_3));
-  gc_mark(car(sc->t4_1)); gc_mark(car(sc->t4_2)); gc_mark(car(sc->t4_3)); gc_mark(car(sc->t4_4));
+  gc_mark(car(sc->t4_1));
+#if WITH_T4_N
+  gc_mark(car(sc->t4_2)); gc_mark(car(sc->t4_3)); gc_mark(car(sc->t4_4));
+#endif
   gc_mark(car(sc->mlist_1));
   gc_mark(car(sc->mlist_2)); gc_mark(cadr(sc->mlist_2));
   gc_mark(car(sc->plist_1));
@@ -10809,7 +10821,7 @@ s7_pointer s7_let_to_list(s7_scheme *sc, s7_pointer let)
 static s7_pointer g_let_to_list(s7_scheme *sc, s7_pointer args)
 {
   #define H_let_to_list "(let->list let) returns let's bindings as a list of cons's: '(symbol . value)."
-  #define Q_let_to_list s7_make_signature(sc, 2, sc->is_pair_symbol, has_let_signature(sc))
+  #define Q_let_to_list s7_make_signature(sc, 2, sc->is_list_symbol, has_let_signature(sc))
 
   s7_pointer let = car(args);
   if_method_exists_return_value(sc, let, sc->let_to_list_symbol, args);
@@ -37938,6 +37950,12 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 
   fdat = open_format_data(sc);
   fdat->args = args;
+  /* in_heap and not are pretty evenly distributed, s7test in: 7455, out: 26114 */
+  /* if ((!in_heap(args)) && ((!is_global(sc->format_symbol)) || (!is_global(sc->object_to_string_symbol))))
+   *   check for openlet? or just copy args to temp list resetting fdat->args?
+   *   using safe_list_if_possible etc but why not list_1_wrappers etc up to say 4? 
+   * would list_wrappers be useful elsewhere?  vector-dimensions, apply safe-func, cyclic-sequences, arity, ?
+   */
   fdat->orig_str = orig_str;
 
   if (with_result)
@@ -40710,7 +40728,7 @@ static s7_pointer g_assoc(s7_scheme *sc, s7_pointer args)
   #define H_assoc "(assoc obj alist func) returns the key-value pair associated (via equal?) with the key obj in the association list alist.\
 If 'func' is a function of 2 arguments, it is used for the comparison instead of 'equal?"
   #define Q_assoc s7_make_signature(sc, 4, \
-                    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_boolean_symbol), \
+                    s7_make_signature(sc, 2, sc->is_pair_symbol, sc->not_symbol), \
                     sc->T, sc->is_list_symbol, sc->is_procedure_symbol)
 
   s7_pointer lst = cadr(args);
@@ -59548,6 +59566,7 @@ static s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer expr)
     /* so... go back to t4->t3 version, and somehow protect fdat->args.  Maybe a list of growable lists (unheap/ungc) like wrappers just for format */
     /*  this is only needed if there are openlets as args -- maybe copy arglist if so? -- copy arglist from current? */
     /*  and protection not needed if arg list is in the heap */
+    /*  and format or object->string not global (methodized somewhere) */
   }
 #else
   result = fn_proc(expr)(sc, sc->t4_1);
@@ -98322,9 +98341,11 @@ void s7_heap_analyze(s7_scheme *sc)
   mark_holdee(NULL, car(sc->t3_2), "car(sc->t3_2)");
   mark_holdee(NULL, car(sc->t3_3), "car(sc->t3_3)");
   mark_holdee(NULL, car(sc->t4_1), "car(sc->t4_1)");
+#if WITH_T4_N
   mark_holdee(NULL, car(sc->t4_2), "car(sc->t4_2)");
   mark_holdee(NULL, car(sc->t4_3), "car(sc->t4_3)");
   mark_holdee(NULL, car(sc->t4_4), "car(sc->t4_4)");
+#endif
   mark_holdee(NULL, car(sc->u1_1), "car(sc->u1_1)");
   mark_holdee(NULL, car(sc->plist_1), "car(sc->plist_1)");
   mark_holdee(NULL, car(sc->plist_2), "car(sc->plist_2)");
@@ -102568,10 +102589,14 @@ s7_scheme *s7_init(void)
   sc->t3_3 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable);
   sc->t3_2 = semipermanent_cons(sc, sc->unused, sc->t3_3, T_PAIR | T_Immutable);
   sc->t3_1 = semipermanent_cons(sc, sc->unused, sc->t3_2, T_PAIR | T_Immutable);
+#if WITH_T4_N
   sc->t4_4 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable);
   sc->t4_3 = semipermanent_cons(sc, sc->unused, sc->t4_4, T_PAIR | T_Immutable);
   sc->t4_2 = semipermanent_cons(sc, sc->unused, sc->t4_3, T_PAIR | T_Immutable);
   sc->t4_1 = semipermanent_cons(sc, sc->unused, sc->t4_2, T_PAIR | T_Immutable);
+#else
+  sc->t4_1 = semipermanent_cons(sc, sc->unused, sc->t3_1, T_PAIR | T_Immutable);
+#endif
   sc->u1_1 = semipermanent_cons(sc, sc->unused, sc->nil,  T_PAIR | T_Immutable); /* ulist */
 
   sc->safe_lists[0] = sc->nil;
