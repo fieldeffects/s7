@@ -105071,6 +105071,13 @@ etc
   (test (equivalent? a b) #f)
   (test (equivalent? a a2) #t))
   
+(let () ; from chohag (Matthew)
+  (define (foo LET) (format #f "test foo ~A..~A" LET 42))
+  (define (bar LET) (format #f "test bar ~A..~A..~A" LET 'answer 42))
+  (define O (openlet (inlet object->string: (lambda x (format #f "#<~A>" 'thing)))))
+  (test (foo O) "test foo #<thing>..42")
+  (test (bar O) "test bar #<thing>..answer..42"))
+
 
 ;;; --------------------------------------------------------------------------------
 

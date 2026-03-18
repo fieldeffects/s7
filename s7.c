@@ -1312,7 +1312,7 @@ struct s7_scheme {
   char *read_line_buf;
   s7_int read_line_buf_size;
 
-#define WITH_T4_N true /* is sc->t4* independent of sc->t3*? */
+#define WITH_T4_N false /* is sc->t4* independent of sc->t3*? */
 
   s7_pointer v, w, x, y, z;
   s7_pointer temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, read_dims;
@@ -10516,7 +10516,7 @@ static s7_pointer g_cutlet(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- sublet -------------------------------- */
 static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s7_pointer caller)
 {
-  const s7_pointer new_let = make_let(sc, let);
+  const s7_pointer new_let = make_let(sc, let); /* make a let whose outlet is let */
   set_all_methods(new_let, let);
 
   if (!is_null(bindings))
@@ -10546,7 +10546,7 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 	      val = cdr(entry);
 	      break;
 
-	    case T_LET:
+	    case T_LET: /* this is a let in the bindings list, not the first parameter to sublet */
 	      if ((entry == sc->rootlet) || (new_let == sc->starlet)) continue;
 	      append_let(sc, new_let, entry);
 	      if (is_slot_checked(let_slots(new_let))) /* make sure the end slot (slot) is correct */
@@ -37950,12 +37950,6 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 
   fdat = open_format_data(sc);
   fdat->args = args;
-  /* in_heap and not are pretty evenly distributed, s7test in: 7455, out: 26114 */
-  /* if ((!in_heap(args)) && ((!is_global(sc->format_symbol)) || (!is_global(sc->object_to_string_symbol))))
-   *   check for openlet? or just copy args to temp list resetting fdat->args?
-   *   using safe_list_if_possible etc but why not list_1_wrappers etc up to say 4? 
-   * would list_wrappers be useful elsewhere?  vector-dimensions, apply safe-func, cyclic-sequences, arity, ?
-   */
   fdat->orig_str = orig_str;
 
   if (with_result)
@@ -38167,6 +38161,13 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 		    s7_pointer strport;
 		    const bool old_openlets = sc->has_openlets;
 		    /* for the column check, we need to know the length of the object->string output */
+
+		    if ((!in_heap(fdat->args)) &&
+			(has_active_methods(sc, obj)) &&
+			(find_method_with_let(sc, obj, sc->object_to_string_symbol) != sc->undefined))
+		      fdat->args = copy_proper_list(sc, fdat->args);
+		    /* if format method do we need this copy? (see format_method) */
+		    
 		    if (columnized)
 		      {
 			strport = open_format_port(sc);
