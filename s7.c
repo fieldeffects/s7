@@ -4542,8 +4542,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_AND, OP_OR,
       OP_DEFINE_MACRO, OP_DEFINE_MACRO_STAR, OP_DEFINE_EXPANSION, OP_DEFINE_EXPANSION_STAR, OP_MACRO, OP_MACRO_STAR,
       OP_CASE,
-      OP_READ_LIST, OP_READ_NEXT, OP_READ_DOT, OP_READ_QUOTE,
-      OP_READ_QUASIQUOTE, OP_READ_UNQUOTE, OP_READ_APPLY_VALUES,
+      OP_READ_LIST, OP_READ_NEXT, OP_READ_DOT, OP_READ_QUOTE, OP_READ_QUASIQUOTE, OP_READ_UNQUOTE, OP_READ_APPLY_VALUES,
       OP_READ_VECTOR, OP_READ_BYTE_VECTOR, OP_READ_INT_VECTOR, OP_READ_FLOAT_VECTOR, OP_READ_COMPLEX_VECTOR, OP_READ_DONE,
       OP_LOAD_RETURN_IF_EOF, OP_LOAD_CLOSE_AND_POP_IF_EOF, OP_EVAL_DONE, OP_SPLICE_VALUES, OP_NO_VALUES,
       OP_CATCH, OP_DYNAMIC_WIND, OP_DYNAMIC_UNWIND, OP_DYNAMIC_UNWIND_PROFILE, OP_PROFILE_IN,
@@ -4558,8 +4557,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_DEFINE_BACRO, OP_DEFINE_BACRO_STAR, OP_BACRO, OP_BACRO_STAR,
       OP_GET_OUTPUT_STRING,
       OP_SORT, OP_SORT1, OP_SORT2, OP_SORT3, OP_SORT_PAIR_END, OP_SORT_VECTOR_END, OP_SORT_STRING_END,
-      OP_EVAL_STRING,
-      OP_MEMBER_IF, OP_ASSOC_IF, OP_MEMBER_IF1, OP_ASSOC_IF1,
+      OP_EVAL_STRING, OP_MEMBER_IF, OP_ASSOC_IF, OP_MEMBER_IF1, OP_ASSOC_IF1,
       OP_LAMBDA_UNCHECKED, OP_LET_UNCHECKED, OP_CATCH_1, OP_CATCH_2, OP_CATCH_ALL,
 
       OP_SET_UNCHECKED, OP_SET_S_C, OP_SET_S_S, OP_SET_S_P, OP_SET_S_A,
@@ -4757,8 +4755,7 @@ static const char *op_names[Num_Ops] =
       "cond", "cond1", "feed_to_1", "cond_simple", "cond1_simple", "cond_simple_o", "cond1_simple_o",
       "and", "or",
       "define_macro", "define_macro*", "define_expansion", "define_expansion*", "macro", "macro*",
-      "case", "read_list", "read_next", "read_dot", "read_quote",
-      "read_quasiquote", "read_unquote", "read_apply_values",
+      "case", "read_list", "read_next", "read_dot", "read_quote", "read_quasiquote", "read_unquote", "read_apply_values",
       "read_vector", "read_byte_vector", "read_int_vector", "read_float_vector", "read_complex_vector", "read_done",
       "load_return_if_eof", "load_close_and_pop_if_eof", "eval_done", "splice_values", "no_values",
       "catch", "dynamic_wind", "dynamic_unwind", "dynamic_unwind_profile", "profile_in",
@@ -4773,8 +4770,7 @@ static const char *op_names[Num_Ops] =
       "define_bacro", "define_bacro*", "bacro", "bacro*",
       "get_output_string",
       "sort", "sort1", "sort2", "sort3", "sort_pair_end", "sort_vector_end", "sort_string_end",
-      "eval_string",
-      "member_if", "assoc_if", "member_if1", "assoc_if1",
+      "eval_string", "member_if", "assoc_if", "member_if1", "assoc_if1",
       "lambda_unchecked", "let_unchecked", "catch_1", "catch_2", "catch_all",
       "set_unchecked", "set_s_c", "set_s_s", "set_s_p", "set_s_a",
       "set_normal", "set_opsq_a", "set_opsaq_a", "set_opsaq_p", "set_opsaq_p_1", "set_opsaaq_a", "set_opsaaq_p", "set_opsaaq_p_1",
@@ -17101,11 +17097,8 @@ static double my_hypot(double x, double y)
   return(hypot(x, y));                        /* libm's hypot protects against over/underflow */
 }
 
-static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
+static s7_pointer magnitude_uncomplex(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_complex(x))
-    return(make_real(sc, my_hypot(real_part(x), imag_part(x)))); /* was reversed? 8-Nov-22 */
-
   switch (type(x))
     {
     case T_INTEGER:
@@ -17124,6 +17117,8 @@ static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
       if (is_NaN(real(x)))                 /* (magnitude -nan.0) -> +nan.0, not -nan.0 */
 	return((nan_payload(real(x)) > 0) ? x : Real_NaN);
       return((signbit(real(x))) ? make_real(sc, -real(x)) : x);
+    case T_COMPLEX:
+      return(make_real(sc, my_hypot(real_part(x), imag_part(x))));
 #if With_Gmp
     case T_BIG_INTEGER: case T_BIG_RATIO: case T_BIG_REAL:
       return(abs_p_p(sc, x));
@@ -17134,6 +17129,20 @@ static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
     default:
       return(method_or_bust_p(sc, x, sc->magnitude_symbol, A_Number_String));
     }
+}
+
+static s7_pointer magnitude_p_p(s7_scheme *sc, s7_pointer x)
+{
+  if (is_t_complex(x))
+    return(make_real(sc, my_hypot(real_part(x), imag_part(x))));
+  return(magnitude_uncomplex(sc, x));
+}
+
+static s7_pointer magnitude_p_p_wrapped(s7_scheme *sc, s7_pointer x)
+{
+  if (is_t_complex(x))
+    return(wrap_real(sc, my_hypot(real_part(x), imag_part(x))));
+  return(magnitude_uncomplex(sc, x));
 }
 
 static s7_pointer g_magnitude(s7_scheme *sc, s7_pointer args)
@@ -44503,7 +44512,7 @@ static s7_pointer g_float_vector_ref(s7_scheme *sc, s7_pointer args)
   return(univect_ref(sc, args, sc->float_vector_ref_symbol, T_FLOAT_VECTOR));
 }
 
-static inline s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer index)
+static /* inline */ s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer index)
 {
   if (!is_float_vector(vec))
     return(method_or_bust_pp(sc, vec, sc->float_vector_ref_symbol, vec, index, sc->type_names[T_FLOAT_VECTOR], 1));
@@ -60161,7 +60170,7 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
 
-static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg)
+static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg) /* hardly called */
 {
   if (opt3_direct(arg) == (s7_pointer)add_p_pp)
     set_opt3_direct(arg, add_p_pp_wrapped);
@@ -60171,8 +60180,6 @@ static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg)
     else
       if (opt3_direct(arg) == (s7_pointer)multiply_p_pp)
 	set_opt3_direct(arg, multiply_p_pp_wrapped);
-      /* else fprintf(stderr, "%d: %s\n", __LINE__, display(arg)); *//* complex-vector-ref float-vector-ref modulo remainder int-vector-ref complex / floor */
-  /* need wrapped_func(f) -- could be added to opt_func_t and handled in s7_set_p_ii_function et al */
 }
 
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
@@ -60384,7 +60391,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		    if (head == sc->let_ref_symbol)  return(fx_lref_s_vref);
 		    if ((is_defined_global(cadr(expr))) && (is_defined_global(cadr(s2))) && (head == sc->vector_ref_symbol)) return(fx_vref_g_vref_gs);
 		  }
-		if ((head == sc->vector_ref_symbol) && (car(s2) == sc->add_symbol)) return(fx_vref_s_add); /* ~b */
+		if ((head == sc->vector_ref_symbol) && (car(s2) == sc->add_symbol)) return(fx_vref_s_add); /* b */
 		return(fx_c_s_opssq_direct);
 	      }
 	    return(fx_c_s_opssq);
@@ -60712,6 +60719,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		set_opt2_direct(arg1p, s7_p_dd_function(global_value(head)));
 		set_opt3_sym(expr, cadr(s2));
 		set_opt1_sym(arg1p, caddr(s2));
+		fixup_add_wrapper(sc, arg1p);
 		return(fx_c_nc_opssq_direct);
 	      }
 	    if ((is_global_and_has_func(head, s7_p_pp_function)) &&
@@ -60722,6 +60730,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		fixup_add_wrapper(sc, arg1p);
 		set_opt3_sym(expr, cadr(s2));
 		set_opt1_sym(arg1p, caddr(s2));
+		fixup_add_wrapper(sc, arg1p);
 		if ((is_t_real(car(arg1p))) && (head == car(s2)) && (head == sc->multiply_symbol)) return(fx_multiply_c_opssq);
 		return(fx_c_c_opssq_direct);
 	      }}
@@ -65938,6 +65947,11 @@ static bool b_pp_ff_combinable(s7_scheme *sc, opt_info *opc, bool bpf_case)
 	  q_func2(opc).p_p_f = q_func1(o2).p_p_f;
 	  q_call(opc).fb = (bpf_case) ? ((q_func(opc).b_pp_f == s7_is_eq) ? opt_b_pp_ffo_is_eq : opt_b_pp_ffo) :
 	                              (((q_func2(opc).p_p_f == cadr_p_p) && (q_func1(opc).p_p_f == cadr_p_p)) ? opt_b_cadr_cadr : opt_b_7pp_ffo);
+	  if (q_call(opc).fb == opt_b_7pp_ffo)
+	    {
+	      if (q_func1(opc).p_p_f == magnitude_p_p) q_func1(opc).p_p_f = magnitude_p_p_wrapped;
+	      if (q_func2(opc).p_p_f == magnitude_p_p) q_func2(opc).p_p_f = magnitude_p_p_wrapped;
+	    }
 	  sc->pc -= 2;
 	  return_true(sc, NULL);
 	}}
@@ -66577,6 +66591,7 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 	      if (fp == opt_p_pi_ss_fvref_direct) q_call(opc).fp = opt_p_p_fvref;
 	      else if (fp == opt_p_pi_ss_vref_direct) q_call(opc).fp = opt_p_p_vref;
 	      else if (fp == opt_p_pi_ss_ivref_direct) q_call(opc).fp = opt_p_p_ivref;
+	      if (q_func1(opc).p_p_f == magnitude_p_p) q_func1(opc).p_p_f = magnitude_p_p_wrapped;
 	    }
 	  return_true(sc, expr);
 	}}
@@ -103422,38 +103437,38 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    778
+ * tlimit      3936   5371   5371    783    778    777
  * index              1016    967    988    992    994
  * tmock              1145   1042   1031   1032   1027
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1581
- * tauto                     2048   1760   1792   1786
+ * thook       7651   ----   2030   1731   1696   1580
+ * tauto                     2048   1760   1792   1787
  * texit                     3094   3093   1830   1828
- * lt          2222   2172   2185   1892   1895   1892
- * s7test             1831   1829   1849   1914   1914
+ * lt          2222   2172   2185   1892   1895   1893
+ * s7test             1831   1829   1849   1914   1922
  * dup                3788   2239   2012   1994   2053
  * tread              2421   2408   2241   2255   2250
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2522
- * tmat               3042   2578   2522   2626   2627
+ * tmat               3042   2578   2522   2626   2631
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
  * tbit        3836   3305   3261   3181   3184   3088
  * tio                3752   3620   3127   3141   3121
- * teq                4045   3486   3556   3552   3430
+ * teq                4045   3486   3556   3552   3429
  * tobj               3970   3577   3434   3459   3456
- * tmac               4373   4193   4024   3825   3723
- * tcomplex           3869   3844   4215   4194   4150
+ * tmac               4373   4193   4024   3825   3721
+ * tcomplex           3869   3844   4215   4194   4150  3978
  * tmap               8774   4541   4380   4375   4367
- * tcase              4793   4430   4376   4385   4380
- * tlet        11.0   6974   5980   4470   4448   4447
+ * tcase              4793   4430   4376   4385   4379
+ * tlet        11.0   6974   5980   4470   4448   4448
  * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
- * tnum               6013   5396   5402   5336   5333
- * concordance 10.0   6095   5165   5345   5433   5433
+ * tnum               6013   5396   5402   5336   5335
+ * concordance 10.0   6095   5165   5345   5433   5432
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5911
@@ -103464,9 +103479,9 @@ int main(int argc, char **argv)
  * tmisc                     7614   7130   7007   7004
  * tlamb                     8003   7920   7925   7575
  * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9008
- * thash              11.7   9479   9283   9191   9164
- * cb          12.9   11.0   9564   9657   9551   9458
+ * tform                     9992   9626   9030   9004
+ * thash              11.7   9479   9283   9191   9167
+ * cb          12.9   11.0   9564   9657   9551   9459
  * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1

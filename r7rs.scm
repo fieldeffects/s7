@@ -149,7 +149,7 @@
 
 
 ;;; I think r7rs error handling is too complicated, involving "error objects" that the spec insists are newly allocated,
-;;; and (if you follow r7rs-tests.scm) are assumed to have a particular layout (they call  assq directly on the object).
+;;; and (if you follow r7rs-tests.scm) are assumed to have a particular layout (they call assq directly on the object).
 ;;; s7 already has a way of handling errors taken from Guile 1.8, and all the s7 C code assumes that error handling. 
 ;;;   The following might work, but s7 itself does not follow this code:
 (define (r7rs-error msg . objs)
@@ -295,7 +295,7 @@
 		vars))))
 
 
-;; libraries?
+;; libraaries?
 (apply define (symbol (object->string '(scheme base))) (inlet) ()) ; ignore (scheme base)
 (apply define (symbol (object->string '(scheme r5rs))) (inlet) ()) ; ignore (scheme r5rs)
 (apply define (symbol (object->string '(scheme read))) (inlet) ()) ; and so on... what a pile of baloney
