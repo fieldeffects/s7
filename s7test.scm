@@ -86062,7 +86062,8 @@ gmp:
 ;; so try atanh
 (let () (define (hi) (let ((e (openlet (inlet :atanh (lambda (a) (- a 1)))))) (with-let e (atanh 2)))) (test (hi) 1)) ;0.549+1.570 if with-let ignored
 
-
+;;; Gambit apparently thinks (atanh 1+0i) should be an error
+(test (infinite? (atanh 1+0i)) #t) ; in s7 (tanh +inf.0) is 1.0
 
 
 ;;; --------------------------------------------------------------------------------

@@ -17155,6 +17155,7 @@ static s7_pointer g_magnitude(s7_scheme *sc, s7_pointer args)
 static s7_int magnitude_i_i(s7_int x) {return((x < 0) ? (-x) : x);}
 static s7_double magnitude_d_d(s7_double x) {return((signbit(x)) ? (-x) : x);}
 static s7_pointer magnitude_p_z(s7_scheme *sc, s7_pointer z) {return(make_real(sc, my_hypot(real_part(z), imag_part(z))));}
+static s7_pointer magnitude_p_z_wrapped(s7_scheme *sc, s7_pointer z) {return(wrap_real(sc, my_hypot(real_part(z), imag_part(z))));}
 
 #if 0
 static s7_pointer magnitude_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
@@ -20920,7 +20921,7 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
       if ((is_pair(arg2)) && (has_fn(arg2)))
 	{
 	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
-	  if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
+	  else if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
 	}
       if (arg2 == Int_One)    /* (+ ... 1) */
 	return(sc->add_x1);
@@ -22216,6 +22217,18 @@ static s7_pointer g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num
     default: return(method_or_bust_pp(sc, x, sc->multiply_symbol, x, make_real(sc, y), A_Number_String, num));
     }
   return(x);
+}
+
+static s7_pointer g_mul_xf_wrapped(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num)
+{
+  switch (type(x))
+    {
+    case T_INTEGER: return(wrap_real(sc, integer(x) * y));
+    case T_RATIO:   return(wrap_real(sc, numerator(x) * y / denominator(x)));
+    case T_REAL:    return(wrap_real(sc, real(x) * y));
+    case T_COMPLEX: return(wrap_complex(sc, real_part(x) * y, imag_part(x) * y));
+    }
+  return(g_mul_xf(sc, x, y, num));
 }
 
 static s7_int multiply_i_ii(s7_int i1, s7_int i2)
@@ -57744,7 +57757,7 @@ fx_c_ss_direct_any(fx_c_tU_direct, t_lookup, U_lookup)
 static s7_pointer fx_multiply_ss(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, s_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));}
 static s7_pointer fx_multiply_ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, t_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));}
 /* static s7_pointer fx_multiply_Ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, T_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));} */
-static s7_pointer fx_multiply_fs(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
+static s7_pointer fx_multiply_fs_wrapped(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf_wrapped(sc, s_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
 static s7_pointer fx_multiply_sf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_tf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, t_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_si(s7_scheme *sc, s7_pointer expr) {return(g_mul_xi(sc, s_lookup(sc, cadr(expr), expr), integer(opt1_con(cdr(expr))), 1));}
@@ -60572,7 +60585,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		}
 	      if (head == sc->multiply_symbol)
 		{
-		  if (is_t_real(arg1)) return(fx_multiply_fs);
+		  if (is_t_real(arg1)) return(fx_multiply_fs_wrapped); /* f = float here */
 		  if (is_t_integer(arg1)) return(fx_multiply_is);
 		}}
 	  return(fx_c_cs);
@@ -61193,6 +61206,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_subtract_si) return(with_fx(tree, fx_subtract_ti));
 	  if (pfunc == fx_subtract_sf) return(with_fx(tree, fx_subtract_tf));
 	  if (pfunc == fx_multiply_sf) return(with_fx(tree, fx_multiply_tf));
+	  /* TODO: look for fs case here -> wrapped */
 	  if (pfunc == fx_multiply_si) return(with_fx(tree, fx_multiply_ti));
 	  if (pfunc == fx_lt_si) /* is this ever hit? */
 	    return(with_fx(tree, (integer(caddr(p)) == 2) ? fx_lt_t2 : ((integer(caddr(p)) == 1) ? fx_lt_t1 : fx_lt_ti)));
@@ -65974,6 +65988,8 @@ static void check_b_types(s7_scheme *sc, opt_info *opc, const s7_pointer s_func,
 }
 
 static s7_pointer opt_p_c(opt_info *o);
+static s7_pointer opt_p_z_f_magnitude(opt_info *o);
+static s7_pointer opt_p_z_f_magnitude_wrapped(opt_info *o);
 
 static bool b_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr, s7_pointer arg1, s7_pointer arg2, bool bpf_case)
 {
@@ -66051,6 +66067,13 @@ static bool b_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  q_func3_arg(opc).o1 = o1;
 	  q_func3(opc).fp = q_call(o1).fp;
 	  q_func2(opc).fp = q_func2_arg(opc).q_call(o1).fp;
+
+	  if (q_call(opc).fb == opt_b_7pp_ff)
+	    {
+	      /* q_call(opc).fb == leq_b_7pp, q_func3(opc).fp == opt_p_p_f, q_func2(opc).fp == opt_p_z_f_magnitude */
+	      if (q_func2(opc).fp == opt_p_z_f_magnitude) q_func2(opc).fp = opt_p_z_f_magnitude_wrapped;
+	    }
+
 	  check_b_types(sc, opc, s_func, expr, opt_b_pp_ff);
 	  if (q_func(opc).b_pp_f == char_eq_b_unchecked)
 	    {
@@ -66445,6 +66468,7 @@ static s7_pointer opt_p_7d_c_random(opt_info *o) {return(make_real(o->sc, random
 static s7_pointer opt_p_p_s_iterate(opt_info *o) {return(iterate_p_p(o->sc, slot_value(q_arg1(o).p)));}
 static s7_pointer opt_p_p_f_iterate(opt_info *o) {return(iterate_p_p(o->sc, q_p_func2_call(o)));}
 static s7_pointer opt_p_z_f_magnitude(opt_info *o) {return(magnitude_p_z(o->sc, q_p_func2_call(o)));}
+static s7_pointer opt_p_z_f_magnitude_wrapped(opt_info *o) {return(magnitude_p_z_wrapped(o->sc, q_p_func2_call(o)));}
 static s7_pointer opt_p_p_f_string_to_number(opt_info *o) {return(string_to_number_p_p(o->sc, q_p_func2_call(o)));}
 static s7_pointer opt_p_p_s_iterate_unchecked(opt_info *o) {s7_pointer iter = slot_value(q_arg1(o).p); return(iterator_next(iter)(o->sc, iter));}
 /* string_iterate built-in here if iterator_sequence is a string is about 12% faster, but currently we can have an unchecked iterator
@@ -66573,6 +66597,9 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 		{
 		  q_func(o1).p_pi_f = complex_vector_ref_p_pi_wrapped;
 		  q_call(opc).fp = opt_p_z_f_magnitude;
+		  /* tcomplex: (magnitude (complex-vector-ref cv1 (+ i 1))) in 
+		   *  (if (<= (magnitude (complex-vector-ref cv1 i)) (magnitude (complex-vector-ref cv1 (+ i 1))))...)
+		   */
 		}
 	      else
 		q_call(opc).fp = (ppf == exp_p_p) ? opt_p_p_f_exp : ((ppf == iterate_p_p) ? opt_p_p_f_iterate :
@@ -66591,7 +66618,7 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 	      if (fp == opt_p_pi_ss_fvref_direct) q_call(opc).fp = opt_p_p_fvref;
 	      else if (fp == opt_p_pi_ss_vref_direct) q_call(opc).fp = opt_p_p_vref;
 	      else if (fp == opt_p_pi_ss_ivref_direct) q_call(opc).fp = opt_p_p_ivref;
-	      if (q_func1(opc).p_p_f == magnitude_p_p) q_func1(opc).p_p_f = magnitude_p_p_wrapped;
+	      if (q_func1(opc).p_p_f == magnitude_p_p) q_func1(opc).p_p_f = magnitude_p_p_wrapped; /* tcomplex */
 	    }
 	  return_true(sc, expr);
 	}}
@@ -103460,14 +103487,14 @@ int main(int argc, char **argv)
  * teq                4045   3486   3556   3552   3429
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3721
- * tcomplex           3869   3844   4215   4194   4150  3978
+ * tcomplex           3869   3844   4215   4194   4150  3966
  * tmap               8774   4541   4380   4375   4367
  * tcase              4793   4430   4376   4385   4379
  * tlet        11.0   6974   5980   4470   4448   4448
  * tfft               7729   4476   4538   4550   4550
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
- * tnum               6013   5396   5402   5336   5335
+ * tnum               6013   5396   5402   5336   5335  5324
  * concordance 10.0   6095   5165   5345   5433   5432
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
@@ -103481,7 +103508,7 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7645   7580
  * tform                     9992   9626   9030   9004
  * thash              11.7   9479   9283   9191   9167
- * cb          12.9   11.0   9564   9657   9551   9459
+ * cb          12.9   11.0   9564   9657   9551   9459  9451
  * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -103503,6 +103530,8 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * let/slot wrappers (etc)
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
+ * goto-active? or maybe goto-callable? [so a deactivated goto is not applicable?] => call_exit_active, so add applicable?
+ *   and call/cc outside its baffle (if any)?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

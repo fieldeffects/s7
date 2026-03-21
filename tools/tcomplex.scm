@@ -120,6 +120,7 @@
       ;   maybe specialized sort_func for each data type (to avoid make_real etc)
       ; 1383 complex_vector_ref_p_pi_wrapped
       ; 1340 with opt_p_z_magnitude
+      ; 1089 magnitude_p_p_wrapped 310, and opt_p_z_f_magnitude_wrapped 30, gc 14
 
 
 (define (c6)
@@ -303,3 +304,4 @@
   )
 
 (test-all) ; 4306 6-Sep
+
