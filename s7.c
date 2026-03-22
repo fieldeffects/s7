@@ -1418,7 +1418,7 @@ struct s7_scheme {
              num_eq_symbol, error_symbol, eval_string_symbol, eval_symbol, exact_to_inexact_symbol, exit_symbol, exp_symbol, expt_symbol,
              features_symbol, file__symbol, fill_symbol, float_vector_ref_symbol, float_vector_set_symbol, float_vector_symbol, floor_symbol,
              flush_output_port_symbol, for_each_symbol, format_symbol, funclet_symbol, _function__symbol, procedure_arglist_symbol,
-             gc_symbol, gcd_symbol, gensym_symbol, geq_symbol, get_output_string_symbol, gt_symbol,
+             gc_symbol, gcd_symbol, gensym_symbol, geq_symbol, get_output_string_symbol, goto_is_active_symbol, gt_symbol,
              hash_table_entries_symbol, hash_table_key_typer_symbol, hash_table_ref_symbol, hash_table_set_symbol, hash_table_symbol,
              hash_table_value_typer_symbol, help_symbol, hook_functions_symbol,
              imag_part_symbol, immutable_symbol, inexact_to_exact_symbol, inlet_symbol, int_vector_ref_symbol, int_vector_set_symbol, int_vector_symbol,
@@ -13230,6 +13230,16 @@ static bool op_implicit_goto_a(s7_scheme *sc) /* in tgc implicit_goto_s saves 15
   return(true);
 }
 
+static s7_pointer g_goto_is_active(s7_scheme *sc, s7_pointer args)
+{
+  #define H_goto_is_active "(goto-active? goto) returns #t if the goto can be called, exiting its call-with-exit's body"
+  #define Q_goto_is_active s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_goto_symbol)
+  s7_pointer obj = car(args);
+  if (!is_goto(obj))
+    sole_arg_wrong_type_error_nr(sc, sc->goto_is_active_symbol, obj, sc->type_names[T_GOTO]);
+  return(make_boolean(sc, call_exit_active(obj)));
+}
+
 
 /* -------------------------------- numbers -------------------------------- */
 static block_t *string_to_block(s7_scheme *sc, const char *p, s7_int len)
@@ -22219,6 +22229,7 @@ static s7_pointer g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num
   return(x);
 }
 
+#if 0
 static s7_pointer g_mul_xf_wrapped(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num)
 {
   switch (type(x))
@@ -22230,6 +22241,7 @@ static s7_pointer g_mul_xf_wrapped(s7_scheme *sc, s7_pointer x, s7_double y, int
     }
   return(g_mul_xf(sc, x, y, num));
 }
+#endif
 
 static s7_int multiply_i_ii(s7_int i1, s7_int i2)
 {
@@ -57757,7 +57769,7 @@ fx_c_ss_direct_any(fx_c_tU_direct, t_lookup, U_lookup)
 static s7_pointer fx_multiply_ss(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, s_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));}
 static s7_pointer fx_multiply_ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, t_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));}
 /* static s7_pointer fx_multiply_Ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, T_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));} */
-static s7_pointer fx_multiply_fs_wrapped(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf_wrapped(sc, s_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
+static s7_pointer fx_multiply_fs(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
 static s7_pointer fx_multiply_sf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_tf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, t_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_si(s7_scheme *sc, s7_pointer expr) {return(g_mul_xi(sc, s_lookup(sc, cadr(expr), expr), integer(opt1_con(cdr(expr))), 1));}
@@ -60585,7 +60597,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		}
 	      if (head == sc->multiply_symbol)
 		{
-		  if (is_t_real(arg1)) return(fx_multiply_fs_wrapped); /* f = float here */
+		  if (is_t_real(arg1)) return(fx_multiply_fs); /* f = float here, not wrapped snd-test 22 grani */
 		  if (is_t_integer(arg1)) return(fx_multiply_is);
 		}}
 	  return(fx_c_cs);
@@ -61402,6 +61414,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_SSS:
+      /* fprintf(stderr, "%s\n", display(p)); */
       if ((arg1 == var1) && ((caddr(p) == var2) && ((pfunc == fx_c_sss) || (pfunc == fx_c_sss_direct))))
 	return(with_fx(tree, (cadddr(p) == var3) ? ((pfunc == fx_c_sss_direct) ? fx_c_tuv_direct : fx_c_tuv) : fx_c_tus));
       if (caddr(p) == var1)
@@ -61764,10 +61777,38 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
     {
+#if 1
       if ((car(tree) == sc->let_symbol) && (is_pair(cdr(tree))) && (is_pair(cadr(tree))) &&
 	  (is_null(cdadr(tree))) && (is_pair(caadr(tree)))) /* (let (a) ...) */
 	fx_tree(sc, cddr(tree), caaadr(tree), NULL, NULL, more_vars);
       return;
+#else
+      if ((car(tree) == sc->let_symbol) &&              /* TODO: let* maybe letrec/letrec* do */
+	  (is_pair(cdr(tree))) &&   /* not named let */
+	  (is_pair(cadr(tree))) &&  /* completely not broken... */
+	  /* (is_null(cdadr(tree))) && */ /* just one var decl */
+	  (is_pair(caadr(tree))))   /* (let ((len (length str)) ) ...) */
+	{
+	  s7_pointer let_var1 = caaadr(tree), let_var2 = NULL, let_var3 = NULL, let_vars = cdadr(tree);
+	  /* fprintf(stderr, "tree: %s\n", display(tree)); */
+	  bool more_let_vars = false;
+	  if ((is_pair(let_vars)) &&
+	      (is_pair(car(let_vars))))
+	    {
+	      /* fprintf(stderr, "vars: %s\n", display(let_vars)); */
+	      let_var2 = caar(let_vars);
+	      let_vars = cdr(let_vars);
+	      if ((is_pair(let_vars)) &&
+		  (is_pair(car(let_vars))))
+		{
+		  /* fprintf(stderr, "vars: %s\n", display(let_vars)); */
+		  let_var3 = caar(let_vars);
+		  more_let_vars = is_pair(cdr(let_vars));
+		}}
+	  fx_tree(sc, cddr(tree), let_var1, let_var2, let_var3, more_let_vars);
+	}
+      return;
+#endif
     }
   if (is_syntax(car(tree))) return; /* someday let #_when/#_if etc through -- the symbol 'if, for example, is not syntax */
 
@@ -102310,6 +102351,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->call_cc_symbol =               semisafe_defun("call/cc",	call_cc,		1, 0, false);
   sc->call_with_current_continuation_symbol = semisafe_defun("call-with-current-continuation", call_cc, 1, 0, false);
   sc->call_with_exit_symbol =        semisafe_defun("call-with-exit", call_with_exit,   1, 0, false); /* semisafe: see t101-6.scm, apply on stack */
+  sc->goto_is_active_symbol =        defun("goto-active?",      goto_is_active,         1, 0, false);
 
   sc->load_symbol =                  semisafe_defun("load",	load,			1, 1, false);
   sc->autoload_symbol =              defun("autoload",	        autoload,		2, 0, false);
@@ -103465,7 +103507,7 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
  * tlimit      3936   5371   5371    783    778    777
- * index              1016    967    988    992    994
+ * index              1016    967    988    992    993
  * tmock              1145   1042   1031   1032   1027
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1580
@@ -103473,18 +103515,18 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1893
  * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   2053
- * tread              2421   2408   2241   2255   2250
+ * dup                3788   2239   2012   1994   2053  2060 p_pi_ok
+ * tread              2421   2408   2241   2255   2250  2256 p_pi_ok
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2522
- * tmat               3042   2578   2522   2626   2631
+ * fbench      2933   2583   2430   2536   2532   2522  2517
+ * tmat               3042   2578   2522   2626   2631  2638
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
  * tbit        3836   3305   3261   3181   3184   3088
  * tio                3752   3620   3127   3141   3121
- * teq                4045   3486   3556   3552   3429
+ * teq                4045   3486   3556   3552   3429  3437 hash_table_equal_1
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3721
  * tcomplex           3869   3844   4215   4194   4150  3966
@@ -103495,20 +103537,20 @@ int main(int argc, char **argv)
  * tshoot             5447   5055   4833   4768   4763
  * tstar              7121   5565   5237   5172   5175
  * tnum               6013   5396   5402   5336   5335  5324
- * concordance 10.0   6095   5165   5345   5433   5432
+ * concordance 10.0   6095   5165   5345   5433   5432  5131
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
- * tari        14.3   12.5   6662   6292   6032   5911
- * tgc                6720   5995   6092   6082   6068
- * tgsl               7802   6282   6208   6218   6218
+ * tari        14.3   12.5   6662   6292   6032   5911  5847
+ * tgc                6720   5995   6092   6082   6068  6061
+ * tgsl               7802   6282   6208   6218   6218  6215
  * tleft       12.2   9753   7331   6393   6326   6265
  * tset                      6260   6278   6302   6266
  * tmisc                     7614   7130   7007   7004
  * tlamb                     8003   7920   7925   7575
  * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9004
+ * tform                     9992   9626   9030   9004  9058 p_pi_ok
  * thash              11.7   9479   9283   9191   9167
- * cb          12.9   11.0   9564   9657   9551   9459  9451
+ * cb          12.9   11.0   9564   9657   9551   9459  9447
  * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -103530,8 +103572,7 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * let/slot wrappers (etc)
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
- * goto-active? or maybe goto-callable? [so a deactivated goto is not applicable?] => call_exit_active, so add applicable?
- *   and call/cc outside its baffle (if any)?
+ * goto-active b_7p??, and call/cc outside its baffle (if any)?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

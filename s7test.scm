@@ -42724,8 +42724,11 @@ in s7:
 (test (call/cc (lambda (x) (set! x abs) (x -1))) 1)
 
 
-;;; call-with-exit goto?
+;;; call-with-exit goto? goto-active?
+
 (test (goto? (call-with-exit (lambda (g) g))) #t)
+(test (call-with-exit (lambda (g) (goto-active? g))) #t)
+(test (let ((go #f)) (call-with-exit (lambda (g) (set! go g))) (goto-active? go)) #f)
 (test (goto? (call/cc (lambda (g) g))) #f)
 (for-each
  (lambda (arg)
@@ -49602,6 +49605,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity gensym)                            '(0 . 1))
 (test (arity gensym?)                           '(1 . 1))
 (test (arity get-output-string)                 '(1 . 2))
+(test (arity goto-active?)                      '(1 . 1))
 (test (arity goto?)                             '(1 . 1))
 (test (arity hash-code)                         '(1 . 2))
 (test (arity hash-table)                        (cons 0 *max-arity*))
@@ -51706,6 +51710,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature gensym?) '(boolean? #t))
 (test (signature get-output-string) '(string? (output-port? not) boolean?))
 (when with-system-extras (test (signature getenv) '((string? not) string?)))
+(test (signature goto-active?) '(boolean? goto?))
 (test (signature goto?) '(boolean? #t))
 (test (signature hash-code) '(integer? #t #t))
 (test (signature hash-table) (let ((L (list 'hash-table? #t))) (set-cdr! (cdr L) (cdr L)) L))
@@ -104085,7 +104090,7 @@ etc
 	 '(symbol? gensym? keyword? let? openlet? iterator? macro? c-pointer? c-object? c-object-type c-object-let constant? subvector?
 	   input-port? output-port? eof-object? integer? number? real? complex? complex-vector? rational? random-state?
 	   char? string? list? pair? vector? float-vector? int-vector? byte-vector? hash-table?
-	   continuation? procedure? dilambda? boolean? float? proper-list? sequence? null? gensym
+	   continuation? procedure? dilambda? boolean? float? proper-list? sequence? null? gensym goto-active?
 	   symbol->string string->symbol symbol symbol->value symbol->dynamic-value
 	   string->keyword symbol->keyword keyword->symbol outlet cutlet coverlet openlet make-iterator iterate iterator-sequence
 	   iterator-at-end? provided? provide defined? c-pointer port-line-number port-filename
