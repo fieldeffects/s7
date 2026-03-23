@@ -22229,20 +22229,6 @@ static s7_pointer g_mul_xf(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num
   return(x);
 }
 
-#if 0
-static s7_pointer g_mul_xf_wrapped(s7_scheme *sc, s7_pointer x, s7_double y, int32_t num)
-{
-  switch (type(x))
-    {
-    case T_INTEGER: return(wrap_real(sc, integer(x) * y));
-    case T_RATIO:   return(wrap_real(sc, numerator(x) * y / denominator(x)));
-    case T_REAL:    return(wrap_real(sc, real(x) * y));
-    case T_COMPLEX: return(wrap_complex(sc, real_part(x) * y, imag_part(x) * y));
-    }
-  return(g_mul_xf(sc, x, y, num));
-}
-#endif
-
 static s7_int multiply_i_ii(s7_int i1, s7_int i2)
 {
 #if Have_Overflow_Checks
@@ -23086,7 +23072,7 @@ static s7_pointer divide_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 
 
 /* -------------------------------- quotient -------------------------------- */
-static inline s7_int quotient_i_7ii(s7_scheme *sc, s7_int x, s7_int y)
+static inline s7_int quotient_i_7ii(s7_scheme *sc, s7_int x, s7_int y) /* inline = 4 in tmap, 3 in tari */
 {
   if ((y > 0) || (y < -1)) return(x / y);
   if (y == 0)
@@ -39171,7 +39157,7 @@ void s7_list_to_array(s7_scheme *sc, s7_pointer list, s7_pointer *array, int32_t
 
 
 /* ---------------- tree-leaves ---------------- */
-static inline s7_int tree_len_1(s7_scheme *sc, s7_pointer p)
+static /* inline */ s7_int tree_len_1(s7_scheme *sc, s7_pointer p)
 {
   s7_int sum;
   for (sum = 0; is_pair(p); p = cdr(p))
@@ -61777,20 +61763,23 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
     {
-#if 1
+#if 0
       if ((car(tree) == sc->let_symbol) && (is_pair(cdr(tree))) && (is_pair(cadr(tree))) &&
 	  (is_null(cdadr(tree))) && (is_pair(caadr(tree)))) /* (let (a) ...) */
 	fx_tree(sc, cddr(tree), caaadr(tree), NULL, NULL, more_vars);
       return;
 #else
-      if ((car(tree) == sc->let_symbol) &&              /* TODO: let* maybe letrec/letrec* do */
-	  (is_pair(cdr(tree))) &&   /* not named let */
-	  (is_pair(cadr(tree))) &&  /* completely not broken... */
-	  /* (is_null(cdadr(tree))) && */ /* just one var decl */
-	  (is_pair(caadr(tree))))   /* (let ((len (length str)) ) ...) */
+      if (((car(tree) == sc->let_symbol) || (car(tree) == sc->letrec_symbol)) &&
+	  /* PERHAPS: let* maybe letrec/letrec* do */
+	  /* do has both end/result and body, let* vars can be in any combination of lets (outlet for each but sometimes combined) etc */
+	  /* in s7test tok? the let*'s data variable is in the of the result variable, so access has to be U not u, but no way to disambiguate here */
+	  /* so letrec and do might be safe? */
+	  /* if let*, one var case should be safe, but then let* is pointless */
+	  (is_pair(cdr(tree))) &&    /* not named let */
+	  (is_pair(cadr(tree))) &&   /* if empty = (), there are no local vars, so fx_tree_in is pointless (I think) */
+	  (is_pair(caadr(tree))))    /* (let ((len (length str)) ) ...) */
 	{
 	  s7_pointer let_var1 = caaadr(tree), let_var2 = NULL, let_var3 = NULL, let_vars = cdadr(tree);
-	  /* fprintf(stderr, "tree: %s\n", display(tree)); */
 	  bool more_let_vars = false;
 	  if ((is_pair(let_vars)) &&
 	      (is_pair(car(let_vars))))
@@ -61805,6 +61794,7 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
 		  let_var3 = caar(let_vars);
 		  more_let_vars = is_pair(cdr(let_vars));
 		}}
+	  /*  fprintf(stderr, "%s %s %s %s\n", display(var1), (var2) ? display(var2) : "", (var3) ? display(var3) : "", display(tree)); */
 	  fx_tree(sc, cddr(tree), let_var1, let_var2, let_var3, more_let_vars);
 	}
       return;
@@ -71862,7 +71852,7 @@ static void fb_annotate(s7_scheme *sc, s7_pointer form, s7_pointer fx_expr, opco
 
 
 /* ---------------------------------------- for-each ---------------------------------------- */
-static Inline s7_pointer inline_make_counter(s7_scheme *sc, s7_pointer iter) /* all calls are hit about the same: lg/sg */
+static /* Inline */ s7_pointer make_counter(s7_scheme *sc, s7_pointer iter) /* 5 in tset, but fbench and tgc -5! */
 {
   s7_pointer new_counter;
   new_cell(sc, new_counter, T_COUNTER);
@@ -72096,7 +72086,7 @@ static s7_pointer for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq
   if ((is_null(cdr(body))) &&
       (is_pair(seq)))
     {
-      s7_pointer c = inline_make_counter(sc, seq);
+      s7_pointer c = make_counter(sc, seq);
       counter_set_result(c, seq);
       push_stack(sc, OP_FOR_EACH_2, c, clo);
       return(sc->unspecified);
@@ -72105,7 +72095,7 @@ static s7_pointer for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq
   if (!is_mappable(seq))
     wrong_type_error_nr(sc, sc->for_each_symbol, 2, seq, A_Sequence_String);
   begin_temp(sc->v, (is_iterator(seq)) ? seq : s7_make_iterator(sc, seq));
-  push_stack(sc, OP_FOR_EACH_1, inline_make_counter(sc, sc->v), clo);
+  push_stack(sc, OP_FOR_EACH_1, make_counter(sc, sc->v), clo);
   end_temp(sc->v);
   return(sc->unspecified);
 }
@@ -72661,12 +72651,12 @@ static s7_pointer map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* 
       /* the passed list will be car(args) when dynamic_unwind calls (f . args) */
       /* all this complexity because there is no place to store the "slow" version of seq for circular list checks */
       closure_set_map_list(clo, seq);
-      push_stack(sc, OP_MAP_2, inline_make_counter(sc, seq), clo);
+      push_stack(sc, OP_MAP_2, make_counter(sc, seq), clo);
       return(sc->unspecified);
     }
   if (!is_mappable(seq)) wrong_type_error_nr(sc, sc->map_symbol, 2, seq, A_Sequence_String);
   begin_temp(sc->v, (is_iterator(seq)) ? seq : s7_make_iterator(sc, seq));
-  push_stack(sc, OP_MAP_1, inline_make_counter(sc, sc->v), clo);
+  push_stack(sc, OP_MAP_1, make_counter(sc, sc->v), clo);
   end_temp(sc->v);
   return(sc->nil);
 }
@@ -72740,7 +72730,7 @@ static s7_pointer map_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer seq1, 
   sc->z = (is_iterator(seq1)) ? seq1 : s7_make_iterator(sc, seq1);
   sc->z = (is_iterator(seq2)) ? list_2(sc, sc->z, seq2) : list_2(sc, sc->z, s7_make_iterator(sc, seq2));
 
-  push_stack(sc, OP_MAP, inline_make_counter(sc, sc->z), clo);
+  push_stack(sc, OP_MAP, make_counter(sc, sc->z), clo);
   sc->z = sc->unused;
   return(sc->unspecified);
 }
@@ -72911,7 +72901,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 	      return(map_closure(sc, clo, cadr(args)));
 
 	    begin_temp(sc->v, (!is_iterator(cadr(args))) ? s7_make_iterator(sc, cadr(args)) : cadr(args));
-	    push_stack(sc, OP_MAP_1, inline_make_counter(sc, sc->v), clo);
+	    push_stack(sc, OP_MAP_1, make_counter(sc, sc->v), clo);
 	    end_temp(sc->v);
 	    symbol_increment_ctr(car(closure_pars(clo)));
 	    return(sc->nil);
@@ -72940,7 +72930,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
       break;
     }
   sc->z = make_iterators(sc, sc->map_symbol, args);
-  push_stack(sc, OP_MAP, inline_make_counter(sc, sc->z), clo);
+  push_stack(sc, OP_MAP, make_counter(sc, sc->z), clo);
   sc->z = sc->unused;
   return(sc->nil);
 }
@@ -75014,7 +75004,7 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
   return(Opt_Bad);
 }
 
-static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols)
+static /* inline */ s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols)
 {
   if ((symbol_is_in_big_symbol_set(sc, symbol)) &&
       (direct_memq(symbol, symbols)))   /* it's probably a local variable reference */
@@ -79839,7 +79829,7 @@ static void check_lambda_star(s7_scheme *sc)
 
 
 /* -------------------------------- case -------------------------------- */
-static inline bool is_undefined_feed_to(s7_scheme *sc, const s7_pointer sym)
+static /* inline */ bool is_undefined_feed_to(s7_scheme *sc, const s7_pointer sym)
 {
   return((sym == sc->feed_to_symbol) &&
 	 ((symbol_ctr(sc->feed_to_symbol) == 0) || /* => has no associated value normally */
@@ -80154,7 +80144,7 @@ static bool op_case_e_g_1(s7_scheme *sc, const s7_pointer selector, bool ok)
   return(true);
 }
 
-static inline s7_pointer fx_call_all(s7_scheme *sc, s7_pointer code)
+static inline s7_pointer fx_call_all(s7_scheme *sc, s7_pointer code) /* inline = 10 in tleft */
 {
   s7_pointer p;
   for (p = code; is_pair(cdr(p)); p = cdr(p))
@@ -84158,7 +84148,7 @@ static void op_set_from_let_temp(s7_scheme *sc)
   slot_set_value(slot, (slot_has_setter(slot)) ? call_setter(sc, slot, sc->value) : sc->value);
 }
 
-static inline void op_set_cons(s7_scheme *sc)
+static /* inline */ void op_set_cons(s7_scheme *sc)
 {
   s7_pointer slot = s7_t_slot(sc, cadr(sc->code));
   slot_set_value(slot, sc->value = cons(sc, lookup(sc, opt2_sym(cdr(sc->code))), slot_value(slot)));  /* ([set!] bindings (cons v bindings)) */
@@ -89163,7 +89153,7 @@ static s7_pointer lambda_star_set_args(s7_scheme *sc)
   return(sc->nil);
 }
 
-static inline bool lambda_star_default(s7_scheme *sc)
+static /* inline */ bool lambda_star_default(s7_scheme *sc) /* inline = 0 in s7test, 1 in tset */
 {
   for (s7_pointer slot = sc->args; is_slot_checked(slot); slot = next_slot(slot))
     {
@@ -94002,7 +93992,7 @@ static void op_c_p(s7_scheme *sc)
   sc->code = T_Pair(cadr(sc->code));
 }
 
-static inline void op_c_ss(s7_scheme *sc)
+static /* inline */ void op_c_ss(s7_scheme *sc)
 {
   sc->args = list_2(sc, lookup(sc, cadr(sc->code)), lookup(sc, caddr(sc->code)));
   sc->value = fn_proc(sc->code)(sc, sc->args);
@@ -94030,7 +94020,7 @@ static void op_c_aa(s7_scheme *sc)
   sc->value = fn_proc(sc->code)(sc, sc->value);
 }
 
-static inline void op_c_s(s7_scheme *sc)
+static /* inline */ void op_c_s(s7_scheme *sc)
 {
   sc->args = list_1(sc, lookup_checked(sc, cadr(sc->code)));
   sc->value = fn_proc(sc->code)(sc, sc->args);
@@ -103511,52 +103501,52 @@ int main(int argc, char **argv)
  * tmock              1145   1042   1031   1032   1027
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1580
- * tauto                     2048   1760   1792   1787
+ * tauto                     2048   1760   1792   1788
  * texit                     3094   3093   1830   1828
  * lt          2222   2172   2185   1892   1895   1893
  * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   2053  2060 p_pi_ok
- * tread              2421   2408   2241   2255   2250  2256 p_pi_ok
- * tcopy              5546   2375   2352   2330   2308
+ * dup                3788   2239   2012   1994   2057
+ * tread              2421   2408   2241   2255   2253
+ * tcopy              5546   2375   2352   2330   2309
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2522  2517
- * tmat               3042   2578   2522   2626   2631  2638
+ * fbench      2933   2583   2430   2536   2532   2518
+ * tmat               3042   2578   2522   2626   2625
  * tload                     2404   2506   2699   2701
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
- * tbit        3836   3305   3261   3181   3184   3088
+ * tbit        3836   3305   3261   3181   3184   3089
  * tio                3752   3620   3127   3141   3121
- * teq                4045   3486   3556   3552   3429  3437 hash_table_equal_1
+ * teq                4045   3486   3556   3552   3437
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3721
- * tcomplex           3869   3844   4215   4194   4150  3966
+ * tcomplex           3869   3844   4215   4194   3966
  * tmap               8774   4541   4380   4375   4367
  * tcase              4793   4430   4376   4385   4379
- * tlet        11.0   6974   5980   4470   4448   4448
+ * tlet        11.0   6974   5980   4470   4448   4447
  * tfft               7729   4476   4538   4550   4550
- * tshoot             5447   5055   4833   4768   4763
- * tstar              7121   5565   5237   5172   5175
- * tnum               6013   5396   5402   5336   5335  5324
- * concordance 10.0   6095   5165   5345   5433   5432  5131
+ * tshoot             5447   5055   4833   4768   4768
+ * tstar              7121   5565   5237   5172   5178
+ * tnum               6013   5396   5402   5336   5334
+ * concordance 10.0   6095   5165   5345   5433   5132
  * tlist       9219   7546   6240   5770   5770   5756
  * trec        19.6   6980   6656   6015   5864   5874
- * tari        14.3   12.5   6662   6292   6032   5911  5847
- * tgc                6720   5995   6092   6082   6068  6061
- * tgsl               7802   6282   6208   6218   6218  6215
+ * tari        14.3   12.5   6662   6292   6032   5909
+ * tgc                6720   5995   6092   6082   6023
+ * tgsl               7802   6282   6208   6218   6215
  * tleft       12.2   9753   7331   6393   6326   6265
  * tset                      6260   6278   6302   6266
  * tmisc                     7614   7130   7007   7004
  * tlamb                     8003   7920   7925   7575
  * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9004  9058 p_pi_ok
- * thash              11.7   9479   9283   9191   9167
- * cb          12.9   11.0   9564   9657   9551   9459  9447
- * tmap-hash                        10.3   10.2   10.1
+ * tform                     9992   9626   9030   9005
+ * thash              11.7   9479   9283   9191   9166
+ * cb          12.9   11.0   9564   9657   9551   9458
+ * tmap-hash                        10.3   10.2   10.2
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.2
+ * calls              37.5   37.5   37.1   38.2   38.3
  * sg                        55.8   55.3   56.2   56.3
  * tbig              175.8  148.1  145.5  145.2  145.1
  * ------------------------------------------------------
@@ -103573,6 +103563,7 @@ int main(int argc, char **argv)
  * let/slot wrappers (etc)
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
  * goto-active b_7p??, and call/cc outside its baffle (if any)?
+ * try do in fx_tree (cdddr)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

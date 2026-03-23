@@ -16,6 +16,17 @@
 
 (define (tgc-cyclic tries)
   (let ((wait (make-vector (wait-size) #f)))
+
+    (define (checkr a)
+      (vector-set! wait (random (wait-size)) a)
+      (catch #t
+	(lambda ()
+	  (call-with-exit
+	   (lambda (r)
+	     (r a))))
+	(lambda (type info)
+	  (format *stderr* "~A: ~A~%" type (apply format #f info)))))
+
     (do ((i 0 (+ i 1)))
 	((= i tries))
       (let ((p1 (cons 1 2))
@@ -85,64 +96,59 @@
 				    (check-cyclic it1)
 				    (let ((b1 (block 1 2 3)))
 				      (check-cyclic b1)
-				      (for-each 
-				       (lambda (a)
-					 (vector-set! wait (random (wait-size)) a)
-					 (catch #t
-					   (lambda ()
-					     (call-with-exit
-					      (lambda (r)
-						(r a))))
-					   (lambda (type info)
-					     (format *stderr* "~A: ~A~%" type (apply format #f info)))))
+				      (for-each
+				       checkr
 				       (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))))))))))))))))
 
 (tgc-cyclic 25000)
 
 
 (define (tgc tries)
-  (do ((wait (make-vector (wait-size) #f))
-       (i 0 (+ i 1)))
-      ((= i tries))
-    (let ((p1 (cons 1 2))
-	  (p2 (list 1 1 1 1 1 1 1))
-	  (p3 (list 1 2))
-	  (v1 (vector 1 2))
-	  (v2 (make-vector 7 1))
-	  (v3 (vector 1 2 3))
-	  (v4 (make-vector '(3 2)))
-	  (s1 (string #\a #\s #\d #\f))
-	  (iv2 (make-int-vector 7 1))
-	  (h1 (hash-table 'a 1))
-	  (i1 (inlet 'a 1 'b 2))
-	  (in1 (open-output-string))
-	  (in2 (open-input-string "asdf\n"))
-	  (cc (call/cc (lambda (ret) ret)))
-	  (ex1 (call-with-exit 
-		(lambda (go) 
-		  go)))
-	  (f1 (lambda (a b c) (+ a b c)))
-	  (u1 #<asdf>)
-	  (g1 (gensym))
-	  (it1 (make-iterator '(1 2 3)))
-	  (b1 (block 1 2 3)))
-      (set-cdr! (cdr p3) p3)
-      (vector-set! v3 2 v3)
-      (format in1 "asdf\n")
-      (read-line in2)
-      (let* ((h2 (weak-hash-table 'b p1))
-	     (c1 (c-pointer 0 integer? "info" (cons h1 h2) (vector p3 p2 p1))))
-	(for-each 
-	 (lambda (a)
-	   (vector-set! wait (random (wait-size)) a)
-	   (catch #t
-	     (lambda ()
-	       (call-with-exit
-		(lambda (r)
-		  (r a))))
-	     (lambda (type info)
-	       (format *stderr* "~A: ~A~%" type (apply format #f info)))))
-	 (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1))))))
+  (let ((wait (make-vector (wait-size) #f)))
+
+    (define (checkr a)
+      (vector-set! wait (random (wait-size)) a)
+      (catch #t
+	(lambda ()
+	  (call-with-exit
+	   (lambda (r)
+	     (r a))))
+	(lambda (type info)
+	  (format *stderr* "~A: ~A~%" type (apply format #f info)))))
+
+    (do ((i 0 (+ i 1)))
+	((= i tries))
+      (let ((p1 (cons 1 2))
+	    (p2 (list 1 1 1 1 1 1 1))
+	    (p3 (list 1 2))
+	    (v1 (vector 1 2))
+	    (v2 (make-vector 7 1))
+	    (v3 (vector 1 2 3))
+	    (v4 (make-vector '(3 2)))
+	    (s1 (string #\a #\s #\d #\f))
+	    (iv2 (make-int-vector 7 1))
+	    (h1 (hash-table 'a 1))
+	    (i1 (inlet 'a 1 'b 2))
+	    (in1 (open-output-string))
+	    (in2 (open-input-string "asdf\n"))
+	    (cc (call/cc (lambda (ret) ret)))
+	    (ex1 (call-with-exit 
+		  (lambda (go) 
+		    go)))
+	    (f1 (lambda (a b c) (+ a b c)))
+	    (u1 #<asdf>)
+	    (g1 (gensym))
+	    (it1 (make-iterator '(1 2 3)))
+	    (b1 (block 1 2 3)))
+	(set-cdr! (cdr p3) p3)
+	(vector-set! v3 2 v3)
+	(format in1 "asdf\n")
+	(read-line in2)
+	(let* ((h2 (weak-hash-table 'b p1))
+	       (c1 (c-pointer 0 integer? "info" (cons h1 h2) (vector p3 p2 p1))))
+	  (for-each
+	   checkr
+	   (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))
 
 (if (defined? 'big-case)
     (tgc 1000000)

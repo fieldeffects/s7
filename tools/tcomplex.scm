@@ -188,7 +188,7 @@
 
 (define z-transform
   (let ((+documentation+ "(z-transform data n z) performs a Z transform on data; if z=e^2*pi*j/n you get a Fourier transform"))
-    (lambda (f n z)
+    (lambda (f n z) ; using define here is not faster
       (let ((res (make-complex-vector n)))
 	(do ((w 0 (+ 1 w)))
 	    ((= w n))

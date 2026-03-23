@@ -40422,6 +40422,16 @@ in s7:
 				      (cont (+ value value2))))))))
   (fib-cps 6 (lambda (n) (test n 13)))
 
+#|
+  ;; and yet another...
+  (define (fast-fib n)
+    (define (fib-iter a b p q n)
+      (cond ((= n 0) b)
+            ((even? n) (fib-iter a b (+ (* p p) (* q q)) (+ (* q q) (* 2 p q)) (/ n 2)))
+            (else (fib-iter (+ (* (+ p q) a) (* q b)) (+ (* q a) (* p b)) p q (- n 1) ))))
+    (fib-iter 1 0 0 1 n))
+|#
+
   (define (trampoline f . args)
     (let ((v (apply f args)))
       (do ()
