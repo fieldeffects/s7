@@ -13240,6 +13240,12 @@ static s7_pointer g_goto_is_active(s7_scheme *sc, s7_pointer args)
   return(make_boolean(sc, call_exit_active(obj)));
 }
 
+static bool goto_is_active_b_7p(s7_scheme *sc, s7_pointer obj)
+{
+  if (!is_goto(obj)) return(method_or_bust(sc, obj, sc->goto_is_active_symbol, set_mlist_1(sc, obj), sc->type_names[T_GOTO], 1) != sc->F);
+  return(call_exit_active(obj));
+}
+
 
 /* -------------------------------- numbers -------------------------------- */
 static block_t *string_to_block(s7_scheme *sc, const char *p, s7_int len)
@@ -39235,7 +39241,7 @@ static s7_pointer g_tree_leaves(s7_scheme *sc, s7_pointer args)
 
 
 /* ---------------- tree-memq ---------------- */
-static inline bool tree_memq_1(s7_scheme *sc, s7_pointer sym, s7_pointer tree)    /* sym need not be a symbol */
+static inline bool tree_memq_1(s7_scheme *sc, s7_pointer sym, s7_pointer tree)    /* sym need not be a symbol, only lt.scm, inline = 25  */
 {
   if (is_quote(sc, car(tree)))
     return((!is_symbol(sym)) && (!is_pair(sym)) && (is_pair(cdr(tree))) && (sym == cadr(tree)));
@@ -39304,13 +39310,10 @@ static /* inline */ bool tree_including_quote_memq(s7_scheme *sc, s7_pointer sym
       {
 	s7_pointer cp = car(tree);
 	do {
-	  if (sym == car(cp))
-	    return(true);
-	  if ((is_pair(car(cp))) && (tree_including_quote_memq(sc, sym, car(cp))))
-	    return(true);
+	  if (sym == car(cp)) return(true);
+	  if ((is_pair(car(cp))) && (tree_including_quote_memq(sc, sym, car(cp)))) return(true);
 	  cp = cdr(cp);
-	  if (sym == cp)
-	    return(true);
+	  if (sym == cp) return(true);
 	} while (is_pair(cp));
       }
     tree = cdr(tree);
@@ -39446,7 +39449,7 @@ static s7_int tree_count(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int 
   return(tree_count(sc, obj, cdr(tree), tree_count(sc, obj, car(tree), count)));
 }
 
-static inline s7_int tree_count_at_least(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count, s7_int top)
+static inline s7_int tree_count_at_least(s7_scheme *sc, s7_pointer obj, s7_pointer tree, s7_int count, s7_int top) /* lt inline=9 */
 {
   if (tree == obj) return(count + 1);
   if ((!is_pair(tree)) || (is_quote(sc, car(tree)))) return(count);
@@ -39589,7 +39592,7 @@ static s7_pointer make_big_list(s7_scheme *sc, s7_int len, s7_pointer init)
   return_with_end_temp(sc->x);
 }
 
-static inline s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init)
+static inline s7_pointer make_list(s7_scheme *sc, s7_int len, s7_pointer init) /* list inline=10? tmv=-1 (not inlined) */
 {
   switch (len)
     {
@@ -39748,7 +39751,7 @@ static s7_pointer list_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   return(func);
 }
 
-static inline s7_pointer list_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer lst, s7_int index)
+static inline s7_pointer list_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer lst, s7_int index) /* inline tlist=34! */
 {
   s7_pointer p = lst;
   if (index < 0)
@@ -61763,18 +61766,11 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
     {
-#if 0
-      if ((car(tree) == sc->let_symbol) && (is_pair(cdr(tree))) && (is_pair(cadr(tree))) &&
-	  (is_null(cdadr(tree))) && (is_pair(caadr(tree)))) /* (let (a) ...) */
-	fx_tree(sc, cddr(tree), caaadr(tree), NULL, NULL, more_vars);
-      return;
-#else
       if (((car(tree) == sc->let_symbol) || (car(tree) == sc->letrec_symbol)) &&
-	  /* PERHAPS: let* maybe letrec/letrec* do */
-	  /* do has both end/result and body, let* vars can be in any combination of lets (outlet for each but sometimes combined) etc */
-	  /* in s7test tok? the let*'s data variable is in the of the result variable, so access has to be U not u, but no way to disambiguate here */
-	  /* so letrec and do might be safe? */
-	  /* if let*, one var case should be safe, but then let* is pointless */
+	  /* let* vars can be in any combination of lets (outlet for each but sometimes combined) etc */
+	  /*   in s7test tok? the let*'s data variable is in the of the result variable, so access has to be U not u, but no way to disambiguate here */
+	  /*   if let*, one var case should be safe, but in that case let* is pointless */
+	  /* do vars are stored in reverse order (do ((i 1) (j 2)) ...) has j first in the do body's environment, which greatly complicates this code */
 	  (is_pair(cdr(tree))) &&    /* not named let */
 	  (is_pair(cadr(tree))) &&   /* if empty = (), there are no local vars, so fx_tree_in is pointless (I think) */
 	  (is_pair(caadr(tree))))    /* (let ((len (length str)) ) ...) */
@@ -61784,21 +61780,17 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
 	  if ((is_pair(let_vars)) &&
 	      (is_pair(car(let_vars))))
 	    {
-	      /* fprintf(stderr, "vars: %s\n", display(let_vars)); */
 	      let_var2 = caar(let_vars);
 	      let_vars = cdr(let_vars);
 	      if ((is_pair(let_vars)) &&
 		  (is_pair(car(let_vars))))
 		{
-		  /* fprintf(stderr, "vars: %s\n", display(let_vars)); */
 		  let_var3 = caar(let_vars);
 		  more_let_vars = is_pair(cdr(let_vars));
 		}}
-	  /*  fprintf(stderr, "%s %s %s %s\n", display(var1), (var2) ? display(var2) : "", (var3) ? display(var3) : "", display(tree)); */
 	  fx_tree(sc, cddr(tree), let_var1, let_var2, let_var3, more_let_vars);
 	}
       return;
-#endif
     }
   if (is_syntax(car(tree))) return; /* someday let #_when/#_if etc through -- the symbol 'if, for example, is not syntax */
 
@@ -101277,6 +101269,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_b_pp_unchecked_function(sc, global_value(sc->string_eq_symbol), string_eq_b_unchecked);
 
   s7_set_b_7pp_function(sc, global_value(sc->is_aritable_symbol), is_aritable_b_7pp);
+  s7_set_b_7p_function(sc, global_value(sc->goto_is_active_symbol), goto_is_active_b_7p);
 }
 
 static void init_features(s7_scheme *sc)
@@ -103562,8 +103555,6 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * let/slot wrappers (etc)
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
- * goto-active b_7p??, and call/cc outside its baffle (if any)?
- * try do in fx_tree (cdddr)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
