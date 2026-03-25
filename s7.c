@@ -17173,17 +17173,6 @@ static s7_double magnitude_d_d(s7_double x) {return((signbit(x)) ? (-x) : x);}
 static s7_pointer magnitude_p_z(s7_scheme *sc, s7_pointer z) {return(make_real(sc, my_hypot(real_part(z), imag_part(z))));}
 static s7_pointer magnitude_p_z_wrapped(s7_scheme *sc, s7_pointer z) {return(wrap_real(sc, my_hypot(real_part(z), imag_part(z))));}
 
-#if 0
-static s7_pointer magnitude_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
-{
-#if !With_Gmp
-  s7_pointer arg = cadr(expr);
-  if ((is_pair(arg)) && (has_fn(arg)) && (fn_proc(arg) == complex_vector_ref_p_pi))
-    set_fn_direct(arg, complex_vector_ref_p_pi_wrapped);
-#endif
-  return(func);
-}
-#endif
 
 /* -------------------------------- rationalize -------------------------------- */
 #if With_Gmp
@@ -23503,7 +23492,7 @@ static s7_pointer remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_pointer remainder_p_pi(s7_scheme *sc, s7_pointer x, s7_int y)
 {
-  if ((is_t_integer(x)) && ((y > 1) || (y < -1))) return(make_integer(sc, integer(x) % y));
+  if ((is_t_integer(x)) && ((y > 1) || (y < -1))) return(make_integer(sc, integer(x) % y)); /* the normal case (_i_7ii etc) */
   return(remainder_p_pp(sc, x, wrap_integer(sc, y)));
 }
 
@@ -64130,7 +64119,7 @@ static s7_double opt_d_7dd_ff(opt_info *o)
   return(q_func(o).d_7dd_f(o->sc, x1, q_d_func2_call(o)));
 }
 
-static s7_double opt_d_7dd_ff_add_div(opt_info *o)
+static inline s7_double opt_d_7dd_ff_add_div(opt_info *o)
 {
   s7_double x1 = opt_d_7pi_ss_fvref_direct(q_arg1(o).o1);
   s7_double x2 = opt_d_7pi_ss_fvref_direct(q_arg2(o).o1);
@@ -70492,12 +70481,20 @@ static s7_pointer opt_do_very_simple(opt_info *o)
 	      opt_info *o2 = do_any_body(o1);
 	      s7_double (*fd)(opt_info *o) = q_call(o2).fd;
 	      s7_pointer fv = slot_value(q_arg1(o1).p);
-	      while (integer(vp) < end)
+	      if (fd == opt_d_7dd_ff_add_div)
 		{
-		  float_vector_set_d_7pid_direct(sc, fv, integer(slot_value(ind)), fd(o2));
-		  /* weird! els[integer(slot_value(ind))] = fd(o2) is much slower according to callgrind? */
-		  integer(vp)++;
-		}}
+		  while (integer(vp) < end)
+		    {
+		      float_vector_set_d_7pid_direct(sc, fv, integer(slot_value(ind)), opt_d_7dd_ff_add_div(o2));
+		      integer(vp)++;
+		    }}
+	      else
+		while (integer(vp) < end)
+		  {
+		    float_vector_set_d_7pid_direct(sc, fv, integer(slot_value(ind)), fd(o2));
+		    /* weird! els[integer(slot_value(ind))] = fd(o2) is much slower according to callgrind? */
+		    integer(vp)++;
+		  }}
 	  else
 	    while (integer(vp) < end) {f(o1); integer(vp)++;}}
             /* much overhead in block_set_d_7pid for immutable check, is correct object type checj, bounds check etc --
@@ -103517,7 +103514,7 @@ int main(int argc, char **argv)
  * tcase              4793   4430   4376   4385   4379
  * tlet        11.0   6974   5980   4470   4448   4447
  * tfft               7729   4476   4538   4550   4550
- * tshoot             5447   5055   4833   4768   4768
+ * tshoot             5447   5055   4833   4768   4768  4727
  * tstar              7121   5565   5237   5172   5178
  * tnum               6013   5396   5402   5336   5334
  * concordance 10.0   6095   5165   5345   5433   5132
@@ -103555,6 +103552,10 @@ int main(int argc, char **argv)
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * let/slot wrappers (etc)
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
+ *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
+ * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
+ *   [first try failed]
+ * s7test 94232 #x1e-5 and #x1e+5 are not numbers? (bignum says so too)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
