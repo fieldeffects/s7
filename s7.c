@@ -23056,10 +23056,19 @@ static s7_pointer divide_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
       if ((is_t_real(arg1)) && (real(arg1) == 1.0)) return(sc->invert_x);
       if ((is_pair(arg1)) && (has_fn(arg1)))
 	{
-	  if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
+	  if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
+	  else if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
 	  else if (fn_proc(arg1) == g_multiply_3) set_fn_direct(arg1, g_multiply_3_wrapped);
+	  else if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
+	  /* else {fprintf(stderr, "1: %s\n", display(expr)); gdb_break();} */
 	}
-      if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
+      if ((is_pair(arg2)) && (has_fn(arg2)))
+	{
+	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
+	  else if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
+	  else if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
+	  /* else {fprintf(stderr, "2: %s\n", display(expr)); gdb_break();} */
+	}
       return(((is_t_integer(arg2)) && (integer(arg2) == 2)) ? sc->divide_by_2 : sc->divide_2);
     }
   return(func);
@@ -64119,7 +64128,7 @@ static s7_double opt_d_7dd_ff(opt_info *o)
   return(q_func(o).d_7dd_f(o->sc, x1, q_d_func2_call(o)));
 }
 
-static inline s7_double opt_d_7dd_ff_add_div(opt_info *o)
+static inline s7_double opt_d_7dd_ff_add_div(opt_info *o) /* probably spectral-norm in tshoot.scm */
 {
   s7_double x1 = opt_d_7pi_ss_fvref_direct(q_arg1(o).o1);
   s7_double x2 = opt_d_7pi_ss_fvref_direct(q_arg2(o).o1);
@@ -71841,7 +71850,7 @@ static void fb_annotate(s7_scheme *sc, s7_pointer form, s7_pointer fx_expr, opco
 
 
 /* ---------------------------------------- for-each ---------------------------------------- */
-static /* Inline */ s7_pointer make_counter(s7_scheme *sc, s7_pointer iter) /* 5 in tset, but fbench and tgc -5! */
+static inline s7_pointer make_counter(s7_scheme *sc, s7_pointer iter) /* Inline: 5 in tset, but fbench and tgc -5! */
 {
   s7_pointer new_counter;
   new_cell(sc, new_counter, T_COUNTER);
@@ -74993,7 +75002,7 @@ static opt_t wrap_bad_args(s7_scheme *sc, s7_pointer func, s7_pointer expr, int3
   return(Opt_Bad);
 }
 
-static /* inline */ s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols)
+static inline s7_pointer find_uncomplicated_symbol(s7_scheme *sc, s7_pointer symbol, s7_pointer symbols) /* inline: s7test 6, tgen 100 */
 {
   if ((symbol_is_in_big_symbol_set(sc, symbol)) &&
       (direct_memq(symbol, symbols)))   /* it's probably a local variable reference */
@@ -94009,7 +94018,7 @@ static void op_c_aa(s7_scheme *sc)
   sc->value = fn_proc(sc->code)(sc, sc->value);
 }
 
-static /* inline */ void op_c_s(s7_scheme *sc)
+static inline void op_c_s(s7_scheme *sc) /* inline tset 14 call 35 */
 {
   sc->args = list_1(sc, lookup_checked(sc, cadr(sc->code)));
   sc->value = fn_proc(sc->code)(sc, sc->args);
@@ -103491,47 +103500,47 @@ int main(int argc, char **argv)
  * tmock              1145   1042   1031   1032   1027
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1580
- * tauto                     2048   1760   1792   1788
- * texit                     3094   3093   1830   1828
+ * tauto                     2048   1760   1792   1787
+ * texit                     3094   3093   1830   1827
  * lt          2222   2172   2185   1892   1895   1893
  * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   2057
- * tread              2421   2408   2241   2255   2253
- * tcopy              5546   2375   2352   2330   2309
+ * dup                3788   2239   2012   1994   2056
+ * tread              2421   2408   2241   2255   2251
+ * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2518
+ * fbench      2933   2583   2430   2536   2532   2500
  * tmat               3042   2578   2522   2626   2625
- * tload                     2404   2506   2699   2701
+ * tload                     2404   2506   2699   2705
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2858
- * tbit        3836   3305   3261   3181   3184   3089
- * tio                3752   3620   3127   3141   3121
+ * tbit        3836   3305   3261   3181   3184   3086
+ * tio                3752   3620   3127   3141   3114
  * teq                4045   3486   3556   3552   3437
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3721
- * tcomplex           3869   3844   4215   4194   3966
+ * tcomplex           3869   3844   4215   4194   3961
  * tmap               8774   4541   4380   4375   4367
  * tcase              4793   4430   4376   4385   4379
- * tlet        11.0   6974   5980   4470   4448   4447
- * tfft               7729   4476   4538   4550   4550
- * tshoot             5447   5055   4833   4768   4768  4727
- * tstar              7121   5565   5237   5172   5178
- * tnum               6013   5396   5402   5336   5334
- * concordance 10.0   6095   5165   5345   5433   5132
- * tlist       9219   7546   6240   5770   5770   5756
+ * tlet        11.0   6974   5980   4470   4448   4445
+ * tfft               7729   4476   4538   4550   4548
+ * tshoot             5447   5055   4833   4768   4727
+ * tstar              7121   5565   5237   5172   5176
+ * tnum               6013   5396   5402   5336   5222
+ * concordance 10.0   6095   5165   5345   5433   5128
+ * tlist       9219   7546   6240   5770   5770   5765
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
- * tgc                6720   5995   6092   6082   6023
- * tgsl               7802   6282   6208   6218   6215
+ * tgc                6720   5995   6092   6082   6017
+ * tgsl               7802   6282   6208   6218   6213
  * tleft       12.2   9753   7331   6393   6326   6265
- * tset                      6260   6278   6302   6266
- * tmisc                     7614   7130   7007   7004
- * tlamb                     8003   7920   7925   7575
- * tclo               8025   8809   7627   7645   7580
- * tform                     9992   9626   9030   9005
- * thash              11.7   9479   9283   9191   9166
+ * tset                      6260   6278   6302   6268
+ * tmisc                     7614   7130   7007   6999
+ * tlamb                     8003   7920   7925   7574
+ * tclo               8025   8809   7627   7645   7579
+ * tform                     9992   9626   9030   9007
+ * thash              11.7   9479   9283   9191   9162
  * cb          12.9   11.0   9564   9657   9551   9458
- * tmap-hash                        10.3   10.2   10.2
+ * tmap-hash                        10.3   10.2   10.1
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103555,7 +103564,6 @@ int main(int argc, char **argv)
  *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * s7test 94232 #x1e-5 and #x1e+5 are not numbers? (bignum says so too)
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

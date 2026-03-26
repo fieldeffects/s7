@@ -1,58 +1,54 @@
 ;;; a first stab at a numerics timing test
 (set! (*s7* 'heap-size) (* 6 1024000))
 
-(define dolph-1
-  (let ((+documentation+ "(dolph-1 n gamma) produces a Dolph-Chebyshev FFT data window of 'n' points using 'gamma' as the window parameter."))
-    (lambda (N gamma)
-      (let ((vals (make-vector N)))
-	(let ((alpha (cosh (/ (acosh (expt 10.0 gamma)) N))))
-	  (do ((den (/ 1.0 (cosh (* N (acosh alpha)))))
-	       (freq (/ pi N))
-	       (mult -1 (- mult))
-	       (i 0 (+ i 1))
-	       (phase (* -0.5 pi)))
-	      ((= i N))
-	    (set! (vals i) (* mult den (cos (* N (acos (* alpha (cos phase)))))))
-	    (set! phase (+ phase freq))))
-	;; now take the DFT
-	(let ((pk 0.0)
-	      (w (make-vector N))
-	      (c (/ (* 2.0 0+1.0i pi) N)))
-	  (do ((i 0 (+ i 1))
-	       (sum 0.0 0.0))
-	      ((= i N))
-	    (do ((k 0 (+ k 1))
-		 (cin (* c i)))
-		((= k N))
-	      (set! sum (+ sum (* (vals k) (exp (* cin k))))))
-	    (set! pk (max pk (vector-set! w i (magnitude sum)))))
-	  ;; scale to 1.0 (it's usually pretty close already, that is pk is close to 1.0)
-	  (do ((i 0 (+ i 1)))
-	      ((= i N))
-	    (vector-set! w i (/ (vector-ref w i) pk)))
-	  w)))))
+(define (dolph-1 N gamma)
+  (let ((vals (make-vector N)))
+    (let ((alpha (cosh (/ (acosh (expt 10.0 gamma)) N))))
+      (do ((den (/ 1.0 (cosh (* N (acosh alpha)))))
+	   (freq (/ pi N))
+	   (mult -1 (- mult))
+	   (i 0 (+ i 1))
+	   (phase (* -0.5 pi)))
+	  ((= i N))
+	(set! (vals i) (* mult den (cos (* N (acos (* alpha (cos phase)))))))
+	(set! phase (+ phase freq))))
+    ;; now take the DFT
+    (let ((pk 0.0)
+	  (w (make-vector N))
+	  (c (/ (* 0+2.0i pi) N)))
+      (do ((i 0 (+ i 1))
+	   (sum 0.0 0.0))
+	  ((= i N))
+	(do ((k 0 (+ k 1))
+	     (cin (* c i)))
+	    ((= k N))
+	  (set! sum (+ sum (* (vals k) (exp (* cin k))))))
+	(set! pk (max pk (vector-set! w i (magnitude sum)))))
+      ;; scale to 1.0 (it's usually pretty close already, that is pk is close to 1.0)
+      (do ((i 0 (+ i 1)))
+	  ((= i N))
+	(vector-set! w i (/ (vector-ref w i) pk)))
+      w)))
 
 (dolph-1 (expt 2 10) 0.5)
 
 
-(define src-duration
-  (let ((+documentation+ "(src-duration envelope) returns the new duration of a sound after using 'envelope' for time-varying sampling-rate conversion"))
-    (lambda (e)
-      (let ((len (- (length e) 2)))
-	(do ((all-x (- (e len) (e 0))) ; last x - first x
-	     (dur 0.0)
-	     (i 0 (+ i 2)))
-	    ((>= i len) dur)
-	  (let ((area (let ((x0 (e i))
-			    (x1 (e (+ i 2)))
-			    (y0 (e (+ i 1))) ; 1/x x points
-			    (y1 (e (+ i 3))))
-			(if (< (abs (real-part (- y0 y1))) .0001)
-			    (/ (- x1 x0) (* y0 all-x))
-			    (/ (* (log (/ y1 y0)) 
-				  (- x1 x0)) 
-			       (* (- y1 y0) all-x))))))
-	    (set! dur (+ dur (abs area)))))))))
+(define (src-duration e)
+  (let ((len (- (length e) 2)))
+    (do ((all-x (- (e len) (e 0))) ; last x - first x
+	 (dur 0.0)
+	 (i 0 (+ i 2)))
+	((>= i len) dur)
+      (let ((area (let ((x0 (e i))
+			(x1 (e (+ i 2)))
+			(y0 (e (+ i 1))) ; 1/x x points
+			(y1 (e (+ i 3))))
+		    (if (< (abs (real-part (- y0 y1))) .0001)
+			(/ (- x1 x0) (* y0 all-x))
+			(/ (* (log (/ y1 y0)) 
+			      (- x1 x0)) 
+			   (* (- y1 y0) all-x))))))
+	(set! dur (+ dur (abs area)))))))
 
 
 (define (src-test)
@@ -64,76 +60,74 @@
 (src-test)
 
 
-(define invert-matrix
-  (let ((+documentation+ "(invert-matrix matrix b (zero 1.0e-7)) inverts 'matrix'"))
-    (lambda* (matrix b (zero 1.0e-7))
-      ;; translated from Numerical Recipes (gaussj)
-      (call-with-exit
-       (lambda (return)
-	 (let ((n (car (vector-dimensions matrix))))
-	   (let ((cols (make-int-vector n))
-		 (rows (make-int-vector n))
-		 (pivots (make-int-vector n)))
-	     (do ((i 0 (+ i 1))
-		  (col 0 0)
-		  (row 0 0))
-		 ((= i n))
-	       (do ((biggest 0.0)
-		    (j 0 (+ j 1)))
-		   ((= j n)
-		    (if (< biggest zero) 
-			(return #f))) ; this can be fooled (floats...): (invert-matrix (subvector (float-vector 1 2 3 3 2 1 4 5 6) 0 9 (list 3 3)))
-		 (if (not (= (pivots j) 1))
-		     (do ((k 0 (+ k 1)))
-			 ((= k n))
-		       (if (= (pivots k) 0)
-			   (let ((val (abs (matrix j k))))
-			     (when (> val biggest)
-			       (set! col k)
-			       (set! row j)
-			       (set! biggest val)))
-			   (if (> (pivots k) 1)
-			       (return #f))))))
-	       (set! (pivots col) (+ (pivots col) 1))
-	       (if (not (= row col))
-		   (let ((temp (if (sequence? b) (b row) 0.0)))
-		     (when (sequence? b)
-		       (set! (b row) (b col))
-		       (set! (b col) temp))
-		     (do ((k 0 (+ k 1)))
-			 ((= k n))
-		       (set! temp (matrix row k))
-		       (set! (matrix row k) (matrix col k))
-		       (set! (matrix col k) temp))))
-	       (set! (cols i) col)
-	       (set! (rows i) row)
-	       ;; round-off troubles here
-	       (if (< (abs (matrix col col)) zero)
-		   (return #f))
-	       (let ((inverse-pivot (/ 1.0 (matrix col col))))
-		 (set! (matrix col col) 1.0)
+(define* (invert-matrix matrix b (zero 1.0e-7))
+  ;; translated from Numerical Recipes (gaussj)
+  (call-with-exit
+   (lambda (return)
+     (let ((n (car (vector-dimensions matrix))))
+       (let ((cols (make-int-vector n))
+	     (rows (make-int-vector n))
+	     (pivots (make-int-vector n)))
+	 (do ((i 0 (+ i 1))
+	      (col 0 0)
+	      (row 0 0))
+	     ((= i n))
+	   (do ((biggest 0.0)
+		(j 0 (+ j 1)))
+	       ((= j n)
+		(if (< biggest zero) 
+		    (return #f))) ; this can be fooled (floats...): (invert-matrix (subvector (float-vector 1 2 3 3 2 1 4 5 6) 0 9 (list 3 3)))
+	     (if (not (= (pivots j) 1))
 		 (do ((k 0 (+ k 1)))
 		     ((= k n))
-		   (set! (matrix col k) (* inverse-pivot (matrix col k))))
-		 (if b (set! (b col) (* inverse-pivot (b col)))))
+		   (if (= (pivots k) 0)
+		       (let ((val (abs (matrix j k))))
+			 (when (> val biggest)
+			   (set! col k)
+			   (set! row j)
+			   (set! biggest val)))
+		       (if (> (pivots k) 1)
+			   (return #f))))))
+	   (set! (pivots col) (+ (pivots col) 1))
+	   (if (not (= row col))
+	       (let ((temp (if (sequence? b) (b row) 0.0)))
+		 (when (sequence? b)
+		   (set! (b row) (b col))
+		   (set! (b col) temp))
+		 (do ((k 0 (+ k 1)))
+		     ((= k n))
+		   (set! temp (matrix row k))
+		   (set! (matrix row k) (matrix col k))
+		   (set! (matrix col k) temp))))
+	   (set! (cols i) col)
+	   (set! (rows i) row)
+	   ;; round-off troubles here
+	   (if (< (abs (matrix col col)) zero)
+	       (return #f))
+	   (let ((inverse-pivot (/ 1.0 (matrix col col))))
+	     (set! (matrix col col) 1.0)
+	     (do ((k 0 (+ k 1)))
+		 ((= k n))
+	       (set! (matrix col k) (* inverse-pivot (matrix col k))))
+	     (if b (set! (b col) (* inverse-pivot (b col)))))
+	   (do ((k 0 (+ k 1)))
+	       ((= k n))
+	     (if (not (= k col))
+		 (let ((scl (matrix k col)))
+		   (set! (matrix k col) 0.0)
+		   (do ((m 0 (+ 1 m)))
+		       ((= m n))
+		     (set! (matrix k m) (- (matrix k m) (* scl (matrix col m)))))
+		   (if b (set! (b k) (- (b k) (* scl (b col)))))))))
+	 (do ((i (- n 1) (- i 1)))
+	     ((< i 0))
+	   (if (not (= (rows i) (cols i)))
 	       (do ((k 0 (+ k 1)))
 		   ((= k n))
-		 (if (not (= k col))
-		     (let ((scl (matrix k col)))
-		       (set! (matrix k col) 0.0)
-		       (do ((m 0 (+ 1 m)))
-			   ((= m n))
-			 (set! (matrix k m) (- (matrix k m) (* scl (matrix col m)))))
-		       (if b (set! (b k) (- (b k) (* scl (b col)))))))))
-	     (do ((i (- n 1) (- i 1)))
-		 ((< i 0))
-	       (if (not (= (rows i) (cols i)))
-		   (do ((k 0 (+ k 1)))
-		       ((= k n))
-		     (let ((temp (matrix k (rows i))))
-		       (set! (matrix k (rows i)) (matrix k (cols i)))
-		       (set! (matrix k (cols i)) temp)))))
-	     (list matrix b))))))))
+		 (let ((temp (matrix k (rows i))))
+		   (set! (matrix k (rows i)) (matrix k (cols i)))
+		   (set! (matrix k (cols i)) temp)))))
+	 (list matrix b))))))
 
 (define (matrix-solve A b)
   (cond ((invert-matrix A b) => cadr) (else #f)))
@@ -164,7 +158,7 @@
     (do ((m (/ n 2) (/ m 2)))
         ((not (<= 2 m j))
          (set! j (+ j m)))
-     (set! j (- j m))))
+      (set! j (- j m))))
   (do ((ipow (floor (log n 2)))
        (prev 1)
        (lg 0 (+ lg 1))
@@ -437,7 +431,7 @@
   (let-temporarily (((*s7* 'equivalent-float-epsilon) 1e-12))
     (unless (equivalent? (pisum) 1.6448340718480652)
       (format *stderr* "pisum: ~S~%" (pisum))))
-
+  
   (do ((n 0 (+ n 1)) ; Julia original only runs it once!
        (a (make-float-vector 5000) (make-float-vector 5000)))
       ((= n 10))
@@ -543,7 +537,7 @@
 	   (set! g (* b1 fac))
 	   (if (< (abs (/ (- g gold) g)) eps)
 	       (return (* g (exp (- (* a (log x)) x gln)))))))))))
-	 
+
 (define (gammp a x)			; incomplete gamma function P(a,x)
   (if (or (<= a 0.0) 
 	  (< x 0.0))
@@ -551,7 +545,7 @@
       (if (< x (+ a 1.0))
 	  (gser a x)			;use series
 	  (- 1.0 (gcf a x)))))		;use continued fraction
-  
+
 (define (erf x)			        ; error function erf(x)
   (if (< x 0.0)
       (- (gammp 0.5 (* x x)))
@@ -573,7 +567,7 @@
     (unless (equivalent? (erf 0.5) 0.5204998760683841) (format *stderr* "erf 0.5: ~S~%" (erf 0.5)))
     (unless (equivalent? (erf 2) 0.9953222650189529) (format *stderr* "erf 2: ~S~%" (erf 2)))
     (unless (equivalent? (erf 0.35) 0.3793820529938486) (format *stderr* "erf 0.35: ~S~%" (erf 0.35)))
-
+    
     (do ((i 0 (+ i 1))
 	 (x 0.0 (+ x .001)))
 	((= i 3000))
@@ -583,96 +577,98 @@
 (test-erf)
 
 
-(define show-digits-of-pi-starting-at-digit
-  ;; piqpr8.c
-  ;;    This program implements the BBP algorithm to generate a few hexadecimal
-  ;;    digits beginning immediately after a given position id, or in other words
-  ;;    beginning at position id + 1.  On most systems using IEEE 64-bit floating-
-  ;;    point arithmetic, this code works correctly so long as d is less than
-  ;;    approximately 1.18 x 10^7.  If 80-bit arithmetic can be employed, this limit
-  ;;    is significantly higher.  Whatever arithmetic is used, results for a given
-  ;;    position id can be checked by repeating with id-1 or id+1, and verifying 
-  ;;    that the hex digits perfectly overlap with an offset of one, except possibly
-  ;;    for a few trailing digits.  The resulting fractions are typically accurate 
-  ;;    to at least 11 decimal digits, and to at least 9 hex digits.  
-  ;;  David H. Bailey     2006-09-08
 
-  (let ((ihex (lambda (x nhx chx)
-		;; This returns, in chx, the first nhx hex digits of the fraction of x.
-		(do ((y (abs x))
-		     (hx "0123456789ABCDEF")
-		     (i 0 (+ i 1)))
-		    ((= i nhx) chx)
-		  (set! y (* 16.0 (- y (floor y))))
-		  (set! (chx i) (hx (floor y))))))
-	(series (lambda (m id)
-		  ;; This routine evaluates the series sum_k 16^(id-k)/(8*k+m) using the modular exponentiation technique.
-		  (let ((expm (let ((ntp 25))
-				(let ((tp1 0)
-				      (tp (make-vector ntp)))
-				  (lambda (p ak)
-				    ;; expm = 16^p mod ak.  This routine uses the left-to-right binary exponentiation scheme.
-				    ;; If this is the first call to expm, fill the power of two table tp.
-				    (when (= tp1 0)
-				      (set! tp1 1)
-				      (set! (tp 0) 1.0)
-				      (do ((i 1 (+ i 1)))
-					  ((= i ntp))
-					(set! (tp i) (* 2.0 (tp (- i 1))))))
-				    
-				    (if (= ak 1.0)
-					0.0
-					(let ((pl -1))
-					  ;;  Find the greatest power of two less than or equal to p.
-					  (do ((i 0 (+ i 1)))
-					      ((or (not (= pl -1)) 
-						   (= i ntp)))
-					    (if (> (tp i) p)
-						(set! pl i)))
-					  
-					  (if (= pl -1) (set! pl ntp))
-					  (let ((pt (tp (- pl 1)))
-						(p1 p)
-						(r 1.0))
-					    ;;  Perform binary exponentiation algorithm modulo ak.
-					    
-					    (do ((j 1 (+ j 1)))
-						((> j pl) r)
-					      (when (>= p1 pt)
-						(set! r (* 16.0 r))
-						(set! r (- r (* ak (floor (/ r ak)))))
-						(set! p1 (- p1 pt)))
-					      (set! pt (* 0.5 pt))
-					      (when (>= pt 1.0)
-						(set! r (* r r))
-						(set! r (- r (* ak (floor (/ r ak))))))))))))))
-			(eps 1e-17)
-			(s 0.0))
-		    (do ((k 0 (+ k 1)))
-			((= k id))
-		      (let* ((ak (+ (* 8 k) m))
-			     (t (expm (- id k) ak)))
-			(set! s (+ s (/ t ak)))
-			(set! s (- s (floor s)))))
+;; piqpr8.c
+;;    This program implements the BBP algorithm to generate a few hexadecimal
+;;    digits beginning immediately after a given position id, or in other words
+;;    beginning at position id + 1.  On most systems using IEEE 64-bit floating-
+;;    point arithmetic, this code works correctly so long as d is less than
+;;    approximately 1.18 x 10^7.  If 80-bit arithmetic can be employed, this limit
+;;    is significantly higher.  Whatever arithmetic is used, results for a given
+;;    position id can be checked by repeating with id-1 or id+1, and verifying 
+;;    that the hex digits perfectly overlap with an offset of one, except possibly
+;;    for a few trailing digits.  The resulting fractions are typically accurate 
+;;    to at least 11 decimal digits, and to at least 9 hex digits.  
+;;  David H. Bailey     2006-09-08
+
+(define (ihex x nhx chx)
+  ;; This returns, in chx, the first nhx hex digits of the fraction of x.
+  (do ((y (abs x))
+       (hx "0123456789ABCDEF")
+       (i 0 (+ i 1)))
+      ((= i nhx) chx)
+    (set! y (* 16.0 (- y (floor y))))
+    (set! (chx i) (hx (floor y)))))
+
+(define (series m id)
+  ;; This routine evaluates the series sum_k 16^(id-k)/(8*k+m) using the modular exponentiation technique.
+  (let ((expm (let ((ntp 25))
+		(let ((tp1 0)
+		      (tp (make-vector ntp)))
+		  (lambda (p ak)
+		    ;; expm = 16^p mod ak.  This routine uses the left-to-right binary exponentiation scheme.
+		    ;; If this is the first call to expm, fill the power of two table tp.
+		    (when (= tp1 0)
+		      (set! tp1 1)
+		      (set! (tp 0) 1.0)
+		      (do ((i 1 (+ i 1)))
+			  ((= i ntp))
+			(set! (tp i) (* 2.0 (tp (- i 1))))))
 		    
-		    ;; Compute a few terms where k >= id.
-		    (do ((happy #f)
-			 (k id (+ k 1)))
-			((or (> k (+ id 100)) happy) s)
-		      (let ((t (/ (expt 16.0 (- id k)) (+ (* 8 k) m))))
-			(set! happy (< t eps))
-			(set! s (+ s t))
-			(set! s (- s (floor s)))))))))
-    (lambda (id)  
-      ;; id is the digit position.  Digits generated follow immediately after id.
-      (let ((chx (make-string 10 #\space))
-	    (pid (let ((s1 (series 1 id))
-		       (s2 (series 4 id))
-		       (s3 (series 5 id))
-		       (s4 (series 6 id)))
-		   (- (+ (* 4.0 s1) (* -2.0 s2)) s3 s4))))
-	(ihex (- (+ 1.0 pid) (floor pid)) 10 chx)
-	chx))))
+		    (if (= ak 1.0)
+			0.0
+			(let ((pl -1))
+			  ;;  Find the greatest power of two less than or equal to p.
+			  (do ((i 0 (+ i 1)))
+			      ((or (not (= pl -1)) 
+				   (= i ntp)))
+			    (if (> (tp i) p)
+				(set! pl i)))
+			  
+			  (if (= pl -1) (set! pl ntp))
+			  (let ((pt (tp (- pl 1)))
+				(p1 p)
+				(r 1.0))
+			    ;;  Perform binary exponentiation algorithm modulo ak.
+			    
+			    (do ((j 1 (+ j 1)))
+				((> j pl) r)
+			      (when (>= p1 pt)
+				(set! r (* 16.0 r))
+				(set! r (- r (* ak (floor (/ r ak)))))
+				(set! p1 (- p1 pt)))
+			      (set! pt (* 0.5 pt))
+			      (when (>= pt 1.0)
+				(set! r (* r r))
+				(set! r (- r (* ak (floor (/ r ak))))))))))))))
+	(eps 1e-17)
+	(s 0.0))
+    (do ((k 0 (+ k 1)))
+	((= k id))
+      (let* ((ak (+ (* 8 k) m))
+	     (t (expm (- id k) ak)))
+	(set! s (+ s (/ t ak)))
+	(set! s (- s (floor s)))))
+    
+    ;; Compute a few terms where k >= id.
+    (do ((happy #f)
+	 (k id (+ k 1)))
+	((or (> k (+ id 100)) happy) s)
+      (let ((t (/ (expt 16.0 (- id k)) (+ (* 8 k) m))))
+	(set! happy (< t eps))
+	(set! s (+ s t))
+	(set! s (- s (floor s)))))))
+
+(define (show-digits-of-pi-starting-at-digit id)
+  ;; id is the digit position.  Digits generated follow immediately after id.
+  (let ((chx (make-string 10 #\space))
+	(pid (let ((s1 (series 1 id))
+		   (s2 (series 4 id))
+		   (s3 (series 5 id))
+		   (s4 (series 6 id)))
+	       (- (+ (* 4.0 s1) (* -2.0 s2)) s3 s4))))
+    (ihex (- (+ 1.0 pid) (floor pid)) 10 chx)
+    chx))
 
 (define (test-digits)
   (do ((i 0 (+ i 1)))
@@ -683,4 +679,3 @@
 
 
 (exit)
-
