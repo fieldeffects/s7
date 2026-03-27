@@ -1930,12 +1930,12 @@ static s7_pointer Too_Many_Arguments_String, Not_Enough_Arguments_String, Cant_B
   Format_String_1, Format_String_2, Format_String_3, Format_String_4, Keyword_Value_Missing_String;
 
 static bool t_number_p[Num_Types], t_small_real_p[Num_Types], t_rational_p[Num_Types], t_real_p[Num_Types], t_big_number_p[Num_Types];
-static bool t_simple_p[Num_Types], t_structure_p[Num_Types], t_immutable_p[Num_Types];
+static bool t_simple_p[Num_Types], t_structure_p[Num_Types], t_immutable_p[Num_Types], t_procedure_p[Num_Types], t_applicable_p[Num_Types];
 static bool t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_let[Num_Types];
 static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types], t_ignores_immutable_p[Num_Types];
-static bool t_procedure_p[Num_Types], t_applicable_p[Num_Types], t_macro_setter_p[Num_Types];
 #if s7_Debugging
 static bool t_ext_p[Num_Types], t_exs_p[Num_Types];    /* make sure internal types don't leak out */
+static bool t_macro_setter_p[Num_Types];
 #endif
 
 static void init_types(void)
@@ -1947,7 +1947,6 @@ static void init_types(void)
       t_applicable_p[i] = false;
       t_has_closure_let[i] = false;
       t_immutable_p[i] = true;
-      t_macro_setter_p[i] = false;
       t_mappable_p[i] = false;
       t_number_p[i] = false;
       t_procedure_p[i] = false;
@@ -1960,6 +1959,7 @@ static void init_types(void)
       t_vector_p[i] = false;
       t_ignores_immutable_p[i] = false;
 #if s7_Debugging
+      t_macro_setter_p[i] = false;
       t_ext_p[i] = false;
       t_exs_p[i] = false;
 #endif
@@ -2029,9 +2029,6 @@ static void init_types(void)
     const int32_t procs[7] = {T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_CLOSURE, T_CLOSURE_STAR, T_GOTO, T_CONTINUATION};
     for (int32_t i = 0; i < 7; i++) t_procedure_p[procs[i]] = true;
   }
-  for (int32_t i = T_CLOSURE; i < Num_Types; i++) t_macro_setter_p[i] = true;
-  t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
-
   t_any_macro_p[T_C_MACRO] = true;
   t_any_macro_p[T_MACRO] = true;
   t_any_macro_p[T_MACRO_STAR] = true;
@@ -2069,6 +2066,8 @@ static void init_types(void)
   t_ext_p[T_DYNAMIC_WIND] = true;
   t_ext_p[T_CATCH] = true;
   t_ext_p[T_COUNTER] = true;
+  for (int32_t i = T_CLOSURE; i < Num_Types; i++) t_macro_setter_p[i] = true;
+  t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
 #if !With_Gmp
   t_ext_p[T_BIG_INTEGER] = true;
   t_ext_p[T_BIG_RATIO] = true;
@@ -2162,6 +2161,7 @@ static void init_types(void)
   #define T_Lst(P) check_ref_two(P, T_PAIR, T_NIL,       __func__, __LINE__, "gc", NULL)
   #define T_Mac(P) check_ref_mac(P,                      __func__, __LINE__)                /* a non-C macro */
   #define T_Met(P) check_ref_met(P,                      __func__, __LINE__)                /* anything that might contain a method */
+  #define T_MSet(P) check_ref_mset(P,                    __func__, __LINE__)                /* type >= T_CLOSURE, setter is a macro */
   #define T_Muti(P) check_ref_muti(P,                    __func__, __LINE__)                /* a mutable integer */
   #define T_Nmv(P) check_ref_nmv(P,                      __func__, __LINE__)                /* not multiple-value, not free, only affects slot values */
   #define T_Num(P) check_ref_num(P,                      __func__, __LINE__)                /* any number (not bignums) */
@@ -2227,6 +2227,7 @@ static void init_types(void)
   #define T_Lst(P)  P
   #define T_Mac(P)  P
   #define T_Met(P)  P
+  #define T_MSet(P) P
   #define T_Muti(P) P
   #define T_Nmv(P)  P
   #define T_Num(P)  P
@@ -2584,11 +2585,15 @@ static void init_types(void)
 #define is_function_port(P)            has_mid_type_bit(T_Prt(P), T_Mid_Function_Port)
 #define set_is_function_port(P)        set_mid_type_bit(T_Prt(P), T_Mid_Function_Port)
 
-#define T_Mutable                      (1 << (16 + 10))
+#define T_Mutable                      (1 << (16 + 10)) /* many use T_Mid_Mutable below */
 #define T_Mid_Mutable                  (1 << 10)
-#define is_mutable(P)                  has_mid_type_bit(P, T_Mid_Mutable)
+
+#define has_macro_setter(P)            ((has_mid_type_bit(P, T_Mid_Mutable)) && (is_any_procedure(P)))
+#define set_has_macro_setter(P)        set_mid_type_bit(T_MSet(P), T_Mid_Mutable)
+#define clear_has_macro_setter(P)      clear_mid_type_bit(T_MSet(P), T_Mid_Mutable)
+
 #define is_mutable_number(P)           has_mid_type_bit(T_Num(P), T_Mid_Mutable)
-#define is_mutable_integer(P)          has_mid_type_bit(T_Int(P), T_Mid_Mutable)
+#define is_mutable_integer(P)          ((has_mid_type_bit(P, T_Mid_Mutable)) && (is_t_integer(P)))
 #if s7_Debugging
 #define clear_mutable_number(P)        do {check_mutable_bit(P); clear_mid_type_bit(T_Num(P), T_Mid_Mutable);} while (0)
 #define clear_mutable_integer(P)       do {check_mutable_bit(P); clear_mid_type_bit(T_Int(P), T_Mid_Mutable);} while (0)
@@ -3727,7 +3732,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define c_function_signature(F)        T_Prf(c_function_data(F)->signature)        /* pair or #f */
 #define c_function_set_signature(F, Val) c_function_data(F)->signature = T_Prf(Val)
 #define c_function_setter(F)           T_Prc(c_function_data(F)->setter)
-#define c_function_set_setter(F, Val)  c_function_data(F)->setter = T_Prc(Val)
+#define c_function_set_setter(F, Val)  do {c_function_data(F)->setter = T_Prc(Val); if (is_any_macro(Val)) set_has_macro_setter(F); else clear_has_macro_setter(F);} while (0)
 #define c_function_class(F)            c_function_data(F)->class_id                /* uint32_t */
 #define c_function_chooser(F)          c_function_data(F)->chooser
 #define c_function_base(F)             T_CFn(c_function_data(F)->generic_ff)
@@ -3755,8 +3760,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define c_macro_min_args(P)            (T_CMac(P))->object.fnc.required_args
 #define c_macro_max_args(P)            (T_CMac(P))->object.fnc.all_args
 #define c_macro_setter(P)              T_Prc(c_macro_data(P)->setter)
-#define c_macro_set_setter(P, Val)     c_macro_data(P)->setter = T_Prc(Val)
-#define could_be_macro_setter(Obj)     t_macro_setter_p[type(Obj)]
+#define c_macro_set_setter(P, Val)     do {c_macro_data(P)->setter = T_Prc(Val); if (is_any_macro(Val)) set_has_macro_setter(P); else clear_has_macro_setter(P);} while (0)
 
 #define is_random_state(P)             (type(P) == T_RANDOM_STATE)
 #define random_gmp_state(P)            (P)->object.rng.state /* sweep sees free cell in big_random_state gc_list and needs to call gmprandclear on its value */
@@ -3803,11 +3807,11 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define closure_set_arity(P, A)        (T_Clo(P))->object.func.arity = A
 
 #define closure_setter(P)              (T_Prc((T_Clo(P))->object.func.setter))
-#define closure_set_setter(P, Val)     (T_Clo(P))->object.func.setter = T_Prc(Val)
+#define closure_set_setter(P, Val)     do {(T_Clo(P))->object.func.setter = T_Prc(Val); if (is_any_macro(Val)) set_has_macro_setter(P); else clear_has_macro_setter(P);} while (0)
 #define closure_map_list(P)            (T_Pair((T_Clo(P))->object.func.setter))
 #define closure_set_map_list(P, Val)   (T_Clo(P))->object.func.setter = T_Pair(Val)
 #define closure_setter_or_map_list(P)  (T_Clo(P)->object.func.setter)
-#define closure_set_setter_or_map_list(P, Val) T_Clo(P)->object.func.setter = Val
+#define closure_set_setter_or_map_list(P, Val) do {T_Clo(P)->object.func.setter = Val; clear_has_macro_setter(P);} while (0)
 /* closure_map_list refers to a cyclic list detector in map */
 
 #define Closure_Arity_Not_Set          0x40000000
@@ -3975,7 +3979,7 @@ const char *display(s7_pointer obj)
 #if s7_Debugging
 static void check_mutable_bit(s7_pointer p)
 {
-  if (!is_mutable(p))
+  if ((is_number(p)) && (!is_mutable_number(p))) /* includes integer case */
     fprintf(stderr, "%s[%d]: mutable cleared already?\n", p->gc_func, p->gc_line);
 }
 
@@ -5090,7 +5094,8 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 						    ((is_iterator(obj)) ? " mark-sequence" :
 						     ((is_slot(obj)) ? " step-end" :
 						      ((is_pair(obj)) ? " no-opt" :
-						       " ?18?")))))) : "",
+						       ((is_any_procedure(obj)) ? " has-macro-setter" : /* is_any_procedure is type >= T_CLOSURE */
+							" ?18?"))))))) : "",
 	  /* bit 27 */
 	  ((full_typ & T_Safe_Stepper) != 0) ?   ((is_let(obj)) ? " set-fallback" :
 						  ((is_slot(obj)) ? " safe-stepper" :
@@ -5182,7 +5187,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 							   ((typ >= T_C_MACRO) ? " function-simple-elements" :
 							    " 32?"))))) : "",
 	  /* bit 33+24 */
-	  ((full_typ & T_Case_Key) != 0) ?       ((is_symbol(obj)) ? " case-key" :
+	  ((full_typ & T_Case_Key) != 0) ?       ((is_symbol(obj)) ? " case-key" :  /* T_Ext */
 						  ((is_pair(obj)) ? " opt1-func-listed" :
 						   " ?33?")) : "",
 	  /* bit 34+24 */
@@ -5304,8 +5309,8 @@ static bool has_odd_bits(s7_pointer obj)
   if (((full_typ & T_Location) != 0) &&
       (!is_pair(obj)) && (!is_input_port(obj)) && (!is_let(obj)) && (!is_any_procedure(obj)) && (!is_slot(obj)))
     return(true);
-  if (((full_typ & T_Mutable) != 0) &&
-      (!is_number(obj)) && (!is_symbol(obj)) && (!is_let(obj)) && (!is_iterator(obj)) && (!is_slot(obj)) && (!is_let(obj)) && (!is_pair(obj)))
+  if (((full_typ & T_Mutable) != 0) && (!is_number(obj)) && (!is_symbol(obj)) && (!is_let(obj)) && (!is_iterator(obj)) &&
+      (!is_slot(obj)) && (!is_let(obj)) && (!is_pair(obj)) && (!is_any_procedure(obj)))
     return(true);
   if (((full_typ & T_Gensym) != 0) && (!is_slot(obj)) && (!is_any_closure(obj)) &&
       (!is_let(obj)) && (!is_symbol(obj)) && (!is_string(obj)) && (!is_hash_table(obj)) && (!is_pair(obj)) && (!is_any_vector(obj)))
@@ -5571,6 +5576,13 @@ static s7_pointer check_ref_fnc(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ = type_unchecked(p);
   if (typ < T_C_MACRO) complain(cur_sc, "%s%s[%d]: not a c-function or c-macro (type < T_C_MACRO, from T_Fnc), but %s (%s)%s\n", p, func, line, typ);
+  return(p);
+}
+
+static s7_pointer check_ref_mset(s7_pointer p, const char *func, int32_t line)
+{
+  uint8_t typ = type_unchecked(p);
+  if (typ < T_CLOSURE) complain(cur_sc, "%s%s[%d]: not any procedure (type >= T_CLOSURE, from T_MSet), but %s (%s)%s\n", p, func, line, typ);
   return(p);
 }
 
@@ -49837,6 +49849,14 @@ static s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer let)
   }
 }
 
+static s7_pointer macro_setter_p_pp(s7_scheme *sc, s7_pointer obj)
+{
+  if ((is_any_closure(obj)) || (is_any_macro(obj))) return(closure_setter(obj));
+  if (is_c_function(obj)) return(c_function_setter(obj));
+  if (is_c_macro((obj))) return(c_macro_setter(obj));
+  return(NULL);
+}
+
 static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
 {
   if (!is_let(let))
@@ -59363,6 +59383,8 @@ fx_c_sa_any(fx_c_sa, s_lookup)
 fx_c_sa_any(fx_c_ta, t_lookup)
 fx_c_sa_any(fx_c_ua, u_lookup)
 
+static s7_pointer fx_vref_ran(s7_scheme *sc, s7_pointer expr) {return(vector_ref_p_pp(sc, s_lookup(sc, opt3_sym(expr), expr), fx_random_i_wrapped(sc, caddr(expr))));}
+
 #define fx_c_sa_direct_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
@@ -60861,6 +60883,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	  if (is_global_and_has_func(head, s7_p_pp_function))
 	    {
 	      set_opt3_direct(cdr(expr), s7_p_pp_function(global_value(head)));
+	      if (((s7_p_pp_t)opt3_direct(cdr(expr)) == vector_ref_p_pp) && (fx_proc(cddr(expr)) == fx_random_i_wrapped)) return(fx_vref_ran);
 	      return((fn_proc(expr) == g_cons) ? fx_cons_sa : fx_c_sa_direct);
 	    }
 	  return(fx_c_sa);
@@ -68568,7 +68591,7 @@ static s7_pointer opt_set_p_d_f(opt_info *o)
   return(val);
 }
 
-static s7_pointer opt_set_p_d_f_sf_add(opt_info *o)
+static inline s7_pointer opt_set_p_d_f_sf_add(opt_info *o) /* inline=55 in tnum! */
 {
   s7_pointer val = make_real(o->sc, opt_d_dd_sf_add(q_func1_arg(o).o1));
   slot_set_value(q_arg1(o).p, val);
@@ -70242,11 +70265,18 @@ static s7_pointer opt_do_1(opt_info *o)
 		set_integer(step_val, opt_i_ii_ss_add(ostep));
 	      }
 	  else
-	    while (!q_call(ostart).fb(ostart))
-	      {
-		q_call(body).fp(body);
-		set_integer(step_val, q_temp(ostep).fi(ostep));
-	      }
+	    if (q_call(body).fp == opt_set_p_d_f_sf_add)
+	      while (!q_call(ostart).fb(ostart))
+		{
+		  opt_set_p_d_f_sf_add(body);
+		  set_integer(step_val, q_temp(ostep).fi(ostep)); /* why q_temp here, q_call above? it is calling opt_i_ii_sc_add */
+		}
+	    else
+	      while (!q_call(ostart).fb(ostart))
+		{
+		  q_call(body).fp(body);
+		  set_integer(step_val, q_temp(ostep).fi(ostep));
+		}
 	  unstack_gc_protect(sc);
 	  clear_mutable_integer(step_val);
 	  set_curlet(sc, old_let);
@@ -73060,7 +73090,7 @@ static Inline void inline_op_map_gather(s7_scheme *sc) /* called thrice in eval,
       if (is_multiple_value(sc->value))
 	counter_set_result(sc->args, revappend(sc, multiple_value(sc->value), counter_result(sc->args)));
       else
-	if ((is_mutable(sc->value)) && (is_t_integer(sc->value)))
+	if ((is_mutable_integer(sc->value)) && (is_t_integer(sc->value)))
 	  counter_set_result(sc->args, cons(sc, make_integer(sc, integer(sc->value)), counter_result(sc->args)));
 	else counter_set_result(sc->args, cons(sc, sc->value, counter_result(sc->args)));
     }
@@ -84370,15 +84400,13 @@ static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable
 {
   s7_pointer index, value;
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
-  if (could_be_macro_setter(obj))
+  if (has_macro_setter(obj))
     {
-      const s7_pointer setf = setter_p_pp(sc, obj, sc->curlet);
-      if (is_any_macro(setf))
-	{
-	  sc->code = setf;
-	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true); /* goto Apply (if false, continue) */
-	}}
+      const s7_pointer setf = macro_setter_p_pp(sc, obj);
+      sc->code = setf;
+      sc->args = pair_append(sc, cdar(code), cdr(code));
+      return(true); /* goto Apply (if false, continue) */
+    }
   value = fx_call(sc, cdr(code));
   gc_protect_via_stack(sc, value);
   if (dont_eval_args(obj)) /* this check is expensive, 8 in tstar, similar lg, but it's faster than is_any_macro */
@@ -84403,15 +84431,13 @@ static inline bool op_set_opsaq_p(s7_scheme *sc)
    * (let ((v (make-vector '(2 3) 0))) (set! (v (values 0 1)) 23) v) -> #2D((0 23 0) (0 0 0))
    */
   const s7_pointer obj = lookup_checked(sc, caar(code));
-  if (could_be_macro_setter(obj))
+  if (has_macro_setter(obj))
     {
-      s7_pointer setf = setter_p_pp(sc, obj, sc->curlet);
-      if (is_any_macro(setf))
-	{
-	  sc->code = setf;
-	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true); /* goto Apply */
-	}}
+      s7_pointer setf = macro_setter_p_pp(sc, obj);
+      sc->code = setf;
+      sc->args = pair_append(sc, cdar(code), cdr(code));
+      return(true); /* goto Apply */
+    }
   push_stack(sc, OP_SET_opSAq_P_1, obj, code);
   sc->code = cadr(code);
   return(false);        /* goto Eval */
@@ -84518,15 +84544,13 @@ static bool op_set_opsaaq_a(s7_scheme *sc)        /* (set! (symbol fxable fxable
 {
   s7_pointer index1, value;
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
-  if (could_be_macro_setter(obj))
+  if (has_macro_setter(obj))
     {
-      const s7_pointer setf = setter_p_pp(sc, obj, sc->curlet);
-      if (is_any_macro(setf))
-	{
-	  sc->code = setf;
-	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true);
-	}}
+      const s7_pointer setf = macro_setter_p_pp(sc, obj);
+      sc->code = setf;
+      sc->args = pair_append(sc, cdar(code), cdr(code));
+      return(true);
+    }
   value = fx_call(sc, cdr(code));
   gc_protect_via_stack(sc, value);
   index1 = fx_call(sc, cdar(code));
@@ -84541,15 +84565,13 @@ static bool op_set_opsaaq_a(s7_scheme *sc)        /* (set! (symbol fxable fxable
 static bool op_set_opsaaq_p(s7_scheme *sc)
 {
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
-  if (could_be_macro_setter(obj))
+  if (has_macro_setter(obj))
     {
-      const s7_pointer setf = setter_p_pp(sc, obj, sc->curlet);
-      if (is_any_macro(setf))
-	{
-	  sc->code = setf;
-	  sc->args = pair_append(sc, cdar(code), cdr(code));
-	  return(true);
-	}}
+      const s7_pointer setf = macro_setter_p_pp(sc, obj);
+      sc->code = setf;
+      sc->args = pair_append(sc, cdar(code), cdr(code));
+      return(true);
+    }
   push_stack(sc, OP_SET_opSAAq_P_1, obj, code);
   sc->code = cadr(code);
   return(false);
@@ -103518,14 +103540,14 @@ int main(int argc, char **argv)
  * teq                4045   3486   3556   3552   3437
  * tobj               3970   3577   3434   3459   3456
  * tmac               4373   4193   4024   3825   3721
- * tcomplex           3869   3844   4215   4194   3961
+ * tcomplex           3869   3844   4215   4194   3961  3956
  * tmap               8774   4541   4380   4375   4367
  * tcase              4793   4430   4376   4385   4379
  * tlet        11.0   6974   5980   4470   4448   4445
- * tfft               7729   4476   4538   4550   4548
+ * tfft               7729   4476   4538   4550   4548  4537
  * tshoot             5447   5055   4833   4768   4727
- * tstar              7121   5565   5237   5172   5176
- * tnum               6013   5396   5402   5336   5222
+ * tstar              7121   5565   5237   5172   5176  5043
+ * tnum               6013   5396   5402   5336   5222  5157
  * concordance 10.0   6095   5165   5345   5433   5128
  * tlist       9219   7546   6240   5770   5770   5765
  * trec        19.6   6980   6656   6015   5864   5874
@@ -103533,14 +103555,14 @@ int main(int argc, char **argv)
  * tgc                6720   5995   6092   6082   6017
  * tgsl               7802   6282   6208   6218   6213
  * tleft       12.2   9753   7331   6393   6326   6265
- * tset                      6260   6278   6302   6268
+ * tset                      6260   6278   6302   6268  6201
  * tmisc                     7614   7130   7007   6999
  * tlamb                     8003   7920   7925   7574
  * tclo               8025   8809   7627   7645   7579
  * tform                     9992   9626   9030   9007
  * thash              11.7   9479   9283   9191   9162
  * cb          12.9   11.0   9564   9657   9551   9458
- * tmap-hash                        10.3   10.2   10.1
+ * tmap-hash                        10.3   10.2   10.1  9989 [try the one slot case again]
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103564,7 +103586,7 @@ int main(int argc, char **argv)
  *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- *
+ * 
  * old, maybe someday:
  *   pcg random algorithm [64]
  *   gettext for errors?
