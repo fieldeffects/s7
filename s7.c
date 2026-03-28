@@ -1935,7 +1935,6 @@ static bool t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_
 static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types], t_ignores_immutable_p[Num_Types];
 #if s7_Debugging
 static bool t_ext_p[Num_Types], t_exs_p[Num_Types];    /* make sure internal types don't leak out */
-static bool t_macro_setter_p[Num_Types];
 #endif
 
 static void init_types(void)
@@ -1959,7 +1958,6 @@ static void init_types(void)
       t_vector_p[i] = false;
       t_ignores_immutable_p[i] = false;
 #if s7_Debugging
-      t_macro_setter_p[i] = false;
       t_ext_p[i] = false;
       t_exs_p[i] = false;
 #endif
@@ -2066,8 +2064,6 @@ static void init_types(void)
   t_ext_p[T_DYNAMIC_WIND] = true;
   t_ext_p[T_CATCH] = true;
   t_ext_p[T_COUNTER] = true;
-  for (int32_t i = T_CLOSURE; i < Num_Types; i++) t_macro_setter_p[i] = true;
-  t_macro_setter_p[T_SYMBOL] = true; /* (slot setter); apparently T_LET and T_C_OBJECT are not possible here */
 #if !With_Gmp
   t_ext_p[T_BIG_INTEGER] = true;
   t_ext_p[T_BIG_RATIO] = true;
@@ -3811,7 +3807,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define closure_map_list(P)            (T_Pair((T_Clo(P))->object.func.setter))
 #define closure_set_map_list(P, Val)   (T_Clo(P))->object.func.setter = T_Pair(Val)
 #define closure_setter_or_map_list(P)  (T_Clo(P)->object.func.setter)
-#define closure_set_setter_or_map_list(P, Val) do {T_Clo(P)->object.func.setter = Val; clear_has_macro_setter(P);} while (0)
+#define closure_set_setter_or_map_list(P, Val) do {T_Clo(P)->object.func.setter = Val; if (is_any_macro(Val)) set_has_macro_setter(P); else clear_has_macro_setter(P);} while (0)
 /* closure_map_list refers to a cyclic list detector in map */
 
 #define Closure_Arity_Not_Set          0x40000000
@@ -60179,6 +60175,7 @@ static bool is_fxable(s7_scheme *sc, s7_pointer expr)
   if ((is_optimized(expr)) &&  /* this is needed.  In check_tc, for example, is_fxable can be confused by early optimize_op  */
       (fx_function[optimize_op(expr)]))
     return(true);
+  /* if (!is_proper_quote(sc, expr)) fprintf(stderr, "%d: nope: %s %s\n", __LINE__, display(expr), op_names[optimize_op(expr)]); */
   return(is_proper_quote(sc, expr));
 }
 
@@ -70269,7 +70266,7 @@ static s7_pointer opt_do_1(opt_info *o)
 	      while (!q_call(ostart).fb(ostart))
 		{
 		  opt_set_p_d_f_sf_add(body);
-		  set_integer(step_val, q_temp(ostep).fi(ostep)); /* why q_temp here, q_call above? it is calling opt_i_ii_sc_add */
+		  set_integer(step_val, q_temp(ostep).fi(ostep));
 		}
 	    else
 	      while (!q_call(ostart).fb(ostart))
@@ -73090,7 +73087,7 @@ static Inline void inline_op_map_gather(s7_scheme *sc) /* called thrice in eval,
       if (is_multiple_value(sc->value))
 	counter_set_result(sc->args, revappend(sc, multiple_value(sc->value), counter_result(sc->args)));
       else
-	if ((is_mutable_integer(sc->value)) && (is_t_integer(sc->value)))
+	if (is_mutable_integer(sc->value))
 	  counter_set_result(sc->args, cons(sc, make_integer(sc, integer(sc->value)), counter_result(sc->args)));
 	else counter_set_result(sc->args, cons(sc, sc->value, counter_result(sc->args)));
     }
@@ -86467,6 +86464,8 @@ static s7_pointer check_do(s7_scheme *sc)
 	      fx_tree(sc, car(end), stepper0, stepper1, stepper2, stepper3);    /* car(end) might be (or ...) */
 	    if ((var1) && (!outer_shadowed) && (!stepper3)) fx_tree_outer(sc, end, var1, var2, var3, more_vars);
 	  }
+
+	/* fprintf(stderr, "%d: %s %d\n", __LINE__, display(body), is_fxable(sc, car(body))); */
 
 	if ((is_pair(body)) && (is_null(cdr(body))) &&
 	    (is_fxable(sc, car(body))))
@@ -103562,7 +103561,7 @@ int main(int argc, char **argv)
  * tform                     9992   9626   9030   9007
  * thash              11.7   9479   9283   9191   9162
  * cb          12.9   11.0   9564   9657   9551   9458
- * tmap-hash                        10.3   10.2   10.1  9989 [try the one slot case again]
+ * tmap-hash                        10.3   10.2   10.1  9989  9647
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103586,6 +103585,7 @@ int main(int argc, char **argv)
  *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
+ * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
  * 
  * old, maybe someday:
  *   pcg random algorithm [64]
