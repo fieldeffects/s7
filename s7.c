@@ -20214,7 +20214,6 @@ static s7_pointer integer_ratio_add_if_overflow_to_real_or_rational(s7_scheme *s
 
 static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
-  /* an experiment: try to avoid the switch statement */
   /* this wins in most s7 cases, not so much elsewhere? parallel subtract/multiply code is slower */
   if (is_t_integer(x))
     {
@@ -20615,8 +20614,6 @@ static inline s7_pointer add_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x
 
 static s7_pointer add_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
 {
-  /* an experiment -- wraps rather than boxes results */
-#if 1
   if (is_t_integer(x))
     {
       if (is_t_integer(y))
@@ -20635,7 +20632,6 @@ static s7_pointer add_p_pp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y)
     else
       if ((is_t_complex(x)) && (is_t_complex(y)))
 	return(wrap_real_or_complex(sc, real_part(x) + real_part(y), imag_part(x) + imag_part(y)));
-#endif
   switch (type(x))
     {
     case T_INTEGER:
@@ -103564,11 +103560,11 @@ int main(int argc, char **argv)
  * tmap-hash                        10.3   10.2   10.1  9989  9647
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.3
+ * timp               24.4   19.6   15.5   15.3   15.3  15.2
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.3
  * sg                        55.8   55.3   56.2   56.3
- * tbig              175.8  148.1  145.5  145.2  145.1
+ * tbig              175.8  148.1  145.5  145.2  145.1  145.0
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?

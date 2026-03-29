@@ -450,7 +450,7 @@
 
 
 ;; -------- N lets nested --------
-(let-temporarily ((size (min size (min size 1000))))
+(let-temporarily ((size (min size 1000)))
   (let ((str (call-with-output-string
 	      (lambda (p)
 		(do ((i 0 (+ i 1)))
