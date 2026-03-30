@@ -11886,7 +11886,7 @@ static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_poin
   return(new_func);
 }
 
-static inline s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity) /* inline 100>1% tgc, 35=2% texit */
+static /* inline */ s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity) /* inline 100>1% tgc, 35=2% texit */
 { /* used in op_lambda_unchecked to avoid enormous call overhead if using make_closure  -- this code is repetitive but faster */
   s7_pointer new_func;
   new_cell(sc, new_func, (type | closure_bits(code)));
@@ -103513,58 +103513,58 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
  * tlimit      3936   5371   5371    783    778    777
- * index              1016    967    988    992    993
- * tmock              1145   1042   1031   1032   1027
+ * index              1016    967    988    992    990
+ * tmock              1145   1042   1031   1032   1028
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1580
+ * thook       7651   ----   2030   1731   1696   1592
  * tauto                     2048   1760   1792   1787
- * texit                     3094   3093   1830   1827
- * lt          2222   2172   2185   1892   1895   1893
- * s7test             1831   1829   1849   1914   1922
- * dup                3788   2239   2012   1994   2056
+ * texit                     3094   3093   1830   1842
+ * lt          2222   2172   2185   1892   1895   1890
+ * s7test             1831   1829   1849   1914   1912
+ * dup                3788   2239   2012   1994   2046
  * tread              2421   2408   2241   2255   2251
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2500
- * tmat               3042   2578   2522   2626   2625
- * tload                     2404   2506   2699   2705
+ * fbench      2933   2583   2430   2536   2532   2497
+ * tmat               3042   2578   2522   2626   2623
+ * tload                     2404   2506   2699   2718
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4550   3349   2985   2917   2929   2858
- * tbit        3836   3305   3261   3181   3184   3086
- * tio                3752   3620   3127   3141   3114
+ * titer       4550   3349   2985   2917   2929   2848
+ * tbit        3836   3305   3261   3181   3184   3073
+ * tio                3752   3620   3127   3141   3109
  * teq                4045   3486   3556   3552   3437
- * tobj               3970   3577   3434   3459   3456
- * tmac               4373   4193   4024   3825   3721
- * tcomplex           3869   3844   4215   4194   3961  3956
- * tmap               8774   4541   4380   4375   4367
- * tcase              4793   4430   4376   4385   4379
- * tlet        11.0   6974   5980   4470   4448   4445
- * tfft               7729   4476   4538   4550   4548  4537
- * tshoot             5447   5055   4833   4768   4727
- * tstar              7121   5565   5237   5172   5176  5043
- * tnum               6013   5396   5402   5336   5222  5157
- * concordance 10.0   6095   5165   5345   5433   5128
- * tlist       9219   7546   6240   5770   5770   5765
+ * tobj               3970   3577   3434   3459   3452
+ * tmac               4373   4193   4024   3825   3709
+ * tcomplex           3869   3844   4215   4194   3956
+ * tmap               8774   4541   4380   4375   4366
+ * tcase              4793   4430   4376   4385   4383
+ * tlet        11.0   6974   5980   4470   4448   4439
+ * tfft               7729   4476   4538   4550   4537
+ * tshoot             5447   5055   4833   4768   4706
+ * tstar              7121   5565   5237   5172   5042
+ * concordance 10.0   6095   5165   5345   5433   5107
+ * tnum               6013   5396   5402   5336   5152
+ * tlist       9219   7546   6240   5770   5770   5752
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
- * tgc                6720   5995   6092   6082   6017
+ * tgc                6720   5995   6092   6082   6012
+ * tset                      6260   6278   6302   6202
  * tgsl               7802   6282   6208   6218   6213
- * tleft       12.2   9753   7331   6393   6326   6265
- * tset                      6260   6278   6302   6268  6201
- * tmisc                     7614   7130   7007   6999
- * tlamb                     8003   7920   7925   7574
- * tclo               8025   8809   7627   7645   7579
- * tform                     9992   9626   9030   9007
- * thash              11.7   9479   9283   9191   9162
- * cb          12.9   11.0   9564   9657   9551   9458
- * tmap-hash                        10.3   10.2   10.1  9989  9647
+ * tleft       12.2   9753   7331   6393   6326   6241
+ * tmisc                     7614   7130   7007   6961
+ * tlamb                     8003   7920   7925   7580
+ * tclo               8025   8809   7627   7645   7526
+ * tform                     9992   9626   9030   8996
+ * thash              11.7   9479   9283   9191   9153
+ * cb          12.9   11.0   9564   9657   9551   9416
+ * tmap-hash                        10.3   10.2   9637
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.3  15.2
- * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.3
- * sg                        55.8   55.3   56.2   56.3
- * tbig              175.8  148.1  145.5  145.2  145.1  145.0
+ * timp               24.4   19.6   15.5   15.3   15.2
+ * tmv                21.9   20.7   16.6   17.9   17.8
+ * calls              37.5   37.5   37.1   38.2   38.2
+ * sg                        55.8   55.3   56.2   56.2
+ * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
@@ -103582,6 +103582,8 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
+ * how to write a file of raw floats etc? float-vector treated as bytes? read|write-float|int|complex|byte[-vector]: float-vector->file etc?
+ *   do we need (*s7* 'max-[file]-port-length|position)? we have (*s7* 'max-string-port-length) in resize_port_data
  * 
  * old, maybe someday:
  *   pcg random algorithm [64]

@@ -226,53 +226,53 @@
 
 ;;; --------------------------------------------------------------------------------
 
-(define (tcase1)       ; opt_case, numbers_are_eqv
+(define (tcase1 n)       ; opt_case, numbers_are_eqv
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case i
       ((0) 0)
       ((1) 1)
       ((2) 2)
       (else 3))))
 
-(tcase1)
+(tcase1 case-size)
 
-(define (tcase2)
+(define (tcase2 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case i
       ((0) 0)
       ((1) 1)
       ((2) 2)
       (else 3))))
 
-(tcase2)
+(tcase2 case-size)
 
-(define (tcase3 lst)
+(define (tcase3 lst n)
   (do ((i 0 (+ i 1)))        ; op_simple_do_step -> safe_closure_aa_o
-      ((= i case-size))
+      ((= i n))
     (case i                    ;   t_lookup
       ((0) (pair? lst))        ; fx_is_pair_u
       ((1) (pair? (cdr lst)))  ; fx_is_pair_cdr_u
       (else (null? lst)))))    ; fx_is_null_u
 
 
-(tcase3 '(1 2))
+(tcase3 '(1 2) case-size)
 
-(define (tcase3-1 lst)
+(define (tcase3-1 lst n)
   (do ((i 0 (+ i 1)))                ; op_simple_do_step -> safe_closure_aa_o, g_add_x1
-      ((= i case-size))              ; g_num_eq_2
+      ((= i n))              ; g_num_eq_2
     ;(case3 (remainder i 3) '(1 2)))) ; modulo_p_pi via fx_c_ti_direct(80400 check_do), fx_q
     (case i                    ;   t_lookup
       ((0) (pair? lst))        ; fx_is_pair_u
       ((1) (pair? (cdr lst)))  ; fx_is_pair_cdr_u
       (else (null? lst)))))    ; fx_is_null_u
 
-(tcase3-1 '(1 2))
+(tcase3-1 '(1 2) case-size)
 
-(define (tcase4)
+(define (tcase4 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (remainder i 5)
       ((a) 0)
       ((b) 1)
@@ -280,15 +280,15 @@
       ((d) 3)
       (else 4))))
 
-(tcase4)
+(tcase4 case-size)
 
 (define-constant sym-selector  ; currently not handled by opt* (also int|any-selector, but they're fxable??)
   (let ((syms '(a b c d e)))
     (lambda (x)
       (syms (remainder x 5))))) ; list-ref is slower
-(define (tcase5)
+(define (tcase5 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (sym-selector i)
       ((a) 0)
       ((b) 1)
@@ -296,13 +296,13 @@
       ((d) 3)
       (else 4))))
 
-(tcase5)
+(tcase5 case-size)
 
 (define-constant (int-selector x)
   (remainder x 5))
-(define (tcase6)
+(define (tcase6 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (int-selector i)
       ((1) 0)
       ((2) 1)
@@ -310,14 +310,14 @@
       ((4) 3)
       (else 4))))
 
-(tcase6)
+(tcase6 case-size)
 
 (define-constant (any-selector x)
   (if (zero? (remainder x 3)) #\a))
 
-(define (tcase7)
+(define (tcase7 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (any-selector i)
       ((1/2) 0)
       ((#\a) 1)
@@ -325,11 +325,11 @@
       ((#f) 3)
       (else 4))))
 
-(tcase7)
+(tcase7 case-size)
 
-(define (tcase8)
+(define (tcase8 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (even? i)
       ((1/2) 0)
       ((#\a) 1)
@@ -337,32 +337,32 @@
       ((#f) 3)
       (else 4))))
 
-(tcase8)
+(tcase8 case-size)
 
-(define (tcase9)
+(define (tcase9 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (even? i)
       ((#t) (display i #f) (not i))
       ((#f) (write i #f) (integer? i))
       (else 'oops))))
 
-(tcase9)
+(tcase9 case-size)
 
-(define (tcase10)
+(define (tcase10 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (even? i)
       ((#t) (display i #f) (not i))
       ((1/2) (write i #f) (integer? i))
       ((1 2 3) 0)
       (else 'oops))))
 
-(tcase10)
+(tcase10 case-size)
 
-(define (tcase11)
+(define (tcase11 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (remainder i 5)
       ((a) 0)
       ((b) (display i #f) 1)
@@ -370,22 +370,22 @@
       ((d) 3)
       (else 4))))
 
-(tcase11)
+(tcase11 case-size)
 
-(define (tcase12)
+(define (tcase12 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (any-selector i)
       ((#t) (display i #f) (not i))
       ((1/2) (write i #f) (integer? i))
       ((1 2 3) 0)
       (else 'oops))))
 
-(tcase12)
+(tcase12 case-size)
 
-(define (tcase13)
+(define (tcase13 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
 
     (case (sym-selector i)
       ((a) 0)
@@ -394,11 +394,11 @@
       ((d) 3)
       (else 4))))
 
-(tcase13)
+(tcase13 case-size)
 
-(define (tcase14)
+(define (tcase14 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case i
       ((1 2 3) 0)
       ((4 5) 1)
@@ -406,22 +406,22 @@
       ((7 8 9) 3)
       ((10) 4))))
 
-(tcase14)
+(tcase14 case-size)
 
-(define (tcase15)
+(define (tcase15 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (remainder i 5)
       ((a) 0)
       ((b) 1)
       ((c) 2)
       ((d) 3))))
 
-(tcase15)
+(tcase15 case-size)
 
-(define (tcase16)
+(define (tcase16 n)
   (do ((i 0 (+ i 1)))
-      ((= i case-size))
+      ((= i n))
     (case (remainder i 5)
       ((a) 0)
       ((b) (display i #f) 1)
@@ -429,6 +429,6 @@
       ((d) 3)
       (else 4))))
 
-(tcase16)
+(tcase16 case-size)
 
 (exit)

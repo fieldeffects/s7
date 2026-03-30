@@ -1,6 +1,3 @@
-(define times 1000)
-(define size 1024)
-
 (define (b_fft areal aimag)
   (let ((i 1)
 	(n (- (length areal) 1))
@@ -118,9 +115,7 @@
   (unless (equivalent? (cfft (vector 0 0 1+i 0 0 0 1-i 0)) #(2 -2 -2 2 2 -2 -2 2))
     (format *stderr* "cfft 2: ~S~%" (cfft (vector 0 0 1+i 0 0 0 1-i 0)))))
 
-
-;;; --------------------------------------------------------------------------------
-(define (fft-bench)
+(define (fft-bench size times)
   (let ((*re* (make-float-vector (+ size 1) 0.10))
 	(*im* (make-float-vector (+ size 1) 0.10)))
     (do ((ntimes 0 (+ ntimes 1)))
@@ -136,7 +131,7 @@
       (vector-set! cdata (- n 1) 1-i)
       (cfft cdata))))
  
-(fft-bench)
+(fft-bench 1024 1000)
 
 
 ;;;--------------------------------------------------------------------------------
