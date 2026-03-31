@@ -153,7 +153,7 @@
 	      zero?
 
 	      c-pointer-weak2 c-pointer-type bignum port-position byte-vector->string c-pointer-info c-pointer->list subvector-vector c-pointer-weak1
-	      funclet? bignum? weak-hash-table? goto? port-file port-string byte? hash-code
+	      funclet? bignum? weak-hash-table? goto? port-file port-string byte? hash-code goto-active? typer-name
 	      dilambda ; these 3 lines added 5-May-22, not getenv directory->list or file-mtime because bools are evaluated if constant args!
 
 	      list-values apply-values unquote))
@@ -198,7 +198,7 @@
 			         make-vector subvector vector float-vector make-float-vector float-vector-set! vector-rank vector-typer
 			         float-vector-ref int-vector make-int-vector int-vector-set! int-vector-ref string->byte-vector
 			         byte-vector make-byte-vector hash-table  make-hash-table hash-table-ref hash-table-key-typer hash-table-value-typer
-				 complex-vector make-complex-vector complex-vector-ref complex-vector-set!
+				 complex-vector make-complex-vector complex-vector-ref complex-vector-set! goto-active? type-name
 			         hash-table-set! hash-table-entries cyclic-sequences call/cc call-with-current-continuation
 			         call-with-exit load autoload eval eval-string apply for-each map dynamic-wind values
 			         catch throw error documentation signature help procedure-arglist procedure-source funclet
@@ -262,7 +262,7 @@
 		  (lambda (op)
 		    (set! (h op) #t))
 		  '(symbol? byte? integer? rational? real? number? complex? float? keyword? gensym? byte-vector? string? list? sequence?
-		    char? boolean? float-vector? int-vector? vector? let? hash-table? input-port? null? pair? proper-list?
+		    char? boolean? float-vector? int-vector? vector? let? hash-table? input-port? null? pair? proper-list? goto-active?
 		    output-port? iterator? continuation? dilambda? procedure? macro? random-state? eof-object? c-pointer?
 		    unspecified? immutable? constant? syntax? undefined? tree-cyclic? openlet? subvector?))
 		 h))
@@ -275,7 +275,7 @@
 		     char? boolean? float-vector? int-vector? vector? let? hash-table? input-port? null? pair? proper-list?
 		     output-port? iterator? continuation? dilambda? procedure? macro? random-state? eof-object? c-pointer?
 		     unspecified? exact? inexact? defined? provided? even? odd? char-whitespace? char-numeric? char-alphabetic?
-		     negative? positive? zero? syntax? undefined? tree-cyclic? not openlet? ; immutable? constant?
+		     negative? positive? zero? syntax? undefined? tree-cyclic? not openlet? ; immutable? constant? goto-active?
 		     infinite? nan? char-upper-case? char-lower-case? directory? file-exists? iterator-at-end? subvector?))
 		  h))
 

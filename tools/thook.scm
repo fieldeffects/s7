@@ -37,18 +37,18 @@
 
 (let* ((size 100000)
        (v (make-vector size)))
-  (define (tmake)
+  (define (tmake n)
     (do ((i 0 (+ i 1)))
-	((= i size))
+	((= i n))
       (let ((j i))
 	(set! (v i) (make-hook 'x 'y))
 	(set! (hook-functions (v i)) 
 	      (list (lambda (h) 
 		      (let-set! h 'result j)))))))
   
-  (define (trun)
+  (define (trun n)
     (do ((i 0 (+ i 1)))
-	((= i size))
+	((= i n))
       (unless (= ((v i) 0) i)
 	(format *stderr* "~D: ~D~%" i ((v i) 0)))
       (let ((j i))
@@ -57,16 +57,16 @@
 		    (lambda (h) 
 		      (let-set! h 'result (+ (let-ref h 'result) j))))))))
   
-  (define (trun1)
+  (define (trun1 n)
     (do ((i 0 (+ i 1)))
-	((= i size))
+	((= i n))
       (unless (= ((v i) 0) (* 2 i))
 	(format *stderr* "~D: ~D~%" i ((v i) 0)))))
   
   
-  (tmake)
-  (trun)
-  (trun1))
+  (tmake size)
+  (trun size)
+  (trun1 size))
 
 
 ;;; --------------------------------

@@ -1467,7 +1467,7 @@ struct s7_scheme {
              symbol_symbol, symbol_to_dynamic_value_symbol, symbol_initial_value_symbol,
              symbol_to_keyword_symbol, symbol_to_string_symbol, symbol_to_value_symbol,
              tan_symbol, tanh_symbol, throw_symbol, string_to_byte_vector_symbol,
-             tree_count_symbol, tree_leaves_symbol, tree_memq_symbol, tree_set_memq_symbol, tree_is_cyclic_symbol, truncate_symbol, type_of_symbol,
+             tree_count_symbol, tree_leaves_symbol, tree_memq_symbol, tree_set_memq_symbol, tree_is_cyclic_symbol, truncate_symbol, type_of_symbol, type_name_symbol,
              unlet_symbol,
              values_symbol, varlet_symbol, vector_append_symbol, vector_dimension_symbol, vector_dimensions_symbol, vector_fill_symbol,
              vector_rank_symbol, vector_ref_symbol, vector_set_symbol, vector_symbol, vector_typer_symbol,
@@ -6473,10 +6473,10 @@ static s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only b
   if (has_active_methods(sc, obj))
     {
       s7_pointer func = find_method_with_let(sc, obj, sc->class_name_symbol);
+      if (is_symbol(func)) /* in mockery.scm, the class-name field value is a symbol */
+	return(symbol_name_cell(func));
       if (func != sc->undefined)
 	return(s7_apply_function(sc, func, set_plist_1(sc, obj)));
-      if (is_symbol(func))
-	return(symbol_name_cell(func));
     }
   typ = type(obj);
   if (typ < Num_Types)
@@ -6498,6 +6498,7 @@ static s7_pointer type_name_string(s7_scheme *sc, s7_pointer arg)
 }
 
 
+/* -------- errors -------- */
 static no_return void sole_arg_wrong_type_error_nr(s7_scheme *sc, s7_pointer caller, s7_pointer arg, s7_pointer typ)
 {
   set_wlist_4(cdr(sc->sole_arg_wrong_type_info), caller, arg, object_type_name(sc, arg), typ);
@@ -6771,9 +6772,6 @@ static s7_pointer g_is_unspecified(s7_scheme *sc, s7_pointer args)
   #define Q_is_unspecified sc->pl_bt
   check_boolean_method(sc, is_unspecified, sc->is_unspecified_symbol, args);
 }
-
-static s7_pointer nil_string; /* permanent "" */
-/* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
 
 
 /* -------------------------------- eof-object? -------------------------------- */
@@ -11886,7 +11884,7 @@ static s7_pointer make_closure_unchecked(s7_scheme *sc, s7_pointer args, s7_poin
   return(new_func);
 }
 
-static /* inline */ s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity) /* inline 100>1% tgc, 35=2% texit */
+static inline s7_pointer make_closure_gc_checked(s7_scheme *sc, s7_pointer args, s7_pointer code, s7_uint type, int32_t arity) /* inline else 91 texit? */
 { /* used in op_lambda_unchecked to avoid enormous call overhead if using make_closure  -- this code is repetitive but faster */
   s7_pointer new_func;
   new_cell(sc, new_func, (type | closure_bits(code)));
@@ -28037,6 +28035,8 @@ static s7_pointer g_is_string(s7_scheme *sc, s7_pointer args)
 
 s7_int s7_string_length(s7_pointer str) {return(string_length(str));}
 
+static s7_pointer nil_string; /* permanent "" */
+/* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
 
 #define Num_String_Wrappers 8
 
@@ -35955,7 +35955,7 @@ static void slot_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_wri
   /* the slot symbol might need (symbol...) in which case we don't want the preceding quote */
   symbol_to_port(sc, slot_symbol(obj), port, p_Readable, NULL);
   port_write_character(port)(sc, ' ', port);
-  object_to_port_with_circle_check(sc, slot_value(obj), port, use_write, ci);
+  object_to_port_with_circle_check(sc, slot_value(obj), port, not_p_display(use_write), ci);  /* was use_write, (format #f "~A" (inlet 'a "a")) -> "(inlet 'a \"a\")" */
 }
 
 static void internal_slot_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *ci)
@@ -56799,6 +56799,38 @@ static s7_pointer g_type_of(s7_scheme *sc, s7_pointer args)
 }
 
 
+/* -------------------------------- type-name -------------------------------- */
+
+s7_pointer s7_type_name(s7_scheme *sc, s7_pointer obj)  /* this can double as the p_p function */
+{
+  uint8_t typ;
+  if (has_active_methods(sc, obj))
+    {
+      s7_pointer func = find_method_with_let(sc, obj, sc->type_name_symbol);
+      if (func != sc->undefined)
+	return(s7_apply_function(sc, func, set_mlist_1(sc, obj)));
+    }
+  typ = type(obj);
+  if (typ < Num_Types)
+    {
+      s7_pointer str;
+      if (typ == T_C_OBJECT) 
+	str = c_object_scheme_name(sc, obj);
+      else str = sc->type_names[typ];
+      if (string_length(str) == 0) return(nil_string);
+      return(make_string_with_length(sc, string_value(str), string_length(str)));
+    }
+  return(make_string_with_length(sc, "unknown type!", 13));
+}
+
+static s7_pointer g_type_name(s7_scheme *sc, s7_pointer args)
+{
+  #define H_type_name "(type-name obj) returns a string describing obj's type: (type-name 1): \"an integer\""
+  #define Q_type_name s7_make_signature(sc, 2, sc->is_string_symbol, sc->T)
+  return(s7_type_name(sc, car(args)));
+}
+
+
 /* -------------------------------- exit emergency-exit -------------------------------- */
 void s7_quit(s7_scheme *sc)
 {
@@ -74456,7 +74488,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
-	    #define Main_Names_Size 445
+	    #define Main_Names_Size 447
 	    static const char *main_names[Main_Names_Size] = {
 	      "<=", ">=", "gc", "if", "pi", "do", "or",
 	      "cos", "not", "ash", "exp", "sym", "nan", "tan", "map", "gcd", "car", "max", "abs", "lcm", "cdr", "let", "min", "sin", "eq?", "and", "log",
@@ -74478,7 +74510,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "substring", "imag-part", "signature", "constant?", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
-	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code",
+	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code", "type-name",
 	      "int-vector", "write-char", "undefined?", "quasiquote", "make-polar", "stacktrace", "write-byte", "c-pointer?", "hash-table", "profile-in",
 	        "immutable!", "*function*", "immutable?", "string-ref", "char-ci>=?", "file-mtime",
 		"subvector?", "char-ci<=?", "directory?", "tree-count", "procedure?", "vector-ref",
@@ -74488,7 +74520,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		"char-upcase", "string-copy", "equivalent?", "nan-payload", "list-values", "reader-cond", "byte-vector", "delete-file",
 	      "float-vector", "define-bacro", "symbol-table", "string-ci<=?", "list->string", "string-ci>=?", "apply-values", "file-exists?", "c-object-let",
 	        "unspecified?", "define-macro", "string-fill!", "list->vector", "port-closed?", "tree-cyclic?", "dynamic-wind", "string->list", "byte-vector?",
-		"write-string", "vector-fill!", "proper-list?", "random-state", "output-port?", "vector->list", "vector-typer",
+		"write-string", "vector-fill!", "proper-list?", "random-state", "output-port?", "vector->list", "vector-typer", "goto-active?",
 	      "string-append", "string-upcase", "port-position", "define-macro*", "tree-set-memq", "string-length", "vector-append", "documentation",
 	        "char-downcase", "char->integer", "integer->char", "char-position", "c-object-type", "random-state?", "vector-length", "port-filename",
 		"symbol->value", "char-numeric?", "float-vector?", "define-bacro*", "make-iterator", "pair-filename", "continuation?",
@@ -74514,11 +74546,11 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
 
-	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 243, 265, 296, 321, 344, 361,
-							 380, 400, 410, 418, 426, 433, 436, 441, 443}; /* 443==NULL, 7858 - 3576 bytes */
+	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 244, 266, 297, 323, 346, 363,
+								    382, 402, 412, 420, 428, 435, 438, 443, 445};
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
-	    { /* if above list changed, this might help: */
+	    { /* if above list changed, this might help: (use something like (string-upcass 1) to trigger this) */
 	      const char *starts[22] = {"<=", "cos", "acos", "error", "define", "letrec*", "quotient", "substring",
 					"int-vector", "object->let", "float-vector", "string-append",
 					"hook-functions", "c-pointer-weak2", "iterator-at-end?", "open-input-string",
@@ -101146,6 +101178,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_p_function(sc, global_value(sc->is_constant_symbol), is_constant_p_p);
   s7_set_b_7p_function(sc, global_value(sc->is_constant_symbol), is_constant_b_7p);
   s7_set_p_p_function(sc, global_value(sc->type_of_symbol), s7_type_of);
+  s7_set_p_p_function(sc, global_value(sc->type_name_symbol), s7_type_name);
   s7_set_p_i_function(sc, global_value(sc->integer_to_char_symbol), integer_to_char_p_i);
   s7_set_p_p_function(sc, global_value(sc->integer_to_char_symbol), integer_to_char_p_p);
   s7_set_p_p_function(sc, global_value(sc->iterate_symbol), iterate_p_p);
@@ -102417,6 +102450,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->is_equal_symbol =              defun("equal?",		is_equal,		2, 0, false);
   sc->is_equivalent_symbol =         defun("equivalent?",	is_equivalent,	2, 0, false);
   sc->type_of_symbol =               defun("type-of",		type_of,		1, 0, false);
+  sc->type_name_symbol =             defun("type-name",		type_name,		1, 0, false);
 
   sc->gc_symbol =                    semisafe_defun("gc",	gc,			0, 1, false);
                                      defun("emergency-exit",	emergency_exit,		0, 1, false);
@@ -103516,9 +103550,9 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    990
  * tmock              1145   1042   1031   1032   1028
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1592
+ * thook       7651   ----   2030   1731   1696   1592  1590
  * tauto                     2048   1760   1792   1787
- * texit                     3094   3093   1830   1842
+ * texit                     3094   3093   1830   1842  1836
  * lt          2222   2172   2185   1892   1895   1890
  * s7test             1831   1829   1849   1914   1912
  * dup                3788   2239   2012   1994   2046
@@ -103584,7 +103618,12 @@ int main(int argc, char **argv)
  * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
  * how to write a file of raw floats etc? float-vector treated as bytes? read|write-float|int|complex|byte[-vector]: float-vector->file etc?
  *   do we need (*s7* 'max-[file]-port-length|position)? we have (*s7* 'max-string-port-length) in resize_port_data
- * 
+ *   could write-bytes take any vector type or sequence, and read-bytes would provide the container so (read-bytes float-vector n)
+ *   as well as (read-bytes port n)?  What is a port?  (read byte-vector)?
+ *   read|write-float|integer|complex? also the plural versions (bytes|chars also in that case): read-chars is read-string
+ * type-name: s7test doc ffitest [also need better doc of type-of]
+ * s7_is_goto_active?
+ *
  * old, maybe someday:
  *   pcg random algorithm [64]
  *   gettext for errors?

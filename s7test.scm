@@ -22261,6 +22261,8 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (format #f "~ND" 123456789) 'error)
 (test (format #f "~ND" -1) 'error)
 
+(test (let ((str "a string")) (let ((lt (inlet 'a str))) (format #f "~A ~A" str lt))) "a string (inlet 'a \"a string\")")
+
 (test (format #f "~{~a~e~}" (cons 1 2)) 'error)
 ;format: "~{~a~e~}" (1 . 2): ~{} argument is a dotted list
 

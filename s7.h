@@ -1,10 +1,10 @@
 #ifndef S7_H
 #define S7_H
 
-#define S7_VERSION "11.7"
-#define S7_DATE "31-Mar-2026"
+#define S7_VERSION "11.8"
+#define S7_DATE "1-Apr-2026"
 #define S7_MAJOR_VERSION 11
-#define S7_MINOR_VERSION 7
+#define S7_MINOR_VERSION 8
 
 #include <stdint.h>           /* for int64_t */
 
@@ -59,7 +59,7 @@ s7_scheme *s7_init(void);
    * s7_pointer is a Scheme object of any (Scheme) type
    * s7_init creates the interpreter.
    */
-void s7_free(s7_scheme *sc);
+void s7_free(s7_scheme *sc);                                         /* free all the memory associated with just the given interpreter */
 
 typedef s7_pointer (*s7_function)(s7_scheme *sc, s7_pointer args);   /* that is, obj = func(s7, args) -- args is a list of arguments */
 typedef s7_pointer (*s7_pfunc)(s7_scheme *sc);
@@ -446,7 +446,7 @@ s7_pointer s7_sublet(s7_scheme *sc, s7_pointer env, s7_pointer bindings);   /* (
 s7_pointer s7_inlet(s7_scheme *sc, s7_pointer bindings);                    /* (inlet ...) */
 s7_pointer s7_varlet(s7_scheme *sc, s7_pointer env, s7_pointer symbol, s7_pointer value); /* (varlet env symbol value) */
 s7_pointer s7_let_to_list(s7_scheme *sc, s7_pointer env);                   /* (let->list env) */
-bool s7_is_let(s7_pointer e);                                               /* )let? e) */
+bool s7_is_let(s7_pointer e);                                               /* (let? e) */
 s7_pointer s7_let_ref(s7_scheme *sc, s7_pointer env, s7_pointer sym);       /* (let-ref e sym) */
 s7_pointer s7_let_set(s7_scheme *sc, s7_pointer env, s7_pointer sym, s7_pointer val); /* (let-set! e sym val) */
 s7_pointer s7_openlet(s7_scheme *sc, s7_pointer e);                         /* (openlet e) */
@@ -702,8 +702,8 @@ s7_pointer s7_iterate(s7_scheme *sc, s7_pointer iter);         /* (iterate iter)
 
 s7_pointer s7_copy(s7_scheme *sc, s7_pointer args);            /* (copy ...) */
 s7_pointer s7_fill(s7_scheme *sc, s7_pointer args);            /* (fill! ...) */
-s7_pointer s7_type_of(s7_scheme *sc, s7_pointer arg);          /* (type-of arg) */
-
+s7_pointer s7_type_of(s7_scheme *sc, s7_pointer obj);          /* (type-of obj) */
+s7_pointer s7_type_name(s7_scheme *sc, s7_pointer obj);        /* (type-name obj) */
 
 
 /* -------------------------------------------------------------------------------- */
@@ -964,6 +964,8 @@ bool s7_is_bignum(s7_pointer obj);
  *
  *        s7 changes
  *
+ * 31-Mar-26: s7_type_name, goto-active?
+ * --------
  * 7-Oct:     s7_safety_t and s7_defun.
  * 2-Oct:     s7_c_object_set_value.
  * 7-June:    *s7* 'hash-table-missing-key-value and 'iterator-at-end-value.
@@ -971,7 +973,7 @@ bool s7_is_bignum(s7_pointer obj);
  * 3-Apr:     c-object-let.
  * 10-Mar-24: s7_make_int_vector_wrapper.
  * --------
- * 31-Dec:    s7_function_let as an experiment.
+ * 31-Dec:    s7_function_let.
  * 31-Aug:    s7_define_expansion.
  * 26-Aug:    deprecate s7_immutable and add s7_set_immutable with s7_scheme* argument.
  * 16-Aug:    s7 complex vectors.
