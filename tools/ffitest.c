@@ -1198,6 +1198,8 @@ int main(int argc, char **argv)
     {fprintf(stderr, "%d: %s is not a vector?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
   if (s7_type_of(sc, p) != s7_make_symbol(sc, "vector?"))
     fprintf(stderr, "type-of(vector) confused?\n");
+  if (strcmp(s7_string(s7_type_name(sc, p)), "a vector") != 0)
+    fprintf(stderr, "%d: type-name(vector) %s\n", __LINE__, s7_string(s7_type_name(sc, p)));
 
   if (s7_vector_rank(p) != 1)
     {fprintf(stderr, "%d: (dimensions %s) is not 1?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
@@ -2862,6 +2864,9 @@ int main(int argc, char **argv)
       {fprintf(stderr, "%d: s7_random_state returned %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
     if (s7_type_of(sc, p) != s7_make_symbol(sc, "random-state?"))
       {fprintf(stderr, "%d: s7_random_state returned %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    if (strcmp(s7_string(s7_type_name(sc, p)), "a random-state") != 0)
+      fprintf(stderr, "%d: type-name(vector) %s\n", __LINE__, s7_string(s7_type_name(sc, p)));
+
 #if (!WITH_GMP)
     {
       s7_pointer q;

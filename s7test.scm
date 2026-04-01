@@ -4519,6 +4519,25 @@ void block_init(s7_scheme *sc)
 
 
 ;;; --------------------------------------------------------------------------------
+;;; type-name
+
+(test (type-name) 'error)
+(test (type-name 1 2) 'error)
+(test (type-name #f) "boolean")
+(test (type-name #<unused>) "an undefined object")
+
+(for-each
+ (lambda (arg)
+   (if (not (string? (type-name arg)))
+       (format #t ";(type-name ~A) -> ~S?~%" (type-name arg))))
+ (list "hi" '(1 2) (integer->char 65) 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
+       3.14 3/4 1.0+1.0i #\f (lambda (a) (+ a 1)) :hi #<unspecified> #<eof> #<undefined>))
+
+(test (type-name (openlet (inlet :type-name (lambda (x) "whatever")))) "whatever")
+
+
+
+;;; --------------------------------------------------------------------------------
 ;;; boolean?
 
 (test (boolean? #f) #t)
@@ -42736,7 +42755,9 @@ in s7:
 (test (call/cc (lambda (x) (set! x abs) (x -1))) 1)
 
 
-;;; call-with-exit goto? goto-active?
+;;; call-with-exit
+;;; goto?
+;;; goto-active?
 
 (test (goto? (call-with-exit (lambda (g) g))) #t)
 (test (call-with-exit (lambda (g) (goto-active? g))) #t)
@@ -49828,6 +49849,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (arity tree-memq)                         '(2 . 2))
 (test (arity tree-set-memq)                     '(2 . 2))
 (test (arity truncate)                          '(1 . 1))
+(test (arity type-name)                         '(1 . 1))
 (test (arity type-of)                           '(1 . 1))
 (test (arity undefined?)                        '(1 . 1))
 (test (arity unlet)                             '(0 . 0))
@@ -51904,6 +51926,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature tree-memq) '(boolean? #t list?))
 (test (signature tree-set-memq) '(boolean? list? list?))
 (test (signature truncate) '(integer? real?))
+(test (signature type-name) '(string? #t))
 (test (signature type-of) '((symbol? not) #t))
 (test (signature undefined?) '(boolean? #t))
 (test (signature unlet) '(let?))
@@ -104157,7 +104180,7 @@ etc
 	   hash-table-set! hash-table-entries cyclic-sequences call/cc call-with-current-continuation
 	   call-with-exit load autoload eval-string dynamic-wind documentation signature help procedure-arglist procedure-source funclet
 	   setter arity aritable? equal? equivalent? gc symbol-initial-value stacktrace tree-leaves tree-memq object->let
-	   getenv directory? file-exists? type-of immutable! immutable? byte-vector-set! syntax?
+	   getenv directory? file-exists? type-of type-name immutable! immutable? byte-vector-set! syntax?
 	   set-current-output-port unspecified? undefined? byte-vector-ref with-input-from-string
 	   set-current-input-port set-current-error-port directory->list system subvector-position
            ;; newline write display ; these 3 cause unwanted printout

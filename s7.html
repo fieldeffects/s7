@@ -6251,7 +6251,8 @@ int main(int argc, char **argv)
 <li>the "d", "f", "s", and "l" exponent markers are not supported by default (use "e", "E", or "@").
 <li>quasiquoted vector constants are not supported (read-time expansions can be used here; see s7test.scm).
 <li><em class=def id="typeof">type-of</em> returns a type indicator for its argument.
-<li>'&lt;datum&gt; is (#_quote &lt;datum&gt;), see <a href="#quotediff">below</a>.
+<li><em class=def id="typename">type-name</em> returns a string describing the type of its argument.
+li>'&lt;datum&gt; is (#_quote &lt;datum&gt;), see <a href="#quotediff">below</a>.
 <li>s7 symbol names can begin with a digit: <code>(define (1+ x) (+ x 1))</code>.
 <li>eq? is the r4rs version of eq?  It returns #t if its arguments are identical.
 </ul>

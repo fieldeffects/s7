@@ -718,7 +718,7 @@ typedef struct {
     s7_pointer call_args;
     void (*marker)(s7_pointer p, s7_int len);
   } cam;
-} c_proc_t; /* 104 = sizeof(c_proc_t) */
+} c_proc_t; /* 104 = sizeof(c_proc_t), add 8 if wrappers */
 
 
 typedef struct {
@@ -20921,24 +20921,21 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
   if (args == 2)
     {
       const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-      if (has_two_int_args(sc, expr))
-	return(sc->add_2_ints);
-
+      if (has_two_int_args(sc, expr)) return(sc->add_2_ints);
       if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
       if ((is_pair(arg2)) && (has_fn(arg2)))
 	{
 	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
 	  else if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
 	}
-      if (arg2 == Int_One)    /* (+ ... 1) */
-	return(sc->add_x1);
+      if (arg2 == Int_One) return(sc->add_x1);   /* (+ ... 1) */
       if ((is_t_integer(arg1)) && ((is_pair(arg2)) && (is_optimized(arg2)) && (is_h_safe_c_nc(arg2)) && (fn_proc(arg2) == g_random_i)))
 	{
 	  set_opt3_int(cdr(expr), integer(cadr(arg2)));
 	  set_safe_optimize_op(expr, HOP_SAFE_C_NC); /* i.e. don't evaluate random call beforehand(?) */
 	  return(sc->add_i_random);
 	}
-      if (arg1 == Int_One) return(sc->add_1x);
+      if (arg1 == Int_One) return(sc->add_1x);   /* (+ 1 ...) */
       return(sc->add_2);
     }
   return((args == 3) ? sc->add_3 : ((args == 4) ? sc->add_4 : func));
@@ -74735,7 +74732,23 @@ static s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym)
   return(sc->unbound_variable_symbol);
 }
 
+#if 1
 #define choose_c_function(Sc, Expr, Func, Args) set_class_and_fn_proc(Expr, c_function_chooser(Func)(Sc, Func, Args, Expr))
+#else
+static void choose_c_function(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t args)
+{
+  set_class_and_fn_proc(expr, c_function_chooser(func)(sc, func, args, expr));
+  if (is_pair(cdr(expr)))
+    {
+      if (is_pair(cadr(expr)))
+	{
+	  if (caadr(expr) == sc->add_symbol) fprintf(stderr, "%s\n", display(expr));
+	  if (caadr(expr) == sc->subtract_symbol) fprintf(stderr, "%s\n", display(expr));
+	  if (caadr(expr) == sc->multiply_symbol) fprintf(stderr, "%s\n", display(expr));
+	}
+    }
+}
+#endif
 
 static void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_list)
 {
@@ -103610,19 +103623,26 @@ int main(int argc, char **argv)
  *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
+ *
  * let/slot wrappers (etc)
+ *
  * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
  *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
+ *   if (c_function_wrapper_exists(fn_proc(arg1))) set_fn_direct(arg1, c_function_wrapper(fn_proc(arg1)))
+ *   [first try failed -- sometimes fn_proc(arg) is not a c_function cell with c_proc_t data, but g_length (or whatever) direct (not its cell)]
+ *   how to catch this case?
+ *   sqrt/exp choosers for wrappers
+ *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
+ *
  * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
+ *
  * how to write a file of raw floats etc? float-vector treated as bytes? read|write-float|int|complex|byte[-vector]: float-vector->file etc?
  *   do we need (*s7* 'max-[file]-port-length|position)? we have (*s7* 'max-string-port-length) in resize_port_data
- *   could write-bytes take any vector type or sequence, and read-bytes would provide the container so (read-bytes float-vector n)
- *   as well as (read-bytes port n)?  What is a port?  (read byte-vector)?
+ *   could write-bytes take any vector type or sequence, and read-bytes would provide the container so (read-bytes float-vector n) (write-bytes 12.3)?
+ *   as well as (read-bytes port n)?  (read byte-vector)?
  *   read|write-float|integer|complex? also the plural versions (bytes|chars also in that case): read-chars is read-string
- * type-name: s7test doc ffitest [also need better doc of type-of]
- * s7_is_goto_active?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
@@ -103641,6 +103661,7 @@ int main(int argc, char **argv)
  *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *     there's room for int32_t in s7_cell func (ends with 23 arity)
  *   immutable! + circular list + readable:
- *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ())) 1))))) (set-cdr! (list-tail <L1> 3) <L1>)
- *       (display (object->string <L1> :readable)) (newline)) ;"(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)"
+ *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))))) (set-cdr! (list-tail <L1> 3) <L1>)
+ *       (display (object->string <L1> :readable)) (newline)) 
+ *     "(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)" ; missing immutable!
  */
