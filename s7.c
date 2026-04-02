@@ -20706,38 +20706,6 @@ static s7_pointer add_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointe
   }
 }
 
-#if !With_Gmp
-static s7_pointer add_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
-{
-  if ((is_t_integer(x)) && (is_t_integer(y)) && (is_t_integer(z)))
-    {
-#if Have_Overflow_Checks
-      s7_int val;
-      if ((!add_overflow(integer(x), integer(y), &val)) &&
-	  (!add_overflow(val, integer(z), &val)))
-	return(wrap_integer(sc, val));
-      if (With_Warnings)
-	s7_warn(sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 " %" ld64 ")\n", integer(x), integer(y), integer(z));
-      return(wrap_real(sc, (long_double)integer(x) + (long_double)integer(y) + (long_double)integer(z)));
-#else
-      return(wrap_integer(sc, integer(x) + integer(y) + integer(z)));
-#endif
-    }
-  if ((is_t_real(x)) && (is_t_real(y)) && (is_t_real(z)))
-    return(wrap_real(sc, real(x) + real(y) + real(z)));
-  {
-    s7_pointer num = add_p_pp_wrapped(sc, x, y);
-    sc->error_argnum = 1;
-    num = add_p_pp_wrapped(sc, num, z);
-    sc->error_argnum = 0;
-    return(num);
-  }
-}
-#else
-#define add_p_ppp_wrapped add_p_ppp
-#endif
-
-
 static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 {
   #define H_add "(+ ...) adds its arguments"
@@ -20764,24 +20732,13 @@ static s7_pointer g_add(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer g_add_2(s7_scheme *sc, s7_pointer args) {return(add_p_pp(sc, car(args), cadr(args)));}
-static s7_pointer g_add_2_wrapped(s7_scheme *sc, s7_pointer args) {return(add_p_pp_wrapped(sc, car(args), cadr(args)));}
 
 static s7_pointer g_add_ii(s7_scheme *sc, s7_pointer args) /* this doesn't matter much, to my disappointment */
 {
   return(add_if_overflow_to_real_or_big_integer(sc, integer(car(args)), integer(cadr(args))));
 }
 
-static s7_pointer g_add_ii_wrapped(s7_scheme *sc, s7_pointer args)
-{
-#if !With_Gmp
-  return(add_if_overflow_to_real_wrapped(sc, integer(car(args)), integer(cadr(args))));
-#else
-  return(add_if_overflow_to_real_or_big_integer(sc, integer(car(args)), integer(cadr(args))));
-#endif
-}
-
 static s7_pointer g_add_3(s7_scheme *sc, s7_pointer args) {return(add_p_ppp(sc, car(args), cadr(args), caddr(args)));}
-static s7_pointer g_add_3_wrapped(s7_scheme *sc, s7_pointer args) {return(add_p_ppp_wrapped(sc, car(args), cadr(args), caddr(args)));}
 
 static s7_pointer g_add_4(s7_scheme *sc, s7_pointer args)
 {
@@ -20909,10 +20866,6 @@ static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
 }
 
 static s7_pointer g_random_i(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_subtract_2(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_subtract_2_wrapped(s7_scheme *sc, s7_pointer args);
 /* C should let forward declarations be local to the procedure they occur in */
 
 static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
@@ -20922,12 +20875,6 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
     {
       const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       if (has_two_int_args(sc, expr)) return(sc->add_2_ints);
-      if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
-      if ((is_pair(arg2)) && (has_fn(arg2)))
-	{
-	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
-	  else if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
-	}
       if (arg2 == Int_One) return(sc->add_x1);   /* (+ ... 1) */
       if ((is_t_integer(arg1)) && ((is_pair(arg2)) && (is_optimized(arg2)) && (is_h_safe_c_nc(arg2)) && (fn_proc(arg2) == g_random_i)))
 	{
@@ -21507,9 +21454,7 @@ static s7_pointer g_subtract(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer g_subtract_1(s7_scheme *sc, s7_pointer args) {return(negate_p_p(sc, car(args)));}
-static s7_pointer g_subtract_1_wrapped(s7_scheme *sc, s7_pointer args) {return(negate_p_p_wrapped(sc, car(args)));}
 static s7_pointer g_subtract_2(s7_scheme *sc, s7_pointer args) {return(subtract_p_pp(sc, car(args), cadr(args)));}
-static s7_pointer g_subtract_2_wrapped(s7_scheme *sc, s7_pointer args) {return(subtract_p_pp_wrapped(sc, car(args), cadr(args)));}
 
 static s7_pointer g_subtract_3(s7_scheme *sc, s7_pointer args) /* wrapped version gets no hits */
 {
@@ -21626,23 +21571,17 @@ static s7_pointer g_sub_xi(s7_scheme *sc, s7_pointer x, s7_int y)
 
 static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
-  s7_pointer arg1, arg2;
   if (args == 1) return(sc->subtract_1);
-  if (args != 2) return((args == 3) ? sc->subtract_3 : func);
-  arg1 = cadr(expr);
-  arg2 = caddr(expr);
-  if ((is_pair(arg1)) && (has_fn(arg1)))
+  if (args == 2)
     {
-      if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
-      if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
+      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
+      if (arg2 == Int_One) return(sc->subtract_x1);
+      if (is_t_real(arg1)) return(sc->subtract_f2);
+      if (is_t_real(arg2)) return(sc->subtract_2f);
+      return(sc->subtract_2);
     }
-  if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
-  /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
-  if (arg2 == Int_One) return(sc->subtract_x1);
-  if (is_t_real(arg1)) return(sc->subtract_f2);
-  if (is_t_real(arg2)) return(sc->subtract_2f);
-  return(sc->subtract_2);
+  return((args == 3) ? sc->subtract_3 : func);
 }
 
 
@@ -22115,17 +22054,6 @@ static s7_pointer multiply_p_ppp(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_p
   return(x);
 }
 
-static s7_pointer multiply_p_ppp_wrapped(s7_scheme *sc, s7_pointer x, s7_pointer y, s7_pointer z)
-{
-  /* no hits for reals in tnum */
-  /* if ((is_t_real(x)) && (is_t_real(y)) && (is_t_real(z))) return(make_real(sc, real(x) * real(y) * real(z))); */
-  x = multiply_p_pp_wrapped(sc, x, y);
-  sc->error_argnum = 1;
-  x = multiply_p_pp_wrapped(sc, x, z);
-  sc->error_argnum = 0;
-  return(x);
-}
-
 static s7_pointer multiply_method_or_bust(s7_scheme *sc, s7_pointer obj, s7_pointer args, s7_pointer typ, int32_t num)
 {
   if (has_active_methods(sc, obj))
@@ -22160,9 +22088,7 @@ static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args) {return(multiply_p_pp(sc, car(args), cadr(args)));}
-static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args) {return(multiply_p_pp_wrapped(sc, car(args), cadr(args)));}
 static s7_pointer g_multiply_3(s7_scheme *sc, s7_pointer args) {return(multiply_p_ppp(sc, car(args), cadr(args), caddr(args)));}
-static s7_pointer g_multiply_3_wrapped(s7_scheme *sc, s7_pointer args) {return(multiply_p_ppp_wrapped(sc, car(args), cadr(args), caddr(args)));}
 
 static s7_pointer g_mul_xi(s7_scheme *sc, s7_pointer x, s7_int n, int32_t loc)
 {
@@ -22268,34 +22194,6 @@ static s7_pointer mul_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(ma
 
 static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
-  s7_pointer arg1, arg2;
-  if (args < 2) return(func);
-  arg1 = cadr(expr);
-  if ((is_pair(arg1)) && (has_fn(arg1)))
-    {
-#if 0
-      if (car(arg1) == sc->float_vector_ref_symbol) gdb_break();    /* tfft, shoot: g_fv_ref_2 */
-      if (car(arg1) == sc->complex_vector_ref_symbol) gdb_break();  /* tcomplex: g_cv_ref_2 but opt'd out? */
-#endif
-      if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
-      if (fn_proc(arg1) == g_add_3) set_fn_direct(arg1, g_add_3_wrapped);
-      if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
-      if (fn_proc(arg1) == g_subtract_1) set_fn_direct(arg1, g_subtract_1_wrapped);
-    }
-  arg2 = caddr(expr);
-  if ((is_pair(arg2)) && (has_fn(arg2)))
-    {
-#if 0
-      if (car(arg2) == sc->float_vector_ref_symbol) gdb_break();    /* tbig, tshoot, tpeak: g_fv_ref_2 */
-      if (car(arg2) == sc->complex_vector_ref_symbol) gdb_break();  /* tbig, tcomplex: g_cv_ref_2 same */
-#endif
-      if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
-      if (fn_proc(arg2) == g_add_ii) set_fn_direct(arg2, g_add_ii_wrapped);
-      if (fn_proc(arg2) == g_add_3) set_fn_direct(arg2, g_add_3_wrapped);
-      if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
-      if (fn_proc(arg2) == g_subtract_1) set_fn_direct(arg2, g_subtract_1_wrapped);
-    }
   if (args == 2) return(sc->multiply_2);
   if (args == 3) return(sc->multiply_3);
   return(func);
@@ -23053,21 +22951,6 @@ static s7_pointer divide_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
     {
       const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       if ((is_t_real(arg1)) && (real(arg1) == 1.0)) return(sc->invert_x);
-      if ((is_pair(arg1)) && (has_fn(arg1)))
-	{
-	  if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
-	  else if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
-	  else if (fn_proc(arg1) == g_multiply_3) set_fn_direct(arg1, g_multiply_3_wrapped);
-	  else if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-	  /* else {fprintf(stderr, "1: %s\n", display(expr)); gdb_break();} */
-	}
-      if ((is_pair(arg2)) && (has_fn(arg2)))
-	{
-	  if (fn_proc(arg2) == g_multiply_2) set_fn_direct(arg2, g_multiply_2_wrapped);
-	  else if (fn_proc(arg2) == g_subtract_2) set_fn_direct(arg2, g_subtract_2_wrapped);
-	  else if (fn_proc(arg2) == g_add_2) set_fn_direct(arg2, g_add_2_wrapped);
-	  /* else {fprintf(stderr, "2: %s\n", display(expr)); gdb_break();} */
-	}
       return(((is_t_integer(arg2)) && (integer(arg2) == 2)) ? sc->divide_by_2 : sc->divide_2);
     }
   return(func);
@@ -24467,7 +24350,7 @@ static s7_pointer num_eq_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
   if (args != 2) return(func);
   arg1 = cadr(expr);
   arg2 = caddr(expr);
-  if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_add_3)) set_fn_direct(arg1, g_add_3_wrapped);
+  /* if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_add_3)) set_fn_direct(arg1, g_add_3_wrapped); */
   if (is_t_integer(arg2)) return(sc->num_eq_xi);
   return((is_t_integer(arg1)) ? sc->num_eq_ix : sc->num_eq_2);
 }
@@ -26360,7 +26243,6 @@ static s7_int logior_i_ii(s7_int i1, s7_int i2) {return(i1 | i2);}
 static s7_int logior_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 | i2 | i3);}
 
 static s7_pointer g_logior_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(sc, integer(car(args)) | integer(cadr(args))));}
-static s7_pointer g_logior_ii_wrapped(s7_scheme *sc, s7_pointer args) {return(wrap_integer(sc, integer(car(args)) | integer(cadr(args))));}
 
 static s7_pointer g_logior_2(s7_scheme *sc, s7_pointer args)
 {
@@ -26378,32 +26260,10 @@ static s7_pointer g_logior_2_wrapped(s7_scheme *sc, s7_pointer args)
   return(g_logior(sc, args));
 }
 
-#if !With_Gmp
-static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_ash_ii_wrapped(s7_scheme *sc, s7_pointer args);
-#endif
-static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args);
-static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args);
-
 static s7_pointer logior_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   if (args == 2)
     {
-      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
-      if ((is_pair(arg1)) && (has_fn(arg1)))
-	{
-#if !With_Gmp
-	  if (fn_proc(arg1) == g_ash_ii) set_fn_direct(arg1, g_ash_ii_wrapped);
-#endif
-	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
-	}
-      if ((is_pair(arg2)) && (has_fn(arg2)))
-	{
-#if !With_Gmp
-	  if (fn_proc(arg2) == g_ash_ii) set_fn_direct(arg2, g_ash_ii_wrapped);
-#endif
-	  if (fn_proc(arg2) == g_logand_2) set_fn_direct(arg2, g_logand_2_wrapped);
-	}
       if (has_two_int_args(sc, expr)) return(sc->logior_ii);
       return(sc->logior_2);
     }
@@ -26543,24 +26403,10 @@ static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args)
   return(g_logand(sc, args));
 }
 
-static s7_pointer g_lognot(s7_scheme *sc, s7_pointer args);
-#if !With_Gmp
-  static s7_pointer g_lognot_wrapped(s7_scheme *sc, s7_pointer args);
-#endif
-
 static s7_pointer logand_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   if (args == 2)
     {
-      s7_pointer arg2 = caddr(expr);
-      if ((is_pair(arg2)) && (has_fn(arg2)))
-	{
-#if !With_Gmp
-	  if (fn_proc(arg2) == g_lognot) set_fn_direct(arg2, g_lognot_wrapped);
-#endif
-	  if (fn_proc(arg2) == g_logior_2) set_fn_direct(arg2, g_logior_2_wrapped);
-	  if (fn_proc(arg2) == g_logior_ii) set_fn_direct(arg2, g_logior_ii_wrapped);
-	}
       if (has_two_int_args(sc, expr)) return(sc->logand_ii);
       return(sc->logand_2);
     }
@@ -26765,7 +26611,6 @@ static s7_int ash_i_7ii(s7_scheme *sc, s7_int i1, s7_int i2) {return(c_ash(sc, i
 /* this duplication (with c_ash) makes a big difference to callgrind -- why? */
 
 static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(sc, c_ash(sc, integer(car(args)), integer(cadr(args)))));}
-static s7_pointer g_ash_ii_wrapped(s7_scheme *sc, s7_pointer args) {return(wrap_integer(sc, c_ash(sc, integer(car(args)), integer(cadr(args)))));}
 
 static s7_pointer g_ash_ic(s7_scheme *sc, s7_pointer args)
 {
@@ -26780,11 +26625,15 @@ static s7_pointer ash_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 {
   if (args == 2)
     {
-      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+#if 1
+      s7_pointer arg2 = caddr(expr);
+#else
+      s7_pointer arg1 = cadr(expr), 
       if ((is_pair(arg1)) && (has_fn(arg1)))
 	{
 	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
 	}
+#endif
       if (has_two_int_args(sc, expr)) return(sc->ash_ii);
       if ((is_t_integer(arg2)) && (integer(arg2) > 0) && (integer(arg2) < s7_Int_Bits)) return(sc->ash_ic);
     }
@@ -100453,9 +100302,9 @@ static void init_starlet_immutable_field(void)
 /* (let-temporarily (((*s7* 'safety) 1)) (object->string (inlet *s7*) :readable)): this uses :fields reversed with immutable! on the filenames */
 
 
-#define Num_Integer_Wrappers 4
-#define Num_Real_Wrappers 4
-#define Num_Complex_Wrappers 4
+#define Num_Integer_Wrappers 8
+#define Num_Real_Wrappers 8
+#define Num_Complex_Wrappers 8
 #define Num_Let_Wrappers 4
 #define Num_Slot_Wrappers 4
 
@@ -103560,29 +103409,29 @@ int main(int argc, char **argv)
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
  * tlimit      3936   5371   5371    783    778    777
- * index              1016    967    988    992    990
- * tmock              1145   1042   1031   1032   1028
+ * index              1016    967    988    992    988
+ * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
- * thook       7651   ----   2030   1731   1696   1592  1590
- * tauto                     2048   1760   1792   1787
- * texit                     3094   3093   1830   1842  1836
+ * thook       7651   ----   2030   1731   1696   1590
+ * tauto                     2048   1760   1792   1790
+ * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1890
  * s7test             1831   1829   1849   1914   1912
- * dup                3788   2239   2012   1994   2046
- * tread              2421   2408   2241   2255   2251
+ * dup                3788   2239   2012   1994   2042
+ * tread              2421   2408   2241   2255   2248
  * tcopy              5546   2375   2352   2330   2308
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2497
+ * fbench      2933   2583   2430   2536   2532   2523
  * tmat               3042   2578   2522   2626   2623
- * tload                     2404   2506   2699   2718
+ * tload                     2404   2506   2699   2707
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2848
- * tbit        3836   3305   3261   3181   3184   3073
+ * tbit        3836   3305   3261   3181   3184   3150
  * tio                3752   3620   3127   3141   3109
- * teq                4045   3486   3556   3552   3437
+ * teq                4045   3486   3556   3552   3443
  * tobj               3970   3577   3434   3459   3452
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3956
+ * tcomplex           3869   3844   4215   4194   3993
  * tmap               8774   4541   4380   4375   4366
  * tcase              4793   4430   4376   4385   4383
  * tlet        11.0   6974   5980   4470   4448   4439
@@ -103590,27 +103439,27 @@ int main(int argc, char **argv)
  * tshoot             5447   5055   4833   4768   4706
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5107
- * tnum               6013   5396   5402   5336   5152
+ * tnum               6013   5396   5402   5336   5160
  * tlist       9219   7546   6240   5770   5770   5752
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
  * tgc                6720   5995   6092   6082   6012
  * tset                      6260   6278   6302   6202
- * tgsl               7802   6282   6208   6218   6213
+ * tgsl               7802   6282   6208   6218   6225
  * tleft       12.2   9753   7331   6393   6326   6241
  * tmisc                     7614   7130   7007   6961
  * tlamb                     8003   7920   7925   7580
  * tclo               8025   8809   7627   7645   7526
- * tform                     9992   9626   9030   8996
- * thash              11.7   9479   9283   9191   9153
- * cb          12.9   11.0   9564   9657   9551   9416
- * tmap-hash                        10.3   10.2   9637
- * tgen               11.4   12.1   12.4   12.7   12.8
+ * tform                     9992   9626   9030   9000
+ * thash              11.7   9479   9283   9191   9156
+ * cb          12.9   11.0   9564   9657   9551   9420
+ * tmap-hash                        10.3   10.2   9667
+ * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.2
- * tmv                21.9   20.7   16.6   17.9   17.8
- * calls              37.5   37.5   37.1   38.2   38.2
- * sg                        55.8   55.3   56.2   56.2
+ * timp               24.4   19.6   15.5   15.3   15.3
+ * tmv                21.9   20.7   16.6   17.9   17.9
+ * calls              37.5   37.5   37.1   38.2   38.1
+ * sg                        55.8   55.3   56.2   56.1
  * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
@@ -103623,15 +103472,6 @@ int main(int argc, char **argv)
  *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
- *
- * let/slot wrappers (etc)
- *
- * wrapped_func 60095 for p_ii_func(etc), make_function_with_class for g_logand_2 c_proc_t c_function_set_marker? (bool func)
- *   g_env_wrapped etc: need a way for optimizer to see wrapper possibilities
- *   if (c_function_wrapper_exists(fn_proc(arg1))) set_fn_direct(arg1, c_function_wrapper(fn_proc(arg1)))
- *   [first try failed -- sometimes fn_proc(arg) is not a c_function cell with c_proc_t data, but g_length (or whatever) direct (not its cell)]
- *   how to catch this case?
- *   sqrt/exp choosers for wrappers
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
