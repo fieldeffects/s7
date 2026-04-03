@@ -1454,7 +1454,7 @@ struct s7_scheme {
              pair_filename_symbol, pair_line_number_symbol, peek_char_symbol, pi_symbol, port_filename_symbol, port_line_number_symbol,
              port_file_symbol, port_position_symbol, port_string_symbol, procedure_source_symbol, provide_symbol,
              qq_append_symbol, quotient_symbol,
-             random_state_symbol, random_state_to_list_symbol, random_symbol, rationalize_symbol, read_byte_symbol,
+             random_state_symbol, random_state_to_list_symbol, random_symbol, rationalize_symbol, read_byte_symbol, read_bytes_symbol,
              read_char_symbol, read_line_symbol, read_string_symbol, read_symbol, reader_cond_symbol, real_part_symbol, remainder_symbol,
              require_symbol, reverse_symbol, reverseb_symbol, rootlet_symbol, round_symbol,
              setter_symbol, set_car_symbol, set_cdr_symbol,
@@ -1472,7 +1472,7 @@ struct s7_scheme {
              values_symbol, varlet_symbol, vector_append_symbol, vector_dimension_symbol, vector_dimensions_symbol, vector_fill_symbol,
              vector_rank_symbol, vector_ref_symbol, vector_set_symbol, vector_symbol, vector_typer_symbol,
              weak_hash_table_symbol, with_input_from_file_symbol, with_input_from_string_symbol, with_output_to_file_symbol, with_output_to_string_symbol,
-             write_byte_symbol, write_char_symbol, write_string_symbol, write_symbol;
+             write_byte_symbol, write_bytes_symbol, write_char_symbol, write_string_symbol, write_symbol;
   s7_pointer hash_code_symbol, dummy_equal_hash_table, features_setter;
 #if !With_Pure_s7
   s7_pointer char_ci_eq_symbol, char_ci_geq_symbol, char_ci_gt_symbol, char_ci_leq_symbol, char_ci_lt_symbol, integer_length_symbol,
@@ -20889,7 +20889,7 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 }
 
 /* ---------------------------------------- subtract ---------------------------------------- */
-static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
+static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)
 {
   switch (type(x))
     {
@@ -21374,6 +21374,7 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
     }
 }
 
+#if !With_Gmp
 static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer x)     /* can't use "negate" because it confuses C++! */
 {
   switch (type(x))
@@ -21390,7 +21391,6 @@ static s7_pointer negate_p_p_wrapped(s7_scheme *sc, s7_pointer x)     /* can't u
   return(negate_p_p(sc, x));
 }
 
-#if !With_Gmp
 static s7_pointer subtract_if_overflow_to_real_wrapped(s7_scheme *sc, s7_int x, s7_int y)
 {
 #if Have_Overflow_Checks
@@ -26625,15 +26625,11 @@ static s7_pointer ash_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 {
   if (args == 2)
     {
-#if 1
-      s7_pointer arg2 = caddr(expr);
-#else
-      s7_pointer arg1 = cadr(expr), 
+      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       if ((is_pair(arg1)) && (has_fn(arg1)))
 	{
 	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
 	}
-#endif
       if (has_two_int_args(sc, expr)) return(sc->ash_ii);
       if ((is_t_integer(arg2)) && (integer(arg2) > 0) && (integer(arg2) < s7_Int_Bits)) return(sc->ash_ic);
     }
@@ -31538,7 +31534,7 @@ static s7_pointer g_peek_char(s7_scheme *sc, s7_pointer args)
 }
 
 
-/* -------------------------------- read-byte -------------------------------- */
+/* -------------------------------- read-byte(s) -------------------------------- */
 static s7_pointer g_read_byte(s7_scheme *sc, s7_pointer args)
 {
   #define H_read_byte "(read-byte (port (current-input-port))): reads a byte from the input port"
@@ -31562,7 +31558,53 @@ static s7_pointer g_read_byte(s7_scheme *sc, s7_pointer args)
 }
 
 
-/* -------------------------------- write-byte -------------------------------- */
+static s7_pointer make_simple_byte_vector(s7_scheme *sc, s7_int len);
+
+static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
+{
+  #define H_read_bytes "(read-bytes port n (target #f))): reads n bytes from the input port, returns a byte-vector if no target is given"
+  #define Q_read_bytes s7_make_signature(sc, 4, sc->is_byte_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
+
+  s7_pointer port = car(args), bytes = cadr(args), bv = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+  s7_int lim;
+  if (!is_input_port(port))
+    return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
+  if (port_is_closed(port))
+    wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, An_Open_Input_Port_String);
+  if (!s7_is_integer(bytes))
+    return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+  if (bv == sc->F)
+    bv = make_simple_byte_vector(sc, s7_integer_clamped_if_gmp(sc, bytes));
+  else
+    if (!is_any_vector(bv))
+      wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, bv, wrap_string(sc, "a vector", 8));
+  /* TODO: now fixup type/length if not a byte-vector (if necessary) */
+  lim = vector_length(bv);
+  for (s7_int i = 0; i < lim; i++)
+    {
+      int32_t c = port_read_character(port)(sc, port);
+      if (c == EOF)
+	{
+	  vector_length(bv) = i; /* TODO: fixup by type, and fix type */
+	  break;
+	}
+      byte_vector(bv, i) = (uint8_t)c;
+    }
+  return(bv); /* TODO: fix type/length */
+}
+
+#if 0 /* line 31776 */
+  if (is_file_port(port))
+    {
+      const s7_int len = (s7_int)fread((void *)str_chars, 1, nchars, port_file(port));
+      str_chars[len] = '\0';
+      string_length(str) = len;
+    }
+/* also fopen+fread etc using port_file(port) */
+#endif
+
+
+/* -------------------------------- write-byte(s) -------------------------------- */
 static s7_pointer g_write_byte(s7_scheme *sc, s7_pointer args)
 {
   #define H_write_byte "(write-byte byte (port (current-output-port))): writes byte to the output port"
@@ -31591,6 +31633,38 @@ static s7_pointer g_write_byte(s7_scheme *sc, s7_pointer args)
   port_write_character(port)(sc, (uint8_t)val, port);
   return(b);
 }
+
+static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
+{
+  #define H_write_bytes "(write-bytes port v n): write n bytes of vector v to the output port, n defaults to the length of v"
+  #define Q_write_bytes s7_make_signature(sc, 4, sc->is_byte_vector_symbol, sc->is_output_port_symbol, sc->is_byte_vector_symbol, sc->is_integer_symbol)
+
+  s7_pointer port = car(args), bv = cadr(args), bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+  s7_int lim;
+  if (!is_output_port(port))
+    return(method_or_bust_p(sc, port, sc->write_bytes_symbol, An_Output_Port_String));
+  if (port_is_closed(port))
+    sole_arg_wrong_type_error_nr(sc, sc->write_bytes_symbol, port, An_Open_Output_Port_String);
+  if (!s7_is_integer(bytes))
+    {
+      if (bytes == sc->F)
+	lim = vector_length(bv);
+      else return(method_or_bust(sc, bytes, sc->write_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+    }
+  else
+    {
+      lim = s7_integer_clamped_if_gmp(sc, bytes);
+      /* TODO: take into account bv type */
+      if (lim > vector_length(bv)) lim = vector_length(bv);
+    }
+  /* TODO: set type to byte-vector, fixup length */
+  for (s7_int i = 0; i < lim; i++)
+    port_write_character(port)(sc, byte_vector(bv, i), port);
+  /* TODO: set back to start type/length */
+  return(bv);
+}
+
+/* TODO: for write-bytes, if bv is not a byte-vector, recast as one here if necessary */
 
 
 /* -------------------------------- read-line -------------------------------- */
@@ -101956,7 +102030,9 @@ static void init_rootlet(s7_scheme *sc)
   sc->write_char_symbol =            defun("write-char",	write_char,		1, 1, false);
   sc->write_string_symbol =          defun("write-string",	write_string,		1, 3, false);
   sc->read_byte_symbol =             defun("read-byte",	        read_byte,		0, 1, false);
+  sc->read_bytes_symbol =            defun("read-bytes",        read_bytes,		2, 1, false);
   sc->write_byte_symbol =            defun("write-byte",	write_byte,		1, 1, false);
+  sc->write_bytes_symbol =           defun("write-bytes",	write_bytes,		2, 1, false);
   sc->read_line_symbol =             defun("read-line",	        read_line,		0, 2, false);
   sc->read_string_symbol =           defun("read-string",	read_string,		1, 1, false);
   sc->read_symbol =                  semisafe_defun("read",	read,			0, 1, false);
@@ -103391,6 +103467,8 @@ int main(int argc, char **argv)
  * for tcc:   tcc -o s7 s7.c -I. -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER
  * for nrepl: gcc s7.c -o repl -DWITH_MAIN -DWITH_NOTCURSES -I. -O2 -g -lnotcurses-core -ldl -lm -Wl,-export-dynamic
  * for iOS, Swift, and clang: https://rodschmidt.com/posts/s7-scheme/
+ * with gmp:  gcc s7.c -c -I. -O2 -DWITH_GMP=1, gcc -o repl repl.c s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dynamic
+
  *
  * (s7.c compile time 49 secs on x86 Linux, 16 secs on M4 OSX)
  * musl works, but there is some (musl-related) problem in libgsl.scm with gsl/gsl_blas.h I think
@@ -103426,7 +103504,7 @@ int main(int argc, char **argv)
  * tload                     2404   2506   2699   2707
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2848
- * tbit        3836   3305   3261   3181   3184   3150
+ * tbit        3836   3305   3261   3181   3184   3115
  * tio                3752   3620   3127   3141   3109
  * teq                4045   3486   3556   3552   3443
  * tobj               3970   3577   3434   3459   3452
@@ -103478,11 +103556,7 @@ int main(int argc, char **argv)
  *
  * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
  *
- * how to write a file of raw floats etc? float-vector treated as bytes? read|write-float|int|complex|byte[-vector]: float-vector->file etc?
- *   do we need (*s7* 'max-[file]-port-length|position)? we have (*s7* 'max-string-port-length) in resize_port_data
- *   could write-bytes take any vector type or sequence, and read-bytes would provide the container so (read-bytes float-vector n) (write-bytes 12.3)?
- *   as well as (read-bytes port n)?  (read byte-vector)?
- *   read|write-float|integer|complex? also the plural versions (bytes|chars also in that case): read-chars is read-string
+ * finish read|write-bytes, doc, test, change to block read/write if possible, tests in t912.scm
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
