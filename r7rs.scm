@@ -101,6 +101,10 @@
 (define bytevector-append append)
 
 (define* (write-bytevector bv (port (current-output-port)) (start 0) end)
+#|
+  (write-bytes port (subvector bv start (or end (length bv))))
+  bv)
+|#
   (let* ((v (subvector bv start (or end (length bv))))
 	 (len (length v)))
     (do ((i 0 (+ i 1)))
@@ -108,6 +112,11 @@
       (write-byte (v i) port))))
 
 (define* (read-bytevector! bv (port (current-input-port)) (start 0) end)
+#|
+  (let ((v (subvector bv start (or end (length bv)))))
+    (read-bytes port (length v) v)
+    bv))
+|#
   (let ((lim (or end (length bv))))
     (do ((i start (+ i 1))
 	 (c (read-byte port) (read-byte port)))
@@ -117,6 +126,9 @@
       (set! (bv i) c))))
 
 (define* (read-bytevector k port)
+#|
+  (read-bytes port k))
+|#
   (let* ((buf (make-byte-vector k))
 	 (bytes (read-bytevector! buf port)))
     (if (eof-object? bytes)

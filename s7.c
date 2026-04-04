@@ -3580,6 +3580,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define is_byte_vector(P)              (type(P) == T_BYTE_VECTOR)
 #define byte_vector_length(P)          (T_BVc(P))->object.vector.length
 #define byte_vector_bytes(P)           (T_BVc(P))->object.vector.elements.bytes
+#define vector_bytes_unchecked(P)      (P)->object.vector.elements.bytes
 #define byte_vector(P, I)              ((T_BVc(P))->object.vector.elements.bytes[I])
 #define is_string_or_byte_vector(P)    ((type(P) == T_STRING) || (type(P) == T_BYTE_VECTOR))
 
@@ -20889,7 +20890,7 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 }
 
 /* ---------------------------------------- subtract ---------------------------------------- */
-static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x)
+static s7_pointer negate_p_p(s7_scheme *sc, s7_pointer x) /* "negate" confuses C++ */
 {
   switch (type(x))
     {
@@ -31562,46 +31563,39 @@ static s7_pointer make_simple_byte_vector(s7_scheme *sc, s7_int len);
 
 static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
 {
-  #define H_read_bytes "(read-bytes port n (target #f))): reads n bytes from the input port, returns a byte-vector if no target is given"
-  #define Q_read_bytes s7_make_signature(sc, 4, sc->is_byte_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
+  #define H_read_bytes "(read-bytes port n (destination-vector #f))): reads n elements from the input port, returns a byte-vector if no destination-vector is given. \
+ destination-vector can be any numeric vector"
+  #define Q_read_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
 
   s7_pointer port = car(args), bytes = cadr(args), bv = (is_pair(cddr(args))) ? caddr(args) : sc->F;
-  s7_int lim;
+  s7_int n, lim, size = 1;
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
   if (port_is_closed(port))
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, An_Open_Input_Port_String);
   if (!s7_is_integer(bytes))
     return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+  n = s7_integer_clamped_if_gmp(sc, bytes);
   if (bv == sc->F)
-    bv = make_simple_byte_vector(sc, s7_integer_clamped_if_gmp(sc, bytes));
+    bv = make_simple_byte_vector(sc, n);
   else
     if (!is_any_vector(bv))
       wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, bv, wrap_string(sc, "a vector", 8));
-  /* TODO: now fixup type/length if not a byte-vector (if necessary) */
+    else
+      if (!is_byte_vector(bv))
+	size = (is_complex_vector(bv)) ? 16 : 8;
   lim = vector_length(bv);
-  for (s7_int i = 0; i < lim; i++)
+  if (is_file_port(port)) /* so it has file_port(port) */                              /* TODO: what if port-position != 0? */
+    n = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, lim, port_file(port)); /* TODO: fixup the port position?? */
+  else
     {
-      int32_t c = port_read_character(port)(sc, port);
-      if (c == EOF)
-	{
-	  vector_length(bv) = i; /* TODO: fixup by type, and fix type */
-	  break;
-	}
-      byte_vector(bv, i) = (uint8_t)c;
+      s7_int bytes_available = (port_data_size(port) - port_position(port));
+      n *= size;
+      if (n > bytes_available) n = bytes_available;
+      memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
     }
-  return(bv); /* TODO: fix type/length */
+  return(bv);
 }
-
-#if 0 /* line 31776 */
-  if (is_file_port(port))
-    {
-      const s7_int len = (s7_int)fread((void *)str_chars, 1, nchars, port_file(port));
-      str_chars[len] = '\0';
-      string_length(str) = len;
-    }
-/* also fopen+fread etc using port_file(port) */
-#endif
 
 
 /* -------------------------------- write-byte(s) -------------------------------- */
@@ -31636,11 +31630,11 @@ static s7_pointer g_write_byte(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
 {
-  #define H_write_bytes "(write-bytes port v n): write n bytes of vector v to the output port, n defaults to the length of v"
-  #define Q_write_bytes s7_make_signature(sc, 4, sc->is_byte_vector_symbol, sc->is_output_port_symbol, sc->is_byte_vector_symbol, sc->is_integer_symbol)
+  #define H_write_bytes "(write-bytes port v n): write n elements of vector v to the output port, n defaults to the length of v. v can be any numeric vector"
+  #define Q_write_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_output_port_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
 
   s7_pointer port = car(args), bv = cadr(args), bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
-  s7_int lim;
+  s7_int lim, size = 1;
   if (!is_output_port(port))
     return(method_or_bust_p(sc, port, sc->write_bytes_symbol, An_Output_Port_String));
   if (port_is_closed(port))
@@ -31654,17 +31648,21 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
   else
     {
       lim = s7_integer_clamped_if_gmp(sc, bytes);
-      /* TODO: take into account bv type */
       if (lim > vector_length(bv)) lim = vector_length(bv);
     }
-  /* TODO: set type to byte-vector, fixup length */
-  for (s7_int i = 0; i < lim; i++)
-    port_write_character(port)(sc, byte_vector(bv, i), port);
-  /* TODO: set back to start type/length */
+  if (!is_byte_vector(bv))
+    size = (is_complex_vector(bv)) ? 16 : 8;
+  if (is_file_port(port))                    /* TODO: flush current file_data? fwrite((void *)(port_data(port)), 1, port_position(port), port_file(port)) */
+    fwrite((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
+  else
+    {
+      fprintf(stderr, "not a file port\n");
+                                             /* TODO: does this make sense?  what if no room -- resize to fit? */
+      memcpy((void *)(port_data(port) + port_position(port)), (void *)vector_bytes_unchecked(bv), lim * size);
+      port_position(port) += lim;
+    }
   return(bv);
 }
-
-/* TODO: for write-bytes, if bv is not a byte-vector, recast as one here if necessary */
 
 
 /* -------------------------------- read-line -------------------------------- */
@@ -103556,7 +103554,8 @@ int main(int argc, char **argv)
  *
  * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
  *
- * finish read|write-bytes, doc, test, change to block read/write if possible, tests in t912.scm
+ * finish read|write-bytes, doc, test, tests in t912.scm
+ *   r7rs write case is ok, but read-bytevector needs to return #<eof> or return truncated new vector etc s7test: 100993 open-input-bytevector is the culprit
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

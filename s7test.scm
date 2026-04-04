@@ -20281,6 +20281,54 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (f) '(32 #t)))
 
 
+;;; read-bytes write-bytes
+
+(let ((port (open-output-file "test.data")))
+  (let ((bv (byte-vector 1 2 3 4 5 6 7 8 9 10)))
+    (write-bytes port bv 10)
+    (close-output-port port)
+    (set! port (open-input-file "test.data"))
+    (let ((bv (read-bytes port 10)))
+      (test bv #u(1 2 3 4 5 6 7 8 9 10))
+      (close-input-port port))))
+
+(delete-file "test.data")
+
+(let ((port (open-output-file "test.data")))
+  (let ((bv (float-vector 1 2 3 4 5 6 7 8 9 10)))
+    (write-bytes port bv 10)
+    (close-output-port port)
+    (set! port (open-input-file "test.data"))
+    (let ((bv (read-bytes port 10 bv)))
+      (test bv #r(1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0))
+      (close-input-port port))))
+
+(delete-file "test.data")
+
+(let ((port (open-output-file "test.data")))
+  (let ((bv (int-vector 1 2 3 4 5 6 7 8 9 10)))
+    (write-bytes port bv 10)
+    (close-output-port port)
+    (set! port (open-input-file "test.data"))
+    (let ((bv (read-bytes port 10 bv)))
+      (test bv #i(1 2 3 4 5 6 7 8 9 10))
+      (close-input-port port))))
+
+(delete-file "test.data")
+
+(let ((port (open-output-file "test.data")))
+  (let ((bv (complex-vector 1+i 2+2i 3+3i 4+4i 5+5i 6+6i 7+7i 8+8i 9+9i 10+10i)))
+    (write-bytes port bv 10)
+    (close-output-port port)
+    (set! port (open-input-file "test.data"))
+    (let ((bv (read-bytes port 10 bv)))
+      (test bv #c(1.0+1.0i 2.0+2.0i 3.0+3.0i 4.0+4.0i 5.0+5.0i 6.0+6.0i 7.0+7.0i 8.0+8.0i 9.0+9.0i 10.0+10.0i))
+      (close-input-port port))))
+
+(delete-file "test.data")
+
+
+
 ;;; --------------------------------------------------------------------------------
 ;;; load
 (for-each
@@ -51864,7 +51912,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature rationalize) '(rational? real? real?)) ; maybe return type: (real? boolean?) but I can't find a case for either
 (test (signature read) '(#t input-port?))
 (test (signature read-byte) '((byte? eof-object?) input-port?))
-(test (signature read-bytes) '(byte-vector? input-port? integer? vector?))
+(test (signature read-bytes) '(vector? input-port? integer? vector?))
 (test (signature read-char) '((char? eof-object?) input-port?))
 (test (signature read-line) '((string? eof-object?) input-port? boolean?))
 (test (signature read-string) '((string? eof-object?) integer? input-port?))
@@ -51952,7 +52000,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature with-output-to-string) '(string? (procedure? macro?)))
 (test (signature write) '(#t #t (output-port? not)))
 (test (signature write-byte) '(byte? byte? (output-port? not)))
-(test (signature write-bytes) '(byte-vector? output-port? byte-vector? integer?))
+(test (signature write-bytes) '(vector? output-port? vector? integer?))
 (test (signature write-char) '(char? char? (output-port? not)))
 (test (signature write-string) (let ((L (list 'string? 'string? '(output-port? not) 'integer?))) (set-cdr! (cdddr L) (cdddr L)) L))
 (test (signature zero?) '(boolean? number?))
