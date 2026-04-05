@@ -101,44 +101,20 @@
 (define bytevector-append append)
 
 (define* (write-bytevector bv (port (current-output-port)) (start 0) end)
-#|
   (write-bytes port (subvector bv start (or end (length bv))))
   bv)
-|#
-  (let* ((v (subvector bv start (or end (length bv))))
-	 (len (length v)))
-    (do ((i 0 (+ i 1)))
-	((= i len))
-      (write-byte (v i) port))))
 
 (define* (read-bytevector! bv (port (current-input-port)) (start 0) end)
-#|
   (let ((v (subvector bv start (or end (length bv)))))
-    (read-bytes port (length v) v)
-    bv))
-|#
-  (let ((lim (or end (length bv))))
-    (do ((i start (+ i 1))
-	 (c (read-byte port) (read-byte port)))
-	((or (>= i lim)
-	     (eof-object? c))
-	 (if (= i start) #<eof> (- i start)))
-      (set! (bv i) c))))
+    (let ((nv (read-bytes port (length v) v)))
+      (if (zero? (vector-length nv)) #<eof> nv)))) ; why does r7rs insist on #<eof> here? #u() is better
 
 (define* (read-bytevector k port)
-#|
-  (read-bytes port k))
-|#
-  (let* ((buf (make-byte-vector k))
-	 (bytes (read-bytevector! buf port)))
-    (if (eof-object? bytes)
-	bytes
-	(if (= k bytes)
-	    buf
-	    (subvector buf 0 bytes)))))
+  (let ((bv (read-bytes port k)))
+    (if (zero? (vector-length bv)) #<eof> bv)))
 
 (define (get-output-bytevector port) (string->byte-vector (get-output-string port)))
-(define (open-input-bytevector bv) (open-input-string (copy bv (make-string (length bv)))))
+(define (open-input-bytevector bv) (open-input-string (byte-vector->string bv)))
 (define open-output-bytevector open-output-string)
 (define read-u8 read-byte)
 (define write-u8 write-byte)

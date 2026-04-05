@@ -175,7 +175,7 @@
 			         pair-line-number pair-filename port-closed? current-input-port current-output-port
 			         current-error-port let->list char-ready? close-input-port close-output-port flush-output-port
 			         open-input-file open-output-file open-input-string open-output-string get-output-string
-			         newline write display read-char peek-char write-char write-string read-byte write-byte
+			         newline write display read-char peek-char write-char write-string read-byte write-byte read-bytes write-bytes
 			         read-line read-string read call-with-input-string call-with-input-file with-input-from-string
 			         with-input-from-file call-with-output-string call-with-output-file with-output-to-string
 			         with-output-to-file real-part imag-part numerator denominator even? odd? zero? positive?
@@ -214,7 +214,7 @@
 				 string->byte-vector string-set! hash-table-set! call/cc call-with-current-continuation load autoload eval eval-string
 				 apply set-current-error-port display set-current-input-port set-current-output-port write close-input-port
 				 close-output-port flush-output-port open-input-file open-output-file open-input-string open-output-string
-				 get-output-string newline read-char peek-char write-char write-string read-byte write-byte read-line read-string
+				 get-output-string newline read-char peek-char write-char write-string read-byte write-byte read-bytes write-bytes read-line read-string
 				 read call-with-output-string call-with-output-file string-fill! with-output-to-file system format set-car! set-cdr!
 				 immutable! varlet cutlet coverlet openlet random let-set! iterate
 				 emergency-exit exit error throw))
@@ -1099,7 +1099,7 @@
 					   ((display write)
 					    (->lint-type (cadr endb)))
 
-					   ((write-char write-byte string-copy openlet float-vector-set! read-char read-byte
+					   ((write-char write-byte write-bytes string-copy openlet float-vector-set! read-char read-byte read-bytes
 					    open-output-string open-input-file int-vector-set! dilambda open-input-string
 					    get-output-string read-line newline close-output-port close-input-port coverlet
 					    peek-char open-output-file string->byte-vector read-string file-exists? directory?)
@@ -20767,10 +20767,10 @@
 
 	  (define let-walker
 	    (let ((input-side-effect-functions '(;set-current-input-port close-input-port open-input-file open-input-string
-						 read-char peek-char read-byte read-line read-string read))
+						 read-char peek-char read-byte read-bytes read-line read-string read))
 		  (output-side-effect-functions '(;set-current-output-port close-output-port flush-output-port open-output-file open-output-string
 						  ;get-output-string call-with-output-string call-with-output-file with-output-to-file
-						  newline write-char write-string display write write-byte format)))
+						  newline write-char write-string display write write-byte write-bytes format)))
 
 	      ;; need port extractors for each of these
 	      (define (extract-port init)

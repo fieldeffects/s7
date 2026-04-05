@@ -31567,32 +31567,52 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
  destination-vector can be any numeric vector"
   #define Q_read_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
 
-  s7_pointer port = car(args), bytes = cadr(args), bv = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+  s7_pointer port = car(args), bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F, bv;
   s7_int n, lim, size = 1;
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
   if (port_is_closed(port))
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, An_Open_Input_Port_String);
+  if (is_function_port(port))
+    wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, wrap_string(sc, "read-bytes currently does not work with a function port", 55));
   if (!s7_is_integer(bytes))
     return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
   n = s7_integer_clamped_if_gmp(sc, bytes);
-  if (bv == sc->F)
+  if (n < 0)
+    wrong_type_error_nr(sc, sc->read_bytes_symbol, 2, bytes, A_Non_Negative_Integer_String);
+  if (dest == sc->F)
     bv = make_simple_byte_vector(sc, n);
   else
-    if (!is_any_vector(bv))
-      wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, bv, wrap_string(sc, "a vector", 8));
-    else
-      if (!is_byte_vector(bv))
-	size = (is_complex_vector(bv)) ? 16 : 8;
-  lim = vector_length(bv);
-  if (is_file_port(port)) /* so it has file_port(port) */                              /* TODO: what if port-position != 0? */
-    n = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, lim, port_file(port)); /* TODO: fixup the port position?? */
-  else
     {
+      if (!is_byte_vector(dest))
+	{
+	  if ((is_float_vector(dest)) || (is_int_vector(dest))) size = 8;
+	  else 
+	    if (is_complex_vector(dest)) size = 16;
+	    else wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
+	}
+      bv = dest;
+    }
+  lim = vector_length(bv);
+  if (lim == 0) return(bv);
+  if (is_file_port(port)) /* so it has file_port(port), port_data/position are ignored(?) */
+    {
+      s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
+      if ((bytes_read != n) && (dest == sc->F))
+	byte_vector_length(bv) = bytes_read;
+    }
+  else
+    { /* must be an input string port */
       s7_int bytes_available = (port_data_size(port) - port_position(port));
       n *= size;
       if (n > bytes_available) n = bytes_available;
-      memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
+      if (n != 0)
+	{
+	  memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
+	  port_position(port) += n;
+	}
+      if ((dest == sc->F) && (bytes_available < lim))
+	byte_vector_length(bv) = bytes_available;
     }
   return(bv);
 }
@@ -31632,13 +31652,16 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
 {
   #define H_write_bytes "(write-bytes port v n): write n elements of vector v to the output port, n defaults to the length of v. v can be any numeric vector"
   #define Q_write_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_output_port_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
+  /* signature entries 'vector? are incorrect -- they should be 'numeric-vector? */
 
   s7_pointer port = car(args), bv = cadr(args), bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
   s7_int lim, size = 1;
   if (!is_output_port(port))
     return(method_or_bust_p(sc, port, sc->write_bytes_symbol, An_Output_Port_String));
   if (port_is_closed(port))
-    sole_arg_wrong_type_error_nr(sc, sc->write_bytes_symbol, port, An_Open_Output_Port_String);
+    wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, An_Open_Output_Port_String);
+  if (is_function_port(port))
+    wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes currently does not work with a function port", 56));
   if (!s7_is_integer(bytes))
     {
       if (bytes == sc->F)
@@ -31649,15 +31672,24 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     {
       lim = s7_integer_clamped_if_gmp(sc, bytes);
       if (lim > vector_length(bv)) lim = vector_length(bv);
+      if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
     }
+  if (lim == 0) return(bv);
   if (!is_byte_vector(bv))
-    size = (is_complex_vector(bv)) ? 16 : 8;
-  if (is_file_port(port))                    /* TODO: flush current file_data? fwrite((void *)(port_data(port)), 1, port_position(port), port_file(port)) */
-    fwrite((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
+    {
+      if ((is_float_vector(bv)) || (is_int_vector(bv))) size = 8;
+      else 
+	if (is_complex_vector(bv)) size = 16;
+	else wrong_type_error_nr(sc, sc->write_bytes_symbol, 2, bv, wrap_string(sc, "a numeric vector", 16));
+    }
+  if (is_file_port(port))
+    {
+      if (port_position(port) != 0)
+	s7_flush_output_port(sc, port);
+      fwrite((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
+    }
   else
     {
-      fprintf(stderr, "not a file port\n");
-                                             /* TODO: does this make sense?  what if no room -- resize to fit? */
       memcpy((void *)(port_data(port) + port_position(port)), (void *)vector_bytes_unchecked(bv), lim * size);
       port_position(port) += lim;
     }
@@ -31717,8 +31749,6 @@ static s7_pointer read_line_p_p(s7_scheme *sc, s7_pointer port)
 static s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
 {
   /* read-chars would be a better name -- read-string could mean CL-style read-from-string (like eval-string)
-   *   similarly read-bytes could return a byte-vector (rather than r7rs's read-bytevector)
-   *   and write-string -> write-chars, write-bytevector -> write-bytes.
    * should this worry about newlines?  read-char and read-line keep port-line-number up to date,
    *   but here we'd need to scan the new string (via strchr?) or xor with \n\n\n\n... up to 8-at-a-time, and count zeros.
    */
@@ -74406,7 +74436,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
-	    #define Main_Names_Size 447
+	    #define Main_Names_Size 449
 	    static const char *main_names[Main_Names_Size] = {
 	      "<=", ">=", "gc", "if", "pi", "do", "or",
 	      "cos", "not", "ash", "exp", "sym", "nan", "tan", "map", "gcd", "car", "max", "abs", "lcm", "cdr", "let", "min", "sin", "eq?", "and", "log",
@@ -74429,11 +74459,11 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
 	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code", "type-name",
-	      "int-vector", "write-char", "undefined?", "quasiquote", "make-polar", "stacktrace", "write-byte", "c-pointer?", "hash-table", "profile-in",
+	      "int-vector", "write-char", "undefined?", "quasiquote", "make-polar", "stacktrace", "read-bytes", "write-byte", "c-pointer?", "hash-table", "profile-in",
 	        "immutable!", "*function*", "immutable?", "string-ref", "char-ci>=?", "file-mtime",
 		"subvector?", "char-ci<=?", "directory?", "tree-count", "procedure?", "vector-ref",
 	      "object->let", "with-baffle", "make-string", "denominator", "tree-leaves", "vector-set!", "int-vector?", "vector-rank",
-	        "eval-string", "hash-table?", "rationalize", "string-ci<?", "string-ci=?", "string-ci>?", "input-port?",
+	        "eval-string", "hash-table?", "rationalize", "string-ci<?", "string-ci=?", "string-ci>?", "input-port?", "write-bytes",
 		"macroexpand", "eof-object?", "port-string", "char-ready?", "cond-expand", "string-set!", "make-vector", "read-string",
 		"char-upcase", "string-copy", "equivalent?", "nan-payload", "list-values", "reader-cond", "byte-vector", "delete-file",
 	      "float-vector", "define-bacro", "symbol-table", "string-ci<=?", "list->string", "string-ci>=?", "apply-values", "file-exists?", "c-object-let",
@@ -74464,8 +74494,8 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
 
-	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 244, 266, 297, 323, 346, 363,
-								    382, 402, 412, 420, 428, 435, 438, 443, 445};
+	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 244, 267, 299, 325, 348, 365,
+	                                                            384, 404, 414, 422, 430, 437, 440, 445, 447};
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
 	    { /* if above list changed, this might help: (use something like (string-upcass 1) to trigger this) */
@@ -99838,30 +99868,17 @@ static const char r7rs_scm[] = "(provide 'r7rs.scm) \n\
 (define bytevector-copy vector-copy!) \n\
 (define bytevector-append append) \n\
 (define* (write-bytevector bv (port (current-output-port)) (start 0) end) \n\
-  (let* ((v (subvector bv start (or end (length bv)))) \n\
-	 (len (length v))) \n\
-    (do ((i 0 (+ i 1))) \n\
-	((= i len)) \n\
-      (write-byte (v i) port)))) \n\
-(define* (read-bytevector! bv port (start 0) end) \n\
-  (let ((lim (or end (length bv))) \n\
-	(pt (or port (current-input-port)))) \n\
-    (do ((i start (+ i 1)) \n\
-	 (c (read-byte pt) (read-byte pt))) \n\
-	((or (>= i lim) \n\
-	     (eof-object? c)) \n\
-	 (if (= i start) #<eof> (- i start))) \n\
-      (set! (bv i) c)))) \n\
+  (write-bytes port (subvector bv start (or end (length bv)))) \n\
+  bv) \n\
+(define* (read-bytevector! bv (port (current-input-port)) (start 0) end) \n\
+  (let ((v (subvector bv start (or end (length bv))))) \n\
+    (let ((nv (read-bytes port (length v) v))) \n\
+      (if (zero? (vector-length nv)) #<eof> nv)))) \n\
 (define* (read-bytevector k port) \n\
-  (let* ((buf (make-byte-vector k)) \n\
-	 (bytes (read-bytevector! buf port))) \n\
-    (if (eof-object? bytes) \n\
-	bytes \n\
-	(if (= k bytes) \n\
-	    buf \n\
-	    (subvector buf 0 bytes))))) \n\
+  (let ((bv (read-bytes port k))) \n\
+    (if (zero? (vector-length bv)) #<eof> bv))) \n\
 (define (get-output-bytevector port) (string->byte-vector (get-output-string port))) \n\
-(define (open-input-bytevector bv) (open-input-string (copy bv (make-string (length bv))))) \n\
+(define (open-input-bytevector bv) (open-input-string (byte-vector->string bv))) \n\
 (define open-output-bytevector open-output-string) \n\
 (define read-u8 read-byte) \n\
 (define write-u8 write-byte) \n\
@@ -103552,10 +103569,9 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  *
- * when|unless_a_a -> fx a_aa? where is hash_table_ref_st? [lt/test]
+ * when|unless_a_a -> fx a_aa?
  *
- * finish read|write-bytes, doc, test, tests in t912.scm
- *   r7rs write case is ok, but read-bytevector needs to return #<eof> or return truncated new vector etc s7test: 100993 open-input-bytevector is the culprit
+ * finish read|write-bytes, doc, output-string-port?, mockery.scm, t725?, max-size checks?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

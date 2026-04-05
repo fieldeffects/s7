@@ -203,8 +203,8 @@
 		      abs + make-hash-table map port-line-number
 		      (call/cc (lambda (c) c)) (call-with-exit (lambda (c) c))
 		      (make-iterator '(1 2 3))))
-      (inputters '(read read-string read-line read-byte read-char))
-      (outputters '(write display write-string write-char write-byte newline))
+      (inputters '(read read-string read-line read-byte read-bytes read-char))
+      (outputters '(write display write-string write-char write-byte write-bytes newline))
       (even-args '(hash-table weak-hash-table)))
   
   (define (type-ok probe types)
