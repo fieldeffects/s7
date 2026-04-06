@@ -4473,7 +4473,7 @@ Other functions:
 <li><em class=def id="portfilename">port-filename</em> and
     <em class=def id="portlinenumber">port-line-number</em> (input ports)
 <li><em class=def id="portposition">port-position</em> (input port, settable)
-<li><em class=def id="portstring">port-string</em> (string port, settable)
+<li><em class=def id="portstring">port-string</em> (string port data, settable)
 <li><em class=def id="portfile">port-file</em>
 </ul>
 
@@ -4493,6 +4493,41 @@ containing the FILE* pointer associated with the file port (except in Windows):
 
 <p>The variable (*s7* 'print-length) sets
 the upper limit on how many elements of a sequence are printed by object-&gt;string and format.
+</p>
+<p>
+<b>read-bytes</b> and <b>write-bytes</b> handle sequences of bytes (or other numbers).
+<code>(read-bytes port n (destination-vector #f))</code> reads n elements from the port, writing
+them either to the destination-vector, or if that is not supplied, to a byte-vector that it creates.
+It returns that vector.  The destination vector can be any numeric vector (float-vector etc).
+The number of bytes read depends on the type of the destination vector.  If you want to use read-bytes
+with a string, cast the string to a byte-vector via string-&gt;byte-vector first.
+</p>
+<p>
+Similarly, <code>(write-bytes port v n)</code> writes 'n' elements of the vector 'v' to the given port.
+'n' defaults to the length of 'v' in elements.  'v' can be a vector of any numeric type.  In the following
+example, we write a mixture of vectors to a port, then read them back:
+</p>
+
+<pre class="indented">
+(let ((port (open-output-file "test.data")))
+  (let ((zv (complex-vector 1+i 2+2i 3+3i 4+4i))
+	(iv (int-vector 1 2 3))
+	(bv (byte-vector 4 5 6 7 8))
+	(fv (float-vector 10.0 11.0 12.0)))
+    (<em class=red>write-bytes</em> port bv 4)
+    (write-bytes port fv 3)
+    (write-bytes port iv 2)
+    (write-bytes port zv 4)
+    (close-output-port port)
+    (set! port (open-input-file "test.data"))
+    (let* ((bv (<em class=red>read-bytes</em> port 4))
+	   (fv (read-bytes port 3 (make-float-vector 3)))
+	   (iv (read-bytes port 2 (make-int-vector 2)))
+	   (zv (read-bytes port 4 (make-complex-vector 4))))
+      (format *stderr* "~S ~S ~S ~S~%" bv fv iv zv)
+      (close-input-port port))))
+</pre>
+<p>which prints: <code>#u(4 5 6 7) #r(10.0 11.0 12.0) #i(1 2) #c(1.0+1.0i 2.0+2.0i 3.0+3.0i 4.0+4.0i)</code>.
 </p>
 
 <p>

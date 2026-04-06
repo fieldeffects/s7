@@ -31575,6 +31575,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, An_Open_Input_Port_String);
   if (is_function_port(port))
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, wrap_string(sc, "read-bytes currently does not work with a function port", 55));
+  /* since a vector is involved one way or another, I don't think max size error checks are needed here */
   if (!s7_is_integer(bytes))
     return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
   n = s7_integer_clamped_if_gmp(sc, bytes);
@@ -31691,7 +31692,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
   else
     {
       memcpy((void *)(port_data(port) + port_position(port)), (void *)vector_bytes_unchecked(bv), lim * size);
-      port_position(port) += lim;
+      port_position(port) += (lim * size);
     }
   return(bv);
 }
@@ -49791,9 +49792,9 @@ static s7_pointer symbol_setter(s7_scheme *sc, s7_pointer sym, s7_pointer let)
 
 static s7_pointer macro_setter_p_pp(s7_scheme *sc, s7_pointer obj)
 {
+  if (is_c_macro((obj))) return(c_macro_setter(obj));
   if ((is_any_closure(obj)) || (is_any_macro(obj))) return(closure_setter(obj));
   if (is_c_function(obj)) return(c_function_setter(obj));
-  if (is_c_macro((obj))) return(c_macro_setter(obj));
   return(NULL);
 }
 
@@ -103565,13 +103566,10 @@ int main(int argc, char **argv)
  *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
+ * when|unless_a_a -> fx a_aa?
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- *
- * when|unless_a_a -> fx a_aa?
- *
- * finish read|write-bytes, doc, output-string-port?, mockery.scm, t725?, max-size checks?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

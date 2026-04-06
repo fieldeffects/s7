@@ -1112,6 +1112,7 @@
 		       'read-char           (with-mock-wrapper* #_read-char)
 		       'peek-char           (with-mock-wrapper* #_peek-char)
 		       'read-byte           (with-mock-wrapper* #_read-byte)
+		       'read-bytes          (with-mock-wrapper* #_read-bytes)
 		       'read-line           (with-mock-wrapper* #_read-line)
 		       'read                (with-mock-wrapper* #_read)
 		       'char-ready?         (with-mock-wrapper* #_char-ready?)
@@ -1124,6 +1125,7 @@
 		       'write-char          (with-mock-wrapper* #_write-char)
 		       'write-string        (with-mock-wrapper* #_write-string)
 		       'write-byte          (with-mock-wrapper* #_write-byte)
+		       'write-bytes         (with-mock-wrapper* #_write-bytes)
 		       'read-string         (with-mock-wrapper* #_read-string)
 		       'class-name          '*mock-port*
 		       )))

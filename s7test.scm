@@ -20362,6 +20362,28 @@ i" (lambda (p) (eval (read p)))) pi)
 
 (delete-file "test.data")
 
+(let ((port (open-output-string)))
+  (let ((zv (complex-vector 1+i 2+2i 3+3i 4+4i))
+	(iv (int-vector 1 2 3))
+	(bv (byte-vector 4 5 6 7 8))
+	(fv (float-vector 10.0 11.0 12.0)))
+    (write-bytes port bv 4)
+    (write-bytes port fv 3)
+    (write-bytes port iv 2)
+    (write-bytes port zv 4)
+    (let ((str (get-output-string port)))
+      (close-output-port port)
+      (set! port (open-input-string str))
+      (let* ((bv (read-bytes port 4))
+	     (fv (read-bytes port 3 (make-float-vector 3)))
+	     (iv (read-bytes port 2 (make-int-vector 2)))
+	     (zv (read-bytes port 4 (make-complex-vector 4))))
+        (close-input-port port)
+        (test bv #u(4 5 6 7))
+        (test fv #r(10.0 11.0 12.0))
+        (test iv #i(1 2))
+        (test zv #c(1.0+1.0i 2.0+2.0i 3.0+3.0i 4.0+4.0i))))))
+
 
 
 ;;; --------------------------------------------------------------------------------
@@ -51426,6 +51448,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ()
   (define _d_ (dilambda (lambda (x y z) (+ x y z)) (lambda (x y z w) (+ x y z w))))
   (test (set! (_d_ (apply values (list 1 2)) 3) 4) 10))
+
+(let ((old-setter (setter quasiquote))) ; check bug in macro_setter_p_pp
+  (set! (setter quasiquote) (macro* (a b) `(+ ,a ,b)))
+  (let () (define (func) (let ((x #f)) (let-temporarily ((x (list (set! (quasiquote (random 1)) (logxor))))) x))) (func) (func))
+  (set! (setter quasiquote) old-setter))
 
 
 ;;; --------------------------------------------------------------------------------
