@@ -568,6 +568,7 @@
 
 (define (checked-read-char . args) (with-input-from-string "0123" (lambda () (apply read-char args))))
 (define (checked-read-byte . args) (with-input-from-string "0123" (lambda () (apply read-byte args))))
+(define (checked-read-bytes . args) (with-input-from-string "0123" (lambda () (apply read-bytes args))))
 (define (checked-read-line . args) (with-input-from-file *read-file-name* (lambda () (apply read-line args))))
 (define (checked-read-string . args) (with-input-from-file *read-file-name* (lambda () (apply read-string args))))
 (define (checked-read . args) (with-input-from-file "dsp.scm" (lambda () (apply read args))))
@@ -577,6 +578,10 @@
 (define (checked-procedure-source . args) (copy (procedure-source (car args)) :readable))
 
 (load "s7test-block.so" (sublet (curlet) (cons 'init_func 'block_init)))
+(immutable! 'cf00)
+(immutable! 'c-function-with-values)
+(immutable! 'c-macro-with-values)
+(immutable! 'safe-c-function-with-2-values)
 
 (define-expansion (t725-comment . strs) (values)) ; this must be at the top-level, "comment" used as local var in lint.scm
 
@@ -969,8 +974,8 @@
 			  'set! ; this can clobber stuff making recreating a bug tricky
 			  'set-car!
 			  ;'call-with-output-file 'with-output-to-file
-			  'read-char 'read-byte 'read-line 'read-string 'read ; stdin=>hangs (but now it is #f)
-			  'checked-read-char 'checked-read-line 'checked-read-string 'checked-read-byte ;'checked-read
+			  'read-char 'read-byte 'read-bytes 'read-line 'read-string 'read ; stdin=>hangs (but now it is #f)
+			  'checked-read-char 'checked-read-line 'checked-read-string 'checked-read-byte 'checked-read-bytes ;'checked-read
 			  'checked-reverse! 'checked-port-line-number 'checked-*function*
 			  'close-input-port
 			  ;'current-input-port ;-- too many (read...)
@@ -1303,7 +1308,7 @@
 		      "(mock-random-state 1234)"))
 		    "'value"
 
-		    "(subvector 0 3 (vector 0 1 2 3 4))" "(substring \"0123\" 2)" "(vector (lambda (a . b) a))" "(substring-uncopied \"abcdefg\" 0 2)"
+		    "(subvector (vector 0 1 2 3 4) 0 3)" "(substring \"0123\" 2)" "(vector (lambda (a . b) a))" "(substring-uncopied \"abcdefg\" 0 2)"
 		    "(let-temporarily ((x 1234)) (+ x 1))"
 		    "(error 'oops \"an error!\")" "(a_sdf)" "(a_sdf 1)"
 		    "(define b2 32)"

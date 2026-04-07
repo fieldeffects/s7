@@ -41380,7 +41380,7 @@ static s7_pointer safe_list_1(s7_scheme *sc)
 #endif
       return(sc->safe_lists[1]);
     }
-  return(cons(sc, sc->nil, sc->nil));
+  return(cons(sc, sc->unused, sc->nil));
 }
 
 static s7_pointer safe_list_2(s7_scheme *sc)
@@ -41394,7 +41394,7 @@ static s7_pointer safe_list_2(s7_scheme *sc)
 #endif
       return(sc->safe_lists[2]);
     }
-  return(cons_unchecked(sc, sc->nil, list_1(sc, sc->nil)));
+  return(cons_unchecked(sc, sc->unused, list_1(sc, sc->nil)));
 }
 
 static s7_pointer make_safe_list(s7_scheme *sc, s7_int num_args)
@@ -41417,7 +41417,7 @@ static s7_pointer make_safe_list(s7_scheme *sc, s7_int num_args)
 #endif
 	  return(sc->safe_lists[num_args]);
 	}}
-  return(make_big_list(sc, num_args, sc->nil));
+  return(make_big_list(sc, num_args, sc->unused));
 }
 
 static inline s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
@@ -41425,7 +41425,7 @@ static inline s7_pointer safe_list_if_possible(s7_scheme *sc, s7_int num_args)
   if (num_args < Num_Safe_Prelists)
     {
       if (safe_list_is_in_use(sc->safe_lists[num_args])) /* this is nearly always successful (i.e. not in use) */
-	return(make_list(sc, num_args, sc->nil));
+	return(make_list(sc, num_args, sc->unused));
       sc->current_safe_list = num_args;
       set_safe_list_in_use(sc, sc->safe_lists[num_args]);
 #if s7_Debugging
@@ -41760,7 +41760,7 @@ static s7_pointer make_vector_1(s7_scheme *sc, s7_int len, bool filled, uint8_t 
 	vector_elements(vect) = (s7_pointer *)block_data(b);
 	vector_getter(vect) = t_vector_getter;
 	vector_setter(vect) = t_vector_setter;
-	if (filled) t_vector_fill(vect, sc->nil);
+	if (filled) t_vector_fill(vect, sc->unused);
       }
     else
       if (typ == T_FLOAT_VECTOR)
@@ -45726,7 +45726,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
       s7_int n = len - 1;
       s7_int k = (n / 2) + 1;
       s7_pointer lx = make_simple_vector(sc, (sc->safety <= No_Safety) ? 4 : 6);
-      t_vector_fill(lx, sc->nil); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
+      t_vector_fill(lx, sc->unused); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
       begin_temp(sc->y, lx);
       vector_element(lx, 0) = make_mutable_integer(sc, n);
       vector_element(lx, 1) = make_mutable_integer(sc, k);
@@ -48129,7 +48129,7 @@ static s7_pointer g_procedure_arglist(s7_scheme *sc, s7_pointer args)
   if_method_exists_return_value(sc, func, sc->procedure_arglist_symbol, set_plist_1(sc, func));
   error_nr(sc, sc->wrong_type_arg_symbol,
 	   set_elist_2(sc, wrap_string(sc, "procedure-arglist argument, ~S, is not a scheme function", 56), func));
-  return(sc->nil); /* never hit */
+  return(sc->unused); /* never hit */
 }
 
 
@@ -52742,7 +52742,7 @@ static s7_pointer reverse_p_p(s7_scheme *sc, s7_pointer obj)
     default:
       return(method_or_bust_p(sc, obj, sc->reverse_symbol, A_Sequence_String));
     }
-  return(sc->nil);
+  return(sc->unused);
 }
 
 static s7_pointer g_reverse(s7_scheme *sc, s7_pointer args)
@@ -53277,7 +53277,7 @@ static s7_pointer hash_table_append(s7_scheme *sc, s7_pointer args)
       set_weak_hash_table(new_table);
       weak_hash_iters(new_table) = 0;
     }
-  set_plist_2(sc, sc->nil, sc->nil);
+  set_plist_2(sc, sc->unused, sc->unused);
   unstack_gc_protect(sc);
   return(new_table);
 }
@@ -53293,7 +53293,7 @@ static s7_pointer let_append(s7_scheme *sc, s7_pointer args)
   for (s7_pointer seqs = args; is_pair(seqs); seqs = cdr(seqs))
     if (!sequence_is_empty(sc, car(seqs)))
       s7_copy_1(sc, sc->append_symbol, set_plist_2(sc, car(seqs), new_let));
-  set_plist_2(sc, sc->nil, sc->nil);
+  set_plist_2(sc, sc->unused, sc->unused);
   unstack_gc_protect(sc);
   return(new_let);
 }
@@ -53464,7 +53464,7 @@ static s7_pointer c_obj_to_list(s7_scheme *sc, s7_pointer obj) /* "c_object_to_l
   if (len < 0) return(sc->F);
   if (len == 0) return(sc->nil);
 
-  result = make_list(sc, len, sc->nil);
+  result = make_list(sc, len, sc->unused);
   sc->temp7 = result;
   ref_index = wrap_mutable_integer(sc, 0); /* was make_mutable_integer 17-Nov-23 */
   lst2 = list_2_unchecked(sc, obj, ref_index);
@@ -54607,7 +54607,7 @@ static s7_pointer profile_info_out(s7_scheme *sc)
   s7_pointer new_list, vs, vi, vn, vf, vl, matches;
   profile_data_t *pd = sc->profile_data;
   if ((!pd) || (pd->top == 0)) return(sc->F);
-  new_list = make_list(sc, 7, sc->F);
+  new_list = make_list(sc, 7, sc->unused);
   set_car(sc->elist_7, new_list); /* protect new_list */
   set_car(new_list, vs = make_simple_vector(sc, pd->top));
   set_cadr(new_list, vi = make_simple_int_vector(sc, pd->top * Pd_Block_Size));
@@ -59584,6 +59584,8 @@ static s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer expr)
     /*  this is only needed if there are openlets as args -- maybe copy arglist if so? -- copy arglist from current? */
     /*  and protection not needed if arg list is in the heap */
     /*  and format or object->string not global (methodized somewhere) */
+    /*  happens a lot in snd-test 13: (123 (inlet 'result #t) let-ref-fallback #<undefined>) != (123 456 #<sound 2> 0) */
+    /*  t101-10: (#f #f "#<~A>" thing) != (#f test foo ~A..~A (inlet 'object->string #<lambda x>) 42) */
   }
 #else
   result = fn_proc(expr)(sc, sc->t4_1);
@@ -59748,7 +59750,7 @@ static s7_pointer fx_vector_na(s7_scheme *sc, s7_pointer expr)
   const s7_pointer vec = make_simple_vector(sc, opt3_arglen(cdr(expr))); /* was s7_make_vector */
   s7_pointer *els = vector_elements(vec);
   gc_protect_via_stack(sc, vec);
-  t_vector_fill(vec, sc->nil); /* fx_calls below can trigger GC, so all elements of v must be legit */
+  t_vector_fill(vec, sc->unused); /* fx_calls below can trigger GC, so all elements of v must be legit */
   for (s7_int i = 0; is_pair(args); args = cdr(args), i++)
     els[i] = fx_call(sc, args);
   sc->z = vec; /* full-s7test 12262 list_p_p case */
@@ -72238,7 +72240,7 @@ static s7_pointer for_each_closure_2(s7_scheme *sc, s7_pointer clo, s7_pointer s
 
   sc->z = (is_iterator(seq1)) ? seq1 : s7_make_iterator(sc, seq1);
   sc->z = (is_iterator(seq2)) ? list_2(sc, sc->z, seq2) : list_2(sc, sc->z, s7_make_iterator(sc, seq2));
-  push_stack(sc, OP_FOR_EACH, cons_unchecked(sc, sc->z, make_list(sc, 2, sc->nil)), clo);
+  push_stack(sc, OP_FOR_EACH, cons_unchecked(sc, sc->z, make_list(sc, 2, sc->unused)), clo);
   sc->z = sc->unused;
   return(sc->unspecified);
 }
@@ -72353,7 +72355,7 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
 	s7_function func = c_function_call(clo);    /* presumably this is either display/write, or method call? */
 	s7_pointer iters;
 	sc->z = make_iterators(sc, sc->for_each_symbol, args);
-	sc->z = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
+	sc->z = cons_unchecked(sc, sc->z, make_list(sc, len, sc->unused));
 	push_stack_no_let(sc, OP_GC_PROTECT, sc->args, sc->z); /* temporary GC protection */
 	if (len == 1)
 	  {
@@ -72398,7 +72400,7 @@ Each object can be a list, string, vector, hash-table, or any other sequence."
 	(!is_constant_symbol(sc, (is_pair(car(closure_pars(clo)))) ? caar(closure_pars(clo)) : car(closure_pars(clo)))))))
     return(for_each_closure(sc, clo, cadr(args)));
 
-  push_stack(sc, OP_FOR_EACH, cons_unchecked(sc, make_iterators(sc, sc->for_each_symbol, args), make_list(sc, len, sc->nil)), clo);
+  push_stack(sc, OP_FOR_EACH, cons_unchecked(sc, make_iterators(sc, sc->for_each_symbol, args), make_list(sc, len, sc->unused)), clo);
   sc->z = sc->unused;
   return(sc->unspecified);
 }
@@ -72858,7 +72860,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 	  {
 	    s7_pointer val1, old_args, iter_list;
 	    sc->z = make_iterators(sc, sc->map_symbol, args);
-	    val1 = cons_unchecked(sc, sc->z, make_list(sc, len, sc->nil));
+	    val1 = cons_unchecked(sc, sc->z, make_list(sc, len, sc->unused));
 	    iter_list = sc->z;
 	    old_args = sc->args;
 	    push_stack_no_let(sc, OP_GC_PROTECT, val1, val = cons(sc, sc->nil, sc->code)); /* temporary GC protection: need to protect val1, iter_list, val */
@@ -103570,6 +103572,7 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
+ * 59578 check the fx_c_4a oddity
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
