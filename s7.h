@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.8"
-#define S7_DATE "8-Apr-2026"
+#define S7_DATE "9-Apr-2026"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 8
 
@@ -964,6 +964,7 @@ bool s7_is_bignum(s7_pointer obj);
  *
  *        s7 changes
  *
+ * 5-Apr:     read-bytes, write-bytes.
  * 31-Mar-26: s7_type_name, goto-active?
  * --------
  * 7-Oct:     s7_safety_t and s7_defun.

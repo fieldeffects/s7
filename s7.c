@@ -10315,7 +10315,7 @@ static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let)
       {
 	const s7_pointer iter = s7_make_iterator(sc, sc->starlet);
 	const s7_int gc_loc = gc_protect_1(sc, iter);
-	iterator_carrier(iter) = cons_unchecked(sc, sc->F, sc->F);
+	iterator_carrier(iter) = cons_unchecked(sc, sc->unused, sc->unused);
 	set_has_carrier(iter); /* so carrier is GC protected by mark_iterator */
 	while (true)
 	  {
@@ -33529,10 +33529,10 @@ or #t; in the latter case s7 chooses an appropriate value."
 	      iterator_next(iter) = complex_vector_iterate_carried;
 	      break;
 	    case T_HASH_TABLE:
-	      iterator_carrier(iter) = cons(sc, sc->F, sc->F);
+	      iterator_carrier(iter) = cons(sc, sc->unused, sc->unused);
 	      break;
 	    case T_LET:
-	      iterator_carrier(iter) = cons(sc, sc->F, sc->F);
+	      iterator_carrier(iter) = cons(sc, sc->unused, sc->unused);
 	      if (seq != sc->starlet)
 		{
 		  s7_pointer func = find_make_iterator_method(sc, seq, iter); /* (iterate (make-iterator (mock-string #\h #\i) #t)) */
@@ -35659,7 +35659,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 
   iterator = s7_make_iterator(sc, hash);
   gc_iter = gc_protect_1(sc, iterator);
-  iterator_carrier(iterator) = cons_unchecked(sc, sc->F, sc->F);
+  iterator_carrier(iterator) = cons_unchecked(sc, sc->unused, sc->unused);
   set_has_carrier(iterator);
   hash_cyclic = ((ci) && (is_cyclic(hash)) && ((href = peek_shared_ref(ci, hash)) != 0));
 
@@ -59574,18 +59574,7 @@ static s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer expr)
   {
     s7_pointer a1 = car(sc->t4_1), a2 = car(sc->t4_2), a3 = car(sc->t4_3), a4 = car(sc->t4_4);
     result = fn_proc(expr)(sc, sc->t4_1);
-    if ((a1 != car(sc->t4_1)) || (a2 != car(sc->t4_2)) || (a3 != car(sc->t4_3)) || (a4 != car(sc->t4_4)))
-      fprintf(stderr, "%s[%d]: %s != (%s %s %s %s)\n", __func__, __LINE__, display(sc->t4_1), display(a1), display(a2), display(a3), display(a4));
-    /* TODO: this doesn't always mean anything has gone wrong -- how to check callers? */
-    /*   perhaps the actual problem is let_to_port but how does it know what to protect? whose args? */
-    /*   it has to be a method (via let_to_port) calling a method (also via let_to_port)  I think */
-    /*   so the problem is in format? line 37940 -- fdat->args = copy_proper_list(sc, args); fixes this */
-    /* so... go back to t4->t3 version, and somehow protect fdat->args.  Maybe a list of growable lists (unheap/ungc) like wrappers just for format */
-    /*  this is only needed if there are openlets as args -- maybe copy arglist if so? -- copy arglist from current? */
-    /*  and protection not needed if arg list is in the heap */
-    /*  and format or object->string not global (methodized somewhere) */
-    /*  happens a lot in snd-test 13: (123 (inlet 'result #t) let-ref-fallback #<undefined>) != (123 456 #<sound 2> 0) */
-    /*  t101-10: (#f #f "#<~A>" thing) != (#f test foo ~A..~A (inlet 'object->string #<lambda x>) 42) */
+    /* here sc->t4 may have changed after the fn_Proc call if fn_proc calls other (arbitrary) stuff as in snd-test 13: (convolve-with "1a.snd" 0.5 ind 0) */
   }
 #else
   result = fn_proc(expr)(sc, sc->t4_1);
@@ -103572,7 +103561,6 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * 59578 check the fx_c_4a oddity
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
