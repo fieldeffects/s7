@@ -881,7 +881,7 @@ typedef struct unlet_entry_t {
 } unlet_entry_t;
 
 
-/* -------------------------------- cell structure -------------------------------- */
+/* -------------------------------- s7_cell struct -------------------------------- */
 
 typedef struct s7_cell {
   union {
@@ -1135,7 +1135,7 @@ typedef struct s7_cell {
   } object;
 
 #if s7_Debugging
-  int32_t alloc_line, uses, explicit_free_line, gc_line, holders, carrier_line;
+  int32_t alloc_line, uses, gc_line, holders, carrier_line;
   s7_int alloc_type, debugger_bits;
   const char *alloc_func, *gc_func, *root;
   s7_pointer holder;
@@ -3984,7 +3984,6 @@ static void set_alloc_info(s7_pointer p, const char *func, int32_t line)
 {
   p->alloc_line = line;
   p->alloc_func = func;
-  p->explicit_free_line = 0;
 }
 
 static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line)
@@ -3992,7 +3991,6 @@ static void set_type_1(s7_pointer p, s7_uint typ, const char *func, int32_t line
   p->alloc_line = line;
   p->alloc_func = func;
   p->alloc_type = typ;
-  p->explicit_free_line = 0;
   p->uses++;
   if (((typ) & Type_Mask) == T_FREE)
     fprintf(stderr, "%d: set free, %p type to #x%" PRIx64 "\n", __LINE__, p, (s7_int)(typ));
@@ -5675,12 +5673,10 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
 	bits = describe_type_bits(sc, obj); /* this func called in type macro */
 	sc->printing_gc_info = false;
 	full_type(obj) = free_type;
-	if (obj->explicit_free_line > 0)
-	  snprintf(fline, Info_Bufsize, ", freed at %d, ", obj->explicit_free_line);
-	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], %sgc: %s[%d], uses: %d%s",
+	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], gc: %s[%d], uses: %d%s",
 		Bold_Text, obj, func, line, s7_type_names[obj->alloc_type & 0xff], obj->alloc_type, obj->alloc_type,
 		bits, obj->alloc_func, obj->alloc_line,
-		(obj->explicit_free_line > 0) ? fline : "", obj->gc_func, obj->gc_line,	obj->uses, Unbold_Text);
+		obj->gc_func, obj->gc_line, obj->uses, Unbold_Text);
 	fprintf(stderr, "\n");
 	free(bits);
       }
@@ -33536,7 +33532,7 @@ or #t; in the latter case s7 chooses an appropriate value."
 	      if (seq != sc->starlet)
 		{
 		  s7_pointer func = find_make_iterator_method(sc, seq, iter); /* (iterate (make-iterator (mock-string #\h #\i) #t)) */
-		  if (func) iter = func; /* should this free the previous iterator? */
+		  if (func) iter = func;                                      /* should this free the previous iterator? */
 		  if (iterator_next(iter) == let_iterate_uncarried)
 		    iterator_next(iter) = let_iterate_carried;
 		  else
@@ -33565,7 +33561,7 @@ or #t; in the latter case s7 chooses an appropriate value."
 	      if ((is_let(seq)) && (seq != sc->starlet))
 		{
 		  s7_pointer func = find_make_iterator_method(sc, seq, iter); /* mock-hash-table for example */
-		  if (func) iter = func;                                         /*   (iterate (make-iterator (mock-hash-table 'b 2) (list #f))) */
+		  if (func) iter = func;                                      /*   (iterate (make-iterator (mock-hash-table 'b 2) (list #f))) */
 		  if (iterator_next(iter) == let_iterate_uncarried)
 		    iterator_next(iter) = let_iterate_carried;
 		  else
@@ -53369,7 +53365,7 @@ static s7_pointer append_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 }
 
 
-/* -------------------------------- object->let -------------------------------- */
+/* -------------------------------- object->list -------------------------------- */
 static s7_pointer byte_vector_to_list(s7_scheme *sc, const uint8_t *str, s7_int len)
 {
   if (len == 0) return(sc->nil);
@@ -59570,17 +59566,10 @@ static s7_pointer fx_c_4a(s7_scheme *sc, s7_pointer expr)
   set_car(sc->t4_3, gc_protected3(sc));
   set_car(sc->t4_2, gc_protected2(sc));
   set_car(sc->t4_1, gc_protected1(sc));
-#if s7_Debugging
-  {
-    s7_pointer a1 = car(sc->t4_1), a2 = car(sc->t4_2), a3 = car(sc->t4_3), a4 = car(sc->t4_4);
-    result = fn_proc(expr)(sc, sc->t4_1);
-    /* here sc->t4 may have changed after the fn_Proc call if fn_proc calls other (arbitrary) stuff as in snd-test 13: (convolve-with "1a.snd" 0.5 ind 0) */
-  }
-#else
+  /* here sc->t4 may have changed after the fn_proc call if fn_proc calls other (arbitrary) stuff as in snd-test 13: (convolve-with "1a.snd" 0.5 ind 0) */
   result = fn_proc(expr)(sc, sc->t4_1);
-#endif
   unstack_gc_protect(sc);
-  /* set_car(sc->t4_1, sc->F); */
+  /* set_car(sc->t4_1, sc->unused); */
   return(result);
 }
 
@@ -59593,7 +59582,7 @@ static s7_pointer fx_c_4g(s7_scheme *sc, s7_pointer expr)
   set_car(sc->t4_3, fx_call(sc, opt3_pair(expr)));      /* cddr(res) */
   set_car(sc->t4_4, fx_call(sc, cdr(opt3_pair(expr)))); /* cdddr(res) */
   result = fn_proc(expr)(sc, sc->t4_1);
-  /* set_car(sc->t4_1, sc->F); */
+  /* set_car(sc->t4_1, sc->unused); */
   return(result);
 }
 
@@ -90743,26 +90732,41 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int pars)
 
   if (num_clauses == 3)
     {
-      while (true)
+      if (pars == 1)
 	{
-	  const s7_pointer selector = fx_call(sc, selp);
-	  if (selector == case_clause_key(clauses))
-	    endp = case_clause_result(clauses);
-	  else
+	  while (true)
 	    {
-	      s7_pointer p = cdr(clauses);
-	      endp = (selector == case_clause_key(p)) ? case_clause_result(p) : case_clause_result(cdr(p)); /* there's always an else */
-	    }
-	  if (has_tc(endp))
-	    {
-	      slot_set_value(la_slot, fx_call(sc, cdr(endp)));
-	      if (pars > 1)
+	      const s7_pointer selector = fx_call(sc, selp);
+	      if (selector == case_clause_key(clauses))
+		endp = case_clause_result(clauses);
+	      else
 		{
-		  slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
-		  if (pars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
-		}}
-	  else break;
-	}}
+		  s7_pointer p = cdr(clauses);
+		  endp = (selector == case_clause_key(p)) ? case_clause_result(p) : case_clause_result(cdr(p)); /* there's always an else */
+		}
+	      if (has_tc(endp))
+		slot_set_value(la_slot, fx_call(sc, cdr(endp)));
+	      else break;
+	    }}
+      else
+	while (true)
+	  {
+	    const s7_pointer selector = fx_call(sc, selp);
+	    if (selector == case_clause_key(clauses))
+	      endp = case_clause_result(clauses);
+	    else
+	      {
+		s7_pointer p = cdr(clauses);
+		endp = (selector == case_clause_key(p)) ? case_clause_result(p) : case_clause_result(cdr(p)); /* there's always an else */
+	      }
+	    if (has_tc(endp))
+	      {
+		slot_set_value(la_slot, fx_call(sc, cdr(endp)));
+		slot_set_value(l2a_slot, fx_call(sc, cddr(endp)));
+		if (pars > 2) slot_set_value(l3a_slot, fx_call(sc, cdddr(endp)));
+	      }
+	    else break;
+	  }}
   else
     while (true)
       {
@@ -103101,7 +103105,7 @@ s7_scheme *s7_init(void)
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
   if (Num_Ops != 924) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
-  /* cell size: 48, 120 if debugging, block size: 40, opt: 128 */
+  /* cell size: 48, 112 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
 #endif
@@ -103510,7 +103514,7 @@ int main(int argc, char **argv)
  * tmat               3042   2578   2522   2626   2623
  * tload                     2404   2506   2699   2707
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4550   3349   2985   2917   2929   2848
+ * titer       4550   3349   2985   2917   2929   2848  2828
  * tbit        3836   3305   3261   3181   3184   3115
  * tio                3752   3620   3127   3141   3109
  * teq                4045   3486   3556   3552   3443
@@ -103531,7 +103535,7 @@ int main(int argc, char **argv)
  * tgc                6720   5995   6092   6082   6012
  * tset                      6260   6278   6302   6202
  * tgsl               7802   6282   6208   6218   6225
- * tleft       12.2   9753   7331   6393   6326   6241
+ * tleft       12.2   9753   7331   6393   6326   6241  6239
  * tmisc                     7614   7130   7007   6961
  * tlamb                     8003   7920   7925   7580
  * tclo               8025   8809   7627   7645   7526
