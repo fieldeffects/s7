@@ -1931,7 +1931,7 @@ static s7_pointer Too_Many_Arguments_String, Not_Enough_Arguments_String, Cant_B
 
 static bool t_number_p[Num_Types], t_small_real_p[Num_Types], t_rational_p[Num_Types], t_real_p[Num_Types], t_big_number_p[Num_Types];
 static bool t_simple_p[Num_Types], t_structure_p[Num_Types], t_immutable_p[Num_Types], t_procedure_p[Num_Types], t_applicable_p[Num_Types];
-static bool t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_let[Num_Types];
+static bool t_simpler_p[Num_Types], t_any_macro_p[Num_Types], t_any_closure_p[Num_Types], t_has_closure_let[Num_Types];
 static bool t_mappable_p[Num_Types], t_sequence_p[Num_Types], t_vector_p[Num_Types], t_ignores_immutable_p[Num_Types];
 #if s7_Debugging
 static bool t_ext_p[Num_Types], t_exs_p[Num_Types];    /* make sure internal types don't leak out */
@@ -1953,6 +1953,7 @@ static void init_types(void)
       t_real_p[i] = false;
       t_sequence_p[i] = false;
       t_simple_p[i] = false;
+      t_simpler_p[i] = false;
       t_small_real_p[i] = false;
       t_structure_p[i] = false;
       t_vector_p[i] = false;
@@ -2048,7 +2049,8 @@ static void init_types(void)
   {
     const int32_t simps[12] = {T_NIL, T_EOF, T_BOOLEAN, T_CHARACTER, T_SYMBOL, T_SYNTAX,
 			       T_C_MACRO, T_C_FUNCTION, T_C_FUNCTION_STAR, T_C_RST_NO_REQ_FUNCTION, T_INPUT_PORT, T_OUTPUT_PORT};
-    for (int32_t i = 0; i < 12; i++) t_simple_p[simps[i]] = true;
+    for (int32_t i = 0; i < 12; i++) {t_simple_p[simps[i]] = true; t_simpler_p[simps[i]] = true;}
+    t_simpler_p[T_UNSPECIFIED] = true;
   }
 
   t_ignores_immutable_p[T_ITERATOR] = true;
@@ -2280,6 +2282,7 @@ static void init_types(void)
 #define is_free(P)                     (type_unchecked(P) == T_FREE)
 #define is_free_and_clear(P)           (full_type(P) == T_FREE) /* protect against new_cell in-between states? full_type is unchecked */
 #define is_simple(P)                   t_simple_p[type(P)]      /* eq? */
+#define is_simpler(P)                  t_simpler_p[type(P)]
 #define has_structure(P)               ((t_structure_p[type(P)]) && ((!is_t_vector(P)) || (!has_simple_elements(P))))
 
 #define is_any_macro(P)                t_any_macro_p[type(P)]
@@ -4059,7 +4062,7 @@ static s7_pointer make_permanent_integer(s7_int i)
 static bool t_number_separator_p[Num_Chars];
 static s7_cell *small_ints = NULL;
 #define small_int(Val) &small_ints[Val]
-#define is_small_int(N) ((N & ~(Num_Small_Ints - 1)) == 0)   /* ((N >= 0) && (N < Num_Small_Ints)) is slower */
+#define is_small_int(N) ((N & ~(Num_Small_Ints - 1)) == 0)   /* ((N >= 0) && (N < Num_Small_Ints)) is slower, Num_Small_Ints needs to be a power of 2 */
 
 /* these are constants */
 static s7_pointer Real_Zero, Real_NaN, Complex_NaN, Real_Pi, Real_One, Arity_Not_Set, Max_Arity, Real_Infinity, Real_Minus_Infinity;
@@ -69827,38 +69830,58 @@ static Inline s7_pointer inline_case_value(opt_info *o) /* hopefully this doesn'
 }
 
 static s7_pointer case_value(opt_info *o) {return(inline_case_value(o));}
+static s7_pointer no_no_value(s7_scheme *sc, s7_pointer val) {if (val == sc->no_value) return(sc->unspecified); return(val);}
 
 static s7_pointer opt_case(opt_info *o)
 {
   opt_info *o1 = q_case_selector(o).o1;
   const int32_t lim = q_arg1(o).i;
   s7_scheme *sc = o->sc;
-  const s7_pointer selector = q_call(o1).fp(o1);
+  const s7_pointer selector = no_no_value(sc, q_call(o1).fp(o1));
 
-  if (is_simple(selector))
+  if (is_simpler(selector))
     {
       for (int32_t ctr = q_case_start; ctr < lim; ctr++)
 	{
 	  s7_pointer p;
 	  o1 = q_case(o, ctr).o1;
 	  for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
-	    if (selector == car(p))
-	      return(case_value(o1));
+	    {
+	      if ((s7_Debugging) && (car(p) == sc->no_value)) fprintf(stderr, "%d: case key is #<no-value>!\n", __LINE__);
+	      if (selector == car(p))  /* ok because keys can't be #<no-value>?? */
+		return(case_value(o1));
+	    }
 	  /* according to callgrind, it is slower to pick out the single key cases here and avoid this loop; also a do loop here is slightly slower */
 	  if (p == sc->else_symbol)
 	    return(case_value(o1));
 	}}
   else
-    for (int32_t ctr = q_case_start; ctr < lim; ctr++)
+#if !With_Gmp
+    if (is_t_integer(selector))
       {
-	s7_pointer p;
-	o1 = q_case(o, ctr).o1;
-	for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
-	  if (s7_is_eqv(sc, selector, car(p)))
-	    return(case_value(o1));
-	if (p == sc->else_symbol)
-	  return(inline_case_value(o1));
-      }
+	s7_int selint = integer(selector);
+	for (int32_t ctr = q_case_start; ctr < lim; ctr++)
+	  {
+	    s7_pointer p;
+	    o1 = q_case(o, ctr).o1;
+	    for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
+	      if ((is_t_integer(car(p))) && (selint == integer(car(p))))
+		return(case_value(o1));
+	    if (p == sc->else_symbol)
+	      return(inline_case_value(o1));
+	  }}
+    else
+#endif
+      for (int32_t ctr = q_case_start; ctr < lim; ctr++)
+	{
+	  s7_pointer p;
+	  o1 = q_case(o, ctr).o1;
+	  for (p = q_case_clause_keys(o1).p; is_pair(p); p = cdr(p))
+	    if (s7_is_eqv(sc, selector, car(p)))
+	      return(case_value(o1));
+	  if (p == sc->else_symbol)
+	    return(inline_case_value(o1));
+	}
   return(sc->unspecified);
 }
 
@@ -80209,8 +80232,9 @@ static bool op_case_g_g(s7_scheme *sc)
       pop_stack(sc);
       return(true);
     }
+  if (sc->value == sc->no_value) sc->value = sc->unspecified; /* ok because keys can't be #<no-value>?? */
   sc->code = cddr(sc->code);
-  if (is_simple(sc->value))
+  if (is_simpler(sc->value))
     {
       for (clauses = sc->code; is_pair(clauses); clauses = cdr(clauses))
 	{
@@ -80218,6 +80242,7 @@ static bool op_case_g_g(s7_scheme *sc)
 	  if (!is_pair(keys))
 	    goto Else_Case;
 	  do {
+	    if ((s7_Debugging) && (car(keys) == sc->no_value)) fprintf(stderr, "%d: case key is #<no-value>!: %s\n", __LINE__, display(sc->code));
 	    if (car(keys) == sc->value)
 	      goto Else_Case;
 	    keys = cdr(keys);
@@ -103513,10 +103538,10 @@ int main(int argc, char **argv)
  * fbench      2933   2583   2430   2536   2532   2523
  * tmat               3042   2578   2522   2626   2623
  * tload                     2404   2506   2699   2707
- * tsort       3683   3104   2804   2858   2850   2850
  * titer       4550   3349   2985   2917   2929   2848  2828
- * tbit        3836   3305   3261   3181   3184   3115
+ * tsort       3683   3104   2804   2858   2850   2850
  * tio                3752   3620   3127   3141   3109
+ * tbit        3836   3305   3261   3181   3184   3115
  * teq                4045   3486   3556   3552   3443
  * tobj               3970   3577   3434   3459   3452
  * tmac               4373   4193   4024   3825   3709
@@ -103530,12 +103555,12 @@ int main(int argc, char **argv)
  * concordance 10.0   6095   5165   5345   5433   5107
  * tnum               6013   5396   5402   5336   5160
  * tlist       9219   7546   6240   5770   5770   5752
+ * tleft       12.2   9753   7331   6393   6326   6241  5843
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
  * tgc                6720   5995   6092   6082   6012
  * tset                      6260   6278   6302   6202
  * tgsl               7802   6282   6208   6218   6225
- * tleft       12.2   9753   7331   6393   6326   6241  6239
  * tmisc                     7614   7130   7007   6961
  * tlamb                     8003   7920   7925   7580
  * tclo               8025   8809   7627   7645   7526
