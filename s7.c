@@ -63936,6 +63936,7 @@ static s7_double opt_d_dd_sc_sub(opt_info *o) {return(real(slot_value(q_arg1(o).
 static s7_double opt_d_dd_ss(opt_info *o)     {return(q_func(o).d_dd_f(real(slot_value(q_arg1(o).p)), real(slot_value(q_arg2(o).p))));}
 static s7_double opt_d_dd_ss_add(opt_info *o) {return(real(slot_value(q_arg1(o).p)) + real(slot_value(q_arg2(o).p)));}
 static s7_double opt_d_dd_ss_mul(opt_info *o) {return(real(slot_value(q_arg1(o).p)) * real(slot_value(q_arg2(o).p)));}
+static s7_double opt_d_dd_cf_mul(opt_info *o) {return(q_arg1(o).x * q_d_func1_call(o));}
 
 static s7_double opt_d_dd_cf(opt_info *o) {return(q_func(o).d_dd_f(q_arg1(o).x, q_d_func1_call(o)));}
 static s7_double opt_d_dd_1f_subtract(opt_info *o) {return(1.0 - q_d_func1_call(o));}
@@ -64333,7 +64334,11 @@ static bool d_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  q_func1_arg(opc).o1 = sc->opts[start];
 	  q_func1(opc).fd = q_call(sc->opts[start]).fd;
 	  q_call(opc).fd = (func) ? opt_d_dd_cf : opt_d_7dd_cf;
-	  if ((q_arg1(opc).x == 1.0) && (func == subtract_d_dd)) q_call(opc).fd = opt_d_dd_1f_subtract;
+	  if ((q_call(opc).fd == opt_d_dd_cf) && (func == multiply_d_dd))
+	    q_call(opc).fd = opt_d_dd_cf_mul;
+	  else
+	    if ((q_arg1(opc).x == 1.0) && (func == subtract_d_dd))
+	      q_call(opc).fd = opt_d_dd_1f_subtract;
 	  return_true(sc, expr);
 	}
       sc->pc = start;
@@ -64575,7 +64580,7 @@ static s7_double opt_d_ddd_fff_mul(opt_info *o)
   s7_double x1 = opt_D_s(q_func2_arg(o).o1);
   s7_double x2 = opt_D_s(q_func3_arg(o).o1);
   s7_double x3 = opt_d_s(q_func1_arg(o).o1);
-  return(multiply_d_ddd(x1, x2, x3));
+  return(x1 * x2 * x3);
 }
 
 static bool d_ddd_fff_combinable(s7_scheme *sc, opt_info *opc, int32_t start)
@@ -72829,10 +72834,18 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 		{
 		  s7_pointer str = cadr(args);
 		  const char *s = string_value(str);
+		  const s7_int slen = string_length(str);
+		  if (fp == char_to_integer_p_p)
+		    {
+		      s7_int i = 0;
+		      s7_pointer val = make_list(sc, slen, sc->nil);
+		      for (s7_pointer p = val; i < slen; i++, p = cdr(p))
+			set_car(p, small_int((uint8_t)(s[i])));
+		      return(val);
+		    }
 		  val = list_1_unchecked(sc, sc->nil);
 		  gc_protect_via_stack(sc, val);
-		  len = string_length(str);
-		  for (s7_int i = 0; i < len; i++)
+		  for (s7_int i = 0; i < slen; i++)
 		    {
 		      s7_pointer fval = fp(sc, chars[(uint8_t)(s[i])]);
 		      if (fval != sc->no_value) set_car(val, cons(sc, fval, car(val)));
@@ -103522,52 +103535,52 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    777
- * index              1016    967    988    992    988
+ * tlimit      3936   5371   5371    783    778    776
+ * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1483
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1890
- * s7test             1831   1829   1849   1914   1912
- * dup                3788   2239   2012   1994   2042
- * tread              2421   2408   2241   2255   2248
- * tcopy              5546   2375   2352   2330   2308
+ * s7test             1831   1829   1849   1914   1925
+ * dup                3788   2239   2012   1994   2078
+ * tread              2421   2408   2241   2255   2246
+ * tcopy              5546   2375   2352   2330   2307
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2623
- * tload                     2404   2506   2699   2707
- * titer       4550   3349   2985   2917   2929   2848  2828
+ * tmat               3042   2578   2522   2626   2630
+ * tload                     2404   2506   2699   2718
+ * titer       4550   3349   2985   2917   2929   2828
  * tsort       3683   3104   2804   2858   2850   2850
- * tio                3752   3620   3127   3141   3109
+ * tio                3752   3620   3127   3141   3090
  * tbit        3836   3305   3261   3181   3184   3115
- * teq                4045   3486   3556   3552   3443
- * tobj               3970   3577   3434   3459   3452
+ * teq                4045   3486   3556   3552   3438
+ * tobj               3970   3577   3434   3459   3452  3436
  * tmac               4373   4193   4024   3825   3709
  * tcomplex           3869   3844   4215   4194   3993
- * tmap               8774   4541   4380   4375   4366
- * tcase              4793   4430   4376   4385   4383
+ * tmap               8774   4541   4380   4375   4366  4300
+ * tcase              4793   4430   4376   4385   4389
  * tlet        11.0   6974   5980   4470   4448   4439
  * tfft               7729   4476   4538   4550   4537
  * tshoot             5447   5055   4833   4768   4706
- * tstar              7121   5565   5237   5172   5042
- * concordance 10.0   6095   5165   5345   5433   5107
- * tnum               6013   5396   5402   5336   5160
+ * tstar              7121   5565   5237   5172   5043
+ * concordance 10.0   6095   5165   5345   5433   5114
+ * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5752
- * tleft       12.2   9753   7331   6393   6326   6241  5843
+ * tleft       12.2   9753   7331   6393   6326   5843
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
- * tgc                6720   5995   6092   6082   6012
- * tset                      6260   6278   6302   6202
+ * tgc                6720   5995   6092   6082   6011
+ * tset                      6260   6278   6302   6201
  * tgsl               7802   6282   6208   6218   6225
  * tmisc                     7614   7130   7007   6961
- * tlamb                     8003   7920   7925   7580
+ * tlamb                     8003   7920   7925   7578
  * tclo               8025   8809   7627   7645   7526
- * tform                     9992   9626   9030   9000
+ * tform                     9992   9626   9030   9005
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9667
+ * tmap-hash                        10.3   10.2   9683
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
