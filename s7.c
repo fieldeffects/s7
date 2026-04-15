@@ -2653,7 +2653,7 @@ static void init_types(void)
 #define T_Wrapper                      T_Safe_Stepper
 #define T_Mid_Wrapper                  T_Mid_Safe_Stepper
 #define is_wrapper(P)                  has_mid_type_bit(T_Str(P), T_Mid_Wrapper)
-/* string_wrapper only currently */
+/* string_wrapper only currently, all numbers and c_pointer ok, let|slot are taken */
 
 #define T_No_Bool_Opt                  T_Mid_Safe_Stepper
 #define set_no_bool_opt(P)             set_mid_type_bit(T_Pair(P), T_No_Bool_Opt)
@@ -5713,6 +5713,13 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
     {char *str; fprintf(stderr, "%s[%d]: odd bits: %s\n", __func__, __LINE__, str = describe_type_bits(cur_sc, p)); free(str);}
   if (t_exs_p[typ]) /* can be t_slot, make_funclet[81614] */
     {fprintf(stderr, "%s%s[%d]: slot_value is %s?%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text); abort();}
+#if 0
+  /* here we need to ignore slot_value, or slot_set_value if slot is not in the heap (fill_error_location, etc)
+   *   this means T_Mnv on value needs its own macro, or maybe add one for the set_value case
+   */
+  if ((is_string(p)) && (is_wrapper(p)))
+    fprintf(stderr, "%s[%d]: slot_set_value %p is wrapped\n", func, line, p);
+#endif
   return(p);
 }
 
@@ -63935,6 +63942,7 @@ static s7_double opt_d_dd_sc(opt_info *o)     {return(q_func(o).d_dd_f(real(slot
 static s7_double opt_d_dd_sc_sub(opt_info *o) {return(real(slot_value(q_arg1(o).p)) - q_arg2(o).x);}
 static s7_double opt_d_dd_ss(opt_info *o)     {return(q_func(o).d_dd_f(real(slot_value(q_arg1(o).p)), real(slot_value(q_arg2(o).p))));}
 static s7_double opt_d_dd_ss_add(opt_info *o) {return(real(slot_value(q_arg1(o).p)) + real(slot_value(q_arg2(o).p)));}
+static s7_double opt_d_dd_ss_sub(opt_info *o) {return(real(slot_value(q_arg1(o).p)) - real(slot_value(q_arg2(o).p)));}
 static s7_double opt_d_dd_ss_mul(opt_info *o) {return(real(slot_value(q_arg1(o).p)) * real(slot_value(q_arg2(o).p)));}
 static s7_double opt_d_dd_cf_mul(opt_info *o) {return(q_arg1(o).x * q_d_func1_call(o));}
 
@@ -63979,6 +63987,11 @@ static s7_double opt_d_dd_sfo(opt_info *o)
   return(q_func(o).d_dd_f(real(slot_value(q_arg1(o).p)), q_func1(o).d_7pi_f(o->sc, slot_value(q_arg2(o).p), integer(slot_value(q_arg3(o).p)))));
 }
 
+static s7_double opt_d_dd_sfo_add(opt_info *o)
+{
+  return(real(slot_value(q_arg1(o).p)) + q_func1(o).d_7pi_f(o->sc, slot_value(q_arg2(o).p), integer(slot_value(q_arg3(o).p))));
+}
+
 static s7_double opt_d_7dd_sfo(opt_info *o)
 {
   return(q_func(o).d_7dd_f(o->sc, real(slot_value(q_arg1(o).p)), q_func1(o).d_7pi_f(o->sc, slot_value(q_arg2(o).p), integer(slot_value(q_arg3(o).p)))));
@@ -63996,6 +64009,7 @@ static bool d_dd_sf_combinable(s7_scheme *sc, opt_info *opc, s7_d_dd_t func)
 	    {
 	      q_func(opc).d_dd_f = q_func(opc).d_dd_f; /* need room for 3 symbols */
 	      q_call(opc).fd = opt_d_dd_sfo;
+	      if (q_func(opc).d_dd_f == add_d_dd) q_call(opc).fd = opt_d_dd_sfo_add;
 	    }
 	  else
 	    {
@@ -64366,7 +64380,7 @@ static bool d_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	    {
 	      if (func == multiply_d_dd)
 		q_call(opc).fd = opt_d_dd_ss_mul;
-	      else q_call(opc).fd = (func == add_d_dd) ? opt_d_dd_ss_add : opt_d_dd_ss;
+	      else q_call(opc).fd = (func == add_d_dd) ? opt_d_dd_ss_add : ((func == subtract_d_dd) ? opt_d_dd_ss_sub : opt_d_dd_ss);
 	    }
 	  else q_call(opc).fd = opt_d_7dd_ss;
 	  return_true(sc, expr);
@@ -64479,6 +64493,7 @@ static bool d_dd_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 		    else q_call(opc).fd = opt_d_dd_ff_mul;
 		  return_true(sc, expr);
 		}
+	      /* opt_d_dd_ff_atan here (tari.scm) saves only 1 */
 	      o2 = sc->opts[start2]; /* this is q_func2_arg(opc).o1, v[10] */
 	      if (func == add_d_dd)
 		{
@@ -64575,7 +64590,7 @@ static s7_double opt_d_ddd_fff2(opt_info *o)
   return(q_func(o).d_ddd_f(x1, x2, x3));
 }
 
-static s7_double opt_d_ddd_fff_mul(opt_info *o)
+static s7_double opt_d_ddd_fff_mul(opt_info *o) /* add case saves only 5 in tfft */
 {
   s7_double x1 = opt_D_s(q_func2_arg(o).o1);
   s7_double x2 = opt_D_s(q_func3_arg(o).o1);
@@ -66992,6 +67007,8 @@ static bool p_pi_fc_combinable(s7_scheme *sc, opt_info *opc)
 /* -------- p_pp -------- */
 static s7_pointer opt_p_pp_ss(opt_info *o) {return(q_func(o).p_pp_f(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_pp_sc(opt_info *o) {return(q_func(o).p_pp_f(o->sc, slot_value(q_arg1(o).p), q_arg2(o).p));}
+static s7_pointer opt_p_pp_sc_read_line(opt_info *o) {return(read_line_p_pp(o->sc, slot_value(q_arg1(o).p), q_arg2(o).p));}
+static s7_pointer opt_p_pp_sc_remainder(opt_info *o) {return(remainder_p_pp(o->sc, slot_value(q_arg1(o).p), q_arg2(o).p));}
 static s7_pointer opt_p_pp_slot_ref(opt_info *o) {return(slot_value(q_arg1(o).p));} /* not in s7test timp (set! sum (+ sum (* i (L2 'a)))) */
 static s7_pointer opt_p_pp_cs(opt_info *o) {return(q_func(o).p_pp_f(o->sc, q_arg1(o).p, slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_pp_sf(opt_info *o) {return(q_func(o).p_pp_f(o->sc, slot_value(q_arg1(o).p), q_p_func1_call(o)));}
@@ -67011,6 +67028,7 @@ static s7_pointer opt_p_pp_fs_vref(opt_info *o) {return(vector_ref_p_pp(o->sc, q
 static s7_pointer opt_p_pp_fs_cons(opt_info *o) {return(cons(o->sc, q_p_func1_call(o), slot_value(q_arg1(o).p)));}
 static s7_pointer opt_p_pp_fs_add(opt_info *o) {return(add_p_pp(o->sc, q_p_func1_call(o), slot_value(q_arg1(o).p)));}
 static s7_pointer opt_p_pp_fs_sub(opt_info *o) {return(subtract_p_pp(o->sc, q_p_func1_call(o), slot_value(q_arg1(o).p)));}
+static s7_pointer opt_p_pp_fs_write_string(opt_info *o) {return(write_string_p_pp(o->sc, q_p_func1_call(o), slot_value(q_arg1(o).p)));}
 
 static s7_pointer opt_p_pp_ss_lref(opt_info *o)
 {
@@ -67155,6 +67173,8 @@ static bool p_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	{
 	  q_arg2(opc).p = (!is_pair(arg2)) ? arg2 : cadr(arg2);
 	  q_call(opc).fp = opt_p_pp_sc;
+	  if (func == read_line_p_pp) q_call(opc).fp = opt_p_pp_sc_read_line;
+	  else if (func == remainder_p_pp) q_call(opc).fp = opt_p_pp_sc_remainder;
 	  if ((is_pair(arg2)) && (is_symbol(q_arg2(opc).p)) && (is_let(obj)) && (q_func(opc).p_pp_f == let_ref))
 	    use_slot_ref(sc, opc, obj, cadr(arg2));          /* expr: (let-ref L 'a), can't be keyword here (handled above) */
 	  return_true(sc, expr);
@@ -67229,7 +67249,8 @@ static bool p_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	      if (q_arg1(opc).p)
 		{
 		  q_call(opc).fp = (func == add_p_pp) ? opt_p_pp_fs_add : ((func == subtract_p_pp) ? opt_p_pp_fs_sub :
-                                   ((func == vector_ref_p_pp) ? opt_p_pp_fs_vref : ((func == cons_p_pp) ? opt_p_pp_fs_cons : opt_p_pp_fs)));
+                                    ((func == vector_ref_p_pp) ? opt_p_pp_fs_vref : ((func == cons_p_pp) ? opt_p_pp_fs_cons : 
+				     ((func == write_string_p_pp) ? opt_p_pp_fs_write_string : opt_p_pp_fs))));
 		  q_func1_arg(opc).o1 = o1;
 		  q_func1(opc).fp = q_call(o1).fp;
 		  if (q_func1(opc).fp == opt_p_p_s_random) q_func1(opc).fp = opt_p_p_s_random_wrapped;
@@ -67803,6 +67824,7 @@ static bool p_ppi_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 /* -------- p_ppp -------- */
 
 static s7_pointer opt_p_ppp_ssf(opt_info *o) {return(q_func(o).p_ppp_f(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p), q_p_func1_call(o)));}
+static s7_pointer opt_p_ppp_ssf_cvset(opt_info *o) {return(complex_vector_set_p_ppp(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p), q_p_func1_call(o)));}
 static s7_pointer opt_p_ppp_hash_table_increment(opt_info *o) {return(fx_hash_table_increment_1(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p), q_arg3(o).p));}
 static s7_pointer opt_p_ppp_sfs(opt_info *o) {return(q_func(o).p_ppp_f(o->sc, slot_value(q_arg1(o).p), q_p_func1_call(o), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_ppp_scs(opt_info *o) {return(q_func(o).p_ppp_f(o->sc, slot_value(q_arg1(o).p), q_arg2(o).p, slot_value(q_arg3(o).p)));}
@@ -67959,6 +67981,8 @@ static bool p_ppp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 		  q_call(opc).fp = opt_p_ppp_ssf;
 		  if ((is_let(obj)) && (is_symbol_and_keyword(arg2_val)) && (q_func(opc).p_ppp_f == let_set_2)) /* (let-set! L3 :x (+ (L3 'x) 1)) */
 		    use_ppf_slot_set(sc, opc, obj, keyword_symbol(arg2_val));
+		  if (q_func(opc).p_ppp_f == complex_vector_set_p_ppp)
+		    q_call(opc).fp = opt_p_ppp_ssf_cvset;
 
 		  if ((sc->do_body_p == expr) && (is_complex_vector(obj)) && (is_pair(arg3)) &&
 		      (car(arg3) == sc->complex_symbol) && (car(expr) == sc->complex_vector_set_symbol))
@@ -102791,7 +102815,7 @@ s7_scheme *s7_init(void)
   {
     s7_cell *cells = (s7_cell *)Malloc(sc->heap_size * sizeof(s7_cell)); /* was calloc 14-Apr-22 */
     add_saved_pointer(sc, (void *)cells);
-    for (int32_t i = 0; i < sc->heap_size; i++)       /* Loop_4 here is slower! */
+    for (s7_int i = 0; i < sc->heap_size; i++)       /* Loop_4 here is slower! initial heap size can be too big for int32_t 13-Apr-25 */
       {
 	sc->heap[i] = &cells[i];
  	sc->free_heap[i] = sc->heap[i];
@@ -103558,23 +103582,23 @@ int main(int argc, char **argv)
  * teq                4045   3486   3556   3552   3438
  * tobj               3970   3577   3434   3459   3452  3436
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3993
+ * tcomplex           3869   3844   4215   4194   3993  3937
  * tmap               8774   4541   4380   4375   4366  4300
  * tcase              4793   4430   4376   4385   4389
  * tlet        11.0   6974   5980   4470   4448   4439
  * tfft               7729   4476   4538   4550   4537
- * tshoot             5447   5055   4833   4768   4706
+ * tshoot             5447   5055   4833   4768   4706  4695
  * tstar              7121   5565   5237   5172   5043
  * concordance 10.0   6095   5165   5345   5433   5114
  * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5752
- * tleft       12.2   9753   7331   6393   6326   5843
+ * tleft       12.2   9753   7331   6393   6326   5843  5833
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
  * tgc                6720   5995   6092   6082   6011
  * tset                      6260   6278   6302   6201
  * tgsl               7802   6282   6208   6218   6225
- * tmisc                     7614   7130   7007   6961
+ * tmisc                     7614   7130   7007   6961  6946
  * tlamb                     8003   7920   7925   7578
  * tclo               8025   8809   7627   7645   7526
  * tform                     9992   9626   9030   9005

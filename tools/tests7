@@ -123,6 +123,15 @@ gcc s7.c -c -I. -Wall -g3 -DINITIAL_HEAP_SIZE=32768 -DINITIAL_STACK_SIZE=512 -DI
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 repl s7test.scm
 
+# echo ' '
+# echo '-------- big initial heap, but this requires 4GB * 48 (sizeof(s7_cell) bytes of memory -- and need to count free list etc --------'
+# echo ' '
+# gcc s7.c -c -I. -Wall -g3 -DINITIAL_HEAP_SIZE=4294967296 -ldl -lm -Wl,-export-dynamic
+# gcc s7.c -c -I. -Wall -g3 -DINITIAL_HEAP_SIZE=2147516416 -ldl -lm -Wl,-export-dynamic
+#   even this is too much for 128GB (fatty14)
+# gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
+# repl s7test.scm
+
 echo ' '
 echo '-------- optimized/disable-deprecated --------'
 echo ' '
