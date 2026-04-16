@@ -20292,7 +20292,7 @@ i" (lambda (p) (eval (read p)))) pi)
       (test bv #u(1 2 3 4 5 6 7 8 9 10))
       (close-input-port port))))
 
-(delete-file "test.data")
+(when with-system-extras (delete-file "test.data"))
 
 (let ((port (open-output-file "test.data")))
   (let ((bv (float-vector 1 2 3 4 5 6 7 8 9 10)))
@@ -20303,7 +20303,7 @@ i" (lambda (p) (eval (read p)))) pi)
       (test bv #r(1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0))
       (close-input-port port))))
 
-(delete-file "test.data")
+(when with-system-extras (delete-file "test.data"))
 
 (let ((port (open-output-file "test.data")))
   (let ((bv (int-vector 1 2 3 4 5 6 7 8 9 10)))
@@ -20314,7 +20314,7 @@ i" (lambda (p) (eval (read p)))) pi)
       (test bv #i(1 2 3 4 5 6 7 8 9 10))
       (close-input-port port))))
 
-(delete-file "test.data")
+(when with-system-extras (delete-file "test.data"))
 
 (let ((port (open-output-file "test.data")))
   (let ((bv (complex-vector 1+i 2+2i 3+3i 4+4i 5+5i 6+6i 7+7i 8+8i 9+9i 10+10i)))
@@ -20360,7 +20360,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (write-bytes 123 1) 'error)
   (close-output-port port))
 
-(delete-file "test.data")
+(when with-system-extras (delete-file "test.data"))
 
 (let ((port (open-output-string)))
   (let ((zv (complex-vector 1+i 2+2i 3+3i 4+4i))
@@ -20397,6 +20397,8 @@ i" (lambda (p) (eval (read p)))) pi)
     (test fv1 #r(1.0 2.0 3.0))
     (test str "a string")
     (test fv2 #r(4.0 5.0 6.0))))
+
+(when with-system-extras (delete-file "test.data"))
 
 (let ((port (open-output-string)))
   (write-bytes port (float-vector 1.0 2.0 3.0))

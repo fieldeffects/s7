@@ -5669,11 +5669,9 @@ static void print_gc_info(s7_scheme *sc, s7_pointer obj, const char *func, int32
       {
 	const s7_int free_type = full_type(obj);
 	char *bits;
-	#define Info_Bufsize 128
-	char fline[Info_Bufsize];
-	full_type(obj) = obj->alloc_type; /* not set_full_type here!  it clobbers existing alloc/free info */
+	full_type(obj) = obj->alloc_type;   /* not set_full_type here!  it clobbers existing alloc/free info */
 	sc->printing_gc_info = true;
-	bits = describe_type_bits(sc, obj); /* this func called in type macro */
+	bits = describe_type_bits(sc, obj);
 	sc->printing_gc_info = false;
 	full_type(obj) = free_type;
 	fprintf(stderr, "%s%p is free (%s[%d], alloc type: %s %" ld64 " #x%" PRIx64 " (%s)), alloc: %s[%d], gc: %s[%d], uses: %d%s",
@@ -57756,6 +57754,7 @@ static s7_pointer fx_multiply_ss(s7_scheme *sc, s7_pointer expr) {return(multipl
 static s7_pointer fx_multiply_ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, t_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));}
 /* static s7_pointer fx_multiply_Ts(s7_scheme *sc, s7_pointer expr) {return(multiply_p_pp(sc, T_lookup(sc, cadr(expr), expr), s_lookup(sc, opt1_sym(cdr(expr)), expr)));} */
 static s7_pointer fx_multiply_fs(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
+static s7_pointer fx_multiply_ft(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, t_lookup(sc, caddr(expr), expr), real(cadr(expr)), 2));}
 static s7_pointer fx_multiply_sf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, s_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_tf(s7_scheme *sc, s7_pointer expr) {return(g_mul_xf(sc, t_lookup(sc, cadr(expr), expr), real(opt1_con(cdr(expr))), 1));}
 static s7_pointer fx_multiply_si(s7_scheme *sc, s7_pointer expr) {return(g_mul_xi(sc, s_lookup(sc, cadr(expr), expr), integer(opt1_con(cdr(expr))), 1));}
@@ -61192,7 +61191,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_subtract_si) return(with_fx(tree, fx_subtract_ti));
 	  if (pfunc == fx_subtract_sf) return(with_fx(tree, fx_subtract_tf));
 	  if (pfunc == fx_multiply_sf) return(with_fx(tree, fx_multiply_tf));
-	  /* TODO: look for fs case here -> wrapped */
 	  if (pfunc == fx_multiply_si) return(with_fx(tree, fx_multiply_ti));
 	  if (pfunc == fx_lt_si) /* is this ever hit? */
 	    return(with_fx(tree, (integer(caddr(p)) == 2) ? fx_lt_t2 : ((integer(caddr(p)) == 1) ? fx_lt_t1 : fx_lt_ti)));
@@ -61233,24 +61231,28 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
       break;
 
     case HOP_SAFE_C_CS:
-      if (caddr(p) == var1)
-	{
-	  if ((car(p) == sc->cons_symbol) && (is_unchanged_global(sc->cons_symbol))) return(with_fx(tree, fx_cons_ct));
-	  if (pfunc == fx_multiply_is) return(with_fx(tree, fx_multiply_it));
-	  if (pfunc == fx_add_fs) return(with_fx(tree, fx_add_ft));
-	  if (pfunc == fx_c_cs)
-	    {
-	      if (is_global_and_has_func(car(p), s7_p_pp_function))
-		{
-		  if (fn_proc(p) == g_tree_set_memq_syms)
-		    set_opt3_direct(cdr(p), tree_set_memq_syms_direct);
-		  else set_opt3_direct(cdr(p), s7_p_pp_function(global_value(car(p))));
-		  set_fx_direct(tree, fx_c_ct_direct);
-		}
-	      else set_fx_direct(tree, fx_c_ct);
-	      return(true);
-	    }}
-      if ((caddr(p) == var2) && (pfunc == fx_c_cs)) return(with_fx(tree, fx_c_cu));
+      {
+	const s7_pointer arg2 = caddr(p);
+	if (arg2 == var1)
+	  {
+	    if ((car(p) == sc->cons_symbol) && (is_unchanged_global(sc->cons_symbol))) return(with_fx(tree, fx_cons_ct));
+	    if (pfunc == fx_multiply_is) return(with_fx(tree, fx_multiply_it));
+	    if (pfunc == fx_multiply_fs) return(with_fx(tree, fx_multiply_ft));
+	    if (pfunc == fx_add_fs) return(with_fx(tree, fx_add_ft));
+	    if (pfunc == fx_c_cs)
+	      {
+		if (is_global_and_has_func(car(p), s7_p_pp_function))
+		  {
+		    if (fn_proc(p) == g_tree_set_memq_syms)
+		      set_opt3_direct(cdr(p), tree_set_memq_syms_direct);
+		    else set_opt3_direct(cdr(p), s7_p_pp_function(global_value(car(p))));
+		    set_fx_direct(tree, fx_c_ct_direct);
+		  }
+		else set_fx_direct(tree, fx_c_ct);
+		return(true);
+	      }}
+	if ((arg2 == var2) && (pfunc == fx_c_cs)) return(with_fx(tree, fx_c_cu));
+      }
       break;
 
     case HOP_SAFE_C_SS:
@@ -74566,6 +74568,22 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 		  }}}
 	if (min_sym)
 	  {
+#if !With_System_Extras
+	    if ((min_sym == make_symbol(sc, "delete-file", 11)) || (min_sym == make_symbol(sc, "system", 6)) ||
+		(min_sym == make_symbol(sc, "file-exists?", 12)) || (min_sym == make_symbol(sc, "directory", 9)) ||
+#if !With_r7rs
+		(min_sym == make_symbol(sc, "getenv", 6)) ||
+#endif
+		(min_sym == make_symbol(sc, "directory->list", 15)) || (min_sym == make_symbol(sc, "file-mtime", 10)))
+	      {
+		if (err_code)
+		  error_nr(sc, sc->unbound_variable_symbol,
+			   set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S (With_System_Extras is off)", 53), sym, err_code, min_sym));
+		error_nr(sc, sc->unbound_variable_symbol,
+			 set_elist_3(sc, wrap_string(sc, "unbound variable ~S, (With_System_Extras is off)", 48), sym, min_sym));
+	      }
+	    else
+#endif
 	    if (err_code)
 	      error_nr(sc, sc->unbound_variable_symbol, set_elist_4(sc, wrap_string(sc, "unbound variable ~S in ~S, perhaps ~S?", 38), sym, err_code, min_sym));
 	    error_nr(sc, sc->unbound_variable_symbol, set_elist_3(sc, wrap_string(sc, "unbound variable ~S, perhaps ~S?", 32), sym, min_sym));
@@ -74737,8 +74755,7 @@ static void choose_c_function(s7_scheme *sc, s7_pointer expr, s7_pointer func, i
 	  if (caadr(expr) == sc->add_symbol) fprintf(stderr, "%s\n", display(expr));
 	  if (caadr(expr) == sc->subtract_symbol) fprintf(stderr, "%s\n", display(expr));
 	  if (caadr(expr) == sc->multiply_symbol) fprintf(stderr, "%s\n", display(expr));
-	}
-    }
+	}}
 }
 #endif
 

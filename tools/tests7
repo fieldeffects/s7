@@ -91,6 +91,7 @@ gcc s7.c -c -I. -DS7_DEBUGGING -DWITH_SYSTEM_EXTRAS -g3 -Wall -ldl -lm -Wl,-expo
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 repl s7test.scm
 echo ' '
+rm libm_s7.so
 repl t101.scm
 
 echo ' '
@@ -174,6 +175,8 @@ echo ' '
 gcc s7.c -c -I. -DWITH_R7RS=1 -g3 -Wall -ldl -lm -Wl,-export-dynamic
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 gcc s7.c -c -I. -DWITH_R7RS=0 -g3 -Wall -ldl -lm -Wl,-export-dynamic
+gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
+gcc s7.c -c -I. -DWITH_R7RS=1 -DWITH_SYSTEM_EXTRAS=0 -g3 -Wall -ldl -lm -Wl,-export-dynamic
 gcc -o repl repl.c -g3 -Wall s7.o -I. -lm -ldl -Wl,-export-dynamic
 # repl s7test.scm
 gcc -o nrepl s7.c -O2 -I. -Wl,-export-dynamic -lm -ldl -DWITH_MAIN -DWITH_NOTCURSES -lnotcurses-core
@@ -264,7 +267,9 @@ echo ' '
 echo '-------- tcc --------'
 echo ' '
 tcc -o repl s7.c -I. -g3 -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER -DS7_DEBUGGING
+rm libm_s7.so
 repl s7test.scm
+rm libm_s7.so
 
 echo ' '
 echo '-------- fortify flags --------'
