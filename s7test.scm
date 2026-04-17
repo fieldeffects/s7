@@ -10777,6 +10777,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (member 1 '(0 1 2) (lambda* (a b c) (= a b))) '(1 2))
 (test (member 1 '(0 1 2) (lambda (a) (= a b))) 'error)
 (test (member 1 '(0 1 2) (lambda a (= (car a) (cadr a)))) '(1 2))
+(test (member 5 '(1 2 3 4 5 6 0 -1) <) '(6 0 -1))
 
 (test (member 'a '(c 3 a 1 b 2) (lambda (a) (eq? a b))) 'error)
 (test (member 'a '(c 3 a 1 b 2) (lambda (a b) (eq? a b))) '(a 1 b 2))

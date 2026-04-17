@@ -1532,12 +1532,7 @@ struct s7_scheme {
              is_mutable_symbol, line_symbol, open_symbol, original_vector_symbol, pointer_symbol, port_type_symbol, position_symbol,
              sequence_symbol, size_symbol, source_symbol, weak_symbol;
 
-#if With_System_Extras
-  s7_pointer is_directory_symbol, file_exists_symbol, delete_file_symbol, system_symbol, directory_to_list_symbol, file_mtime_symbol;
-#endif
-#if With_System_Extras || With_r7rs
-  s7_pointer getenv_symbol;
-#endif
+  s7_pointer is_directory_symbol, file_exists_symbol, delete_file_symbol, system_symbol, directory_to_list_symbol, file_mtime_symbol, getenv_symbol;
   s7_pointer open_input_function_choices[S7_NUM_READ_CHOICES];
   s7_pointer closed_input_function, closed_output_function;
   s7_pointer vector_set_function, string_set_function, list_set_function, hash_table_set_function, let_set_function, c_object_set_function, last_function;
@@ -45912,12 +45907,12 @@ static void free_hash_table(s7_scheme *sc, s7_pointer table)
       for (s7_int i = 0; i < len; i++)
 	{
 	  hash_entry_t *n;
-	  for (hash_entry_t *p = entries[i++]; p; p = n)
+	  for (hash_entry_t *p = entries[i++]; p; p = n) /* entries[i] might be NULL, or a list of entries traversed via hash_entry_next, ending in NULL */
 	    {
 	      n = hash_entry_next(p);
 	      liberate_block(sc, p);
 	    }
-	  for (hash_entry_t *p = entries[i]; p; p = n)
+	  for (hash_entry_t *p = entries[i]; p; p = n)   /* i incremented above, all tables have an even number of entries, so do 2 at a time here */
 	    {
 	      n = hash_entry_next(p);
 	      liberate_block(sc, p);
@@ -69510,6 +69505,12 @@ static s7_pointer opt_cond_2(opt_info *o)  /* 2 branches, results 1 expr, else *
   return(q_call(o1).fp(o1));
 }
 
+static s7_pointer opt_cond_cc(opt_info *o)  /* 2 branches, results 1 expr, else, both opt_p_c */
+{
+  opt_info *o1 = (q_b_func1_call(o)) ? q_cond_val1(o).o1 : q_cond_val2(o).o1;
+  return(q_arg1(o1).p); /* opt_p_c(o1) */
+}
+
 static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
 {
   /* top-v[1].i is end index, clause-v[3].i is end of current clause, clause-v[1].i = clause result len */
@@ -69571,6 +69572,7 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
 	  q_func1_arg(top).o1 = o1;
 	  q_func1(top).fb = q_call(o1).fb;
 	  q_call(top).fp = opt_cond_2;
+	  if ((q_call(q_cond_val1(top).o1).fp == opt_p_c) && (q_call(q_cond_val2(top).o1).fp == opt_p_c)) q_call(top).fp = opt_cond_cc;
 	  return_true(sc, expr);
 	}}
   q_arg2(top).i = branches;
@@ -74569,12 +74571,11 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	if (min_sym)
 	  {
 #if !With_System_Extras
-	    if ((min_sym == make_symbol(sc, "delete-file", 11)) || (min_sym == make_symbol(sc, "system", 6)) ||
-		(min_sym == make_symbol(sc, "file-exists?", 12)) || (min_sym == make_symbol(sc, "directory", 9)) ||
+	    if ((min_sym == sc->delete_file_symbol) || (min_sym == sc->system_symbol) || (min_sym == sc->file_exists_symbol) ||
 #if !With_r7rs
-		(min_sym == make_symbol(sc, "getenv", 6)) ||
+		(min_sym == sc->getenv_symbol) ||
 #endif
-		(min_sym == make_symbol(sc, "directory->list", 15)) || (min_sym == make_symbol(sc, "file-mtime", 10)))
+		(min_sym == sc->is_directory_symbol) || (min_sym == sc->directory_to_list_symbol) || (min_sym == sc->file_mtime_symbol))
 	      {
 		if (err_code)
 		  error_nr(sc, sc->unbound_variable_symbol,
@@ -75203,6 +75204,7 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 #if 0
 	  /* works, not much impact? see check_c_aa, optimize_func_one|two|three_args for safe_c_functions */
 	  /*   also, need wrapped field c_proc_t so this doesn't need to check each case by hand */
+	  /*   and check for min/max case (as caller) where we can't wrap internals */
 	  if (has_fn(arg1))
 	    {
 	      if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
@@ -102156,9 +102158,18 @@ static void init_rootlet(s7_scheme *sc)
   sc->directory_to_list_symbol =     defun("directory->list",   directory_to_list,	1, 0, false);
   sc->file_mtime_symbol =            defun("file-mtime",	file_mtime,		1, 0, false);
 #endif
+#else
+  sc->delete_file_symbol =           make_symbol(sc, "delete-file", 11);
+  sc->system_symbol =                make_symbol(sc, "system", 6);
+  sc->file_exists_symbol =           make_symbol(sc, "file-exists?", 12);
+  sc->is_directory_symbol =          make_symbol(sc, "directory?", 10);
+  sc->directory_to_list_symbol =     make_symbol(sc, "directory->list", 15);
+  sc->file_mtime_symbol =            make_symbol(sc, "file-mtime", 10);
 #endif
 #if With_r7rs || With_System_Extras
   sc->getenv_symbol =                defun("getenv",		getenv,			1, 0, false);
+#else
+  sc->getenv_symbol =                make_symbol(sc, "getenv", 6);
 #endif
   sc->real_part_symbol =             defun("real-part",	        real_part,		1, 0, false);
   sc->imag_part_symbol =             defun("imag-part",	        imag_part,		1, 0, false);
@@ -103600,7 +103611,7 @@ int main(int argc, char **argv)
  * tobj               3970   3577   3434   3459   3452  3436
  * tmac               4373   4193   4024   3825   3709
  * tcomplex           3869   3844   4215   4194   3993  3937
- * tmap               8774   4541   4380   4375   4366  4300
+ * tmap               8774   4541   4380   4375   4366  4300 4285
  * tcase              4793   4430   4376   4385   4389
  * tlet        11.0   6974   5980   4470   4448   4439
  * tfft               7729   4476   4538   4550   4537
@@ -103641,6 +103652,7 @@ int main(int argc, char **argv)
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * when|unless_a_a -> fx a_aa?
+ * opt clo_s_to_sc?
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]

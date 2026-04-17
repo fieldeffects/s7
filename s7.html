@@ -4465,17 +4465,17 @@ are:
 Other functions:
 </p>
 
-<ul>
-<li>read-byte and write-byte: binary IO, also read-bytes and write-bytes
-<li>read-line: line-at-a-time reads, optional second argument #t to include the newline
-<li>read-string (r7rs)
-<li>current-error-port, set-current-error-port
-<li><em class=def id="portfilename">port-filename</em> and
-    <em class=def id="portlinenumber">port-line-number</em> (input ports)
-<li><em class=def id="portposition">port-position</em> (input port, settable)
-<li><em class=def id="portstring">port-string</em> (string port data, settable)
-<li><em class=def id="portfile">port-file</em>
-</ul>
+<pre class="indented">
+read-byte and write-byte  ; binary IO, also read-bytes and write-bytes
+read-line                 ; line-at-a-time reads, optional second argument #t to include the newline
+read-string
+current-error-port and set-current-error-port
+<em class=def id="portfilename">port-filename</em>
+<em class=def id="portlinenumber">port-line-number</em>
+<em class=def id="portposition">port-position</em>              ; input port, settable
+<em class=def id="portstring">port-string</em>                ; string port data, settable
+<em class=def id="portfile">port-file</em>                  ; file port FILE* pointer
+</pre>
 
 <p>Use length to get the length in bytes of an input port's file or string.
 port-line-number is settable (for fancy *#readers*).
