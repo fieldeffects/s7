@@ -12235,10 +12235,17 @@ s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer let, co
 {
   const s7_pointer sym = make_symbol_with_strlen(sc, name);
   s7_define(sc, T_Let(let), sym, value);
-  set_immutable(sym);
   set_possibly_constant(sym);
-  set_immutable(global_slot(sym)); /* might also be #<undefined> */
-  set_immutable_slot(local_slot(sym));
+  if (let == sc->rootlet)
+    {
+      set_immutable(sym);
+      set_immutable(global_slot(sym));
+    }
+  else
+    {
+      s7_pointer slot = symbol_to_local_slot(sc, sym, let);
+      set_immutable_slot(slot);
+    }
   return(sym);
 }
 
@@ -31587,7 +31594,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
       if (!is_byte_vector(dest))
 	{
 	  if ((is_float_vector(dest)) || (is_int_vector(dest))) size = 8;
-	  else 
+	  else
 	    if (is_complex_vector(dest)) size = 16;
 	    else wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
 	}
@@ -31678,7 +31685,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
   if (!is_byte_vector(bv))
     {
       if ((is_float_vector(bv)) || (is_int_vector(bv))) size = 8;
-      else 
+      else
 	if (is_complex_vector(bv)) size = 16;
 	else wrong_type_error_nr(sc, sc->write_bytes_symbol, 2, bv, wrap_string(sc, "a numeric vector", 16));
     }
@@ -38143,7 +38150,7 @@ static s7_pointer format_to_port_1(s7_scheme *sc, s7_pointer port, const char *s
 			(find_method_with_let(sc, obj, sc->object_to_string_symbol) != sc->undefined))
 		      fdat->args = copy_proper_list(sc, fdat->args);
 		    /* if format method do we need this copy? (see format_method) */
-		    
+
 		    if (columnized)
 		      {
 			strport = open_format_port(sc);
@@ -56762,7 +56769,7 @@ s7_pointer s7_type_name(s7_scheme *sc, s7_pointer obj)  /* this can double as th
   if (typ < Num_Types)
     {
       s7_pointer str;
-      if (typ == T_C_OBJECT) 
+      if (typ == T_C_OBJECT)
 	str = c_object_scheme_name(sc, obj);
       else str = sc->type_names[typ];
       if (string_length(str) == 0) return(nil_string);
@@ -66615,7 +66622,7 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 		{
 		  q_func(o1).p_pi_f = complex_vector_ref_p_pi_wrapped;
 		  q_call(opc).fp = opt_p_z_f_magnitude;
-		  /* tcomplex: (magnitude (complex-vector-ref cv1 (+ i 1))) in 
+		  /* tcomplex: (magnitude (complex-vector-ref cv1 (+ i 1))) in
 		   *  (if (<= (magnitude (complex-vector-ref cv1 i)) (magnitude (complex-vector-ref cv1 (+ i 1))))...)
 		   */
 		}
@@ -67246,7 +67253,7 @@ static bool p_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	      if (q_arg1(opc).p)
 		{
 		  q_call(opc).fp = (func == add_p_pp) ? opt_p_pp_fs_add : ((func == subtract_p_pp) ? opt_p_pp_fs_sub :
-                                    ((func == vector_ref_p_pp) ? opt_p_pp_fs_vref : ((func == cons_p_pp) ? opt_p_pp_fs_cons : 
+                                    ((func == vector_ref_p_pp) ? opt_p_pp_fs_vref : ((func == cons_p_pp) ? opt_p_pp_fs_cons :
 				     ((func == write_string_p_pp) ? opt_p_pp_fs_write_string : opt_p_pp_fs))));
 		  q_func1_arg(opc).o1 = o1;
 		  q_func1(opc).fp = q_call(o1).fp;
@@ -68307,6 +68314,14 @@ static void fx_annotate_arg(s7_scheme *sc, s7_pointer arg, s7_pointer let_or_lis
 static bool p_fx_any_ok(s7_scheme *sc, opt_info *opc, s7_pointer expr)
 {
   s7_function func = ((is_pair(car(expr))) && (has_fx(car(expr)))) ? fx_proc(car(expr)) : NULL;
+  /* if safe_closure_s_to_add1, fx_proc and has_fx are in cdr(expr), but this is not safe to use here (see ffitest s7f) */
+#if 0
+  if ((!func) && (is_pair(cdar(expr))) && (!is_pair(cadar(expr))) && (has_fx(cdar(expr))))
+    {
+      s7_function f = fx_proc(cdar(expr));
+      if (f == fx_safe_closure_s_to_add1) {fprintf(stderr, "got %s\n", display(expr)); func = f;}
+    }
+#endif
 #if 0
   /* this is slower! -- fx choices are pessimal here */
   if ((!func) && (is_fxable(sc, car(expr)))) {fx_annotate_arg(sc, expr, sc->curlet); if (has_fx(expr)) func = fx_proc(expr);}
@@ -103652,7 +103667,6 @@ int main(int argc, char **argv)
  *  also (car (vector-dimensions..)) in tnum
  * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
  * when|unless_a_a -> fx a_aa?
- * opt clo_s_to_sc?
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
@@ -103660,6 +103674,7 @@ int main(int argc, char **argv)
  * old, maybe someday:
  *   pcg random algorithm [64]
  *   gettext for errors?
+ *   gmp ffi
  *   fx_chooser can't depend on is_defined_global because it sees args before possible local bindings, get rid of these if possible
  *   use optn pointers for if branches (also on existing cases -- many ops can be removed)
  *     the rec_p1 swap can collapse funcs in oprec_if_a_opla_aq_a and presumably elsewhere
@@ -103675,6 +103690,6 @@ int main(int argc, char **argv)
  *     there's room for int32_t in s7_cell func (ends with 23 arity)
  *   immutable! + circular list + readable:
  *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))))) (set-cdr! (list-tail <L1> 3) <L1>)
- *       (display (object->string <L1> :readable)) (newline)) 
+ *       (display (object->string <L1> :readable)) (newline))
  *     "(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)" ; missing immutable!
  */

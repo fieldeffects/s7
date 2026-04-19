@@ -499,10 +499,10 @@ s7_pointer s7_define_variable(s7_scheme *sc, const char *name, s7_pointer value)
 s7_pointer s7_define_variable_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
 s7_pointer s7_define_constant(s7_scheme *sc, const char *name, s7_pointer value);
 s7_pointer s7_define_constant_with_documentation(s7_scheme *sc, const char *name, s7_pointer value, const char *help);
-s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer envir, const char *name, s7_pointer value);
+s7_pointer s7_define_constant_with_environment(s7_scheme *sc, s7_pointer env, const char *name, s7_pointer value);
   /* These functions add a symbol and its binding to either the top-level environment
-   *    or the 'env' passed as the second argument to s7_define.  Except for s7_define, they return
-   *    the name as a symbol.
+   *    or the 'env' passed as the second argument to s7_define and s7_define_constant_with_environment.
+   *    Except for s7_define, they return the name as a symbol.
    *
    *    s7_define_variable(sc, "*features*", s7_nil(sc));
    *

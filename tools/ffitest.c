@@ -2068,8 +2068,47 @@ int main(int argc, char **argv)
     }
 
     s7_define_constant_with_environment(sc, new_env, "new-env-var", s7_make_integer(sc, 123));
-    if (s7_integer(s7_name_to_value(sc, "new-env-var")) != 123)
-      {fprintf(stderr, "%d: constant: %s\n", __LINE__, s1 = TO_STR(s7_name_to_value(sc, "new-env-var"))); free(s1);}
+    if (s7_is_integer(s7_symbol_local_value(sc, s7_make_symbol(sc, "new-env-var"), s7_rootlet(sc))))
+      {fprintf(stderr, "%d: new-env-var is globally defined?\n", __LINE__);}
+    s7_set_curlet(sc, old_env);
+    if (s7_is_defined(sc, "new-env-var"))
+      {fprintf(stderr, "%d: new-env-var is defined globally?\n", __LINE__);}
+    s7_set_curlet(sc, new_env);
+    p = s7_symbol_local_value(sc, s7_make_symbol(sc, "new-env-var"), new_env);
+    if (s7_integer(p) != 123)
+      {fprintf(stderr, "%d: new-env-var: %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    p = s7_slot(sc, s7_make_symbol(sc, "new-env-var"));
+    if (!s7_is_immutable(p))
+      fprintf(stderr, "%d: new-env-var in new_env is not immutable\n", __LINE__);
+
+    {
+      s7_pointer another_let = s7_sublet(sc, s7_rootlet(sc), s7_nil(sc));
+      s7_int another_loc = s7_gc_protect(sc, another_let);
+      s7_define(sc, another_let, s7_make_symbol(sc, "new-env-var"), s7_make_integer(sc, 32));
+      p = s7_symbol_local_value(sc, s7_make_symbol(sc, "new-env-var"), another_let);
+      if ((!s7_is_integer(p)) || (s7_integer(p) != 32))
+	{fprintf(stderr, "%d: second local new-env-var is %s?\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+      s7_set_curlet(sc, another_let);
+      p = s7_slot(sc, s7_make_symbol(sc, "new-env-var"));
+      if (s7_is_immutable(p))
+	fprintf(stderr, "%d: second local new-env-var is immutable\n", __LINE__);
+      s7_gc_unprotect_at(sc, another_loc);
+      s7_set_curlet(sc, new_env);
+    }
+
+    s7_define_constant_with_environment(sc, s7_rootlet(sc), "new-env-var", s7_make_integer(sc, 321));
+    if (!s7_is_defined(sc, "new-env-var"))
+      {fprintf(stderr, "%d: new-env-var is not defined globally?\n", __LINE__);}
+    p = s7_symbol_local_value(sc, s7_make_symbol(sc, "new-env-var"), new_env);
+    if (s7_integer(p) != 123)
+      {fprintf(stderr, "%d: local new-env-var: %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    p = s7_symbol_local_value(sc, s7_make_symbol(sc, "new-env-var"), s7_rootlet(sc));
+    if (s7_integer(p) != 321)
+      {fprintf(stderr, "%d: global new-env-var: %s\n", __LINE__, s1 = TO_STR(p)); free(s1);}
+    s7_set_curlet(sc, s7_rootlet(sc));
+    p = s7_slot(sc, s7_make_symbol(sc, "new-env-var"));
+    if (!s7_is_immutable(p))
+      fprintf(stderr, "%d: global new-env-var in new_env is not immutable\n", __LINE__);
 
     s7_set_curlet(sc, old_env);
     s7_gc_unprotect_at(sc, gc_loc);
