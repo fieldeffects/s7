@@ -247,7 +247,7 @@ end
 (set! (hook-functions *missing-close-paren-hook*) ())
 (define s7test-output #f) ; if a string, it's treated as a logfile
 
-;(set! (*s7* 'gc-stats) 4) ; 4=stack
+;(set! (*s7* 'gc-stats) 1) ; 4=stack
 ;(set! (*s7* 'undefined-identifier-warnings) #t)
 
 ;(set! (*s7* 'debug) 2)
@@ -29003,6 +29003,15 @@ c"
 (let () (define (f03) (map (lambda (x y) (+ x y)) (list 1 2 3) (vector 4 5 6))) (test (f03) '(5 7 9)))
 (let () (define (f13) (map (lambda (x y) (+ x y)) (vector 1 2 3) (list 4 5 6))) (test (f13) '(5 7 9)))
 (let () (define (f23) (map (lambda (x y) (cons x y)) "123" (list 4 5 6))) (test (f23) '((#\1 . 4) (#\2 . 5) (#\3 . 6))))
+
+(let () ; from Mattew chohag at jtag.com 19-Apr-26
+  (define (broken . ARGS)
+    (map (lambda (S)
+           (format #f "~A\n" (object->string S #t))
+           (if (string? S) S (symbol->string S)))
+	 ARGS))
+  (define (golf O) (broken "OP_" O))
+  (test (golf "NOOP") '("OP_" "NOOP")))
 
 #|
 ;;; this is from the r6rs comment site

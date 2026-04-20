@@ -2120,7 +2120,7 @@ or even <code>(&gt; 1 0+i)</code>.
 (<em class=def id="reverseb">reverse!</em> sequence) and (reverse sequence)
 (<em class=def id="fillb">fill!</em> sequence value (start 0) end)
 (<em class=def id="s7copy">copy</em> obj) and (copy source destination (start 0) end)
-(<em class=def id="objtostr">object-&gt;string</em> obj)
+(<em class=def id="objtostr">object-&gt;string</em> obj (write #t) (max-len (*s7* 'most-positive-fixnum)))
 (object-&gt;let obj)
 (length obj)
 (append . sequences)

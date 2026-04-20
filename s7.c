@@ -2157,6 +2157,7 @@ static void init_types(void)
   #define T_MSet(P) check_ref_mset(P,                    __func__, __LINE__)                /* type >= T_CLOSURE, setter is a macro */
   #define T_Muti(P) check_ref_muti(P,                    __func__, __LINE__)                /* a mutable integer */
   #define T_Nmv(P) check_ref_nmv(P,                      __func__, __LINE__)                /* not multiple-value, not free, only affects slot values */
+  #define T_SetNmv(P) check_set_nmv(P,                   __func__, __LINE__)                /* same for slot_set_value */
   #define T_Num(P) check_ref_num(P,                      __func__, __LINE__)                /* any number (not bignums) */
   #define T_Nvc(P) check_ref_one(P, T_VECTOR,            __func__, __LINE__, "sweep", NULL)
   #define T_Obj(P) check_ref_one(P, T_C_OBJECT,          __func__, __LINE__, "sweep", "s7_c_object_value")
@@ -2223,6 +2224,7 @@ static void init_types(void)
   #define T_MSet(P) P
   #define T_Muti(P) P
   #define T_Nmv(P)  P
+  #define T_SetNmv(P) P
   #define T_Num(P)  P
   #define T_Nvc(P)  P
   #define T_Obj(P)  P
@@ -3448,10 +3450,10 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define slot_symbol(P)                 T_Sym((T_Slt(P))->object.slt.sym)
 #define slot_set_symbol(P, Sym)        (T_Slt(P))->object.slt.sym = T_Sym(Sym)
 #define slot_value(P)                  T_Nmv((T_Slt(P))->object.slt.val)
-#define slot_set_value(P, Val)         (T_Slt(P))->object.slt.val = T_Nmv(Val)
+#define slot_set_value(P, Val)         (T_Slt(P))->object.slt.val = T_SetNmv(Val)
 #define slot_set_symbol_and_value(Slot, Symbol, Value) do {slot_set_symbol(Slot, Symbol); slot_set_value(Slot, Value);} while (0)
 #define slot_set_value_with_hook(Slot, Value) \
-  do {if (hook_has_functions(sc->rootlet_redefinition_hook)) slot_set_value_with_hook_1(sc, T_Slt(Slot), T_Nmv(Value)); else slot_set_value(T_Slt(Slot), T_Nmv(Value));} while (0)
+  do {if (hook_has_functions(sc->rootlet_redefinition_hook)) slot_set_value_with_hook_1(sc, T_Slt(Slot), T_SetNmv(Value)); else slot_set_value(T_Slt(Slot), Value);} while (0)
 #define next_slot(P)                   T_Sln((T_Slt(P))->object.slt.nxt)
 #define slot_set_next(P, Val)          (T_Slt(P))->object.slt.nxt = T_Sln(Val)
 #define slot_set_pending_value(P, Val) do {(T_Slt(P))->object.slt.pending_value = T_Nmv(Val); slot_set_has_pending_value(P);} while (0)
@@ -4911,6 +4913,14 @@ static s7_pointer unbound_variable(s7_scheme *sc, s7_pointer sym); /* see lookup
 #define Blue_Text    "\033[34m"
 #define Uncolor_Text "\033[0m" /* yellow=33 */
 
+#define Num_String_Wrappers 8
+#define Num_Integer_Wrappers 8
+#define Num_Real_Wrappers 8
+#define Num_Complex_Wrappers 8
+#define Num_Let_Wrappers 4
+#define Num_Slot_Wrappers 4
+#define Num_C_Pointer_Wrappers 16 /* need at least 9 for gsl */
+
 
 /* -------------------------------- internal debugging apparatus -------------------------------- */
 static s7_int heap_location(s7_scheme *sc, s7_pointer p)
@@ -5694,6 +5704,65 @@ static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
   return(p);
 }
 
+static const char *slot_value_check_temp(s7_scheme *sc, s7_pointer p, const char *func)
+{
+  s7_pointer wrapper;
+  int32_t i;
+  for (i = 0, wrapper = sc->string_wrappers;    i < Num_String_Wrappers;    i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("string-wrapper");
+  for (i = 0, wrapper = sc->integer_wrappers;   i < Num_Integer_Wrappers;   i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("integer-wrapper");
+  for (i = 0, wrapper = sc->real_wrappers;      i < Num_Real_Wrappers;      i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("real-wrapper");
+  for (i = 0, wrapper = sc->complex_wrappers;   i < Num_Complex_Wrappers;   i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("complex-wrapper");
+  for (i = 0, wrapper = sc->c_pointer_wrappers; i < Num_C_Pointer_Wrappers; i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("c-pointer-wrapper");
+  for (i = 0, wrapper = sc->let_wrappers;       i < Num_Let_Wrappers;       i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("let-wrapper");
+  for (i = 0, wrapper = sc->slot_wrappers;      i < Num_Slot_Wrappers;      i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("slot-wrapper");
+  
+  if (p == sc->v)       return("sc->v"); 
+  if (p == sc->y)       return("sc->v");
+  if ((strcmp(func, "make_sharp_constant") != 0) && (p == sc->w)) return("sc->w");
+  if (p == sc->x)       return("sc->x");
+  if (p == sc->z)       return("sc->z");
+  if (p == sc->temp1)   return("sc->temp1");
+  if (p == sc->temp2)   return("sc->temp2");
+  if (p == sc->temp3)   return("sc->temp3");
+  if (p == sc->temp4)   return("sc->temp4");
+  if (p == sc->temp5)   return("sc->temp5");
+  if (p == sc->temp6)   return("sc->temp6");
+  if (p == sc->temp7)   return("sc->temp7");
+  if (p == sc->temp8)   return("sc->temp8");
+  if (p == sc->temp9)   return("sc->temp9");
+
+  if (p == sc->t1_1)    return("sc->t1_1");
+  if (p == sc->t2_1)    return("sc->t2_1");
+  if (p == sc->t2_2)    return("sc->t2_2");
+  if (p == sc->t3_1)    return("sc->t3_1");
+  if (p == sc->t3_2)    return("sc->t3_2");
+  if (p == sc->t3_3)    return("sc->t3_3");
+  if (p == sc->t4_1)    return("sc->t4_1");
+  if (p == sc->u1_1)    return("sc->u1_1");
+
+  if (p == sc->elist_1) return("sc->elist_1");
+  if (p == sc->elist_2) return("sc->elist_2");
+  if (p == sc->elist_3) return("sc->elist_3");
+  if (p == sc->elist_4) return("sc->elist_4");
+  if (p == sc->elist_5) return("sc->elist_5");
+  if (p == sc->elist_6) return("sc->elist_6");
+  if (p == sc->elist_7) return("sc->elist_7");
+
+  if (p == sc->plist_1) return("sc->plist_1");
+  if (p == sc->plist_2) return("sc->plist_2");
+  if (p == sc->plist_3) return("sc->plist_3");
+  if (p == sc->plist_4) return("sc->plist_4");
+  if (p == sc->qlist_2) return("sc->qlist_2");
+  if (p == sc->qlist_3) return("sc->qlist_3");
+  if (p == sc->clist_1) return("sc->clist_1");
+  if (p == sc->clist_2) return("sc->clist_2");
+  if (p == sc->dlist_1) return("sc->dlist_1");
+  if (p == sc->mlist_1) return("sc->mlist_1");
+  if (p == sc->mlist_2) return("sc->mlist_2");
+  
+  return(NULL);
+}
+
 static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
 {
   uint8_t typ;
@@ -5706,12 +5775,18 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
     {char *str; fprintf(stderr, "%s[%d]: odd bits: %s\n", __func__, __LINE__, str = describe_type_bits(cur_sc, p)); free(str);}
   if (t_exs_p[typ]) /* can be t_slot, make_funclet[81614] */
     {fprintf(stderr, "%s%s[%d]: slot_value is %s?%s\n", Bold_Text, func, line, s7_type_names[typ], Unbold_Text); abort();}
+  return(p);
+}
+
+static s7_pointer check_set_nmv(s7_pointer p, const char *func, int32_t line)
+{
 #if 0
-  /* here we need to ignore slot_value, or slot_set_value if slot is not in the heap (fill_error_location, etc)
-   *   this means T_Mnv on value needs its own macro, or maybe add one for the set_value case
-   */
-  if ((is_string(p)) && (is_wrapper(p)))
-    fprintf(stderr, "%s[%d]: slot_set_value %p is wrapped\n", func, line, p);
+  const char *named_pointer = slot_value_check_temp(cur_sc, p, func);
+  check_ref_nmv(p, func, line);
+  if (named_pointer)
+    fprintf(stderr, "%s[%d]: set slot value to %s\n", func, line, named_pointer);
+#else
+  check_ref_nmv(p, func, line);
 #endif
   return(p);
 }
@@ -12391,8 +12466,6 @@ s7_pointer s7_make_c_pointer_with_type(s7_scheme *sc, void *ptr, s7_pointer type
 }
 
 s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr) {return(s7_make_c_pointer_with_type(sc, ptr, sc->F, sc->F));}
-
-#define Num_C_Pointer_Wrappers 16 /* need at least 9 for gsl */
 
 s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info) /* for FFI, see libgsl_s7.c */
 {
@@ -27886,8 +27959,6 @@ s7_int s7_string_length(s7_pointer str) {return(string_length(str));}
 
 static s7_pointer nil_string; /* permanent "" */
 /* nil_vector is complicated by the many vector types, and s7test assumes it is mutable! and not eq? to other nil_vectors (watch out for add_vector!) */
-
-#define Num_String_Wrappers 8
 
 static s7_pointer wrap_string(s7_scheme *sc, const char *str, s7_int len)
 {
@@ -48184,7 +48255,7 @@ static s7_pointer g_procedure_source(s7_scheme *sc, s7_pointer args)
 }
 
 
-/* -------------------------------- *current-function* -------------------------------- */
+/* -------------------------------- *function* -------------------------------- */
 static s7_pointer let_to_function(s7_scheme *sc, s7_pointer let)
 {
   if ((!let) || (let == sc->rootlet) || (!is_let(let)))
@@ -68315,7 +68386,7 @@ static bool p_fx_any_ok(s7_scheme *sc, opt_info *opc, s7_pointer expr)
 {
   s7_function func = ((is_pair(car(expr))) && (has_fx(car(expr)))) ? fx_proc(car(expr)) : NULL;
   /* if safe_closure_s_to_add1, fx_proc and has_fx are in cdr(expr), but this is not safe to use here (see ffitest s7f) */
-#if 0
+#if 0 /* TODO: fix this! */
   if ((!func) && (is_pair(cdar(expr))) && (!is_pair(cadar(expr))) && (has_fx(cdar(expr))))
     {
       s7_function f = fx_proc(cdar(expr));
@@ -71111,7 +71182,7 @@ static bool p_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 {
   const s7_pointer func = lookup_global(sc, car(expr));
   opcode_t op;
-  if (Opt_Print) fprintf(stderr, "     p_syntax_ok[%d]: %s\n", __LINE__, display(expr));
+  if (Opt_Print) fprintf(stderr, "     p_syntax_ok[%d]: %s, len: %d\n", __LINE__, display(expr), len);
   if (!is_syntax(func)) {clear_syntactic(expr); return_false(sc, expr);}
   /* I think this is the only case where we don't precede syntax_opcode with syntactic_symbol checks */
   op = syntax_opcode(func);
@@ -71472,7 +71543,7 @@ static bool cell_optimize_1(s7_scheme *sc, s7_pointer form)
     return(opt_cell_not_pair(sc, expr));
 
   head = car(expr);
-  len = s7_list_length(sc, expr);
+  len = s7_list_length(sc, expr); /* len includes head */
   if (is_symbol(head))
     {
       if ((is_syntactic_symbol(head)) ||
@@ -72554,10 +72625,10 @@ static Inline bool inline_op_for_each_2(s7_scheme *sc) /* called once in eval, l
 
 
 /* ---------------------------------------- map ---------------------------------------- */
-
 static s7_pointer map_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq) /* one sequence argument */
 {
   const s7_pointer body = closure_body(clo);
+  /* set_car(sc->elist_7, seq); */
   sc->value = clo;
 
   if (!no_cell_opt(body))
@@ -88171,6 +88242,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 	      const s7_pointer step_slot = let_dox_slot1(sc->curlet);
 	      const s7_pointer end_slot = let_dox_slot2(sc->curlet);
 	      const s7_int stop = integer(slot_value(end_slot));
+	      /* fprintf(stderr, "%s %s\n", display(sc->curlet), display(let_outlet(sc->curlet))); */
 	      for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
 		{
 		  slot_set_value(step_slot, make_integer(sc, step));
@@ -90728,17 +90800,13 @@ static void op_any_closure_sym(s7_scheme *sc) /* for (lambda a ...) */
   const s7_int num_args = opt3_arglen(old_args);
 
   if (num_args == 1)
-    set_curlet(sc, inline_make_let_with_slot(sc, closure_let(func), closure_pars(func),
-					     ((is_safe_closure(func)) && (!sc->debug_or_profile)) ?
-					     set_plist_1(sc, fx_call(sc, old_args)) : list_1(sc, sc->value = fx_call(sc, old_args))));
+    set_curlet(sc, inline_make_let_with_slot(sc, closure_let(func), closure_pars(func), list_1(sc, sc->value = fx_call(sc, old_args))));
   else
     if (num_args == 2)
       {
 	gc_protect_via_stack(sc, fx_call(sc, old_args)); /* not sc->value as GC protection! -- fx_call below can clobber it */
 	sc->args = fx_call(sc, cdr(old_args));
-	set_curlet(sc, inline_make_let_with_slot(sc, closure_let(func), closure_pars(func),
-					         ((is_safe_closure(func)) && (!sc->debug_or_profile)) ?
-					         set_plist_2(sc, gc_protected1(sc), sc->args) : list_2(sc, gc_protected1(sc), sc->args)));
+	set_curlet(sc, inline_make_let_with_slot(sc, closure_let(func), closure_pars(func), list_2(sc, gc_protected1(sc), sc->args))); /* not plist_2!! this is a slot value */
 	unstack_gc_protect(sc);
       }
     else
@@ -100483,21 +100551,12 @@ static void init_starlet_immutable_field(void)
 /* (let-temporarily (((*s7* 'safety) 1)) (object->string (inlet *s7*) :readable)): this uses :fields reversed with immutable! on the filenames */
 
 
-#define Num_Integer_Wrappers 8
-#define Num_Real_Wrappers 8
-#define Num_Complex_Wrappers 8
-#define Num_Let_Wrappers 4
-#define Num_Slot_Wrappers 4
-
 /* ---------------- gdbinit annotated stacktrace ---------------- */
 #if !MS_Windows
 /* s7bt, s7btfull: gdb stacktrace decoding */
 
 static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
 {
-  if (p == sc->value)               return("s7->value");
-  if (p == sc->args)                return("s7->args");
-  if (p == sc->code)                return("s7->code");
   if (p == sc->cur_code)            return("s7->cur_code");
   if (p == sc->curlet)              return("s7->curlet");
   if (p == sc->nil)                 return("()");
@@ -100522,17 +100581,16 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
   if (p == current_output_port(sc)) return("current-output-port");
   if (p == current_error_port(sc))  return("current-error_port");
   if ((is_let(p)) && (is_unlet(p))) return("unlet");
+#if s7_Debugging
   {
-    s7_pointer wrapper;
-    int32_t i;
-    for (i = 0, wrapper = sc->string_wrappers;    i < Num_String_Wrappers;    i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("string-wrapper");
-    for (i = 0, wrapper = sc->integer_wrappers;   i < Num_Integer_Wrappers;   i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("integer-wrapper");
-    for (i = 0, wrapper = sc->real_wrappers;      i < Num_Real_Wrappers;      i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("real-wrapper");
-    for (i = 0, wrapper = sc->complex_wrappers;   i < Num_Complex_Wrappers;   i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("complex-wrapper");
-    for (i = 0, wrapper = sc->c_pointer_wrappers; i < Num_C_Pointer_Wrappers; i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("c-pointer-wrapper");
-    for (i = 0, wrapper = sc->let_wrappers;       i < Num_Let_Wrappers;       i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("let-wrapper");
-    for (i = 0, wrapper = sc->slot_wrappers;      i < Num_Slot_Wrappers;      i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("slot-wrapper");
+    const char *dname = slot_value_check_temp(sc, p, __func__);
+    if (dname) return(dname);
   }
+#endif
+
+  if (p == sc->value)   return("s7->value");
+  if (p == sc->args)    return("s7->args");
+  if (p == sc->code)    return("s7->code");
   return((p == sc->stack) ? "stack" : NULL);
 }
 
