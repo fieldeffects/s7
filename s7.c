@@ -3515,6 +3515,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define funclet_function(P)            T_Sym((C_Let(P, L_Func))->object.let.edat.efnc.function)
 #define funclet_set_function(P, F)     (S_Let(P, L_Func))->object.let.edat.efnc.function = T_Sym(F)
 #define set_curlet(Sc, P)              Sc->curlet = T_Let(P)
+#define set_curlet_unchecked(Sc, P)    Sc->curlet = P
 
 #define let_baffle_key(P)              (T_Let(P))->object.let.edat.key
 #define let_set_baffle_key(P, K)       (T_Let(P))->object.let.edat.key = K
@@ -5704,7 +5705,7 @@ static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line)
   return(p);
 }
 
-static const char *slot_value_check_temp(s7_scheme *sc, s7_pointer p, const char *func)
+static const char *pointer_to_name(s7_scheme *sc, s7_pointer p, const char *func)
 {
   s7_pointer wrapper;
   int32_t i;
@@ -5781,7 +5782,7 @@ static s7_pointer check_ref_nmv(s7_pointer p, const char *func, int32_t line)
 static s7_pointer check_set_nmv(s7_pointer p, const char *func, int32_t line)
 {
 #if 0
-  const char *named_pointer = slot_value_check_temp(cur_sc, p, func);
+  const char *named_pointer = pointer_to_name(cur_sc, p, func);
   check_ref_nmv(p, func, line);
   if (named_pointer)
     fprintf(stderr, "%s[%d]: set slot value to %s\n", func, line, named_pointer);
@@ -8711,7 +8712,7 @@ static void pop_stack_1(s7_scheme *sc, const char *func, int32_t line)
    *   and are carried around as GC protection in other cases.
    */
   sc->code = T_Pos(stack_end_code(sc));
-  sc->curlet = stack_end_let(sc);  /* not T_Let|Pos (hence not set_curlet), see op_any_closure_3p_end et al (stack used to pass args, not curlet) */
+  set_curlet_unchecked(sc, stack_end_let(sc));  /* unchecked: not T_Let|Pos (hence not set_curlet), see op_any_closure_3p_end et al (stack used to pass args, not curlet) */
   sc->args = stack_end_args(sc);
   sc->cur_op = (opcode_t)T_Op(stack_end_op(sc));
   if ((sc->cur_op != OP_GC_PROTECT) &&
@@ -8729,7 +8730,7 @@ static void pop_stack_no_op_1(s7_scheme *sc, const char *func, int32_t line)
   sc->code = T_Pos(stack_end_code(sc));
   if ((sc->cur_op != OP_GC_PROTECT) && (!is_let(stack_end_let(sc))))
     fprintf(stderr, "%s[%d]: curlet not a let\n", func, line);
-  sc->curlet = stack_end_let(sc); /* not T_Let|Pos: gc_protect can set this directly (not through push_stack) to anything */
+  set_curlet_unchecked(sc, stack_end_let(sc)); /* unchecked: not T_Let|Pos: gc_protect can set this directly (not through push_stack) to anything */
   sc->args = stack_end_args(sc);
 }
 
@@ -11392,7 +11393,7 @@ s7_pointer s7_set_curlet(s7_scheme *sc, s7_pointer let)
 
 
 /* -------------------------------- outlet -------------------------------- */
-s7_pointer s7_outlet(s7_scheme *sc, s7_pointer let) {return(let_outlet(let));}
+s7_pointer s7_outlet(s7_scheme *sc, s7_pointer let) {if (let_outlet(let)) return(let_outlet(let)); return(sc->rootlet);}
 
 static s7_pointer outlet_p_p(s7_scheme *sc, s7_pointer let)
 {
@@ -55161,7 +55162,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 	      val = error_body; /* not pair or symbol */
 	    else
 	      if (error_body == error_pars)
-		val = list_2(sc, type, info);
+		val = cons(sc, type, info); /* was list_2 21-Apr-26 */
 	      else
 		if (is_keyword(error_body))
 		  val = error_body;
@@ -55731,7 +55732,10 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
       sc->cur_op = OP_ERROR_QUIT;
       sc->reset_error_hook = false; /* ?? */
     }
-  LongJmp(*(sc->Goto_Start), Error_Jump);
+  if (sc->Goto_Start) /* calls from C into s7 might not have this set up */
+    LongJmp(*(sc->Goto_Start), Error_Jump);
+  fprintf(stderr, "no toplevel catch! must abort.\n"); /* what else can we do? */
+  abort();
 }
 
 s7_pointer s7_error(s7_scheme *sc, s7_pointer type, s7_pointer info) /* s7.h backwards compatibility */
@@ -68386,7 +68390,7 @@ static bool p_fx_any_ok(s7_scheme *sc, opt_info *opc, s7_pointer expr)
 {
   s7_function func = ((is_pair(car(expr))) && (has_fx(car(expr)))) ? fx_proc(car(expr)) : NULL;
   /* if safe_closure_s_to_add1, fx_proc and has_fx are in cdr(expr), but this is not safe to use here (see ffitest s7f) */
-#if 0 /* TODO: fix this! */
+#if 0 /* this triggers a hard-to-understand bug in ffitest involving lets and opts in code fragments */
   if ((!func) && (is_pair(cdar(expr))) && (!is_pair(cadar(expr))) && (has_fx(cdar(expr))))
     {
       s7_function f = fx_proc(cdar(expr));
@@ -100583,7 +100587,7 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
   if ((is_let(p)) && (is_unlet(p))) return("unlet");
 #if s7_Debugging
   {
-    const char *dname = slot_value_check_temp(sc, p, __func__);
+    const char *dname = pointer_to_name(sc, p, __func__);
     if (dname) return(dname);
   }
 #endif
@@ -102519,8 +102523,8 @@ static void init_rootlet(s7_scheme *sc)
   sc->dynamic_wind_symbol =          semisafe_defun("dynamic-wind", dynamic_wind,       3, 0, false);
   sc->dynamic_unwind_symbol =        semisafe_defun("dynamic-unwind", dynamic_unwind,   2, 1, false);
   sc->catch_symbol =                 semisafe_defun("catch",	catch,			3, 0, false);
-  sc->throw_symbol =                 semisafe_defun("throw",	throw,			1, 0, true); /* was unsafe 29-Mar-25 (also error) */
-  sc->error_symbol =                 semisafe_defun("error",	error,			1, 0, true);
+  sc->throw_symbol =                 unsafe_defun("throw",	throw,			1, 0, true); /* not semisafe! */
+  sc->error_symbol =                 unsafe_defun("error",	error,			1, 0, true); /* not semisafe! */
   /* unsafe example: catch if macro as error handler, (define-macro (m . args) `(apply ,(car args) ',(cadr args))) (catch #t (lambda () (error abs -1)) m) */
   sc->stacktrace_symbol =            defun("stacktrace",	stacktrace,		0, 5, false);
 
@@ -103728,6 +103732,7 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
+ * add t915 to s7test, ~/test/smsg [t718]
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
