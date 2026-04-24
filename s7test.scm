@@ -11085,6 +11085,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (append (rootlet) #f) 'error) ; "append first argument, (rootlet), is a let but should be a sequence other than the rootlet"
 (test (append () (make-hash-table) (byte-vector)) #u())
 (test (append (append () (make-hash-table)) (byte-vector)) (hash-table))
+(test (append (inlet 'a 1) (inlet 'a 2)) 'error)
 
 (for-each
  (lambda (arg)
@@ -17298,17 +17299,14 @@ i" (lambda (p) (eval (read p)))) pi)
 (let ((let1 (inlet 'a 1))
       (let2 (inlet 'a 1))
       (let3 (inlet 'a 2))
-      (let4 (inlet 'b 1))
-      (let5 (inlet 'a 1 'a 2)))
+      (let4 (inlet 'b 1)))
   (test (equal? let1 let2) #t)
   (test (equal? let1 let3) #f)
-  (test (equal? let1 let5) #t)
   (let ((hash1 (hash-table let1 32)))
     (test (integer? (hash1 let1)) #t)
     (test (integer? (hash1 let2)) #t)
     (test (integer? (hash1 let3)) #f)
-    (test (integer? (hash1 let4)) #f)
-    (test (integer? (hash1 let5)) #t)))
+    (test (integer? (hash1 let4)) #f)))
 
 (test ((hash-table 1.5 #t #f #t) #f) #t) ; this is checking hash_float if debugging
 (test ((hash-table 1.5 #t 1 #t) 1) #t)
@@ -25572,7 +25570,7 @@ c"
        (inlet)
        (rootlet)
        (inlet (cons 't12 "12") (cons (symbol "#<") 12))
-       (inlet 'a 1 'a 2)))
+       (inlet 'a 1 'b 2)))
 
 ;(test (object->string (list (owlet)) :readable) "(list (owlet))")
 
@@ -29012,6 +29010,15 @@ c"
 	 ARGS))
   (define (golf O) (broken "OP_" O))
   (test (golf "NOOP") '("OP_" "NOOP")))
+
+(let () ; also from Matthew, but a completely different bug
+  (define (fail1)
+    (define E (catch #t
+		(lambda () (error 'foo "bar"))
+		(lambda A A)))
+    (eq? E 42)
+    E)
+  (test (fail1) '(foo "bar")))
 
 #|
 ;;; this is from the r6rs comment site
@@ -55816,14 +55823,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 (test (equal? (inlet 'a 1) (inlet 'a 1)) #t)
 (test (equivalent? (inlet 'a 1) (inlet 'a 1)) #t)
-(test (equal? (inlet 'a 1) (inlet 'a 2 'a 1)) #f)
-(test (equal? (inlet 'a 3 'a 1) (inlet 'a 2 'a 1)) #f)
-(test (equivalent? (inlet 'a 1) (inlet 'a 2 'a 1)) #f)
+(test (equal? (inlet 'a 1) (inlet 'a 2 'b 1)) #f)
 (test (equal? (inlet 'a 1 'b "hi") (inlet 'a 1 'b "hi")) #t)
 (test (equivalent? (inlet 'a 1 'b "hi") (inlet 'a 1 'b "hi")) #t)
 (test (equal? (inlet 'b "hi" 'a 1) (inlet 'a 1 'b "hi")) #t)
 (test (equivalent? (inlet 'b "hi" 'a 1) (inlet 'a 1 'b "hi")) #t)
-(test (equal? (inlet 'a 2 'b "hi" 'a 1) (inlet 'b "hi" 'a 2 'a 1)) #t)
 (test (equal? (inlet 'a (vector 1.0)) (inlet 'a (float-vector 1.0))) #t)
 (test (equivalent? (inlet 'a (vector 1.0)) (inlet 'a (float-vector 1.0))) #t)
 (test (equal? (inlet 'b "hi" 'a 1) (inlet 'b "hi" 'a 1.0)) #f)
@@ -55832,22 +55836,18 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (equivalent? (inlet 'b "hi" 'a 1) (inlet 'b "hi" 'a 1/2)) #f)
 (test (equal? (inlet 'a 1) (inlet 'b "hi" 'a 1)) #f)
 (test (equal? (inlet 'a 1 'b "hi") (inlet 'a 1)) #f)
-(test (equal? (inlet 'a 1 'a 1) (inlet 'a 1)) #t)
 (test (equal? (inlet 'a (inlet 'b 1)) (inlet 'a (inlet 'b 1))) #t)
 (test (equal? (inlet 'b (inlet 'b 1)) (inlet 'b (inlet 'b 1))) #t)
 (test (equal? (inlet) (inlet)) #t)
 (test (equal? (inlet 'a 1) (inlet)) #f)
 (test (equal? (inlet) (inlet 'a 1)) #f)
-(test (object->string (inlet 'a 1 'a 3)) "(inlet 'a 1 'a 3)")
-(test ((inlet 'a 1 'a 3) 'a) 3) ; so the print form follows the input order, but the earlier entries (as printed) are shadowed
+(test (object->string (inlet 'a 1 'a 3)) 'error)
 (test (equal? (inlet) (sublet (inlet))) #t)
 (test (equal? (inlet 'a 1) (inlet 'a 2)) #f)
 (test (equal? (inlet 'a 1) (inlet 'b 1)) #f)
 (test (equal? (inlet 'a 1) (inlet 'a 1 'b 1)) #f)
 (test (equal? (inlet 'a 1 'b 1) (inlet 'a 1 'c 1)) #f)
 (test (equal? (inlet 'a 1 'b 1) (inlet 'a 1 'b 1)) #t)
-(test (equal? (inlet 'a 1) (inlet 'a 1 'a 1)) #t)
-(test (equal? (inlet 'a 1) (inlet 'a 1 'a 2)) #t)
 (test (equal? (sublet (inlet 'a 1) 'b 2) (sublet (inlet 'a 1) 'b 2)) #t)
 (test (equal? (sublet (inlet 'a 1) 'b 2) (sublet (inlet 'a 2) 'b 2)) #f)
 (test (equal? (sublet (inlet 'a 1) 'b 2) (sublet (inlet 'a 1) 'b 1)) #f)
@@ -55858,9 +55858,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((e (inlet 'a 1))) (equal? (sublet e 'a 1) (sublet e 'a 1))) #t)
 (test (equal? (inlet 'a 1 'b 2 'c 3) (inlet 'c 3 'b 2 'a 1)) #t)
 (test (equal? (inlet 'a 1 'b 2 'c 3) (inlet 'c 3 'b 1 'a 1)) #f)
-(test (equal? (inlet 'a 1 'a 2) (inlet 'a 3 'a 2)) #f)
-(test (equal? (inlet 'a 2 'a 1) (inlet 'a 2 'a 3)) #t)
-(test (equal? (sublet (inlet 'a 1 'a 3) 'a 2) (sublet (inlet 'a 3) 'a 2)) #t)
 (test (equal? (inlet 'a 1) (inlet 'a 1 'b 2)) #f)
 (test (equal? (inlet 'a 1) (sublet (inlet 'a 1))) #t)
 (test (let () (eq? (curlet) (outlet (inlet)))) #f)
@@ -55896,16 +55893,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (let ((y (sublet x)))
     (test (set! (y 'a) 3) 'error)))
 
-(test (let ((e (inlet 'a 2 'a 1)))
-	(let ((c (copy e)))
-	  (list (e 'a) (c 'a))))
-      '(2 2))
-
+(test (inlet 'a 1 'b 2 'a 3) 'error)
 (test (equal? (inlet 'a 1) (sublet (inlet 'a 1))) #t)
 (test (equal? (sublet (inlet 'a 1) 'b 2) (sublet (inlet 'a 1 'b 2) 'b 2)) #t)
 (test (equal? (sublet (inlet 'a 3) 'a 2) (sublet (inlet 'a 1) 'a 2)) #t)  ; ((sublet (inlet 'a 1) 'a 2) 'a) -> 2
 (test (equal? (sublet (inlet) 'a 2) (sublet (inlet 'a 1) 'a 2)) #t)
-(test (equal? (inlet 'a 1) (inlet 'a 1 'a 2 'a 3)) #t)
 (test (equal? (sublet (rootlet) 'a 1) (inlet 'a 1)) #t)
 (test (let () (define (func) (inlet :b 3 :a (inlet 'a 1))) (func)) (inlet :b 3 :a (inlet :a 1))) ; symbol_id in fx_inlet_ca
 (test (let ((L (sublet (sublet (inlet 'x 1) 'y 2) 'z 3))) (with-let L (+ x y z))) 6)
@@ -55987,12 +55979,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (apply inlet (map values (hash-table 'a 1 'b 2))) (inlet 'b 2 'a 1))
 (test (apply hash-table (map (lambda (x) (values (car x) (cdr x))) (inlet 'a 1 'b 2))) (hash-table 'a 1 'b 2))
 
-(let ((e (inlet 'a 1 'a 2)))
-  (test (e 'a) ((copy e) 'a)))
-
-(let ((e1 (inlet 'a 1 'a 2)))
-  (let ((e2 (copy e1)))
-    (test (list (equal? e1 e2) (equal? (e1 'a) (e2 'a))) '(#t #t))))
+(let ((e1 (inlet 'a 1))
+      (e2 (inlet 'a 2)))
+  (test (copy e1 e2) 'error))
 
 (let ()
   (define-bacro (let/ e . body)
@@ -56020,10 +56009,8 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test ((cutlet (inlet 'a 1 'b 2 'c 3) 'a) 'b) 2)
 (test ((cutlet (inlet 'a 1 'b 2) 'a) 'b) 2)
 (test ((cutlet (inlet 'a 1 'b 2 'c 3) 'a 'b 'c) 'a) #<undefined>)
-(test ((cutlet (inlet 'a 1 'b 2 'c 3 'a 4) 'a) 'a) 4)
 (test (cutlet (inlet)) 'error)
 (test (cutlet (inlet 'a 1) 'a) (inlet))
-(test ((cutlet (inlet 'a 1 'a 2) 'a) 'a) 2)
 (test (let ((g (gensym))) (cutlet (inlet g '1) g)) (inlet))
 (test (cutlet (sublet (inlet 'a 1) 'b 2) 'a) (sublet (inlet 'a 1) 'b 2))
 (test (let ((b 2)) (cutlet (curlet) 'b) b) 'error) ; unbound variable
@@ -56054,6 +56041,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let () (define (f sym ?x) (with-let (inlet sym ?x) a)) (f 'a 123)) 123)
 (test (integer? (let () ((sublet (curlet) *s7*) 'gc-freed))) #t) ; append_let coverage
 ;(test (let () (sublet (curlet) (rootlet))) (inlet))
+(test (sublet (inlet) (inlet 'a 2) (inlet 'a 3)) 'error)
 
 (let ((lt (inlet 'a 3 'b 2)))
   (test (with-let lt :a) :a)
@@ -56113,6 +56101,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (this-is-not-global 2) 'error)
 
 (test (let ((b 2)) (varlet (curlet) 'a 1) (+ a b)) 3)
+(test (varlet (inlet 'a 1) (inlet 'a 2)) 'error)
 
 (let ()
   (apply varlet (curlet)
@@ -59273,6 +59262,7 @@ hi6: (string-app...
 (test (copy #u(101 102) (vector 1 2)) #(101 102))
 (if with-block (test (copy (block 1.0) (immutable! (block 2.0))) 'error))
 (test (pair? (copy *s7* (make-list (length *s7*)))) #t)
+(test (copy (inlet 'a 1) (inlet 'a 2)) 'error)
 
 (test (copy (vector 1 2 3 4 5) (vector 1 2 3) 0 5) #(1 2 3))
 (test (copy (vector 1 2 3 4 5) (vector 1 2 3) 0 1) #(1 2 3))
@@ -59401,9 +59391,9 @@ hi6: (string-app...
 (test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'd 4))) (copy e f 1 2)) (inlet 'd 4 'b 2))
 (test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'd 4))) (copy f e)) (inlet 'a 1 'b 2 'c 3 'd 4))
 ;; printout is confusing (is this a reversal in this slot list, or a let-id side-effect?)
-(test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'a 100 'b 200 'c 300 'd 400))) ((copy e f) 'a)) 100) ; this is a bad test -- depends on order whereas let should not
-(test (let ((f (inlet 'a 100 'b 200 'c 300 'd 400)) (e (inlet 'a 1 'b 2 'c 3))) ((copy e f) 'a)) 1)
-(test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'a 100 'b 200 'c 300 'd 400))) (copy e f)) (inlet 'c 3 'b 2 'a 1 'a 100 'b 200 'c 300 'd 400))
+(test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'a 100 'b 200 'c 300 'd 400))) ((copy e f) 'a)) 'error)
+(test (let ((f (inlet 'a 100 'b 200 'c 300 'd 400)) (e (inlet 'a 1 'b 2 'c 3))) ((copy e f) 'a)) 'error)
+(test (let ((e (inlet 'a 1 'b 2 'c 3)) (f (inlet 'a 100 'b 200 'c 300 'd 400))) (copy e f)) 'error)
 
 (test (weak-hash-table? (copy (weak-hash-table))) #t)
 (test (object->string (copy (weak-hash-table 'a 1))) "(weak-hash-table 'a 1)")
@@ -59424,7 +59414,7 @@ hi6: (string-app...
       (b2 (if with-block (block 19 20) (float-vector 19 20)))
       (s1 (make-string 2 #\a))
       (s2 (make-string 2 #\b)))
-  (test (copy e1 e2) (inlet 'a 1 'b 2 'a 3 'c 3))
+  ;(test (copy e1 e2) (inlet 'a 1 'b 2 'a 3 'c 3))
   (test (copy e1 v2) #((a . 1) (b . 2)))
   (test (copy e1 i2) 'error)
   (test (copy e1 f2) 'error)
@@ -59456,7 +59446,7 @@ hi6: (string-app...
   (test (copy f1 p2) '(9.0 10.0))
   (if with-block (test (copy f1 b2) (block 9.000 10.000)))
   (test (copy f1 s2) 'error)
-  (test (copy h1 e2) (inlet 'd 4 'e 5 'b 2 'a 1 'a 3 'c 3))
+  ;(test (copy h1 e2) (inlet 'd 4 'e 5 'b 2 'a 1 'a 3 'c 3))
   (test (let ((h (copy h1 v2)))
 	  (or (equal? h #((d . 4) (e . 5)))
 	      (equal? h #((e . 5) (d . 4)))))
@@ -60200,15 +60190,12 @@ hi6: (string-app...
 
 (let ((lt (inlet 'a 1)))
   (set! (setter 'lt) (lambda (s v) (error 'oops "can't set! ~A" s)))
-  (copy (inlet 'a 2) lt) ; (inlet 'a 2 'a 1)
-  (test (lt 'a) 2))
+  (test (copy (inlet 'a 2) lt) 'error))
 
 (let ((lt (let ((a 2))
 	    (set! (setter 'a) (lambda (s v) (error 'oops "can't set! ~A to ~A" s v)))
 	    (curlet))))
-  (copy (inlet 'a 12) lt) ; (inlet 'a 12 'a 2) !
-  (test (lt 'a) 12))
-;; copy -> let should look for each slot setter?
+  (test (copy (inlet 'a 12) lt) 'error))
 
 (let ((H (make-hash-table 8 eq? (cons symbol? integer?))))
   (set! (H 'a) 1)
@@ -100173,9 +100160,9 @@ etc
 				  (lambda (x)
 				    (and (not (memq (car x) syms))
 					 (set! syms (cons (car x) syms)))))
-		    (inlet 'a 1 'b 2 'a 3))
-	(inlet 'b 2 'a 1))
-  ;; i.e. clean out shadowed vars, ((inlet 'a 1 'b 2 'a 3) 'a) -> 3
+		    (inlet 'a 1 'b 2 'c 3))
+	(inlet 'a 1 'b 2 'c 3))
+  ;; i.e. clean out shadowed vars
 
   (test (remove-if list (lambda (x) (> x 3)) ()) ())
   (test (remove-if list (lambda (x) (> x 3)) '(1)) '(1))
@@ -100203,7 +100190,7 @@ etc
   (test (concatenate list () #() "") ())
   (test (concatenate vector '(1) #() "2") #(1 #\2))
   (test (concatenate string '(#\1 #\2) "34" #(#\5)) "12345")
-  (test (concatenate inlet (inlet 'a 1) (inlet 'b 2 'a 3)) (inlet 'a 1 'b 2 'a 3))
+  (test (concatenate inlet (inlet 'a 1) (inlet 'b 2 'c 3)) (inlet 'a 1 'b 2 'c 3))
 
   (test (full-find-if (lambda (x) (and (integer? x) (= x 1))) '(2 (3 (4 5) 6 1))) 1)
   (test (full-find-if (lambda (x) (and (integer? x) (= x 1))) '(2 (3 (4 5) 6))) #f)

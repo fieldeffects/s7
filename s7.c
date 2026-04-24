@@ -9959,7 +9959,16 @@ static inline void make_let_with_five_slots(s7_scheme *sc, s7_pointer func, s7_p
   add_slot_at_end(sc, let_id(sc->curlet), last_slot, cadr(pars), val5);
 }
 
-#define update_slot(Slot, Val, Id) do {s7_pointer sym; slot_set_value(Slot, Val); sym = slot_symbol(Slot); symbol_set_local_slot_unincremented(sym, Id, Slot);} while (0)
+#define update_slot(Slot, Val, Id) do {s7_pointer Sym; slot_set_value(Slot, Val); Sym = slot_symbol(Slot); symbol_set_local_slot_unincremented(Sym, Id, Slot);} while (0)
+
+static s7_pointer update_let(s7_scheme *sc, s7_pointer let)
+{
+  s7_int id = ++sc->let_number;
+  let_set_id(let, id);
+  for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
+    symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
+  return(let);
+}
 
 static s7_pointer update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointer val)
 {
@@ -10375,7 +10384,7 @@ static void check_let_fallback(s7_scheme *sc, const s7_pointer symbol, s7_pointe
       set_has_let_set_fallback(let);
 }
 
-static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let)
+static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let, s7_pointer caller)
 {
   if (new_let == sc->rootlet)
     for (s7_pointer slot = let_slots(old_let); is_slot_checked(slot); slot = next_slot(slot))
@@ -10401,8 +10410,16 @@ static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let)
 	s7_gc_unprotect_at(sc, gc_loc);
       }
     else
-      for (s7_pointer slot = let_slots(old_let); is_slot_checked(slot); slot = next_slot(slot))
-	add_slot_checked_with_id(sc, new_let, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
+      {
+	if (let_id(new_let) != sc->let_number)
+	  update_let(sc, new_let);
+	for (s7_pointer slot = let_slots(old_let); is_slot_checked(slot); slot = next_slot(slot))
+	  {
+	    /* fprintf(stderr, "%s %" ld64 " %" ld64 "\n", display(slot), let_id(new_let), symbol_id(slot_symbol(slot))); */
+	    if (let_id(new_let) == symbol_id(slot_symbol(slot)))
+	      error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+	    add_slot_checked_with_id(sc, new_let, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
+	  }}
 }
 
 s7_pointer s7_varlet(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointer value)
@@ -10472,7 +10489,7 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
 	  {
 	    if ((arg != sc->rootlet) && (let != sc->starlet))   /* (varlet (inlet 'a 1) (rootlet)) is trouble */
 	      {
-		append_let(sc, let, arg);
+		append_let(sc, let, arg, sc->varlet_symbol);
 		if (has_let_set_fallback(arg)) set_has_let_set_fallback(let);
 		if (has_let_ref_fallback(arg)) set_has_let_ref_fallback(let);
 	      }
@@ -10626,7 +10643,7 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 
 	    case T_LET: /* this is a let in the bindings list, not the first parameter to sublet */
 	      if ((entry == sc->rootlet) || (new_let == sc->starlet)) continue;
-	      append_let(sc, new_let, entry);
+	      append_let(sc, new_let, entry, caller);
 	      if (is_slot_checked(let_slots(new_let))) /* make sure the end slot (slot) is correct */
 		for (slot = let_slots(new_let); is_slot_checked(next_slot(slot)); slot = next_slot(slot)); /* slot can't be local -- see below */
 	      continue;
@@ -10646,6 +10663,9 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 
 #endif
 	  /* here we know new_let is a let and is not rootlet */
+
+	  if (let_id(new_let) == symbol_id(sym))
+	    error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, sym));
 	  if (!slot)
 	    slot = add_slot_checked_with_id(sc, new_let, sym, val);
 	  else
@@ -10731,6 +10751,8 @@ static s7_pointer g_simple_inlet(s7_scheme *sc, s7_pointer args)
 	  end_temp(sc->temp6);
 	  wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
 	}
+      if (id == symbol_id(symbol))
+	error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, cadr(x), id);
@@ -10766,7 +10788,7 @@ static s7_pointer inlet_p_pp(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
   }
 }
 
-static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in *->let */
+static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in object->let, so duplicate symbol check is irrelevant */
 {
   va_list ap;
   const s7_pointer new_let = make_let(sc, sc->rootlet);
@@ -10779,6 +10801,8 @@ static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in
     {
       s7_pointer symbol = T_Sym(va_arg(ap, s7_pointer));
       s7_pointer value = T_Ext(va_arg(ap, s7_pointer));
+      if (id == symbol_id(symbol))
+	error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, value, id);
@@ -11305,6 +11329,9 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
       for (s7_pointer last_slot = NULL, slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
 	{
 	  s7_pointer new_slot;
+	  if (id == symbol_id(slot_symbol(slot)))
+	    error_nr(sc, sc->syntax_error_symbol,
+		     set_elist_2(sc, wrap_string(sc, "duplicate identifier in copy of a let: ~S", 41), slot_symbol(slot)));
 	  new_cell(sc, new_slot, T_SLOT);
 	  slot_set_symbol_and_value(new_slot, slot_symbol(slot), slot_value(slot));
 	  if (symbol_id(slot_symbol(new_slot)) != id) /* keep shadowing intact */
@@ -31769,6 +31796,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     }
   else
     {
+      /* TODO: check current port_data for room */
       memcpy((void *)(port_data(port) + port_position(port)), (void *)vector_bytes_unchecked(bv), lim * size);
       port_position(port) += (lim * size);
     }
@@ -52129,21 +52157,32 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	  s7_pointer slot;
 	  if (dest == sc->rootlet) /* (copy (inlet 'a 1) (rootlet)) */
 	    for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
-	      s7_make_slot(sc, dest, slot_symbol(slot), slot_value(slot));
+	      s7_make_slot(sc, sc->rootlet, slot_symbol(slot), slot_value(slot));
 	  else
 	    if ((has_let_fallback(source)) &&
 		(has_let_fallback(dest)))
 	      {
+		update_let(sc, dest);
 		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
 		  if ((slot_symbol(slot) != sc->let_ref_fallback_symbol) &&
 		      (slot_symbol(slot) != sc->let_set_fallback_symbol))
-		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		    {
+		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
+			error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		    }
 	      }
 	    else
-	      /* this copies reversing the order -- if shadowing, this unshadows, tmp has in-order copy code, but it's too much effort */
-	      /*   it also ignores possible slot setters */
-	      for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
-		add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+	      {
+		/* this copies reversing the order -- if shadowing, this unshadows, tmp has in-order copy code, but it's too much effort */
+		/*   it also ignores possible slot setters */
+		update_let(sc, dest);
+		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
+		  {
+		    if (let_id(dest) == symbol_id(slot_symbol(slot)))
+		      error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		  }}
 	  return(dest);
 	}
       end = let_length(sc, source);
@@ -52407,6 +52446,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	else
 	  if (is_let(dest))
 	    {
+	      /* TODO: duplicates? */
 	      for (s7_int i = start; i < end; i++)
 		{
 		  s7_pointer symbol;
@@ -55162,7 +55202,7 @@ static bool catch_1_function(s7_scheme *sc, s7_int catch_loc, s7_pointer type, s
 	      val = error_body; /* not pair or symbol */
 	    else
 	      if (error_body == error_pars)
-		val = cons(sc, type, info); /* was list_2 21-Apr-26 */
+		val = cons(sc, type, info); /* was list_2 21-Apr-26, (lambda args args) as handler */
 	      else
 		if (is_keyword(error_body))
 		  val = error_body;
@@ -59773,6 +59813,7 @@ static s7_pointer fx_inlet_ca(s7_scheme *sc, s7_pointer expr)
 	  wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
 	}
       value = fx_call(sc, cdr(lst));            /* it's necessary to do this first, before add_slot_unchecked */
+      /* TODO: check for duplicates */
       if (!last_slot)
 	  last_slot = add_slot_unchecked_no_local_slot(sc, new_let, symbol, value);
       else last_slot = add_slot_at_end_no_local(sc, last_slot, symbol, value);
@@ -103667,7 +103708,7 @@ int main(int argc, char **argv)
  * tlimit      3936   5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1483
+ * tvect       3408   2464   1669   1457   1483   1483  1478
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
@@ -103678,38 +103719,38 @@ int main(int argc, char **argv)
  * tcopy              5546   2375   2352   2330   2307
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2630
+ * tmat               3042   2578   2522   2626   2630  2614
  * tload                     2404   2506   2699   2718
  * titer       4550   3349   2985   2917   2929   2828
  * tsort       3683   3104   2804   2858   2850   2850
  * tio                3752   3620   3127   3141   3090
- * tbit        3836   3305   3261   3181   3184   3115
+ * tbit        3836   3305   3261   3181   3184   3115  3123 [gc]
  * teq                4045   3486   3556   3552   3438
- * tobj               3970   3577   3434   3459   3452  3436
+ * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3993  3937
- * tmap               8774   4541   4380   4375   4366  4300 4285
- * tcase              4793   4430   4376   4385   4389
- * tlet        11.0   6974   5980   4470   4448   4439
+ * tcomplex           3869   3844   4215   4194   3937
+ * tmap               8774   4541   4380   4375   4285
+ * tcase              4793   4430   4376   4385   4389  4385
+ * tlet        11.0   6974   5980   4470   4448   4438
  * tfft               7729   4476   4538   4550   4537
- * tshoot             5447   5055   4833   4768   4706  4695
+ * tshoot             5447   5055   4833   4768   4695
  * tstar              7121   5565   5237   5172   5043
- * concordance 10.0   6095   5165   5345   5433   5114
- * tnum               6013   5396   5402   5336   5155
+ * concordance 10.0   6095   5165   5345   5433   5118
+ * tnum               6013   5396   5402   5336   5159
  * tlist       9219   7546   6240   5770   5770   5752
- * tleft       12.2   9753   7331   6393   6326   5843  5833
+ * tleft       12.2   9753   7331   6393   6326   5833
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
  * tgc                6720   5995   6092   6082   6011
  * tset                      6260   6278   6302   6201
  * tgsl               7802   6282   6208   6218   6225
- * tmisc                     7614   7130   7007   6961  6946
- * tlamb                     8003   7920   7925   7578
+ * tmisc                     7614   7130   7007   6946
+ * tlamb                     8003   7920   7925   7578  7587 [gc]
  * tclo               8025   8809   7627   7645   7526
  * tform                     9992   9626   9030   9005
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9683
+ * tmap-hash                        10.3   10.2   9683  9693 [par_equal]
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103732,7 +103773,11 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * add t915 to s7test, ~/test/smsg [t718]
+ * write-bytes data size check [and all the various bad args tests etc)
+ * need check for missed duplicate
+ *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
+ *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
+ *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
