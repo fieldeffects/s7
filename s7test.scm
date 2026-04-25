@@ -20282,6 +20282,21 @@ i" (lambda (p) (eval (read p)))) pi)
 
 ;;; read-bytes write-bytes
 
+(for-each
+ (lambda (arg)
+   (let ((pin (open-input-string "asdf")))
+     (test (read-bytes pin arg) 'error)
+     (test (read-bytes arg pin) 'error)
+     (if arg (test (read-bytes pin 1 arg) 'error)) ; #f=dest -> make a vector if #f
+     (let ((pout (open-output-string)))
+       (test (read-bytes pout arg) 'error)
+       (test (write-bytes pin arg) 'error)
+       (test (write-bytes pout arg) 'error)
+       (test (write-bytes arg pout) 'error)
+       (test (write-bytes pout 1 arg) 'error))))
+ (list #\a () (list 1) '(1 . 2) #f #(a b c) 'a-symbol abs _ht_ _goto_ _cc_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
+       3.14 3/4 1.0+1.0i #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
+
 (let ((port (open-output-file "test.data")))
   (let ((bv (byte-vector 1 2 3 4 5 6 7 8 9 10)))
     (write-bytes port bv 10)
@@ -20413,6 +20428,23 @@ i" (lambda (p) (eval (read p)))) pi)
       (test fv1 #r(1.0 2.0 3.0))
       (test str "a string")
       (test fv2 #r(4.0 5.0 6.0)))))
+
+(let-temporarily (((*s7* 'max-string-port-length) 128))
+  (let ((port (open-output-string)))
+    (display "asdf" port)
+    (let ((bv (make-byte-vector 256 0)))
+      (test (write-bytes port bv 256) 'error))
+    (close-output-port port)))
+
+(let-temporarily (((*s7* 'initial-string-port-length) 32))
+  (let ((port (open-output-string)))
+    (display "adsf" port)
+    (test (get-output-string port) "adsf")
+    (write-bytes port (make-byte-vector 16 (char->integer #\a)))
+    (test (get-output-string port) "adsfaaaaaaaaaaaaaaaa")
+    (write-bytes port (make-byte-vector 16 (char->integer #\b)))
+    (test (get-output-string port) "adsfaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb")
+    (close-output-port port)))
 
 
 ;;; --------------------------------------------------------------------------------

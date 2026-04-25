@@ -3549,6 +3549,7 @@ static s7_pointer slot_expression(s7_pointer p)    \
 
 #define is_any_vector(P)               t_vector_p[type(P)]
 #define is_t_vector(P)                 (type(P) == T_VECTOR)
+#define is_numeric_vector(P)           ((t_vector_p[type(P)]) && (type(P) != T_VECTOR))
 #define vector_length(P)               (P)->object.vector.length
 #define vector_elements_unchecked(P)   (P)->object.vector.elements.objects
 #define vector_element_unchecked(P, I) ((P)->object.vector.elements.objects[I])
@@ -29524,7 +29525,7 @@ static s7_pointer set_output_port_string(s7_scheme *sc, s7_pointer port, s7_poin
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-string", 16), 1, port, wrap_string(sc, "an open port", 12));
   str_len = string_length(str);
   if (port_data_size(port) <= str_len)  /* sc->initial_string_port_length is 128 */
-    resize_string_port_data(sc, port, str_len * 2);
+    resize_string_port_data(sc, port, str_len * 2); /* this does not preserve anything */
   memcpy((void *)port_data(port), (const void *)string_value(str), str_len);
   port_position(port) = str_len;
   port_data(port)[str_len] = '\0';
@@ -31672,8 +31673,8 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
  destination-vector can be any numeric vector"
   #define Q_read_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
 
-  s7_pointer port = car(args), bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F, bv;
-  s7_int n, lim, size = 1;
+  s7_pointer port = car(args), bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F, bv = NULL;
+  s7_int n, size = 1;
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
   if (port_is_closed(port))
@@ -31683,6 +31684,8 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
   /* since a vector is involved one way or another, I don't think max size error checks are needed here */
   if (!s7_is_integer(bytes))
     return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+  if ((dest != sc->F) && (!is_numeric_vector(dest)))
+    wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
   n = s7_integer_clamped_if_gmp(sc, bytes);
   if (n < 0)
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 2, bytes, A_Non_Negative_Integer_String);
@@ -31690,35 +31693,34 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
     bv = make_simple_byte_vector(sc, n);
   else
     {
+      s7_int lim = vector_length(dest);
       if (!is_byte_vector(dest))
-	{
-	  if ((is_float_vector(dest)) || (is_int_vector(dest))) size = 8;
-	  else
-	    if (is_complex_vector(dest)) size = 16;
-	    else wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
-	}
+	size = ((is_float_vector(dest)) || (is_int_vector(dest))) ? 8 : 16;
+      if (n > lim) n = lim;
       bv = dest;
     }
-  lim = vector_length(bv);
-  if (lim == 0) return(bv);
+  if (n == 0) return(bv);
   if (is_file_port(port)) /* so it has file_port(port), port_data/position are ignored(?) */
     {
-      s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
-      if ((bytes_read != n) && (dest == sc->F))
+      s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, n, port_file(port));
+      if ((bytes_read != (n * size)) && (dest == sc->F))
 	byte_vector_length(bv) = bytes_read;
     }
   else
     { /* must be an input string port */
       s7_int bytes_available = (port_data_size(port) - port_position(port));
       n *= size;
-      if (n > bytes_available) n = bytes_available;
-      if (n != 0)
+      if (n > bytes_available)
+	{
+	  if (dest == sc->F) /* we made bv too big above */
+	    byte_vector_length(bv) = bytes_available;
+	  n = bytes_available;
+	}
+      if (n > 0)
 	{
 	  memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
 	  port_position(port) += n;
 	}
-      if ((dest == sc->F) && (bytes_available < lim))
-	byte_vector_length(bv) = bytes_available;
     }
   return(bv);
 }
@@ -31768,6 +31770,8 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, An_Open_Output_Port_String);
   if (is_function_port(port))
     wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes currently does not work with a function port", 56));
+  if (!is_numeric_vector(bv))
+    wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes: the second argument should be a numeric vector", 59));
   if (!s7_is_integer(bytes))
     {
       if (bytes == sc->F)
@@ -31778,7 +31782,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     {
       lim = s7_integer_clamped_if_gmp(sc, bytes);
       if (lim > vector_length(bv)) lim = vector_length(bv);
-      if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
+      else if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
     }
   if (lim == 0) return(bv);
   if (!is_byte_vector(bv))
@@ -31796,9 +31800,8 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     }
   else
     {
-      /* TODO: check current port_data for room */
-      memcpy((void *)(port_data(port) + port_position(port)), (void *)vector_bytes_unchecked(bv), lim * size);
-      port_position(port) += (lim * size);
+      s7_int bytes_available = (port_data_size(port) - port_position(port));
+      string_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
     }
   return(bv);
 }
@@ -103773,11 +103776,11 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * write-bytes data size check [and all the various bad args tests etc)
- * need check for missed duplicate
+ * need check for missed duplicate (??)
  *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
+ * t101 + *s7* fields
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
