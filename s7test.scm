@@ -4530,7 +4530,7 @@ void block_init(s7_scheme *sc)
  (lambda (arg)
    (if (not (string? (type-name arg)))
        (format #t ";(type-name ~A) -> ~S?~%" (type-name arg))))
- (list "hi" '(1 2) (integer->char 65) 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
+ (list "hi" '(1 2) 1 (integer->char 65) 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
        3.14 3/4 1.0+1.0i #\f (lambda (a) (+ a 1)) :hi #<unspecified> #<eof> #<undefined>))
 
 (test (type-name (openlet (inlet :type-name (lambda (x) "whatever")))) "whatever")
@@ -20294,7 +20294,7 @@ i" (lambda (p) (eval (read p)))) pi)
        (test (write-bytes pout arg) 'error)
        (test (write-bytes arg pout) 'error)
        (test (write-bytes pout 1 arg) 'error))))
- (list #\a () (list 1) '(1 . 2) #f #(a b c) 'a-symbol abs _ht_ _goto_ _cc_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
+ (list #\a -1 () (list 1) '(1 . 2) #f #(a b c) 'a-symbol abs _ht_ _goto_ _cc_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
        3.14 3/4 1.0+1.0i #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
 (let ((port (open-output-file "test.data")))
@@ -20445,6 +20445,19 @@ i" (lambda (p) (eval (read p)))) pi)
     (write-bytes port (make-byte-vector 16 (char->integer #\b)))
     (test (get-output-string port) "adsfaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb")
     (close-output-port port)))
+
+(let-temporarily (((*s7* 'output-file-port-length) 64))
+  (let ((port (open-output-file "test.data")))
+    (display "asdf" port)
+    (let ((bv (make-byte-vector 128 (char->integer #\c))))
+      (write-bytes port bv 128))
+    (close-output-port port)
+    (let ((iport (open-input-file "test.data")))
+      (let ((str1 (byte-vector->string (read-bytes iport 132)))
+	    (str2 (port-string iport)))
+	(close-input-port iport)
+	(test (length str1) (length str2)) ; 132
+	(test str1 str2)))))
 
 
 ;;; --------------------------------------------------------------------------------
@@ -42726,6 +42739,19 @@ in s7:
   (i-run)
 
   (test data #(0 10 20 1 11 21 2 12 22 3)))
+
+(let () ; CL cerror??
+  (define (f1 x)
+    (let ((cc #f))
+      (catch #t
+	(lambda ()
+	  (call/cc (lambda (c) (set! cc c)))
+	  (+ x 1))
+	(lambda (t i)
+	  (set! x 3) ; or drop into repl etc
+	  (cc)))))
+  (test (f1 #\s) 4))
+
 
 (test (let ((c #f))
 	(let ((r ()))

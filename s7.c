@@ -31694,8 +31694,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
   else
     {
       s7_int lim = vector_length(dest);
-      if (!is_byte_vector(dest))
-	size = ((is_float_vector(dest)) || (is_int_vector(dest))) ? 8 : 16;
+      if (!is_byte_vector(dest)) size = (is_complex_vector(dest)) ? 16 : 8;
       if (n > lim) n = lim;
       bv = dest;
     }
@@ -31785,24 +31784,10 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
       else if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
     }
   if (lim == 0) return(bv);
-  if (!is_byte_vector(bv))
-    {
-      if ((is_float_vector(bv)) || (is_int_vector(bv))) size = 8;
-      else
-	if (is_complex_vector(bv)) size = 16;
-	else wrong_type_error_nr(sc, sc->write_bytes_symbol, 2, bv, wrap_string(sc, "a numeric vector", 16));
-    }
+  if (!is_byte_vector(bv)) size = (is_complex_vector(bv)) ? 16 : 8;
   if (is_file_port(port))
-    {
-      if (port_position(port) != 0)
-	s7_flush_output_port(sc, port);
-      fwrite((void *)vector_bytes_unchecked(bv), size, lim, port_file(port));
-    }
-  else
-    {
-      s7_int bytes_available = (port_data_size(port) - port_position(port));
-      string_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
-    }
+    file_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
+  else string_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
   return(bv);
 }
 
@@ -103780,7 +103765,7 @@ int main(int argc, char **argv)
  *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
- * t101 + *s7* fields
+ * t101 + *s7* fields, does append->copy have args reversed?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
