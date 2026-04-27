@@ -103738,7 +103738,7 @@ int main(int argc, char **argv)
  * tform                     9992   9626   9030   9005
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9683  9693 [par_equal]
+ * tmap-hash                        10.3   10.2   9683  9693 [pair_equal]
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103765,7 +103765,6 @@ int main(int argc, char **argv)
  *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
- * t101 + *s7* fields, does append->copy have args reversed?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
