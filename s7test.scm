@@ -99874,6 +99874,25 @@ etc
 (let ()
   ;(load "stuff.scm" (curlet))
 
+  (let ()
+    (nested-define f0 32)
+    (test f0 32)
+  
+    (nested-define (f1 a) (+ a 32))
+    (test (f1 2) 34)
+  
+    (nested-define ((f2 a b) c d) (+ a b c d))
+    (test ((f2 1 2) 3 4) 10)
+  
+    (nested-define (((f4 a b) c d) e f g) (+ a b c d e f g))
+    (test (((f4 1 2) 3 4) 5 6 7) 28)
+  
+    (nested-define ((f5 a b) c d) (+ a 1) (+ a b c d))
+    (test((f5 1 2) 3 4) 10)
+  
+    (nested-define ((f6 . args) a . more-args) (apply + (apply * args) a more-args))
+    (test ((f6 2 3) 4 5 6 7) 28))
+
   ;; this tickled a tree-cyclic? bug
   (when full-s7test
     (let ()

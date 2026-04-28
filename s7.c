@@ -4150,7 +4150,8 @@ static void init_small_ints(void)
     return((ts.tv_nsec == 0) ? 1000000000 : (1000000000 / ts.tv_nsec));
   }
 #else
-  #define my_clock clock /* but this is cpu time? */
+  #include <time.h>
+  #define my_clock clock /* this is cpu time */
   #define ticks_per_second() CLOCKS_PER_SEC
 #endif
 
@@ -39032,7 +39033,7 @@ static s7_pointer g_uname(s7_scheme *sc, s7_pointer unused_args)
 #else
 static s7_pointer g_uname(s7_scheme *sc, s7_pointer args)
 { /* return a list to be somewhat compatible with the uname-related functions */
-  return(s7_list(sc, 5, sc->nil_string, sc->nil_string, sc->nil_string, sc->nil_string, sc->nil_string));
+  return(s7_list(sc, 5, nil_string, nil_string, nil_string, nil_string, nil_string));
 }
 #endif
 
@@ -69015,7 +69016,10 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 		(stype != sc->is_null_symbol) && (stype != sc->is_pair_symbol) &&
 		(stype != sc->is_list_symbol) && (stype != sc->is_proper_list_symbol)) ||
 	       (stype == sc->is_iterator_symbol)))
-	    return_false(sc, expr);
+	    {
+	      if (Opt_Print) fprintf(stderr, "    sig mismatch: %s %s, %s\n", display(stype), display(atype), display(target));
+	      return_false(sc, expr);
+	    }
 	  if ((caddr(expr) == sc->T) || (caddr(expr) == sc->F))
 	    {
 	      q_arg2(opc).p = caddr(expr);
@@ -71215,7 +71219,7 @@ static bool p_syntax_ok(s7_scheme *sc, s7_pointer expr, int32_t len)
 {
   const s7_pointer func = lookup_global(sc, car(expr));
   opcode_t op;
-  if (Opt_Print) fprintf(stderr, "     p_syntax_ok[%d]: %s, len: %d\n", __LINE__, display(expr), len);
+  if (Opt_Print) fprintf(stderr, "     p_syntax_ok[%d]: %s, len: %d, func: %s\n", __LINE__, display(expr), len, display(func));
   if (!is_syntax(func)) {clear_syntactic(expr); return_false(sc, expr);}
   /* I think this is the only case where we don't precede syntax_opcode with syntactic_symbol checks */
   op = syntax_opcode(func);
@@ -71792,6 +71796,7 @@ s7_float_function s7_float_optimize(s7_scheme *sc, s7_pointer expr)
 
 static s7_pfunc s7_optimize_1(s7_scheme *sc, s7_pointer expr, bool nv)
 {
+  if (Opt_Print) fprintf(stderr, "   %s[%d]: %s\n", __func__, __LINE__, display(expr));
   if (With_Gmp) return_null(sc, expr);
   if ((!is_pair(expr)) || (no_cell_opt(expr)) || (sc->debug != 0))
     return_null(sc, expr);
@@ -71830,6 +71835,7 @@ static s7_pointer g_optimize(s7_scheme *sc, s7_pointer args) /* s7-optimize in s
 {
   s7_pfunc func;
   s7_pointer code = car(args), result = sc->undefined;
+  if (Opt_Print) fprintf(stderr, "   %s[%d]: %s\n", __func__, __LINE__, display(args));
   gc_protect_via_stack(sc, code);
   func = s7_optimize(sc, code);
   if (func) result = func(sc);
@@ -82885,6 +82891,7 @@ static void check_define(s7_scheme *sc)
   s7_pointer func, caller;
   const s7_pointer code = cdr(sc->code);
   const bool starred = (sc->cur_op == OP_DEFINE_STAR);
+  /* fprintf(stderr, "check_define: %s\n", display(sc->code)); */
   if (starred)
     {
       caller = sc->define_star_symbol;
@@ -87150,6 +87157,7 @@ static goto_t op_dox(s7_scheme *sc)
 	  (has_safe_steppers(sc, sc->curlet)))
 	{
 	  sc->pc = 0;
+	  if (Opt_Print) fprintf(stderr, "  %s[%d]: cell_optimize(%s)\n", __func__, __LINE__, display(code));
 	  for (int32_t k = 0; (is_pair(p)) && (k < Max_Opt_Body_Size); k++, p = cdr(p), body_len++)
 	    {
 	      opt_info *start = sc->opts[sc->pc];
@@ -87172,6 +87180,7 @@ static goto_t op_dox(s7_scheme *sc)
 	{
 	  s7_pointer stepa = NULL;
 	  s7_function stepf = NULL;
+	  if (Opt_Print) fprintf(stderr, "   %s[%d]: success (%s, %d)\n", __func__, __LINE__, display(form), use_opts);
 	  if (!use_opts)
 	    fx_annotate_args(sc, code, sc->curlet);
 	  if (stepper)
@@ -103765,6 +103774,7 @@ int main(int argc, char **argv)
  *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
+ * vector or other setter in object->let -- need to check its slot?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
