@@ -361,6 +361,9 @@
 
 ;;; nbody (from nbody.gcc)
 
+#|
+;; old form, unoptimized
+
 (define-constant solar_mass (* 4 pi pi))
 (define-constant days_per_year 365.24)
 
@@ -479,6 +482,134 @@
 (main 6000)
 
 ;;; -0.169075164 -0.169064514
+|#
+
+(define-constant solar_mass (* 4 pi pi))
+(define-constant days_per_year 365.24)
+
+(define-constant NBODIES 5)
+
+(define bodies (vector
+		 (float-vector 0  0  0  0  0  0  solar_mass) ; sun
+
+		 (float-vector 4.84143144246472090e+00 
+			       -1.16032004402742839e+00 
+			       -1.03622044471123109e-01 
+			       (* 1.66007664274403694e-03 days_per_year)
+			       (* 7.69901118419740425e-03 days_per_year)
+			       (* -6.90460016972063023e-05 days_per_year)
+			       (* 9.54791938424326609e-04 solar_mass)) ; jupiter
+
+		 (float-vector 8.34336671824457987e+00 
+			       4.12479856412430479e+00 
+			       -4.03523417114321381e-01 
+			       (* -2.76742510726862411e-03 days_per_year)
+			       (* 4.99852801234917238e-03 days_per_year)
+			       (* 2.30417297573763929e-05 days_per_year)
+			       (* 2.85885980666130812e-04 solar_mass)) ; saturn
+		 
+		 (float-vector 1.28943695621391310e+01 
+			       -1.51111514016986312e+01 
+			       -2.23307578892655734e-01 
+			       (* 2.96460137564761618e-03 days_per_year)
+			       (* 2.37847173959480950e-03 days_per_year)
+			       (* -2.96589568540237556e-05 days_per_year)
+			       (* 4.36624404335156298e-05 solar_mass)) ; uranus
+
+		 (float-vector 1.53796971148509165e+01 
+			       -2.59193146099879641e+01 
+			       1.79258772950371181e-01 
+			       (* 2.68067772490389322e-03 days_per_year)
+			       (* 1.62824170038242295e-03 days_per_year)
+			       (* -9.51592254519715870e-05 days_per_year)
+			       (* 5.15138902046611451e-05 solar_mass)))) ; neptune
+
+(define (advance nbodies bodies dt n)
+  (do ((k 0 (+ k 1)))
+      ((= k n))
+    (do ((i 0 (+ i 1))
+	 (b #r()))
+	((= i nbodies))
+      (set! b (vector-ref bodies i))
+      (do ((j (+ i 1) (+ j 1))
+	   (b2 #r())
+	   (dx 0.0)
+	   (dy 0.0)
+	   (dz 0.0)
+	   (distance 0.0)
+	   (mag 0.0))
+	  ((= j nbodies))
+	(set! b2 (vector-ref bodies j))
+	(set! dx (- (float-vector-ref b 0) (float-vector-ref b2 0)))
+	(set! dy (- (float-vector-ref b 1) (float-vector-ref b2 1)))
+	(set! dz (- (float-vector-ref b 2) (float-vector-ref b2 2)))
+	(set! distance (magnitude (sqrt (+ (* dx dx) (* dy dy) (* dz dz)))))
+	(set! mag (/ dt (* distance distance distance)))
+	(float-vector-set! b 3 (- (float-vector-ref b 3) (* dx (float-vector-ref b2 6) mag)))
+	(float-vector-set! b 4 (- (float-vector-ref b 4) (* dy (float-vector-ref b2 6) mag)))
+	(float-vector-set! b 5 (- (float-vector-ref b 5) (* dz (float-vector-ref b2 6) mag)))
+	(float-vector-set! b2 3 (+ (float-vector-ref b2 3) (* dx (float-vector-ref b 6) mag)))
+	(float-vector-set! b2 4 (+ (float-vector-ref b2 4) (* dy (float-vector-ref b 6) mag)))
+	(float-vector-set! b2 5 (+ (float-vector-ref b2 5) (* dz (float-vector-ref b 6) mag)))))
+    (do ((i 0 (+ i 1))
+	 (b #r()))
+	((= i nbodies))
+      (set! b (vector-ref bodies i))
+      (float-vector-set! b 0 (+ (float-vector-ref b 0) (* dt (float-vector-ref b 3))))
+      (float-vector-set! b 1 (+ (float-vector-ref b 1) (* dt (float-vector-ref b 4))))
+      (float-vector-set! b 2 (+ (float-vector-ref b 2) (* dt (float-vector-ref b 5)))))))
+
+(define (energy nbodies bodies)
+  (let ((e 0.0)
+	(b #r()))
+    (do ((i 0 (+ i 1)))
+	((= i nbodies))
+      (set! b (vector-ref bodies i))
+      (set! e (+ e (* 0.5 (float-vector-ref b 6)
+		      (+ (* (float-vector-ref b 3) (float-vector-ref b 3))
+			 (* (float-vector-ref b 4) (float-vector-ref b 4))
+			 (* (float-vector-ref b 5) (float-vector-ref b 5))))))
+      (do ((j (+ i 1) (+ j 1))
+	   (b2 #r())
+	   (dx 0.0)
+	   (dy 0.0)
+	   (dz 0.0)
+	   (distance 0.0))
+	  ((= j nbodies))
+	(set! b2 (vector-ref bodies j))
+	(set! dx (- (float-vector-ref b 0) (float-vector-ref b2 0)))
+	(set! dy (- (float-vector-ref b 1) (float-vector-ref b2 1)))
+	(set! dz (- (float-vector-ref b 2) (float-vector-ref b2 2)))
+	(set! distance (magnitude (sqrt (+ (* dx dx) (* dy dy) (* dz dz)))))
+	(set! e (- e (/ (* (float-vector-ref b 6) (float-vector-ref b2 6)) distance)))))
+    e))
+
+(define (offset_momentum nbodies bodies)
+  (let ((px 0.0)
+	(py 0.0)
+	(pz 0.0)
+	(b #r()))
+    (do ((i 0 (+ i 1)))
+	((= i nbodies))
+      (set! b (vector-ref bodies i))
+      (set! px (+ px (* (float-vector-ref b 3) (float-vector-ref b 6))))
+      (set! py (+ py (* (float-vector-ref b 4) (float-vector-ref b 6))))
+      (set! pz (+ pz (* (float-vector-ref b 5) (float-vector-ref b 6)))))
+    (set! b (vector-ref bodies 0))
+    (set! (float-vector-ref b 3) (/ (- px) solar_mass))
+    (set! (float-vector-ref b 4) (/ (- py) solar_mass))
+    (set! (float-vector-ref b 5) (/ (- pz) solar_mass))))
+
+(define (main n)
+  (offset_momentum NBODIES bodies)
+  (format #t "~,9F~%" (energy NBODIES bodies))
+  (advance NBODIES bodies 0.001 n)
+  (format #t "~,9F~%" (energy NBODIES bodies)))
+
+(main 6000)
+;;; 50000000 takes 51.6 seconds on Apple M4
+
+;;; -0.169075164 -0.169087605
 
 
 ;;; --------------------------------------------------------------------------------
