@@ -523,6 +523,7 @@
 			       (* 1.62824170038242295e-03 days_per_year)
 			       (* -9.51592254519715870e-05 days_per_year)
 			       (* 5.15138902046611451e-05 solar_mass)))) ; neptune
+(set! (vector-typer bodies) float-vector?)
 
 (define (advance nbodies bodies dt n)
   (do ((k 0 (+ k 1)))
@@ -607,7 +608,7 @@
   (format #t "~,9F~%" (energy NBODIES bodies)))
 
 (main 6000)
-;;; 50000000 takes 51.6 seconds on Apple M4
+;;; 50000000 takes 48 seconds on Apple M4
 
 ;;; -0.169075164 -0.169087605
 

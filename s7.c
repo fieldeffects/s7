@@ -17292,14 +17292,10 @@ static s7_pointer magnitude_p_z_wrapped(s7_scheme *sc, s7_pointer z) {return(wra
 #if !With_Gmp
 static s7_double magnitude_d_p(s7_pointer x)
 {
-  switch (type(x))
-    {
-    case T_INTEGER: return((integer(x) < 0) ? (s7_double)(-integer(x)) : (s7_double)(integer(x)));
-    case T_RATIO:   return((numerator(x) < 0) ? -fraction(x) : fraction(x));
-    case T_REAL:    return((real(x) < 0) ? -real(x) : real(x));
-    case T_COMPLEX: return(my_hypot(real_part(x), imag_part(x)));
-    }
-  return(0.0);
+  if (is_t_complex(x)) return(my_hypot(real_part(x), imag_part(x)));
+  if (is_t_real(x)) return((real(x) < 0) ? -real(x) : real(x));
+  if (is_t_integer(x)) return((integer(x) < 0) ? (s7_double)(-integer(x)) : (s7_double)(integer(x)));
+  return((numerator(x) < 0) ? -fraction(x) : fraction(x));
 }
 #endif
 
@@ -65945,17 +65941,6 @@ static s7_pointer opt_arg_type(s7_scheme *sc, s7_pointer argp)
 				  if (is_complex_vector(vec)) return(sc->is_complex_symbol);
 				  if (is_byte_vector(vec))    return(sc->is_byte_symbol);
 				  if (is_typed_t_vector(vec)) return(typed_vector_typer_symbol(sc, vec)); /* includes closure name ?? */
-				  if (is_t_vector(vec))
-				    {
-				      s7_int size = vector_length(vec);
-				      if ((size < 20) && (size > 0) && (is_float_vector(vector_element(vec, 0))))
-					{
-					  for (s7_int i = 1; i < size; i++)
-					    if (!is_float_vector(vector_element(vec, i)))
-					      return(car(sig));
-					}
-				      return(sc->is_float_vector_symbol);
-				    }
 				}
 			      else
 				if ((is_hash_table(vec)) && (is_typed_hash_table(vec)) && (is_c_function(hash_table_value_typer(vec))))
@@ -67149,6 +67134,7 @@ static bool p_pi_fc_combinable(s7_scheme *sc, opt_info *opc)
 /* -------- p_pp -------- */
 static s7_pointer opt_p_pp_ss(opt_info *o) {return(q_func(o).p_pp_f(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_pp_ss_mul(opt_info *o) {return(multiply_p_pp(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
+static s7_pointer opt_p_pp_ss_mul_wrapped(opt_info *o) {return(multiply_p_pp_wrapped(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_pp_ss_href(opt_info *o) {return(s7_hash_table_ref(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_set_car_pp_ss(opt_info *o) {return(inline_set_car(o->sc, slot_value(q_arg1(o).p), slot_value(q_arg2(o).p)));}
 static s7_pointer opt_p_pp_slot_ref(opt_info *o) {return(slot_value(q_arg1(o).p));} /* not in s7test timp (set! sum (+ sum (* i (L2 'a)))) */
@@ -68219,6 +68205,13 @@ static bool p_ppp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 		      q_arg2(opc).p = q_func3_arg(opc).q_arg1(o1).p;
 		      q_arg3(opc).p = q_func1_arg(opc).q_arg1(o1).p;
 		    }
+		  else
+		    if (q_func(opc).p_ppp_f == add_p_ppp)
+		      {
+			if (q_func1(opc).fp == opt_p_pp_ss_mul) q_func1(opc).fp = opt_p_pp_ss_mul_wrapped;
+			if (q_func2(opc).fp == opt_p_pp_ss_mul) q_func2(opc).fp = opt_p_pp_ss_mul_wrapped;
+			if (q_func3(opc).fp == opt_p_pp_ss_mul) q_func3(opc).fp = opt_p_pp_ss_mul_wrapped;
+		      }
 		  return_true(sc, expr);
 		}}}}
   sc->pc = start;
@@ -101203,7 +101196,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_ppp_function(sc, global_value(sc->multiply_symbol), multiply_p_ppp);
   s7_set_p_pp_function(sc, global_value(sc->divide_symbol), divide_p_pp);
   s7_set_p_p_function(sc, global_value(sc->divide_symbol), invert_p_p);
-  s7_set_p_p_function(sc, global_value(sc->subtract_symbol), negate_p_p);
+  s7_set_p_p_function(sc, global_value(sc->subtract_symbol), negate_p_p); /* maybe add negate_d_p? or negate_d_d? also invert above */
   s7_set_p_p_function(sc, global_value(sc->is_even_symbol), is_even_p_p);
   s7_set_p_p_function(sc, global_value(sc->is_odd_symbol), is_odd_p_p);
 
@@ -103745,30 +103738,30 @@ int main(int argc, char **argv)
  * tlimit      3936   5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1483  1478
+ * tvect       3408   2464   1669   1457   1483   1478
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1890
- * s7test             1831   1829   1849   1914   1925
- * dup                3788   2239   2012   1994   2078
+ * s7test             1831   1829   1849   1914   1930
+ * dup                3788   2239   2012   1994   2086
  * tread              2421   2408   2241   2255   2246
- * tcopy              5546   2375   2352   2330   2307
+ * tcopy              5546   2375   2352   2330   2311
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2630  2614
+ * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2718
- * titer       4550   3349   2985   2917   2929   2828
  * tsort       3683   3104   2804   2858   2850   2850
- * tio                3752   3620   3127   3141   3090
- * tbit        3836   3305   3261   3181   3184   3115  3123 [gc]
+ * titer       4910   3639   3252   3111          3063
+ * tio                3752   3620   3127   3141   3109
+ * tbit        3836   3305   3261   3181   3184   3123
  * teq                4045   3486   3556   3552   3438
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3937
+ * tcomplex           3869   3844   4215   4194   3860
  * tmap               8774   4541   4380   4375   4285
- * tshoot             5447   5055   4833   4768   4695  4362
- * tcase              4793   4430   4376   4385   4389  4385
+ * tshoot             5447   5055   4833   4768   4350
+ * tcase              4793   4430   4376   4385   4385
  * tlet        11.0   6974   5980   4470   4448   4438
  * tfft               7729   4476   4538   4550   4537
  * tstar              7121   5565   5237   5172   5043
@@ -103778,22 +103771,22 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6326   5833
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5909
- * tgc                6720   5995   6092   6082   6011
- * tset                      6260   6278   6302   6201
+ * tgc                6720   5995   6092   6082   6018
+ * tset                      6260   6278   6302   6212
  * tgsl               7802   6282   6208   6218   6225
  * tmisc                     7614   7130   7007   6946
- * tlamb                     8003   7920   7925   7578  7587 [gc]
+ * tlamb                     8003   7920   7925   7587
  * tclo               8025   8809   7627   7645   7526
  * tform                     9992   9626   9030   9005
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9683  9693 [pair_equal]
+ * tmap-hash                        10.3   10.2   9680
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.1
- * sg                        55.8   55.3   56.2   56.1
+ * sg                        55.8   55.3   56.2   56.2
  * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
@@ -103815,7 +103808,7 @@ int main(int argc, char **argv)
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
  * vector or other setter in object->let -- need to check its slot?
- * float-vector set needs check for vector element set, p_pp_mul->wrapped
+ * d_p magnitude safe from method?
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
