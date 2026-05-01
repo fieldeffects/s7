@@ -13469,7 +13469,7 @@ static bool is_NaN(s7_double x) {return(x != x);}
 /* -------------------------------- NaN payloads -------------------------------- */
 typedef union {s7_int ix; double fx;} decode_float_t;
 
-static double nan_with_payload(s7_int payload)
+static s7_double nan_with_payload(s7_int payload)
 {
   decode_float_t num;
   if (payload <= 0) return(Nan);
@@ -14272,11 +14272,11 @@ static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
 #if !__NetBSD__
   #define s7_fabsl(X) fabsl(X)
 #else
-  static double s7_fabsl(long_double x) {return((signbit(x)) ? -x : x);}
+  static s7_double s7_fabsl(long_double x) {return((signbit(x)) ? -x : x);}
 #endif
 
 /* for g_log, we also need round. this version is from stackoverflow, see also r5rs_round below */
-static double s7_round(double number) {return((number < 0.0) ? ceil(number - 0.5) : floor(number + 0.5));}
+static s7_double s7_round(double number) {return((number < 0.0) ? ceil(number - 0.5) : floor(number + 0.5));}
 
 #if Have_Complex_Numbers
 #if __cplusplus
@@ -14877,7 +14877,7 @@ static bool is_one(s7_pointer x)
 /* -------- optimize exponents -------- */
 
 #define Max_Pow 64 /* faster startup if 32, but much slower in tbig; also waiting until use to init_pows is faster at startup, but slower in tbig */
-static double **pepow = NULL; /* [17][Max_Pow * 2]; */
+static s7_double **pepow = NULL; /* [17][Max_Pow * 2]; */
 
 static void init_pows(void)
 {
@@ -17221,7 +17221,7 @@ static s7_int abs_i_i(s7_int x) {return((x < 0) ? (-x) : x);}
 
 
 /* -------------------------------- magnitude -------------------------------- */
-static double my_hypot(double x, double y)
+static s7_double my_hypot(double x, double y)
 {
   /* useless: if (x == 0.0) return(fabs(y)); if (y == 0.0) return(fabs(x)); if (is_NaN(x)) return(x); if (is_NaN(y)) return(y); */
   if ((fabs(x) < 1.0e6) && (fabs(y) < 1.0e6)) /* max error is ca. e-14 */
@@ -17290,12 +17290,13 @@ static s7_pointer magnitude_p_z(s7_scheme *sc, s7_pointer z) {return(make_real(s
 static s7_pointer magnitude_p_z_wrapped(s7_scheme *sc, s7_pointer z) {return(wrap_real(sc, my_hypot(real_part(z), imag_part(z))));}
 
 #if !With_Gmp
-static s7_double magnitude_d_p(s7_pointer x)
+static s7_double magnitude_d_7p(s7_scheme *sc, s7_pointer x)
 {
   if (is_t_complex(x)) return(my_hypot(real_part(x), imag_part(x)));
   if (is_t_real(x)) return((real(x) < 0) ? -real(x) : real(x));
   if (is_t_integer(x)) return((integer(x) < 0) ? (s7_double)(-integer(x)) : (s7_double)(integer(x)));
-  return((numerator(x) < 0) ? -fraction(x) : fraction(x));
+  if (is_t_ratio(x)) return((numerator(x) < 0) ? -fraction(x) : fraction(x));
+  sole_arg_wrong_type_error_nr(sc, sc->magnitude_symbol, x, A_Number_String);
 }
 #endif
 
@@ -19986,8 +19987,8 @@ static s7_int floor_i_7d(s7_scheme *sc, s7_double x)
 
 static s7_int floor_i_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(x)) return(integer(x));
   if (is_t_real(x)) return(floor_i_7d(sc, real(x)));
+  if (is_t_integer(x)) return(integer(x));
   if (is_t_ratio(x)) /* for consistency with floor_p_p, don't use floor(fraction(x)) */
     {
       s7_int val = numerator(x) / denominator(x);
@@ -20077,8 +20078,8 @@ static s7_int ceiling_i_7d(s7_scheme *sc, s7_double x)
 
 static s7_int ceiling_i_7p(s7_scheme *sc, s7_pointer x)
 {
-  if (is_t_integer(x)) return(integer(x));
   if (is_t_real(x)) return(ceiling_i_7d(sc, real(x)));
+  if (is_t_integer(x)) return(integer(x));
   if (is_t_ratio(x)) return((s7_int)(ceil((s7_double)fraction(x))));
   return(s7_integer(method_or_bust_p(sc, x, sc->ceiling_symbol, sc->type_names[T_REAL])));
 }
@@ -26918,9 +26919,9 @@ void s7_set_default_random_state(s7_scheme *sc, s7_int seed, s7_int carry)
 
 /* -------------------------------- random -------------------------------- */
 #if With_Gmp
-static double next_random(s7_scheme *sc)
+static s7_double next_random(s7_scheme *sc)
 #else
-static double next_random(s7_pointer r)
+static s7_double next_random(s7_pointer r)
 #endif
 {
 #if !With_Gmp
@@ -29484,7 +29485,7 @@ static s7_pointer g_port_string(s7_scheme *sc, s7_pointer args)
   if (!is_any_port(port))
     return(method_or_bust_p(sc, port, sc->port_string_symbol, wrap_string(sc, "a port", 6)));
   if (!is_string_port(port))
-    wrong_type_error_nr(sc, wrap_string(sc, "port-string", 11), 1, port, wrap_string(sc, "a string port", 13));
+    sole_arg_wrong_type_error_nr(sc, sc->port_string_symbol, port, wrap_string(sc, "a string port", 13));
   if ((port_is_closed(port)) || (is_function_port(port)))
     return(nil_string);
   if (is_output_port(port))
@@ -44642,7 +44643,7 @@ static s7_pointer float_vector_set_p_pip(s7_scheme *sc, s7_pointer vec, s7_int i
 }
 
 static inline s7_double float_vector_ref_d_7pi(s7_scheme *sc, s7_pointer vec, s7_int index) {return(float_vector(vec, ref_check_index(sc, vec, index)));}
-static double float_vector_ref_d_7pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(float_vector(vec, index));}
+static s7_double float_vector_ref_d_7pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(float_vector(vec, index));}
 static s7_pointer float_vector_ref_p_pi_direct(s7_scheme *sc, s7_pointer vec, s7_int index) {return(make_real(sc, float_vector(vec, index)));}
 static s7_pointer float_vector_ref_p_pi_direct_wrapped(s7_scheme *sc, s7_pointer vec, s7_int index) {return(wrap_real(sc, float_vector(vec, index)));}
 
@@ -53060,8 +53061,8 @@ static s7_pointer reverse_pair_in_place(s7_scheme *sc, s7_pointer obj, s7_pointe
     if (is_null(lst))
       {
 	if (!s7_is_proper_list(sc, obj))
-	  wrong_type_error_nr(sc, sc->reverseb_symbol, 1, car(args), wrap_string(sc, "a proper list", 13));
-	wrong_type_error_nr(sc, sc->reverseb_symbol, 1, car(args), wrap_string(sc, "a mutable proper list", 21));
+	  sole_arg_wrong_type_error_nr(sc, sc->reverseb_symbol, car(args), wrap_string(sc, "a proper list", 13));
+	sole_arg_wrong_type_error_nr(sc, sc->reverseb_symbol, car(args), wrap_string(sc, "a mutable proper list", 21));
       }
     return(lst);
   }
@@ -58393,10 +58394,10 @@ static s7_pointer fx_is_type_car_t(s7_scheme *sc, s7_pointer expr)
   if (is_pair(val))
     return(make_boolean(sc, (uint8_t)(opt3_byte(cdr(expr))) == type(car(val))));
   if (!has_active_methods(sc, val)) /* this verbosity saves 1/3 total compute time (overhead!) */
-    wrong_type_error_nr(sc, sc->car_symbol, 1, val, sc->type_names[T_PAIR]);
+    sole_arg_wrong_type_error_nr(sc, sc->car_symbol, val, sc->type_names[T_PAIR]);
   func = find_method_with_let(sc, val, sc->car_symbol);
   if (func == sc->undefined)
-    wrong_type_error_nr(sc, sc->car_symbol, 1, val, sc->type_names[T_PAIR]);
+    sole_arg_wrong_type_error_nr(sc, sc->car_symbol, val, sc->type_names[T_PAIR]);
   return(make_boolean(sc, type(s7_apply_function(sc, func, set_plist_1(sc, val))) == (uint8_t)opt3_byte(cdr(expr))));
 }
 
@@ -58407,10 +58408,10 @@ static s7_pointer fx_eq_weak1_type_s(s7_scheme *sc, s7_pointer expr)
   if (is_c_pointer(val))                /* (let? (c-pointer-weak1 val)) etc */
     return(make_boolean(sc, (uint8_t)(opt3_byte(cdr(expr))) == type(c_pointer_weak1(val))));
   if (!has_active_methods(sc, val)) /* calling g_c_pointer_weak1 here instead is much slower, error by itself is much faster! splitting out does not help */
-    wrong_type_error_nr(sc, sc->c_pointer_weak1_symbol, 1, val, sc->type_names[T_C_POINTER]);
+    sole_arg_wrong_type_error_nr(sc, sc->c_pointer_weak1_symbol, val, sc->type_names[T_C_POINTER]);
   func = find_method_with_let(sc, val, sc->c_pointer_weak1_symbol);
   if (func == sc->undefined)
-    wrong_type_error_nr(sc, sc->c_pointer_weak1_symbol, 1, val, sc->type_names[T_C_POINTER]);
+    sole_arg_wrong_type_error_nr(sc, sc->c_pointer_weak1_symbol, val, sc->type_names[T_C_POINTER]);
   return(make_boolean(sc, type(s7_apply_function(sc, func, set_plist_1(sc, val))) == (uint8_t)opt3_byte(cdr(expr))));
 }
 
@@ -101129,7 +101130,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_d_d_function(sc, global_value(sc->magnitude_symbol), magnitude_d_d);
   s7_set_p_p_function(sc, global_value(sc->magnitude_symbol), magnitude_p_p);
 #if !With_Gmp
-  s7_set_d_p_function(sc, global_value(sc->magnitude_symbol), magnitude_d_p);
+  s7_set_d_7p_function(sc, global_value(sc->magnitude_symbol), magnitude_d_7p);
 #endif
   s7_set_d_d_function(sc, global_value(sc->angle_symbol), angle_d_d);
   s7_set_p_d_function(sc, global_value(sc->sin_symbol), sin_p_d);
@@ -103807,8 +103808,7 @@ int main(int argc, char **argv)
  *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
- * vector or other setter in object->let -- need to check its slot?
- * d_p magnitude safe from method?
+ * let_to_let (in object->let) should show setters
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

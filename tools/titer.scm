@@ -108,6 +108,7 @@
 	 (if (not (equal? u '(#f #f #f #f))) (format *stderr* "u: ~A " u))
 	 (if (not (equal? z '(#f #f #f #f))) (format *stderr* "z: ~A " z))
 	 (if (not (equal? f '(#f #f #f #f))) (format *stderr* "f: ~A " f))
+	 (if (not (equal? g '(#f #f #f #f))) (format *stderr* "g: ~A " f))
 	 (if (and with-blocks (not (equal? h '(#f #f #f #f)))) (format *stderr* "h: ~A " h))
 	 ))
      (list 1 10 100 1000 10000 100000 1000000)))

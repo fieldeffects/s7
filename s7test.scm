@@ -71749,6 +71749,10 @@ hi6: (string-app...
  (list "hi" () (integer->char 65) #f #t '(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ 'a-symbol (cons 1 2) #(0 1 2) abs
        #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
+(let () ; magnitude_d_p
+  (define (f x) (do ((i 0 (+ i 1))) ((= i 1)) (+ 1.0 (magnitude x))))
+  (test (f "asdf") 'error))
+
 ;;; (magnitude -9223372036854775808) -> -9223372036854775808?
 
 
