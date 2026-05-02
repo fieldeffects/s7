@@ -529,11 +529,11 @@
   (do ((k 0 (+ k 1)))
       ((= k n))
     (do ((i 0 (+ i 1))
-	 (b #r()))
+	 (b #r(0 0 0 0 0 0 0)))
 	((= i nbodies))
       (set! b (vector-ref bodies i))
       (do ((j (+ i 1) (+ j 1))
-	   (b2 #r())
+	   (b2 #r(0 0 0 0 0 0 0))
 	   (dx 0.0)
 	   (dy 0.0)
 	   (dz 0.0)
@@ -553,7 +553,7 @@
 	(float-vector-set! b2 4 (+ (float-vector-ref b2 4) (* dy (float-vector-ref b 6) mag)))
 	(float-vector-set! b2 5 (+ (float-vector-ref b2 5) (* dz (float-vector-ref b 6) mag)))))
     (do ((i 0 (+ i 1))
-	 (b #r()))
+	 (b #r(0 0 0 0 0 0 0)))
 	((= i nbodies))
       (set! b (vector-ref bodies i))
       (float-vector-set! b 0 (+ (float-vector-ref b 0) (* dt (float-vector-ref b 3))))
@@ -562,7 +562,7 @@
 
 (define (energy nbodies bodies)
   (let ((e 0.0)
-	(b #r()))
+	(b #r(0 0 0 0 0 0 0)))
     (do ((i 0 (+ i 1)))
 	((= i nbodies))
       (set! b (vector-ref bodies i))
@@ -571,7 +571,7 @@
 			 (* (float-vector-ref b 4) (float-vector-ref b 4))
 			 (* (float-vector-ref b 5) (float-vector-ref b 5))))))
       (do ((j (+ i 1) (+ j 1))
-	   (b2 #r())
+	   (b2 #r(0 0 0 0 0 0 0))
 	   (dx 0.0)
 	   (dy 0.0)
 	   (dz 0.0)
@@ -589,7 +589,7 @@
   (let ((px 0.0)
 	(py 0.0)
 	(pz 0.0)
-	(b #r()))
+	(b #r(0 0 0 0 0 0 0)))
     (do ((i 0 (+ i 1)))
 	((= i nbodies))
       (set! b (vector-ref bodies i))
@@ -608,7 +608,7 @@
   (format #t "~,9F~%" (energy NBODIES bodies)))
 
 (main 6000)
-;;; 50000000 takes 48 seconds on Apple M4
+;;; 50000000 takes 42 seconds on Apple M4
 
 ;;; -0.169075164 -0.169087605
 
