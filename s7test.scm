@@ -11195,7 +11195,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (append (block 1 2) (block 3 4)) (block 1 2 3 4))
   (test (let () (define (func) (append (list (list (list 1)) (setter car)) (vector-dimensions (block 0.0)))) (define (hi) (func)) (hi)) (list '((1)) set-car! 1))
   (test (append #i2d((101 201) (3 4)) (make-block 2)) 'error) ; #i(101 201 3 4 0 0))
-  (test (let () (define (f1) (do ((i 0 (+ i 1))) ((= i 1)) (values (append "" (block)) 1))) (f1)) #t))
+  (test (let () (define (f1) (do ((i 0 (+ i 1))) ((= i 1)) (values (append "" (block)) 1))) (f1)) #<do-unspecified>))
 
 (let ((vvv (let ((v (make-vector '(2 2)))) (set! (v 0 0) "asd") (set! (v 0 1) #r(4 5 6)) (set! (v 1 0) '(1 2 3)) (set! (v 1 1) 32) v)))
 (test (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (append vvv (byte-vector 255))))) #("asd" #r(4.0 5.0 6.0) (1 2 3) 32 255))
@@ -13896,8 +13896,8 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (f v) #2d((#\b 1 1 1) (#\b 1 1 1)))
   (test (f s) (hash-table 0 #(#\b 0) 1 #(#\b 0))))
 
-(test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (set! (#(a 0 (3)) 1) 0))) (f)) #t)
-(test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (let ((v (make-vector 1 'a symbol?))) (define (fv2) (set! (v 0) 'd)) (fv2) v))) (f))#t)
+(test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (set! (#(a 0 (3)) 1) 0))) (f)) #<do-unspecified>)
+(test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (let ((v (make-vector 1 'a symbol?))) (define (fv2) (set! (v 0) 'd)) (fv2) v))) (f)) #<do-unspecified>)
 (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (vector-set! #i(1) i begin))) (func)) 'error)
 (test (let () (define-constant a51 #i(1 2 3 4)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (vector-set! a51 i begin))) (func)) 'error)
 (test (let () (define-constant a51 #i(1 2 3 4)) (define (func) (vector-set! a51 0 begin)) (func)) 'error)
@@ -16602,7 +16602,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (call-with-exit (lambda (g) (abs (#_logand)))) 1)
 (test (let () (define (func) (append (#_begin (tree-cyclic?)))) (func)) 'error)
 (test (let () (define (func) (do ((x 0.0 (+ x 0.1)) (i 0 (+ i 1))) ((>= x .1) (#_with-baffle (inlet (values 1 2) (symbol? x)))))) (func)) 'error)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (#_provide :readable))) (func)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (#_provide :readable))) (func)) #<do-unspecified>)
 (test (pair? (let ()
                (define (func)
                  (list-values (#_quasiquote (odd?)) (let ((<1> (list 1 #f))) (set! (<1> 1) (let ((<L> (list #f 3))) (set-car! <L> <1>) <L>)) <1>)))
@@ -20951,7 +20951,7 @@ i" (lambda (p) (eval (read p)))) pi)
               (lambda args
                 'error)))
   (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (func))) ; GC -> free cell, either lst in pair_to_port, or port in display
-  (test (f) #t))
+  (test (f) #<do-unspecified>))
 
 (let ((stdin-wrapper (open-input-function
 		       (lambda (choice)
@@ -27483,7 +27483,7 @@ c"
 	  (func) (func))
 	#f))
 
-(let () (define (f1) (do ((i 0 (+ i 1))) ((= i 2)) (unless #f #f))) (test (f1) #t)) ; optimizer cleanup bug, #t is from do-loop end-test, not unless (#f)
+(let () (define (f1) (do ((i 0 (+ i 1))) ((= i 2)) (unless #f #f))) (test (f1) #<do-unspecified>)) ; optimizer cleanup bug, #t is from do-loop end-test, not unless (#f)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -30726,11 +30726,11 @@ in s7:
 (test (+ 1 (do ((i 0 (+ i 1))) ((values (= i 1) 2 3) 4)) 5) 10)   ; (+ 1 (do (...) (#t 2 3 4)) 5) -> (+ 1 4 5)
 (test (+ 1 (do ((i 0 (+ i 1))) ((values (= i 1) 2 3))) 5) 'error) ; the #f gets spliced into + args
 (test (+ 1 (do ((i 0 (+ i 1))) ((values 2 3))) 5) 11)             ; (+ 1 2 3 5) -- hmmm.
-(test (let ((x (do ((i 0 (+ i 1))) (#t)))) x) #t) ; guile: #<unspecified>
+(test (let ((x (do ((i 0 (+ i 1))) (#t)))) x) #<do-unspecified>)  ; guile: #<unspecified>
 (test (let () (define (f lst) (do ((lst lst (cddr lst)) (a () (cons (car lst) a))) ((null? lst) a))) (f '(1 2 3 4))) '(3 1))
 (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (list func cond (quote (nan? "") (append (lambda*)))))) (func)) 'error)
 (test (let () (define (func) (let ((x #f) (i 0)) (do ((x 0.0 (+ x 0.1)) (i 0 (+ i 1))) ((>= x .1) (sqrt (* 2 2)))))) (func)) 2) ; tree_outer shadowed check
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (#_sqrt 2.0)))) (func)) #t) ; opt #_* change
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (#_sqrt 2.0)))) (func)) #<do-unspecified>) ; opt #_* change
 (test (let () (define (f) (do ((sum 0) (n 0 (+ n 1))) ((= n 3) sum) (do ((n 0 (+ n 1))) ((= n 4)) (set! sum (+ sum 1))))) (f) (f)) 12)
 (let () (define (f1) (do ((i 0 (+ i __unbound__))) ((= i 0) 32) (display "oops\n"))) (test (f1) 32))
 (let () (define (func) (let ((x #f)) (do () ((not false) (((vector msym4) 0) my-with-baffle (* 2 x 3.0 4)))))) (test (func) 'error)) ;fx_T in check_do ("false"=undef)
@@ -30740,11 +30740,11 @@ in s7:
 
 (let () ; macroexpand in int-optimize bug
   (define-macro (hi) (values 3 1.2))
-  (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (hi))) (test (func) #t))
-  (let () (define (func) (do ((i '(1) (cdr i))) ((null? i)) (hi))) (test (func) #t))
-  (let () (define (func) (do ((i '(1) (cdr i))) ((null? i)) 1 (hi))) (test (func) #t)))
+  (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (hi))) (test (func) #<do-unspecified>))
+  (let () (define (func) (do ((i '(1) (cdr i))) ((null? i)) (hi))) (test (func) #<do-unspecified>))
+  (let () (define (func) (do ((i '(1) (cdr i))) ((null? i)) 1 (hi))) (test (func) #<do-unspecified>)))
 ;;; do_loop_end slot arg bug
-(test (let ((__var2__ 3)) (define (func) (let ((x #f) (i 0)) (do ((i 0 (+ i 1))) ((= i 100)) (let* () __var2__)))) (func) (func)) #t)
+(test (let ((__var2__ 3)) (define (func) (let ((x #f) (i 0)) (do ((i 0 (+ i 1))) ((= i 100)) (let* () __var2__)))) (func) (func)) #<do-unspecified>)
 
 (let ()
   (define (strcop str) ; opt_dotimes >= case (coverage)
@@ -30835,7 +30835,7 @@ in s7:
 	  ((= i 2))
         (set! x (* i y))
         (cos (+ x (* y 2.0))))))
-  (test (f1) #t)
+  (test (f1) #<do-unspecified>)
 
   (define (f2)
     (let ((x 0)
@@ -30976,10 +30976,10 @@ in s7:
 (test (let ((v abs)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (set! j v)))) (func))  'error)
 ;and the rest (i/o etc)
 (test (let ((v (block))) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (set! j v)))) (func))  'error) ; missing + method in <block>
-(test (let ((v (byte-vector-ref #u(0) 0))) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #t)
-(test (let ((v 1/2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0.0 (+ j 1.0))) ((>= j 0.0)) (set! j v)))) (func)) #t) ;float != rational also
-(test (let ((v 1/2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #t)
-(test (let ((v 2.0)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #t)
+(test (let ((v (byte-vector-ref #u(0) 0))) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #<do-unspecified>)
+(test (let ((v 1/2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0.0 (+ j 1.0))) ((>= j 0.0)) (set! j v)))) (func)) #<do-unspecified>) ;float != rational also
+(test (let ((v 1/2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #<do-unspecified>)
+(test (let ((v 2.0)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) #<do-unspecified>)
 (test (let ((v 2+i)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) 'error)
 (test (let ((v #(2))) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((> j 0)) (set! j v)))) (func)) 'error)
 (test (let () (define (func) (let ((x #f) (i 0)) (do ((var #f) (i 0 (+ i 1))) ((= i 1)) (set! var (=> ()))))) (func) (func)) 'error)
@@ -31036,11 +31036,11 @@ in s7:
   (define (od3)
     (let ((len 2) (lst '(0 1 2 3)))
       (do ((i 0 (+ i 1))) ((= i len)) (if (not (= (list-ref lst i) i)) (display "oops")))))
-  (test (od3) #t)
+  (test (od3) #<do-unspecified>)
   (define (od4)
     (let ((size 2) (vct-hash (hash-table #r(0.0) 0 #r(1.0) 1)))
       (do ((i 0 (+ i 1))) ((= i size)) (unless (= (hash-table-ref vct-hash (float-vector i)) i) (display "oops")))))
-  (test (od4) #t)
+  (test (od4) #<do-unspecified>)
   (define (od5)
     (let ((v (vector 0 1 2)) (size 2))
       (do ((i 0 (+ i 1))) ((= i size) (vector-ref v 0)) (vector-set! v i 2))))
@@ -31051,7 +31051,7 @@ in s7:
   (test (od51) 2)
   (define (od6)
     (do ((i 0 (+ i 1))) ((= i 1)) (char-alphabetic? (string-ref "asdf" 1))))
-  (test (od6) #t)
+  (test (od6) #<do-unspecified>)
   (define (od7)
     (let ((len 2) (mx 0) (loc 0) (vect #(0 1 2)))
       (do ((i 0 (+ i 1))) ((= i len) (list mx loc)) (when (> (abs (vect i)) mx) (set! mx (vect i)) (set! loc i)))))
@@ -31084,7 +31084,7 @@ in s7:
 ;; do_all_x:
 (let () (define (f1) (let ((v (vector 0 0 0))) (do ((i 0 (+ i 1))) ((= i 3) v) (vector-set! v i (abs i))))) (test (f1) #(0 1 2)))
 (let () (define (f1) (let ((v (vector 0 0 0)) (x #f)) (do ((i 0 (+ i 1))) ((= i 3) (set! x v) x) (vector-set! v i (abs i))))) (test (f1) #(0 1 2)))
-(let () (define (f1) (let ((end 3) (v (vector 0 0 0))) (vector (do ((i 0 (+ i 1))) ((= i end)) (vector-set! v i (abs i))) v))) (test (f1) #(#t #(0 1 2))))
+(let () (define (f1) (let ((end 3) (v (vector 0 0 0))) (vector (do ((i 0 (+ i 1))) ((= i end)) (vector-set! v i (abs i))) v))) (test (f1) #(#<do-unspecified> #(0 1 2))))
 (let () (define (f1) (let ((v (vector 0 0 0))) (do ((i 0 (+ i 1))) ((= i 3) v) (display i #f) (vector-set! v i (abs i))))) (test (f1) #(0 1 2)))
 
 (let () ; op_dox gxable section (coverage)
@@ -31408,7 +31408,7 @@ in s7:
 (let () (define (hi) (do ((i 10 (+ i 1))) ((= i 10) i) (abs i))) (hi) (test (hi) 10))
 (let ((sum 0)) (define (hi) (do ((i 10 (+ i 1))) ((= i 10) i) (set! sum (+ sum i)))) (hi) (test (hi) 10))
 (let () (define (hi a) (do ((i a (+ i 1))) ((= i a) i) (+ a 1))) (hi 1) (test (hi 1) 1))
-(let () (define (lcopy x) (length x)) (define (f) (do ((i 0 (+ i 1))) ((= i 1)) (lcopy '(1 2)))) (test (f) #t)) ; safe_dotimes_step_o
+(let () (define (lcopy x) (length x)) (define (f) (do ((i 0 (+ i 1))) ((= i 1)) (lcopy '(1 2)))) (test (f) #<do-unspecified>)) ; safe_dotimes_step_o
 (let ()
   (define (fx)
     (let ((iter (make-iterator #(1 2 3))))
@@ -31878,7 +31878,7 @@ in s7:
 	  (set! try i)
 	  (checker '(#\a) #\a)
 	  (checker '(#\a) #\a)))))
-  (test (hi) #t))
+  (test (hi) #<do-unspecified>))
 
 
 (define (__a-func__ a)
@@ -32861,7 +32861,7 @@ in s7:
 	   (i 0 (+ i 2)))
 	  ((= i 8))
 	(set! (env i) i) (set! (env (+ i 1)) (+ 0.1 (random 1.0)))))
-    (test (f9) #t) ; opt_d_7pid_sff_fvset
+    (test (f9) #<do-unspecified>) ; opt_d_7pid_sff_fvset
 
     (define (float-vector-fft rl im n dir)
       (let ((tempr 0.0) (tempi 0.0) (m 0) (j 0) (ipw (floor (log n 2))) (prev 1) (wtemp 0.0) (wpr 0.0) (wpi 0.0) (wr 0.0) (wi 0.0) (mmax 2) (pw (/ n 2)) (end 0) (theta (* pi dir)))
@@ -33474,7 +33474,7 @@ in s7:
     (define (f22) (let ((v (make-vector 5 1)) (x 32)) (for-each (lambda (i) (vector-set! v (+ i 1) x)) '(0 1 2 3)) v)) ; opt_p_ppp_sfs
     (test (f22) #(1 32 32 32 32))
     (define (f23) (let ((size 2) (v (hash-table)) (c #\a)) (do ((j 0 (+ j 1))) ((= j size)) (set! (v j) c)))) ; opt_p_ppp_sss_hset
-    (test (f23) #t)
+    (test (f23) #<do-unspecified>)
     (define (f24) (let ((v (vector 1 2)) (x #())) (do ((i 0 (+ i 1))) ((= i 1) x) (set! x (append (vector 0) v (byte-vector 255)))))) ; opt_p_ppp_fff
     (test (f24) #(0 1 2 255))
     (define (f25) (let ((x 2) (y -1)) (do ((i 0 (+ i 1))) ((= i 1) 0) (if (<= 0 x y) (display 'oops))))) ; opt_p_call_css
@@ -33861,7 +33861,7 @@ in s7:
 	    (if (equivalent? vj (car b))
 		(if (not (eq? a b))
 		    (format *stderr* "oops!: ~A ~A~%" a b)))))));)
-    (test (f2 2) #t)
+    (test (f2 2) #<do-unspecified>)
 
     (define (f3 len) ; opt_do_step_i from tcomplex
       (let ((cv1 (make-complex-vector len))
@@ -34114,7 +34114,7 @@ in s7:
 (let () (define (fc) (do ((count 0.0) (i 0.0 (+ i 1.0))) ((>= i 1.0) count) (set! count (random i)))) (test (fc) 0.0)) ;random_d_d
 (let () (define (fc) (do ((count (complex 1 1)) (i 0 (+ i 1))) ((= i 1) count) (set! count (random (complex i i))))) (test (fc) 0)) ;random_p_p
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (random-state? i) (set! dfn #t)))) (test (fc) #f)) ;is_random_state_b
-(let ((str "123qasde")) (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (char-position #\a str 0))) (test (fc) #t)) ;char_position_p_ppi
+(let ((str "123qasde")) (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (char-position #\a str 0))) (test (fc) #<do-unspecified>)) ;char_position_p_ppi
 (let ((str "123qasde")) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (string-length str)))) (test (fc) 8)) ;string_length_i
 (let ((str #("123qasde")))
   (define (fc) (catch #t (lambda () (do ((count #\a) (i 0 (+ i 1))) ((= i 1) count) (set! count (string-ref str i)))) (lambda args 'error))) (test (fc) 'error)) ;string_ref_p_pi
@@ -34124,16 +34124,16 @@ in s7:
 (when with-system-extras (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (directory? "s7test.scm") (set! dfn #t)))) (test (fc) #f))) ;is_directory_b
 (let ((dfn #f)) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (sequence? i) (set! dfn #t)))) (test (fc) #f)) ;is_sequence_b
 (let ((p '(1 2 (3 4)))) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (tree-leaves p)))) (test (fc) 4)) ; tree_leaves_i
-(let () (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (newline))) (let-temporarily (((current-output-port) #f)) (test (fc) #t)))
-(let () (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (newline #f))) (test (fc) #t))
-(let () (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1)) (set! count (port-line-number (current-input-port))))) (test (fc) #t)) ; port_line_number_i_p
+(let () (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (newline))) (let-temporarily (((current-output-port) #f)) (test (fc) #<do-unspecified>)))
+(let () (define (fc) (do ((i 0 (+ i 1))) ((= i 1)) (newline #f))) (test (fc) #<do-unspecified>))
+(let () (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1)) (set! count (port-line-number (current-input-port))))) (test (fc) #<do-unspecified>)) ; port_line_number_i_p
 (let ((dfn #f)) (define (fc) (do ((i 0 (+ i 1))) ((= i 1) dfn) (if (provided? 'asdf) (set! dfn #t)))) (test (fc) #f)) ; is_provided_b
 (let ((str #u(1 2 3))) (define (fc) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (byte-vector-ref str i)))) (test (fc) 1)) ; byte_vector_ref_i
 (unless (> (*s7* 'safety) 1) (let ((str #u(1 2 3))) (define (fc) (do ((i 0 (+ i 1))) ((= i 1) (str 0)) (byte-vector-set! str i 4))) (test (fc) 4))) ; byte_vector_set_i
 
 (let () (define (f1) (let ((dfn #f)) (do ((count 0) (i 0 (+ i 1))) ((= i 1) dfn) (if (logbit? i count) (set! dfn #t))))) (test (f1) #f)) ; opt_b_ii_ss
 (let () (define (f2) (let ((dfn #f)) (do ((i 0 (+ i 1))) ((= i 1) dfn) (if (logbit? i 0) (set! dfn #t))))) (test (f2) #f)) ; opt_b_ii_sc_bit
-(let () (define (f11) (do ((x 1.0) (i 0 (+ i 1))) ((= i 1)) (if (negative? (+ x 1.0)) (* x 2) (- x 3)))) (test (f11) #t)) ; opt_b_d_f
+(let () (define (f11) (do ((x 1.0) (i 0 (+ i 1))) ((= i 1)) (if (negative? (+ x 1.0)) (* x 2) (- x 3)))) (test (f11) #<do-unspecified>)) ; opt_b_d_f
 (let () (define (f14) (let ((dfn #f)) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (random 1))))) (test (f14) 0)) ; opt_i_7i_c
 (let () (define (f15) (let ((dfn #f)) (do ((count 0) (i 0 (+ i 1))) ((= i 1) count) (set! count (ash (+ i 1) 3))))) (test (f15) 8)) ; opt_i_7ii_fc
 
@@ -35073,8 +35073,8 @@ in s7:
   (test (and #f and) #f)
   (test ((and #t and) #t (+ 1 2 3)) 6))
 
-(test (let ((vf (vector abs))) (define (func) (do ((i 0 (+ i 1))) ((= i 100)) (and #f (vf (msym3))))) (func)) #t) ; not error -- s7_macroexpand
-(test (let ((vf (vector abs))) (define (func) (do ((i 0 (+ i 1))) ((= i 100)) (and #f (vf (msym3 i . i))))) (func)) #t)
+(test (let ((vf (vector abs))) (define (func) (do ((i 0 (+ i 1))) ((= i 100)) (and #f (vf (msym3))))) (func)) #<do-unspecified>) ; not error -- s7_macroexpand
+(test (let ((vf (vector abs))) (define (func) (do ((i 0 (+ i 1))) ((= i 100)) (and #f (vf (msym3 i . i))))) (func)) #<do-unspecified>)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -50920,7 +50920,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (let ((x 21) (y 0)) (let-temporarily (((setter 'x) (lambda (s v) (error 'oops "nope")))) (set! y x) y)) 21)
   (test (let ((x 21) (y 0)) (with-immutable (x) (set! y (+ x 1))) (list x y)) '(21 22))
   (test (let ((x 21) (y 0)) (with-immutable (x y) (set! y (+ x 1)) (list x y))) 'error)
-  (test (do ((i -10 (+ i 1))) ((= i 0)) (with-immutable (i) 0)) #t) ; do stepper uses pending_value also for setter -- this just barely works...
+  (test (do ((i -10 (+ i 1))) ((= i 0)) (with-immutable (i) 0)) #<do-unspecified>) ; do stepper uses pending_value also for setter -- this just barely works...
 
   (test (let loop ((x 21)) (with-immutable (x) (loop (set! x 2)))) 'error)
   (test (let loop ((x 21)) (with-immutable (x) (set! x (- x 1)) (when (positive? x) (loop x)))) 'error)
@@ -52347,7 +52347,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       (with-let e
         (hash-table-set! ht :a (abs x)))))
   (f1 (inlet :ht (make-hash-table) :x -1))
-  (test (f1 (inlet :ht (make-hash-table) :x -1)) #t))
+  (test (f1 (inlet :ht (make-hash-table) :x -1)) #<do-unspecified>))
 
 (test (let ()
 	(define hi (let ((a 32))
@@ -55785,6 +55785,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (unspecified? 1 2) 'error)
 (test (object->let #<unspecified>) (inlet 'value #<unspecified> 'type 'unspecified?))
 (test (object->let (values)) (inlet 'value (values) 'type 'unspecified?))
+(test (unspecified? #<do-unspecified>) #t)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -55968,12 +55969,12 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let () (define (f) (with-let (rootlet) +signature+)) (f) (f)) 'error) ; unbound variable
 (test (with-let (rootlet) (and #t +iterator+)) 'error) ; let_symbol_is_safe T_Lsd bug
 (test (let ((mlet (inlet 'a 1))) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet with-let 0))) (f)) 'error)
-(test (let ((mlet (inlet 'a 1)) (nsym :a)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) #t) ; do loop return
-(test (let ((mlet (inlet 'a 1)) (nsym 'a)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) #t)
+(test (let ((mlet (inlet 'a 1)) (nsym :a)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) #<do-unspecified>) ; do loop return
+(test (let ((mlet (inlet 'a 1)) (nsym 'a)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) #<do-unspecified>)
 (test (let ((mlet (inlet 'a 1)) (nsym 32)) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let-set! mlet nsym 0))) (f)) 'error)
 (test (let ((L (inlet 'a 1)) (V (make-vector 8 'a symbol?))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (let-set! L V (append)))) (f)) 'error)
-(when with-block (test (let ((imb (block 0.0 1.0 2.0))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (hash-table? (memq imb `(+ x 1))))) (f)) #t))
-(test (let ((clet (inlet 'a 1))) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let? (inlet 'value clet)))) (f)) #t)
+(when with-block (test (let ((imb (block 0.0 1.0 2.0))) (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (hash-table? (memq imb `(+ x 1))))) (f)) #<do-unspecified>))
+(test (let ((clet (inlet 'a 1))) (define (f) (do ((i 0 (+ i 1))) ((= i 3)) (let? (inlet 'value clet)))) (f)) #<do-unspecified>)
 (if with-block (test (let ((mlet (openlet (inlet 'abs cycle-ref)))) (abs mlet)) 'error)) ; wrong-type-arg "object passed to cycle-ref is not a cycle object"
 (test (let ((mlet (openlet (inlet 'abs list)))) (abs mlet)) (list (inlet 'abs list)))
 (test (let ((mlet (openlet (inlet 'abs with-let)))) (abs mlet)) 'error)      ; with-let has no body
@@ -56617,7 +56618,14 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     (test (coverlet f) f))
   )
 (test (with-let (openlet (sublet (curlet) 'let-set-fallback (lambda (obj key val) 32))) (set! basf (* 2 3))) 32)
-(test (let () (define (f2) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (openlet (sublet (curlet) 'let-set-fallback (lambda (obj key val) 32))) (set! basf (* 2 3))))) (f2) (f2)) #t)
+(test (let () 
+        (define (f2)
+          (do ((i 0 (+ i 1)))
+              ((= i 2))
+            (with-let (openlet (sublet (curlet) 'let-set-fallback (lambda (obj key val) 32)))
+              (set! basf (* 2 3)))))
+        (f2) (f2))
+       #<do-unspecified>)
 
 (let () ; inspired by bug-guile
   (define p0 (openlet (inlet 'method (lambda (x) (+ x 1)))))
@@ -61955,7 +61963,7 @@ hi6: (string-app...
       (test (do* ((i 0 (1+ i))) ((> i 10) (values))) #<unspecified>)
       (test (+ 1 (do* ((i 0 (1+ i))) ((> i 10) (values i (1+ i))))) 24)
       (test (do* ((i 0 (1+ i))) ((> i 10) (set! i (+ i 1)) (set! i (+ i 1)) i)) 13)
-      (test (do* ((i 0 (1+ i))) ((> i 10))) #t)
+      (test (do* ((i 0 (1+ i))) ((> i 10))) #<do-unspecified>)
       (test (map (lambda (f) (f)) (let ((x ())) (do* ((i 0 (+ i 1))) ((= i 5) x) (set! x (cons (lambda () i) x))))) '(5 5 5 5 5))
       (test (do* ((lst (list 0 1 2 3 4 5 6 7 8 9) (cdr lst))
 		  (elm (car lst) (and (pair? lst) (car lst)))
@@ -73527,10 +73535,10 @@ hi6: (string-app...
 (test (integer? (let () (define (f) (let ((v (vector #f))) (do ((i 0 (+ i 1))) ((= i 1)) (vector-set! v 0 (floor 1.0))) (vector-ref v 0))) (f))) #t)
 (test (integer? (let () (define (f) (let ((v (vector #f))) (do ((i 0 (+ i 1))) ((= i 1)) (vector-set! v 0 (round 1.0))) (vector-ref v 0))) (f))) #t)
 (test (integer? (let () (define (f) (let ((v (vector #f))) (do ((i 0 (+ i 1))) ((= i 1)) (vector-set! v 0 (truncate 1.0))) (vector-ref v 0))) (f))) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (ceiling pi)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (floor pi)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (round pi)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (truncate pi)))) (define (hi) (func)) (hi)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (ceiling pi)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (floor pi)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (round pi)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (truncate pi)))) (define (hi) (func)) (hi)) #<do-unspecified>)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -74569,7 +74577,7 @@ hi6: (string-app...
 
 ;; check an optimizer bug
 (test (let () (define (f x) (modulo x 12)) (f 3/4)) 3/4)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (modulo -inf.0 1234)))) (define (hi) (func)) (hi)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (modulo -inf.0 1234)))) (define (hi) (func)) (hi)) #<do-unspecified>)
 
 
 ;;; --------------------------------------------------------------------------------
@@ -75258,7 +75266,7 @@ hi6: (string-app...
 (test (remainder 2.3 1.0+0.1i) 'error)
 (test (remainder 3.0+2.3i 3) 'error)
 (test (remainder 3 0.0) 'error)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (remainder -inf.0 1855077841/1311738121)))) (define (hi) (func)) (hi)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (remainder -inf.0 1855077841/1311738121)))) (define (hi) (func)) (hi)) #<do-unspecified>)
 
 (for-each
  (lambda (arg)
@@ -100717,7 +100725,7 @@ etc
   (let () ; op_safe_c_sp_mv followed later by cdr of value picking up uncleared mv bit
     (define (_f8_ x) (let-temporarily ((x (+ x 1))) (values x x)))
     (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (pretty-print (list-values #t (_f8_ 1)) #f))))
-    (test (func) #t)) ; #t = do loop value
+    (test (func) #<do-unspecified>)) ; #t = do loop value
   (test (let () (define (func) (list (values (vector a: (make-vector 3 #f) (call/cc (lambda (return) (let ((x 1) (y 2)) (return x y)))))))) (func) (func))
         '(#(a: #(#f #f #f) 1 2))) ; splice_safe_c_aap_mv
 
@@ -103710,11 +103718,11 @@ etc
     (test (with-let (mock-hash-table 'b 2) (set! b 3)) 3)
     (test (let ((mh (mock-hash-table 'b 2))) (with-let mh (set! b 3)) (mh 'b)) 3)
     (test (with-let (mock-hash-table 'b 2) (copy '(15 26))) '(15 26))
-    (test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf 3)))) (f) (f)) #t)
-    (test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf pi)))) (f) (f)) #t)
-    (test (let () (define (f2) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (* 2 3))))) (f2) (f2)) #t)
-    (test (let () (define (f3) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (let () 3))))) (f3) (f3)) #t)
-    (test (let () (define (f4) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (* 3 basf))))) (f4) (f4)) #t)
+    (test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf 3)))) (f) (f)) #<do-unspecified>)
+    (test (let () (define (f) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf pi)))) (f) (f)) #<do-unspecified>)
+    (test (let () (define (f2) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (* 2 3))))) (f2) (f2)) #<do-unspecified>)
+    (test (let () (define (f3) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (let () 3))))) (f3) (f3)) #<do-unspecified>)
+    (test (let () (define (f4) (do ((i 0 (+ i 1))) ((= i 2)) (with-let (mock-hash-table 'basf 2) (set! basf (* 3 basf))))) (f4) (f4)) #<do-unspecified>)
 
     (test (iterate (make-iterator (mock-hash-table 'b 2) (list #f))) (iterate (make-iterator (mock-hash-table 'b 2))))
     (test (iterate (make-iterator (mock-string #\h #\o #\h #\o) #t)) (iterate (make-iterator (mock-string #\h #\o #\h #\o))))
@@ -105652,9 +105660,9 @@ etc
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (<= -1 (round /)))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (byte-vector-ref (make-string 3) 0))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (char-ci<? (null? i) (quote . let)))) (define (hi) (func #f)) (hi)) 'error)
-(test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (int-vector-ref #i2d((1 2) (3 4)) 0))) (define (hi) (func #f)) (hi)) #t)
+(test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (int-vector-ref #i2d((1 2) (3 4)) 0))) (define (hi) (func #f)) (hi)) #<do-unspecified>)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (denominator (sqrt (hash-table-ref (if x y) 0+0/0i))))) (define (hi) (func #f)) (hi)) 'error)
-(test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (and  `((x)) (string (integer->char 255))))) (define (hi) (func #f)) (hi)) #t)
+(test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (and  `((x)) (string (integer->char 255))))) (define (hi) (func #f)) (hi)) #<do-unspecified>)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (string>? (null? i) (object->let /)) (string>? (null? i) (object->let /)))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1) i) / (letrec . #t))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1) i) :readable `((x . 1)) (provide (quote /)))) (define (hi) (func #f)) (hi)) 1)
@@ -105806,13 +105814,13 @@ etc
 (test (let () (define (f) (let-ref (cdr cond) 291.071044921875)) (f) (f)) 'error)
 (test (let () (define (f) (let-ref (cdr cond) :asdf)) (f) (f)) 'error)
 (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (set!))) (define (hi) (func)) (hi)) 'error)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1) (byte-vector 0 1 2))))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (c-pointer 1234) #i(1))))) (define (hi) (func)) (hi)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1) (byte-vector 0 1 2))))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (c-pointer 1234) #i(1))))) (define (hi) (func)) (hi)) #<do-unspecified>)
 (test (let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (let _let_ #x123.123))))) (define (hi) (func)) (hi)) 'error)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (immutable! (float-vector 0 1 2)) #_cons)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (let-temporarily ((x 1234)) (+ x 1)) _undef_))))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1 2) and)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (string #\c #\b) '((1 (2)) (((3) 4))))))) (define (hi) (func)) (hi)) #t)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (immutable! (float-vector 0 1 2)) #_cons)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (let-temporarily ((x 1234)) (+ x 1)) _undef_))))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1 2) and)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (string #\c #\b) '((1 (2)) (((3) 4))))))) (define (hi) (func)) (hi)) #<do-unspecified>)
 (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if 1 (* 2 x 3.0 4))))) (define (hi) (func)) (hi)) 'error)
 (test (let () (define (func) (let ((x #f) (i 0)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (let _let_ #x123.123))))) (define (hi) (func)) (hi)) 'error)
 (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (hash-table-set! (immutable! (hash-table 'a 1)) 'x 3)))) (define (hi) (func)) (hi)) 'error)
@@ -105915,9 +105923,9 @@ etc
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (<= -1 (round /)))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (byte-vector-ref (make-string 3) 0))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (char-ci<? (null? i) (quote . let)))) (define (hi) (func #f)) (test (hi) 'error))
-(let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (int-vector-ref #i2d((1 2) (3 4)) 0))) (define (hi) (func #f)) (test (hi) #t))
+(let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (int-vector-ref #i2d((1 2) (3 4)) 0))) (define (hi) (func #f)) (test (hi) #<do-unspecified>))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (denominator (sqrt (hash-table-ref (if x y) 0+0/0i))))) (define (hi) (func #f)) (test (hi) 'error))
-(let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (and  `((x)) (string (integer->char 255))))) (define (hi) (func #f)) (test (hi) #t))
+(let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (and  `((x)) (string (integer->char 255))))) (define (hi) (func #f)) (test (hi) #<do-unspecified>))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (string>? (null? i) (object->let /)) (string>? (null? i) (object->let /)))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1) i) / (letrec . #t))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1) i) :readable `((x . 1)) (provide (quote /)))) (define (hi) (func #f)) (test (hi) 1))
@@ -105998,13 +106006,13 @@ etc
 (let () (define (func) (call-with-exit (lambda (_x_) 1 . 2))) (define (hi) (func)) (test (hi) 'error))
 (let () (define (func) (list (quote 1 abs) (quote 1))) (define (hi) (func)) (test (hi) 'error))
 (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (set!))) (define (hi) (func)) (test (hi) 'error))
-(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1) (byte-vector 0 1 2))))) (define (hi) (func)) (test (hi) #t))
-(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (c-pointer 1234) #i(1))))) (define (hi) (func)) (test (hi) #t))
+(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1) (byte-vector 0 1 2))))) (define (hi) (func)) (test (hi) #<do-unspecified>))
+(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (c-pointer 1234) #i(1))))) (define (hi) (func)) (test (hi) #<do-unspecified>))
 (let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (let _let_ #x123.123))))) (define (hi) (func)) (test (hi) 'error))
-(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (immutable! (float-vector 0 1 2)) #_cons)))) (define (hi) (func)) (test (hi) #t))
-(let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (let-temporarily ((x 1234)) (+ x 1)) _undef_))))) (define (hi) (func)) (test (hi) #t))
-(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1 2) and)))) (define (hi) (func)) (test (hi) #t))
-(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (string #\c #\b) '((1 (2)) (((3) 4))))))) (define (hi) (func)) (test (hi) #t))
+(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (immutable! (float-vector 0 1 2)) #_cons)))) (define (hi) (func)) (test (hi) #<do-unspecified>))
+(let () (define (func) (let ((x #f)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (let-temporarily ((x 1234)) (+ x 1)) _undef_))))) (define (hi) (func)) (test (hi) #<do-unspecified>))
+(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (list 1 2) and)))) (define (hi) (func)) (test (hi) #<do-unspecified>))
+(let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if (string #\c #\b) '((1 (2)) (((3) 4))))))) (define (hi) (func)) (test (hi) #<do-unspecified>))
 (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (if 1 (* 2 x 3.0 4))))) (define (hi) (func)) (test (hi) 'error))
 (let () (define (func) (let ((x #f) (i 0)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (let _let_ #x123.123))))) (define (hi) (func)) (test (hi) 'error))
 (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (hash-table-set! (immutable! (hash-table 'a 1)) 'x 3)))) (define (hi) (func)) (test (hi) 'error))
@@ -106017,15 +106025,15 @@ etc
   (let ((__var__ 1)) ; int matters
     (test (member 1 (list 3 2) (lambda (a b) (immutable? (set! __var__ pi)))) '(3 2))
     (test (member 1 (list 3 2) (lambda (a b) (immutable? (set! __var__ pi)))) '(3 2)))) ; will fail if immutable not passed through by opt_set_p_d(p)_f(s)
-(test (let ((a 3) (b 2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (logand (ash 1 b) a) (random 1) 123 123)))) (define (hi) (func)) (hi)) #t)
-(test (let ((a 3) (b 2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ 123 (logand (ash 1 b) a) (random 1) 123)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (floor a) (random 1) 1 1)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (floor a) (round pi) 1 1 1)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) 1 1 1 1)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) (round pi) (round pi) 1)))) (define (hi) (func)) (hi)) #t)
-(test (let ((x 1.0)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ 1.0 x x x)))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) 1 (round pi) (round pi))))) (define (hi) (func)) (hi)) #t)
-(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) (round pi) (round pi) (round pi))))) (define (hi) (func)) (hi)) #t)
+(test (let ((a 3) (b 2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (logand (ash 1 b) a) (random 1) 123 123)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let ((a 3) (b 2)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ 123 (logand (ash 1 b) a) (random 1) 123)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (floor a) (random 1) 1 1)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (floor a) (round pi) 1 1 1)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) 1 1 1 1)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) (round pi) (round pi) 1)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let ((x 1.0)) (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ 1.0 x x x)))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) 1 (round pi) (round pi))))) (define (hi) (func)) (hi)) #<do-unspecified>)
+(test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (+ (round pi) (round pi) (round pi) (round pi))))) (define (hi) (func)) (hi)) #<do-unspecified>)
 (test (let () (define (func) (_do1_ (char-position #\delete ims -123))) (define (hi) (func)) (hi)) 'error)
 
 (let () ; from Kjetil Matheussen, op_closure*_fx can occur if 0 args, but it goes to op_unknown_fx which needs to check for that case
@@ -116714,11 +116722,14 @@ largest fp integer with a predecessor	2+53 - 1 = 9,007,199,254,740,991
 
 (when s7-debugging
   ;(define full-s7test #t)
-
-;  (let ((usage (*s7* 'memory-usage)))
-;    (display (usage :wrappers)) (newline) ; 27-Sep-24: 'strings 15834 'integers 4516 'reals 306865 'complexs 331432 'lets 8625 'slots 8625 'c_pointers 182
-;    (display (usage :safe-lists)) (newline) ; (18 0 (152 252 1626 8083 1584 728 419 639 138 164 16 94 5 1 0 1 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0))
-;    )
+#|
+  (let ((usage (*s7* 'memory-usage)))
+    (display (usage :wrapper-uses)) (newline) ; 27-Sep-24: 'strings 15834 'integers 4516 'reals 306865 'complexes 331432 'lets 8625 'slots 8625 'c_pointers 182
+                                              ;  2-May-26: 'strings 17463 'integers 4642 'reals 310791 'complexes 334565 'lets 8799 'slots 8799 'c-pointers 182
+    (display (usage :safe-lists)) (newline) ; (18 0 (152 252 1626 8083 1584 728 419 639 138 164 16 94 5 1 0 1 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0))
+;					    ; (18 0 (155 254 1751 8073 1620 726 416 627 136 172 15 94 5 1 0 4 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0))
+    )
+|#
 
   (when full-s7test ; show memory usage
     (do ((x 0.0) (i 0 (+ i 1))) ((= i 256)) (set! x (complex i i))) ; clear temps

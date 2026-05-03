@@ -1272,7 +1272,7 @@ struct s7_scheme {
   s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
   s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
-  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, iterator_at_end_value, scheme_version;
+  s7_pointer stacktrace_defaults, symbol_printer, do_body_p, do_unspecified, iterator_at_end_value, scheme_version;
 
   s7_pointer rec_stack, rec_testp, rec_f1p, rec_f2p, rec_f3p, rec_f4p, rec_f5p, rec_f6p, rec_f7p, rec_f8p;
   s7_pointer rec_resp, rec_slot1, rec_slot2, rec_slot3, rec_p1, rec_p2;
@@ -16088,6 +16088,7 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
       if (c_strings_are_equal(name, "<unspecified>")) return(sc->unspecified);
       if (c_strings_are_equal(name, "<undefined>"))   return(sc->undefined);
       if (c_strings_are_equal(name, "<eof>"))         return(eof_object);
+      if (c_strings_are_equal(name, "<do-unspecified>")) return(sc->do_unspecified); /* an experiment 2-May-26 */
       return(unknown_sharp_constant(sc, name, port));
 
       /* -------- #o #x #b -------- */
@@ -86840,7 +86841,7 @@ static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, 
 	  (cadr(args) == slot_symbol(stepper)))
 	{
 	  do {slot_set_value(stepper, cdr(slot_value(stepper)));} while (endf(sc, endp) == sc->F);
-	  sc->value = sc->T;
+	  sc->value = sc->do_unspecified;
 	}
       else /* (- n 1) tpeak dup */
 	if (((func == fx_add_t1) || (func == fx_add_u1)) && (is_t_integer(slot_value(stepper))))
@@ -86856,7 +86857,7 @@ static goto_t op_dox_no_body_1(s7_scheme *sc, s7_pointer slots, s7_pointer end, 
 		    bool (*fb)(opt_info *o) = q_call(o).fb;
 		    do {integer(num)++;} while (!fb(o)); /* do {integer(num)++;} while ((sc->value = optf(sc, endp)) == sc->F); */
 		    clear_mutable_integer(num);
-		    sc->value = sc->T;
+		    sc->value = sc->do_unspecified;
 		    sc->code = cdr(end);
 		    return(Goto_Do_End_Clauses);
 		  }
@@ -87043,7 +87044,7 @@ static goto_t op_dox(s7_scheme *sc)
 			      if ((i >= 0) && (lim < Num_Small_Ints))
 				do {fp(o); slot_set_value(stepper, small_int(++i));} while (i < lim);
 			      else do {fp(o); slot_set_value(stepper, make_integer(sc, ++i));} while (i < lim);
-			      sc->value = sc->T;
+			      sc->value = sc->do_unspecified;
 			    }
 			  else
 			    do {             /* (do ((i start (+ i 1))) ((= end i)) (display i)) */
@@ -87646,12 +87647,16 @@ static goto_t do_end_code(s7_scheme *sc)
   return(Goto_Eval);
 }
 
-static bool do_end_clauses(s7_scheme *sc)
+static bool do_end_clauses(s7_scheme *sc) /* called only in eval */
 {
   if (!is_null(sc->code))
-    return(false);
+    return(false);                        /* fall into do_end_code */
+  /* since sc->code is null here, we don't have an explicit return value, I hope */
   if (is_multiple_value(sc->value))
     sc->value = splice_in_values(sc, multiple_value(sc->value));
+  else
+    if (sc->value == sc->T) /* this is problematic any way we handle it */
+      sc->value = sc->do_unspecified;
   return(true);
 }
 
@@ -87767,7 +87772,7 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 	      slot_set_value(ctr_slot, make_integer(sc, i));
 	      func(sc);
 	    }}
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(code);
       sc->do_body_p = NULL;
       return(true);
@@ -87795,7 +87800,7 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 	    slot_set_value(ctr_slot, make_integer(sc, i));
 	    func(sc);
 	  }
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(code);
       sc->do_body_p = NULL;
       return(true);
@@ -87822,7 +87827,7 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 	    slot_set_value(ctr_slot, make_integer(sc, i));
 	    func(sc);
 	  }
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(code);
       sc->do_body_p = NULL;
       return(true);
@@ -87949,7 +87954,7 @@ static bool op_safe_do_step(s7_scheme *sc)
   if ((step == end) ||
       ((step > end) && (opt1_cfunc(caadr(sc->code)) == sc->geq_2)))
     {
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(sc->code);
       return(true);
     }
@@ -87964,7 +87969,7 @@ static bool op_safe_dotimes_step(s7_scheme *sc)
   numerator(arg)++;
   if (numerator(arg) == loop_end(sc->args))
     {
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(sc->code);
       return(true);
     }
@@ -87981,7 +87986,7 @@ static bool op_safe_dotimes_step_o(s7_scheme *sc)
   numerator(arg)++;
   if (numerator(arg) == loop_end(sc->args))
     {
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(sc->code);
       return(true); /* goto Do_End_Clauses */
     }
@@ -88007,7 +88012,7 @@ static /* inline */ bool op_dotimes_step_o(s7_scheme *sc) /* called once in eval
 	  if ((integer(now) == integer(end)) ||
 	      ((integer(now) > integer(end)) && (opt1_cfunc(end_test) == sc->geq_2)))
 	    {
-	      sc->value = sc->T;
+	      sc->value = sc->do_unspecified;
 	      sc->code = cdadr(code);
 	      return(true);
 	    }}
@@ -88235,7 +88240,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 		      clear_mutable_number(slot_value(q_arg1(o).p));
 		  }}
 	        /* there aren't any other possibilities */
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(form);
       sc->do_body_p = NULL;
       return_true(sc, code);
@@ -88284,7 +88289,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 		/* tari[99 ff]: 4 calls here all safe (see d_syntax_ok, need to make the change and the list here dependent on two-sets bit(?) (3.3M calls) */
 		/* tall: (3.3M calls) */
 	      }
-	    sc->value = sc->T;
+	    sc->value = sc->do_unspecified;
 	    sc->code = cdadr(form);
 	    return_true(sc, code);
 	  }}
@@ -88336,7 +88341,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 		  slot_set_value(step_slot, make_integer(sc, step));
 		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
 		}}
-	  sc->value = sc->T;
+	  sc->value = sc->do_unspecified;
 	  sc->code = cdadr(form);
 	  return_true(sc, code);
 	}}}
@@ -88500,7 +88505,7 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer form)
 	  for (int32_t i1 = 0; i1 < body_len; i1++) q_call(body[i1]).fd(body[i1]);
 	}
   set_curlet(sc, old_let);
-  sc->value = sc->T;
+  sc->value = sc->do_unspecified;
   sc->code = cdadr(form);
   return(true);
 }
@@ -88548,7 +88553,7 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 	   */
 	  if (s7_integer_clamped_if_gmp(sc, init_val) == s7_integer_clamped_if_gmp(sc, end_val))
 	    {
-	      sc->value = sc->T;
+	      sc->value = sc->do_unspecified;
 	      sc->code = cdadr(code);
 	      return(Goto_Safe_Do_End_Clauses);
 	    }
@@ -88593,7 +88598,7 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 		    }
 		  else
 		    for (s7_pointer stepper = slot_value(sc->args); integer(stepper) < end; integer(stepper)++) fx_call(sc, body);
-		  sc->value = sc->T;
+		  sc->value = sc->do_unspecified;
 		  sc->code = cdadr(code);
 		  return(Goto_Safe_Do_End_Clauses);
 		}
@@ -88646,7 +88651,7 @@ static goto_t op_safe_do(s7_scheme *sc)
       ((s7_integer_clamped_if_gmp(sc, init_val) > s7_integer_clamped_if_gmp(sc, end_val)) &&
        (opt1_cfunc(caadr(code)) == sc->geq_2)))
     {
-      sc->value = sc->T;
+      sc->value = sc->do_unspecified;
       sc->code = cdadr(code);
       return(Goto_Safe_Do_End_Clauses);
     }
@@ -88700,7 +88705,7 @@ static goto_t op_safe_do(s7_scheme *sc)
 		slot_set_value(step_slot, make_integer(sc, step = integer(slot_value(step_slot)) + 1));
 	      } while (step != endi);               /* geq not needed here -- we're leq endi and stepping by +1 all ints */
 
-	      sc->value = sc->T;
+	      sc->value = sc->do_unspecified;
 	      sc->code = cdadr(code);
 	      return(Goto_Safe_Do_End_Clauses);
 	    }}}
@@ -88868,7 +88873,7 @@ static bool op_do_end(s7_scheme *sc)
 static goto_t op_do_end_false(s7_scheme *sc)
 {
   if (!is_pair(sc->code))
-    return((is_null(car(sc->args))) ?             /* no steppers */ Goto_Do_End : Fall_Through);
+    return((is_null(car(sc->args))) ? /* no steppers */ Goto_Do_End : Fall_Through);
   if (is_null(car(sc->args)))
     push_stack_direct(sc, OP_DO_END);
   else push_stack_direct(sc, OP_DO_STEP);
@@ -88887,6 +88892,7 @@ static goto_t op_do_end_true(s7_scheme *sc)
       if (is_multiple_value(sc->value))  /* (define (f) (+ 1 (do ((i 2 (+ i 1))) ((values i (+ i 1)))))) -> 6 */
 	sc->value = splice_in_values(sc, multiple_value(sc->value));
       /* similarly, if the result is a multiple value: (define (f) (+ 1 (do ((i 2 (+ i 1))) ((= i 3) (values i (+ i 1)))))) -> 8 */
+      else sc->value = sc->do_unspecified;
       return(Goto_Start);
     }
   /* might be => here as in cond and case */
@@ -100654,9 +100660,12 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
   if (p == sc->F)                   return("#f");
   if (p == eof_object)              return("#<eof>");
   if (p == sc->undefined)           return("#<undefined>");
-  if (p == sc->unspecified)         return("#<unspecified>");
 #if s7_Debugging
-  if (p == sc->no_value)            return("no_value");
+  if (p == sc->unspecified)         return("#<unspecified>");
+  if (p == sc->no_value)            return("#<no-value>");
+  if (p == sc->do_unspecified)      return("#<do-unspecified>");
+#else
+  if (is_unspecified(p))            return("#<unspecified>");
 #endif
   if (p == sc->unused)              return("#<unused>");
   if (p == sc->symbol_table)        return("s7->symbol_table");
@@ -102906,6 +102915,7 @@ s7_scheme *s7_init(void)
   sc->F =           make_unique(sc, "#f",             T_BOOLEAN);
   sc->undefined =   make_unique(sc, "#<undefined>",   T_UNDEFINED);
   sc->unspecified = make_unique(sc, "#<unspecified>", T_UNSPECIFIED);
+  sc->do_unspecified = make_unique(sc, "#<do-unspecified>", T_UNSPECIFIED);
   sc->no_value =    make_unique(sc, (Eval_Print || s7_Debugging) ? "#<no-value>" : "#<unspecified>", T_UNSPECIFIED);
 
   unique_car(sc->nil) = sc->unspecified; /* see op_if1 */
@@ -103825,7 +103835,6 @@ int main(int argc, char **argv)
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
  * let_to_let (in object->let) should show setters
- * rather than #t from do-loop with unspecified value, use #<do-unspecified>
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
