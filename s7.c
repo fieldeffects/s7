@@ -16089,6 +16089,9 @@ static s7_pointer make_sharp_constant(s7_scheme *sc, const char *name, bool with
       if (c_strings_are_equal(name, "<undefined>"))   return(sc->undefined);
       if (c_strings_are_equal(name, "<eof>"))         return(eof_object);
       if (c_strings_are_equal(name, "<do-unspecified>")) return(sc->do_unspecified); /* an experiment 2-May-26 */
+#if s7_Debugging
+      if (c_strings_are_equal(name, "<no-value>")) return(sc->no_value);
+#endif
       return(unknown_sharp_constant(sc, name, port));
 
       /* -------- #o #x #b -------- */
@@ -97372,7 +97375,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  sc->args = list_1(sc, sc->value);
 	  goto Apply; /* args = (val), code = setter */
 
-	case OP_EVAL_SET2_NO_MV: sc->args = pair_append(sc, sc->args, list_1(sc, sc->value)); goto Apply; /* <val> is a normal value */
+	case OP_EVAL_SET2_NO_MV: sc->args = pair_append(sc, sc->args, list_1(sc, sc->value)); goto Apply;
 	  /* perhaps in_place is safe here: args=list_1(sc->value) if eval_set2, mv if eval_set2_mv */
 
 	case OP_EVAL_SET2_MV: /* <inds> = sc->value is a mv */
@@ -100686,7 +100689,6 @@ static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
     if (dname) return(dname);
   }
 #endif
-
   if (p == sc->value)   return("s7->value");
   if (p == sc->args)    return("s7->args");
   if (p == sc->code)    return("s7->code");
@@ -102909,14 +102911,14 @@ s7_scheme *s7_init(void)
   for (int32_t i = 0; i <= Leven_Max_Len; i++)
     sc->current_distance[i] = (int32_t *)malloc((Leven_Max_Len + 1) * sizeof(int32_t));
 
-  sc->nil =         make_unique(sc, "()",             T_NIL);
-  sc->unused =      make_unique(sc, "#<unused>",      T_UNUSED);
-  sc->T =           make_unique(sc, "#t",             T_BOOLEAN);
-  sc->F =           make_unique(sc, "#f",             T_BOOLEAN);
-  sc->undefined =   make_unique(sc, "#<undefined>",   T_UNDEFINED);
-  sc->unspecified = make_unique(sc, "#<unspecified>", T_UNSPECIFIED);
+  sc->nil =            make_unique(sc, "()",             T_NIL);
+  sc->unused =         make_unique(sc, "#<unused>",      T_UNUSED);
+  sc->T =              make_unique(sc, "#t",             T_BOOLEAN);
+  sc->F =              make_unique(sc, "#f",             T_BOOLEAN);
+  sc->undefined =      make_unique(sc, "#<undefined>",   T_UNDEFINED);
+  sc->unspecified =    make_unique(sc, "#<unspecified>", T_UNSPECIFIED);
   sc->do_unspecified = make_unique(sc, "#<do-unspecified>", T_UNSPECIFIED);
-  sc->no_value =    make_unique(sc, (Eval_Print || s7_Debugging) ? "#<no-value>" : "#<unspecified>", T_UNSPECIFIED);
+  sc->no_value =       make_unique(sc, (Eval_Print || s7_Debugging) ? "#<no-value>" : "#<unspecified>", T_UNSPECIFIED);
 
   unique_car(sc->nil) = sc->unspecified; /* see op_if1 */
   unique_cdr(sc->nil) = sc->unspecified;
@@ -103835,6 +103837,17 @@ int main(int argc, char **argv)
  *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
  *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
  * let_to_let (in object->let) should show setters
+ * (set! (cfunc ...) func) doesn't always check func arg number? [if c_func requires n args, setter needs n+1, might be passed n+2 (env) etc]
+ *    (set! (setter abs) (lambda (a) a)): #<lambda (a)> -- should be an error
+ *    (set! (setter abs) (lambda (a b c d) a)): #<lambda (a b ...)> -- also an error?? (maybe user intends to pass too many args?):
+ *       (set! (setter abs) (lambda (a b c d) a)), (set! (abs 1 2 3) 4): 1?!?
+ *    but (set! (setter abs) (lambda () a)): setter function, #<lambda ()>, should take at least one argument
+ * (unspecified? #<no-value>): unspecified?: not enough arguments: (unspecified?)! but (unspecified? #<unspecified>): #t, (unspecified? #<do-unspecified>): #t
+ * should this r7rs (not r5rs) error be added:
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2): why doesn't it loop?
+ * maybe add "p" as another exponent marker (r7rs wg2) [exponent_table 15837. also number_separator? 4120, also mpfr_to_string] 16792 15612, With_p_Exponent
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

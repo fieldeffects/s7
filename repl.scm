@@ -821,7 +821,7 @@
 				       (if (or (null? val)   ; try to trap (values) -> #<unspecified>
 					       (and (unspecified? (car val))
 						    (null? (cdr val))))
-					   (set! val #<unspecified>)
+					   (set! val (car val)) ;#<unspecified> -- #<do-unspecified> is another possibility here
 					   (set! val (if (pair? (cdr val))
 							 (cons 'values val)
 							 (car val))))
