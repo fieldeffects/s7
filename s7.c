@@ -230,8 +230,13 @@
 #ifndef WITH_EXTRA_EXPONENT_MARKERS
   #define WITH_EXTRA_EXPONENT_MARKERS 0
 #endif
-/* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S"). They are ignored. */
+/* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S") */
 #define With_Extra_Exponent_Markers WITH_EXTRA_EXPONENT_MARKERS
+
+#ifndef WITH_P_EXPONENT /* lower-case "p" (taken from C since "@" is used in standard scheme's idiotic polar notation which is not implemented in s7) */
+  #define WITH_P_EXPONENT S7_DEBUGGING
+#endif
+#define With_p_Exponent WITH_P_EXPONENT
 
 #ifdef _MSC_VER
   #define MS_Windows 1
@@ -4118,6 +4123,9 @@ static void init_small_ints(void)
   t_number_separator_p[(uint8_t)'-'] = false;
   t_number_separator_p[(uint8_t)'/'] = false;
   t_number_separator_p[(uint8_t)'@'] = false;
+#if With_p_Exponent
+  t_number_separator_p[(uint8_t)'p'] = false;
+#endif
   t_number_separator_p[(uint8_t)'.'] = false;
   t_number_separator_p[(uint8_t)'e'] = false;
   t_number_separator_p[(uint8_t)'E'] = false;
@@ -10618,11 +10626,11 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 
   if (!is_null(bindings))
     {
+      s7_int argn = (caller == sc->sublet_symbol) ? 2 : 1; /* sublet passes in cdr(args) */
       sc->temp3 = new_let;
-      for (s7_pointer slot = NULL, entries = bindings; is_pair(entries); entries = cdr(entries))
+      for (s7_pointer slot = NULL, entries = bindings; is_pair(entries); entries = cdr(entries), argn++)
 	{
 	  s7_pointer entry = car(entries), sym, val;
-
 	  switch (type(entry))
 	    {
 	    case T_SYMBOL:
@@ -10631,13 +10639,16 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 		error_nr(sc, sc->syntax_error_symbol,
 			 set_elist_4(sc, wrap_string(sc, "~A: entry ~S, but no value: ~S", 30), caller, entry, bindings));
 	      entries = cdr(entries);
+	      argn++;
 	      val = car(entries);
 	      break;
 
 	    case T_PAIR:  /* (cons sym val) */
 	      sym = car(entry);
 	      if (!is_symbol(sym))
-		wrong_type_error_nr(sc, caller, 1 + position_of(entries, bindings), entry, A_Symbol_String);
+		error_nr(sc, sc->wrong_type_arg_symbol,
+			 set_elist_6(sc, wrap_string(sc, "~S ~:D argument, '~S, the variable name ~S is ~A but should be a symbol", 71),
+				     caller, wrap_integer(sc, argn), entry, sym, object_type_name(sc, sym)));
 	      if (is_keyword(sym))
 		sym = keyword_symbol(sym);
 	      val = cdr(entry);
@@ -10651,10 +10662,18 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 	      continue;
 
 	    default:
-	      wrong_type_error_nr(sc, caller, 1 + position_of(entries, bindings), entry, A_Symbol_String);
+	      wrong_type_error_nr(sc, caller, argn, entry, A_Symbol_String);
+	      /* (inlet "asdf" 1) (sublet (curlet) "asdf" 1) but (inlet (cons :pi 1)) or (sublet (curlet) 'a 1 (cons :pi 2)) */
 	    }
 	  if (is_constant_symbol(sc, sym))
-	    wrong_type_error_nr(sc, caller, 1 + position_of(entries, bindings), sym, A_Non_Constant_Symbol_String);
+	    {
+	      if (is_symbol(entry))
+		wrong_type_error_nr(sc, caller, argn - 1, sym, A_Non_Constant_Symbol_String);
+	      else error_nr(sc, sc->wrong_type_arg_symbol, 
+			    set_elist_5(sc, wrap_string(sc, "~S ~:D argument, ~S, the symbol ~S is a constant", 48),
+					caller, wrap_integer(sc, argn), entry, sym));
+	    }
+	  /* (inlet :pi 2) (sublet (curlet) :pi 1) -- entries is moved to cdr above! */
 #if 0
 	  if ((is_slot(global_slot(sym))) &&
 	      (is_syntax_or_qq(global_value(sym))))
@@ -11332,8 +11351,16 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
 	{
 	  s7_pointer new_slot;
 	  if (id == symbol_id(slot_symbol(slot)))
+#if s7_Debugging
+	    {
+	      fprintf(stderr, "%s[%d]: slot: %s, code: %s, args: %s\n", __func__, __LINE__, display(slot), display(sc->code), display(sc->args));
+	      abort();
+	    }
+#else
 	    error_nr(sc, sc->syntax_error_symbol,
 		     set_elist_2(sc, wrap_string(sc, "duplicate identifier in copy of a let: ~S", 41), slot_symbol(slot)));
+	    
+#endif	    
 	  new_cell(sc, new_slot, T_SLOT);
 	  slot_set_symbol_and_value(new_slot, slot_symbol(slot), slot_value(slot));
 	  if (symbol_id(slot_symbol(new_slot)) != id) /* keep shadowing intact */
@@ -15609,7 +15636,11 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	    b1 = inline_mallocate(sc, len + 8);
 	    p = (char *)block_data(b1);
 	    p[0] = '\0';
-	    (*nlen) = catstrs(p, len + 8, (sign) ? "-" : "", (char *)block_data(b), (radix == 16) ? "@" : "e", integer_to_string_no_length(sc, ep), (char *)NULL);
+#if (!With_Gmp) && With_p_Exponent
+	    (*nlen) = catstrs(p, len + 8, (sign) ? "-" : "", (char *)block_data(b), (radix >= 15) ? "p" : "e", integer_to_string_no_length(sc, ep), (char *)NULL);
+#else
+	    (*nlen) = catstrs(p, len + 8, (sign) ? "-" : "", (char *)block_data(b), (radix >= 15) ? "@" : "e", integer_to_string_no_length(sc, ep), (char *)NULL);
+#endif
 	    liberate(sc, b);
 	    return(b1);
 	  }
@@ -15840,6 +15871,9 @@ static void init_ctables(void)
   exponent_table[(uint8_t)'f'] = true; exponent_table[(uint8_t)'F'] = true;
   exponent_table[(uint8_t)'d'] = true; exponent_table[(uint8_t)'D'] = true;
   exponent_table[(uint8_t)'l'] = true; exponent_table[(uint8_t)'L'] = true;
+#endif
+#if With_p_Exponent
+  exponent_table[(uint8_t)'p'] = true; /* exponent_table[(uint8_t)'P'] = true; */
 #endif
   for (int32_t i = 0; i < 32; i++) slashify_table[i] = true;
   /* for (int32_t i = 127; i < 160; i++) slashify_table[i] = true; */ /* 6-Apr-24 for utf-8, but this has no effect on s7test?? */
@@ -16215,7 +16249,7 @@ static s7_int string_to_integer(const char *str, int32_t radix, bool *overflow)
 	  if (multiply_overflow(new_int, (s7_int)radix, &oval))
 	    {
 	      /* maybe a bad idea!  #xffffffffffffffff -> -1??? this is needed for 64-bit number hacks (see s7test.scm bit-reverse) */
-	      if ((radix == 16) &&
+	      if ((radix >= 15) &&
 		  (digits[(uint8_t)(*tmp)] >= radix))
 		{
 		  new_int -= 576460752303423488LL; /* turn off sign bit */
@@ -16277,7 +16311,7 @@ static s7_double string_to_double_with_radix(const char *ur_str, int32_t radix)
 
   /* there's an ambiguity in number notation here if we allow "1e1" or "1.e1" in base 16 (or 15) -- is e a digit or an exponent marker?
    *   but 1e+1, for example disambiguates it -- kind of messy! -- the scheme spec says "e" can only occur in base 10.
-   * '@' can now be used as the exponent marker (26-Mar-12).
+   * '@' can now be used as the exponent marker (26-Mar-12), and 'p' (4-May-26).   
    * Another slight ambiguity: 1+1/2i is parsed as 1 + 0.5i, not 1+1/(2i), or (1+1)/(2i) or (1+1/2)i etc
    */
   if (*str == '-')
@@ -16783,12 +16817,14 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	      case 'd': case 'D':
 	      case 'f': case 'F':
 	      case 'l': case 'L':
-#endif
-	      case 'e': case 'E':
-		if (current_radix > 10) /* see above */
+		if (current_radix > 10)
 		  return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
-		/* fall through -- if '@' used, radices>10 are ok */
-
+#endif
+		
+	      case 'e': case 'E':
+#if With_p_Exponent
+	      case 'p':
+#endif
 	      case '@':
 		current_radix = 10;
 
@@ -101558,6 +101594,9 @@ static void init_features(s7_scheme *sc)
 #if With_Extra_Exponent_Markers
   s7_provide(sc, "dfls-exponents");
 #endif
+#if With_p_Exponent
+  s7_provide(sc, "p-exponent");
+#endif
 #if Have_Overflow_Checks
   s7_provide(sc, "overflow-checks");
 #endif
@@ -103847,7 +103886,6 @@ int main(int argc, char **argv)
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2): why doesn't it loop?
- * maybe add "p" as another exponent marker (r7rs wg2) [exponent_table 15837. also number_separator? 4120, also mpfr_to_string] 16792 15612, With_p_Exponent
  *
  * old, maybe someday:
  *   pcg random algorithm [64]

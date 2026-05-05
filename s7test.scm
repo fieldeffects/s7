@@ -31,6 +31,7 @@
 (define immutable-unquote (provided? 'immutable-unquote))
 (define with-system-extras (provided? 'system-extras))
 (define s7-debugging (provided? 'debugging))
+(define with-p-exponent (provided? 'p-exponent))
 
 (unless (defined? 's7test-exits)
   (define s7test-exits #t)) ; use (with-let (rootlet) (define s7test-exits #f)) if using repl
@@ -22163,7 +22164,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (with-output-to-string (lambda () (display '{))) "{")
 (test (with-output-to-string (lambda () (write '{))) "{")
 (test (let (([ 3)) (+ [ 1)) 4)
-(test (with-output-to-string (lambda () (display '[))) "[")
+(test (with-output-to-string (lambda () (display '[))) "[") ; emacs ) matcher breaks down here
 
 (when with-system-extras
   ;; directory?
@@ -22719,19 +22720,19 @@ a2" 3) "132")
     (begin
       (test (format #f "~o" 1e19) "1.053071e21")
       (test (format #f "~o" -1e19) "-1.053071e21")
-      (test (format #f "~x" 1e19) "8.ac723@15")
+      (test (format #f "~x" 1e19) (if with-p-exponent "8.ac723p15" "8.ac723@15"))
       (test (format #f "~b" 1e19) "1.000101e63")
       (test (format #f "~o" 1e308) "1.071474e341")
       (test (format #f "~o" -1e308) "-1.071474e341")
-      (test (format #f "~x" 1e308) "8.e679c2@255")
+      (test (format #f "~x" 1e308) (if with-p-exponent "8.e679c2p255" "8.e679c2@255"))
       (test (or (string=? (format #f "~x" 9.22e18) "7ff405267d1a0000.0")
-		(string=? (format #f "~x" 9.22e18) "7.ff4052@15"))
+		(string=? (format #f "~x" 9.22e18) (if with-p-exponent "7.ff4052p15" "7.ff4052@15")))
 	    #t) ; this depends on a cutoff point in s7.c, L8850, number_to_string_with_radix
       (test (format #f "~b" 1e308) "1.000111e1023")
       (test (format #f "~,791o" 1e308) "1.0714747027536212e341")
       (test (format #f "~1200,2g" 1e308) "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          1e+308")
       (test (format #f "~o" 1e19-1e20i) "1.053071e21-1.265707e22i")
-      (test (format #f "~x" 1e308+1e300i) "8.e679c2@255+1.7e43c8@249i")))
+      (test (format #f "~x" 1e308+1e300i) (if with-p-exponent "8.e679c2p255+1.7e43c8p249i" "8.e679c2@255+1.7e43c8@249i"))))
 
 (test (= (length (substring (format #f "~%~10T.") 1)) (length (format #f "~10T."))) #t)
 (test (= (length (substring (format #f "~%-~10T.~%") 1)) (length (format #f "-~10T.~%"))) #t)
@@ -55985,6 +55986,33 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (let ((mlet (openlet (inlet 'abs owlet)))) (abs mlet)) 'error)         ; owlet: too many arguments: ((inlet 'abs owlet))
 ;; (let ((mlet (openlet (inlet 'abs abs)))) (abs mlet))                      ; infinite loop in find_and_apply_method
 (test (let ((mlet (openlet (inlet 'abs map)))) (abs mlet)) 'error)           ; map: 0 arguments for (inlet 'abs map)?
+(test (inlet :a 1 a: 2) 'error)
+(test (inlet 'a 1 :a 2) 'error)
+
+(test (catch #t (lambda () (inlet :pi 1)) (lambda (t i) (apply format #f i))) "inlet first argument, pi, is a symbol but should be a non-constant symbol")
+(test (catch #t (lambda () (sublet (curlet) :pi 1)) (lambda (t i) (apply format #f i))) "sublet second argument, pi, is a symbol but should be a non-constant symbol")
+(test (catch #t (lambda () (inlet "asdf" 1)) (lambda (t i) (apply format #f i))) "inlet first argument, \"asdf\", is a string but should be a symbol")
+(test (catch #t (lambda () (sublet (curlet) "asdf" 1)) (lambda (t i) (apply format #f i))) "sublet second argument, \"asdf\", is a string but should be a symbol")
+
+(define-macro (testl expr str)
+  `(unless (equal? (catch #t
+                     (lambda () ,expr)
+                     (lambda (t i) (apply format #f i)))
+                   ,str)
+     (format *stderr* "~S: ~A?\n" ,expr ,str)))
+
+(testl (inlet :pi 1) "inlet first argument, pi, is a symbol but should be a non-constant symbol")
+(testl (sublet (curlet) :pi 1) "sublet second argument, pi, is a symbol but should be a non-constant symbol")
+(testl (inlet "asdf" 1) "inlet first argument, \"asdf\", is a string but should be a symbol")
+(testl (sublet (curlet) "asdf" 1) "sublet second argument, \"asdf\", is a string but should be a symbol")
+(testl (inlet (cons 'a 1) :pi 1) "inlet second argument, pi, is a symbol but should be a non-constant symbol")
+(testl (sublet (curlet) (cons 'a 1) :pi 1) "sublet third argument, pi, is a symbol but should be a non-constant symbol")
+(testl (inlet 'a 1 :pi 1) "inlet third argument, pi, is a symbol but should be a non-constant symbol")
+(testl (sublet (curlet) 'a 1 :pi 1) "sublet fourth argument, pi, is a symbol but should be a non-constant symbol")
+(testl (inlet (cons :pi 1)) "inlet first argument, (:pi . 1), the symbol pi is a constant")
+(testl (sublet (curlet) (cons :pi 1)) "sublet second argument, (:pi . 1), the symbol pi is a constant")
+(testl (inlet 'a 1 (cons "asdf" 1)) "inlet third argument, '(\"asdf\" . 1), the variable name \"asdf\" is a string but should be a symbol")
+(testl (sublet (curlet) 'a 1 (cons "asdf" 1)) "sublet fourth argument, '(\"asdf\" . 1), the variable name \"asdf\" is a string but should be a symbol")
 
 (let ()
   (define (f1 arg)
@@ -95269,7 +95297,7 @@ etc....
 (num-test (string->number "31005331+.4i" 8) 6556377+0.5i)
 (num-test (string->number "42220e-2" 8) 274.25)
 (num-test (string->number "1e9" 8) 134217728.0)
-(test (string->number "1e9" 12) #f) ; this may not be ideal...
+(test (string->number "1e9" 12) (expt 12.0 9)) ; 5159780352.0
 (num-test (string->number "1b9/64" 12) 15/4)
 (num-test (string->number "a880+i" 12) 18528+1i)
 (num-test (string->number "dc-i" 16) 220-1i)
@@ -95293,17 +95321,22 @@ etc....
 (num-test (string->number "da99007963b182/8a66b" 15) 26681038227104972/440201)
 (num-test (string->number "74cc.d+b44.02a11ee5i" 15) 24717.866666667+2539.0118742348i)
 (num-test (string->number "d+7a5d40di" 14) 13+58313541i)
-(test (number->string 2000000000000000000.0 16) "1.bc16d674ec8@15")
+(test (number->string 2000000000000000000.0 16) (if (and with-p-exponent (not with-bignums)) "1.bc16d674ec8p15" "1.bc16d674ec8@15"))
 (test (string->number "1.bc16d674ec8@15" 16) 2e+18)
 (num-test (string->number "e.d6ed7c4c5387@14" 16) 1069303079659341600.0)
-(test (number->string 2e18+2e18i 16) "1.bc16d674ec8@15+1.bc16d674ec8@15i")
+(test (number->string 2e18+2e18i 16) (if (and with-p-exponent (not with-bignums)) "1.bc16d674ec8p15+1.bc16d674ec8p15i"))
 (if with-bignums
     (test (number->string 1069303079659341600.0 16) "e.d6ed7c4c53872@14")
-    (test (number->string 1069303079659341600.0 16) "e.d6ed7c4c5387@14")) ; @ exponent needed here
+    (test (number->string 1069303079659341600.0 16) (if with-p-exponent "e.d6ed7c4c5387p14" "e.d6ed7c4c5387@14"))) ; @ or p exponent needed here
 
 (test (nan? (string->number "5639d72702b62527/0" 14)) #t)
 (test (nan? (string->number "-28133828f9421ef5/0" 16)) #t)
 (test (nan? (string->number "+4a11654f7e00d5f2/0" 16)) #t)
+(test (string->number "1e5" 15) 440)
+(test (string->number "0.0e5" 16) 0.055908203125)
+(num-test (string->number "0.0e5" 15) (+ (/ 14.0 (* 15 15)) (/ 5.0 (* 15 15 15)))) ; 0.0637037037037037
+(test (string->number "1.0@5" 12) (expt 12.0 5)) ; 248832.0
+(if with-p-exponent (test (string->number "1.0p5" 12) (expt 12.0 5))) ; 248832.0
 
 (when (and with-bignums (not pure-s7))
   (test (number->string (/ most-positive-fixnum most-negative-fixnum) 2) "-111111111111111111111111111111111111111111111111111111111111111/1000000000000000000000000000000000000000000000000000000000000000")
