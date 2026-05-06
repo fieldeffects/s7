@@ -11087,6 +11087,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (append () (make-hash-table) (byte-vector)) #u())
 (test (append (append () (make-hash-table)) (byte-vector)) (hash-table))
 (test (append (inlet 'a 1) (inlet 'a 2)) 'error)
+(test (append (inlet 'a 1) (hash-table 'a 2)) 'error)
 
 (for-each
  (lambda (arg)
@@ -59357,6 +59358,7 @@ hi6: (string-app...
 (if with-block (test (copy (block 1.0) (immutable! (block 2.0))) 'error))
 (test (pair? (copy *s7* (make-list (length *s7*)))) #t)
 (test (copy (inlet 'a 1) (inlet 'a 2)) 'error)
+(test (copy (hash-table 'a 1) (inlet :a 2)) 'error)
 
 (test (copy (vector 1 2 3 4 5) (vector 1 2 3) 0 5) #(1 2 3))
 (test (copy (vector 1 2 3 4 5) (vector 1 2 3) 0 1) #(1 2 3))

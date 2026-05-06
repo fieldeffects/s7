@@ -10847,6 +10847,7 @@ static s7_pointer inlet_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7
 {
   if ((args > 0) && ((args % 2) == 0))
     {
+      begin_small_symbol_set(sc);
       for (s7_pointer p = cdr(expr); is_pair(p); p = cddr(p))
 	{
 	  s7_pointer sym;
@@ -10854,20 +10855,29 @@ static s7_pointer inlet_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7
 	    sym = keyword_symbol(car(p));
 	  else
 	    {
-	      if (!is_proper_quote(sc, car(p))) return(func); /* (inlet abs ...) */
+	      if (!is_proper_quote(sc, car(p))) goto Give_Up; /* (inlet abs ...) */
 	      sym = cadar(p);                                 /* looking for (inlet 'a ...) */
-	      if (!is_symbol(sym)) return(func);              /* (inlet '(a . 3) ...) */
+	      if (!is_symbol(sym)) goto Give_Up;              /* (inlet '(a . 3) ...) */
 	      if (is_keyword(sym)) sym = keyword_symbol(sym); /* (inlet ':abs ...) */
 	    }
-	  if ((is_possibly_constant(sym)) ||                  /* (inlet 'define-constant ...) or (inlet 'pi ...) */
+	  if ((symbol_is_in_small_symbol_set(sc, sym)) ||     /* look for duplicates */
+	      (is_possibly_constant(sym)) ||                  /* (inlet 'define-constant ...) or (inlet 'pi ...) */
 	      (is_syntactic_symbol(sym))  ||                  /* (inlet 'if 3) */
 	      ((is_slot(global_slot(sym))) &&
 	       (is_syntax_or_qq(global_value(sym)))) ||       /* (inlet 'quasiquote 1) */
 	      (sym == sc->let_ref_fallback_symbol) ||
 	      (sym == sc->let_set_fallback_symbol))
-	    return(func);
+	    goto Give_Up;
+	  add_symbol_to_small_symbol_set(sc, sym);
 	}
+      end_small_symbol_set(sc);
       return(sc->simple_inlet);
+    Give_Up:
+      end_small_symbol_set(sc);
+      /* this error can haopen in a case like (define (f) (display (inlet 'a (* 2 3) 'b 2 'c (+ 2 3) 'd 3 'a 2))) where we catch a call
+       *   and ignore the error (from g_simple_inlet), then call it again.  Maybe we should just let this happen.
+       *   Or maybe raise an error here?
+       */
     }
   return(func);
 }
@@ -26868,10 +26878,9 @@ Pass this as the second argument to 'random' to get a repeatable random number s
     {
       new_cell(sc, rs, T_RANDOM_STATE);
       random_seed(rs) = (s7_uint)i1;
-      random_carry(rs) = 1675393560;                          /* should this be dependent on the seed? */
+      random_carry(rs) = 1675393560;     /* should this be dependent on the seed? */
       return(rs);
     }
-
   r2 = cadr(args);
   if (!s7_is_integer(r2))
     return(method_or_bust(sc, r2, sc->random_state_symbol, args, sc->type_names[T_INTEGER], 2));
@@ -52486,7 +52495,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	else
 	  if (is_let(dest))
 	    {
-	      /* TODO: duplicates? */
+	      update_let(sc, dest);
 	      for (s7_int i = start; i < end; i++)
 		{
 		  s7_pointer symbol;
@@ -52499,7 +52508,11 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 			     set_elist_4(sc, wrap_string(sc, "~A into ~A: ~A is a constant", 28), caller, dest, symbol));
 		  if ((symbol != sc->let_ref_fallback_symbol) &&
 		      (symbol != sc->let_set_fallback_symbol))
-		    add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
+		    {
+		      if (let_id(dest) == symbol_id(symbol)) /* (copy (hash-table 'a 1) (inlet :a 2)) */
+			error_nr(sc, sc->syntax_error_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier ~S in ~S ~S", 32), symbol, caller, args));
+		      add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
+		    }
 		  entry = hash_entry_next(entry);
 		}}
 	  else
@@ -59853,7 +59866,6 @@ static s7_pointer fx_inlet_ca(s7_scheme *sc, s7_pointer expr)
 	  wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
 	}
       value = fx_call(sc, cdr(lst));            /* it's necessary to do this first, before add_slot_unchecked */
-      /* TODO: check for duplicates */
       if (!last_slot)
 	  last_slot = add_slot_unchecked_no_local_slot(sc, new_let, symbol, value);
       else last_slot = add_slot_at_end_no_local(sc, last_slot, symbol, value);
