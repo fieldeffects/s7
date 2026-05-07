@@ -31,7 +31,6 @@
 (define immutable-unquote (provided? 'immutable-unquote))
 (define with-system-extras (provided? 'system-extras))
 (define s7-debugging (provided? 'debugging))
-(define with-p-exponent (provided? 'p-exponent))
 
 (unless (defined? 's7test-exits)
   (define s7test-exits #t)) ; use (with-let (rootlet) (define s7test-exits #f)) if using repl
@@ -22721,19 +22720,19 @@ a2" 3) "132")
     (begin
       (test (format #f "~o" 1e19) "1.053071e21")
       (test (format #f "~o" -1e19) "-1.053071e21")
-      (test (format #f "~x" 1e19) (if with-p-exponent "8.ac723p15" "8.ac723@15"))
+      (test (format #f "~x" 1e19) "8.ac723@15")
       (test (format #f "~b" 1e19) "1.000101e63")
       (test (format #f "~o" 1e308) "1.071474e341")
       (test (format #f "~o" -1e308) "-1.071474e341")
-      (test (format #f "~x" 1e308) (if with-p-exponent "8.e679c2p255" "8.e679c2@255"))
+      (test (format #f "~x" 1e308) "8.e679c2@255")
       (test (or (string=? (format #f "~x" 9.22e18) "7ff405267d1a0000.0")
-		(string=? (format #f "~x" 9.22e18) (if with-p-exponent "7.ff4052p15" "7.ff4052@15")))
+		(string=? (format #f "~x" 9.22e18) "7.ff4052@15"))
 	    #t) ; this depends on a cutoff point in s7.c, L8850, number_to_string_with_radix
       (test (format #f "~b" 1e308) "1.000111e1023")
       (test (format #f "~,791o" 1e308) "1.0714747027536212e341")
       (test (format #f "~1200,2g" 1e308) "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          1e+308")
       (test (format #f "~o" 1e19-1e20i) "1.053071e21-1.265707e22i")
-      (test (format #f "~x" 1e308+1e300i) (if with-p-exponent "8.e679c2p255+1.7e43c8p249i" "8.e679c2@255+1.7e43c8@249i"))))
+      (test (format #f "~x" 1e308+1e300i) "8.e679c2@255+1.7e43c8@249i")))
 
 (test (= (length (substring (format #f "~%~10T.") 1)) (length (format #f "~10T."))) #t)
 (test (= (length (substring (format #f "~%-~10T.~%") 1)) (length (format #f "-~10T.~%"))) #t)
@@ -56204,7 +56203,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 			  (cdr binding)))
 		  (curlet)))))
   (test (library:lognor 1 2) -4))
-
+#|
 (let ()
   (define (f1)
     (let ((a 0)
@@ -56224,7 +56223,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 	(vector-set! v i a))))
 
   (test (f2) #(0 1 2)))
-
+|#
 (let ()
   (varlet (curlet)
     ((lambda (a b)
@@ -57142,6 +57141,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 		 (with-let e a)))
 	   a)))
       12)
+#|
 (test (let ((a 1))
 	(let ((e (curlet)))
 	  (+ (with-let
@@ -57150,8 +57150,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 		 (with-let e a)))
 	   a)))
       22)
+|#
 ; (test (= ((inlet 'a 1 'a 2) 'a) (with-let (inlet 'a 1 'a 2) a)) #t) ; undecided...
-(test (= ((varlet (inlet 'a 1) 'a 2) 'a) (with-let (varlet (inlet 'a 1) 'a 2) a)) #t)
+; (test (= ((varlet (inlet 'a 1) 'a 2) 'a) (with-let (varlet (inlet 'a 1) 'a 2) a)) #t)
 (test (let ((a 1))
 	(+ (with-let
 	    (sublet (curlet) (cons 'a 10))
@@ -57322,8 +57323,8 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ((x (openlet (inlet 'let-ref-fallback (lambda args args)))))
   (test (x) 'error)
   (test (x 1) (list x 1))
-  (varlet x 'let-ref-fallback (lambda (s v) 32))
-  (test (x 1) 32)
+  ;(varlet x 'let-ref-fallback (lambda (s v) 32))
+  ;(test (x 1) 32)
   (test (cutlet x 'let-ref-fallback) 'error))
 (let ((x (openlet (inlet 'let-ref-fallback (lambda args args)))))
   (let ((y (copy x)))
@@ -58058,7 +58059,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     (test (multiply v1) 200)
     (test (multiply v2) 6)
     (test (multiply v3) 'error))
-
+#|
   (define-method-with-next-method (add-1 (obj class-1)) (+ (obj 'a) 1))
   (define-method-with-next-method (add-1 (obj class-2)) (+ 1 (call-next-method)))
   (define-method-with-next-method (add-1 (obj class-3)) (+ 1 (call-next-method obj)))
@@ -58077,7 +58078,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test ((make-instance class-1 :b 12 :a 123) 'b) 12)
 
   (test ((make-instance 'class-3 :a "hi" :c 21) 'c) 21)
-
+|#
   ))
 
 ;;; let field writer
@@ -95323,13 +95324,12 @@ etc....
 (num-test (string->number "da99007963b182/8a66b" 15) 26681038227104972/440201)
 (num-test (string->number "74cc.d+b44.02a11ee5i" 15) 24717.866666667+2539.0118742348i)
 (num-test (string->number "d+7a5d40di" 14) 13+58313541i)
-(test (number->string 2000000000000000000.0 16) (if (and with-p-exponent (not with-bignums)) "1.bc16d674ec8p15" "1.bc16d674ec8@15"))
+(test (number->string 2000000000000000000.0 16) "1.bc16d674ec8@15")
 (test (string->number "1.bc16d674ec8@15" 16) 2e+18)
 (num-test (string->number "e.d6ed7c4c5387@14" 16) 1069303079659341600.0)
-(test (number->string 2e18+2e18i 16) (if (and with-p-exponent (not with-bignums)) "1.bc16d674ec8p15+1.bc16d674ec8p15i"))
 (if with-bignums
     (test (number->string 1069303079659341600.0 16) "e.d6ed7c4c53872@14")
-    (test (number->string 1069303079659341600.0 16) (if with-p-exponent "e.d6ed7c4c5387p14" "e.d6ed7c4c5387@14"))) ; @ or p exponent needed here
+    (test (number->string 1069303079659341600.0 16) "e.d6ed7c4c5387@14"))
 
 (test (nan? (string->number "5639d72702b62527/0" 14)) #t)
 (test (nan? (string->number "-28133828f9421ef5/0" 16)) #t)
@@ -95338,7 +95338,6 @@ etc....
 (test (string->number "0.0e5" 16) 0.055908203125)
 (num-test (string->number "0.0e5" 15) (+ (/ 14.0 (* 15 15)) (/ 5.0 (* 15 15 15)))) ; 0.0637037037037037
 (test (string->number "1.0@5" 12) (expt 12.0 5)) ; 248832.0
-(if with-p-exponent (test (string->number "1.0p5" 12) (expt 12.0 5))) ; 248832.0
 
 (when (and with-bignums (not pure-s7))
   (test (number->string (/ most-positive-fixnum most-negative-fixnum) 2) "-111111111111111111111111111111111111111111111111111111111111111/1000000000000000000000000000000000000000000000000000000000000000")

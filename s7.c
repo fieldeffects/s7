@@ -233,11 +233,6 @@
 /* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S") */
 #define With_Extra_Exponent_Markers WITH_EXTRA_EXPONENT_MARKERS
 
-#ifndef WITH_P_EXPONENT /* lower-case "p" (taken from C since "@" is used in standard scheme's idiotic polar notation which is not implemented in s7) */
-  #define WITH_P_EXPONENT S7_DEBUGGING
-#endif
-#define With_p_Exponent WITH_P_EXPONENT
-
 #ifdef _MSC_VER
   #define MS_Windows 1
 #else
@@ -4123,9 +4118,6 @@ static void init_small_ints(void)
   t_number_separator_p[(uint8_t)'-'] = false;
   t_number_separator_p[(uint8_t)'/'] = false;
   t_number_separator_p[(uint8_t)'@'] = false;
-#if With_p_Exponent
-  t_number_separator_p[(uint8_t)'p'] = false;
-#endif
   t_number_separator_p[(uint8_t)'.'] = false;
   t_number_separator_p[(uint8_t)'e'] = false;
   t_number_separator_p[(uint8_t)'E'] = false;
@@ -10531,11 +10523,9 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
       else
 	{
 	  check_let_fallback(sc, sym, let);
+	  if (symbol_id(sym) == let_id(let))
+	    error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier ~S", 31), sym));
 	  add_slot_checked_with_id(sc, let, sym, val);
-	  /* this used to check for sym already defined, and set its value, but that greatly slows down
-	   *   the most common use (adding a slot), and makes it hard to shadow explicitly.  Don't use
-	   *   varlet as a substitute for set!/let-set!.
-	   */
 	}}
   return(let);
 }
@@ -15646,11 +15636,7 @@ static block_t *number_to_string_with_radix(s7_scheme *sc, s7_pointer obj, int32
 	    b1 = inline_mallocate(sc, len + 8);
 	    p = (char *)block_data(b1);
 	    p[0] = '\0';
-#if (!With_Gmp) && With_p_Exponent
-	    (*nlen) = catstrs(p, len + 8, (sign) ? "-" : "", (char *)block_data(b), (radix >= 15) ? "p" : "e", integer_to_string_no_length(sc, ep), (char *)NULL);
-#else
 	    (*nlen) = catstrs(p, len + 8, (sign) ? "-" : "", (char *)block_data(b), (radix >= 15) ? "@" : "e", integer_to_string_no_length(sc, ep), (char *)NULL);
-#endif
 	    liberate(sc, b);
 	    return(b1);
 	  }
@@ -15881,9 +15867,6 @@ static void init_ctables(void)
   exponent_table[(uint8_t)'f'] = true; exponent_table[(uint8_t)'F'] = true;
   exponent_table[(uint8_t)'d'] = true; exponent_table[(uint8_t)'D'] = true;
   exponent_table[(uint8_t)'l'] = true; exponent_table[(uint8_t)'L'] = true;
-#endif
-#if With_p_Exponent
-  exponent_table[(uint8_t)'p'] = true; /* exponent_table[(uint8_t)'P'] = true; */
 #endif
   for (int32_t i = 0; i < 32; i++) slashify_table[i] = true;
   /* for (int32_t i = 127; i < 160; i++) slashify_table[i] = true; */ /* 6-Apr-24 for utf-8, but this has no effect on s7test?? */
@@ -16832,9 +16815,6 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 #endif
 		
 	      case 'e': case 'E':
-#if With_p_Exponent
-	      case 'p':
-#endif
 	      case '@':
 		current_radix = 10;
 
@@ -49522,6 +49502,7 @@ s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer let,
   get_func = s7_make_safe_function(sc, name, getter, get_req_args, get_opt_args, false, documentation);
   s7_define(sc, T_Let(let), make_symbol(sc, name, name_len), get_func);
   set_func = s7_make_safe_function(sc, internal_set_name, setter, set_req_args, set_opt_args, false, documentation);
+  /* TODO: if set_req_args < get_req_args + 1 error? */
   c_function_set_setter(get_func, set_func);
   return(get_func);
 }
@@ -70955,7 +70936,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  const s7_pointer sym = car(var);
 	  if (is_constant_symbol(sc, sym))
 	    {end_small_symbol_set(sc); return_false(sc, expr);}
-	  if (symbol_is_in_small_symbol_set(sc, sym))
+	  if (symbol_is_in_small_symbol_set(sc, sym))  /* TODO: can this use let_id? */
 	    syntax_error_nr(sc, "duplicate identifier in do: ~A", 30, var);
 	  add_symbol_to_small_symbol_set(sc, sym);
 	  add_slot(sc, let, sym, sc->undefined);
@@ -101606,9 +101587,6 @@ static void init_features(s7_scheme *sc)
 #if With_Extra_Exponent_Markers
   s7_provide(sc, "dfls-exponents");
 #endif
-#if With_p_Exponent
-  s7_provide(sc, "p-exponent");
-#endif
 #if Have_Overflow_Checks
   s7_provide(sc, "overflow-checks");
 #endif
@@ -103898,6 +103876,8 @@ int main(int argc, char **argv)
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2): why doesn't it loop?
+ * see 70957
+ * apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
  *
  * old, maybe someday:
  *   pcg random algorithm [64]
