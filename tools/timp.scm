@@ -702,9 +702,9 @@ to:
     (do ((i 0 (+ i 1)))
 	((= i n) sum)
       (set! sum (+ sum (L3 'x)))
-      (when (= i 0) (varlet L3 'x 0.5)))))
+      (when (= i 0) (varlet L3 'y 0.5)))))
 
-;(display "f33 ") (display (f33 size)) (newline)
+;(display "f33 ") (display (f33 size)) (newline) ; f33: 1000000.0
 
 
 (define (f34 n) ; [123 let_set_1 from let_set] 64755 (let-set! L3 :x (+ (L3 'x) 1)) -> [82] slot_set and slot_ref
@@ -877,7 +877,7 @@ to:
   (unless (equal? (f31 size) 1000000.0) (display "f31: ") (display (f31 size)) (newline))
   (unless (equal? (f32 size) 1000000.0) (display "f32: ") (display (f32 size)) (newline))
   (unless (equal? (f32a size) 1000000.0) (display "f32a: ") (display (f32a size)) (newline))
-  (unless (equal? (f33 size) 500000.5) (display "f33: ") (display (f33 size)) (newline))
+  (unless (equal? (f33 size) 1000000.0) (display "f33: ") (display (f33 size)) (newline))
   (unless (equal? (f34 size) 1000000) (display "f34: ") (display (f34 size)) (newline))
   (unless (equal? (f34a size) 1000001.0) (display "f34a: ") (display (f34a size)) (newline))
   (unless (equal? (f35 size) 1000000) (display "f35: ") (display (f35 size)) (newline))

@@ -70936,7 +70936,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  const s7_pointer sym = car(var);
 	  if (is_constant_symbol(sc, sym))
 	    {end_small_symbol_set(sc); return_false(sc, expr);}
-	  if (symbol_is_in_small_symbol_set(sc, sym))  /* TODO: can this use let_id? */
+	  if (symbol_is_in_small_symbol_set(sc, sym))
 	    syntax_error_nr(sc, "duplicate identifier in do: ~A", 30, var);
 	  add_symbol_to_small_symbol_set(sc, sym);
 	  add_slot(sc, let, sym, sc->undefined);
@@ -103793,7 +103793,7 @@ int main(int argc, char **argv)
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
- * tlimit      3936   5371   5371    783    778    776
+ * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1478
@@ -103801,44 +103801,44 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1890
- * s7test             1831   1829   1849   1914   1930
+ * s7test             1831   1829   1849   1914   1920
  * dup                3788   2239   2012   1994   2086
  * tread              2421   2408   2241   2255   2246
- * tcopy              5546   2375   2352   2330   2311
+ * tcopy              5546   2375   2352   2330   2316 [s7_copy_1]
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2628
- * tload                     2404   2506   2699   2718
+ * tmat               3042   2578   2522   2626   2630
+ * tload                     2404   2506   2699   2722
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4910   3639   3252   3111          3063
  * tio                3752   3620   3127   3141   3109
  * tbit        3836   3305   3261   3181   3184   3123
  * teq                4045   3486   3556   3552   3438
- * tobj               3970   3577   3434   3459   3436
+ * tobj               3970   3577   3434   3459   3438
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3860
+ * tcomplex           3869   3844   4215   4194   3870
  * tmap               8774   4541   4380   4375   4285
- * tshoot             5447   5055   4833   4768   4350
+ * tshoot             5447   5055   4833   4768   4340
  * tcase              4793   4430   4376   4385   4385
- * tlet        11.0   6974   5980   4470   4448   4438
+ * tlet        11.0   6974   5980   4470   4448   4444 [g_varlet]
  * tfft               7729   4476   4538   4550   4537
  * tstar              7121   5565   5237   5172   5043
- * concordance 10.0   6095   5165   5345   5433   5118
- * tnum               6013   5396   5402   5336   5159
+ * concordance 10.0   6095   5165   5345   5433   5122
+ * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5752
  * tleft       12.2   9753   7331   6393   6326   5833
  * trec        19.6   6980   6656   6015   5864   5874
- * tari        14.3   12.5   6662   6292   6032   5909
+ * tari        14.3   12.5   6662   6292   6032   5878
  * tgc                6720   5995   6092   6082   6018
  * tset                      6260   6278   6302   6212
  * tgsl               7802   6282   6208   6218   6225
  * tmisc                     7614   7130   7007   6946
- * tlamb                     8003   7920   7925   7587
  * tclo               8025   8809   7627   7645   7526
- * tform                     9992   9626   9030   9005
+ * tlamb                     8003   7920   7925   7587
+ * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9680
+ * tmap-hash                        10.3   10.2   9680  9731 [hash_map_hash_table]
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.3
@@ -103861,10 +103861,6 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * need check for missed duplicate (??)
- *   (copy (list (cons 'a 1)) (inlet 'a 2)) -> (inlet 'a 1)??
- *   (copy (vector (cons 'a 1) (cons 'a 2)) (inlet 'a 3)) -> (inlet 'a 2)
- *   (append (inlet 'a 1) (list (cons 'a 1) (cons 'a 2))) -> (inlet 'a 2) -- turns into (copy '((a . 1) (a . 2)) (inlet 'a 1))?
  * let_to_let (in object->let) should show setters
  * (set! (cfunc ...) func) doesn't always check func arg number? [if c_func requires n args, setter needs n+1, might be passed n+2 (env) etc]
  *    (set! (setter abs) (lambda (a) a)): #<lambda (a)> -- should be an error
@@ -103876,10 +103872,9 @@ int main(int argc, char **argv)
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
  *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2): why doesn't it loop?
- * see 70957
- * apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
  *
  * old, maybe someday:
+ *   apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
  *   pcg random algorithm [64]
  *   gettext for errors?
  *   gmp ffi

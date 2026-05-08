@@ -787,7 +787,9 @@
 	(delete-file o-file-name))
       
       ;; load the object file, clean up
-      (varlet cur-env 'init_func (string->symbol init-name))
+      (if (defined? 'init_func cur-env #t)
+	  (let-set! cur-env 'init_func (string->symbol init-name))
+	  (varlet cur-env 'init_func (string->symbol init-name)))
       (format *stderr* "loading ~A~%" so-file-name)
       (load so-file-name cur-env))))
 

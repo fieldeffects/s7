@@ -130,8 +130,8 @@
 	 (list "repl" "tset.scm")
 	 (list "repl" "tgsl.scm")
 	 (list "repl" "tmisc.scm")
-	 (list "repl" "tlamb.scm")
 	 (list "repl" "tclo.scm")
+	 (list "repl" "tlamb.scm")
 	 (list "repl" "tform.scm")
 	 (list "repl" "thash.scm")
 	 (list "repl" "cb.scm")
@@ -147,9 +147,11 @@
 
 (call-valgrind)
 
+#|
 (when (file-exists? "test.table")
   (system "mv test.table old-test.table"))
 (load "compare-calls.scm")
 (combine-latest)
+|#
 
 (exit)
