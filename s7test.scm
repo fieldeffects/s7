@@ -16429,7 +16429,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (let ((hk (make-hook 'x)))  ; test closure_setter restoration using a hook
   (define (func)
     (map hk (list 0 6)))
-  (set! (setter hk) (lambda (x) x))
+  (set! (setter hk) (lambda (x y) x))
   (test (procedure? (setter hk)) #t)
   (func)
   (test (procedure? (setter hk)) #t))
@@ -25767,7 +25767,7 @@ c"
   (test (format #f "~W" (lambda (a b . c) a)) "(lambda (a b . c) a)")
   (test (format #f "~W" (lambda* (a . b) a)) "(lambda* (a . b) a)")
   (test (format #f "~W" (dilambda (lambda () 1) (lambda (x) x))) "(dilambda (lambda () 1) (lambda (x) x))")
-  (test (format #f "~W" (dilambda (lambda (a . b) 1) (lambda (x) x))) "(dilambda (lambda (a . b) 1) (lambda (x) x))")
+  (test (format #f "~W" (dilambda (lambda (a . b) 1) (lambda (x . y) x))) "(dilambda (lambda (a . b) 1) (lambda (x . y) x))")
   (test (let () (define (func args) args) (format #f "~W" func)) "(lambda (args) args)")
   (test (let () (define func (lambda (a . b) a)) (format #f "~W" func)) "(lambda (a . b) a)")
   (test (let () (define func (lambda args args)) (format #f "~W" func)) "(lambda args args)")
@@ -28900,7 +28900,7 @@ c"
 		  (list
 		   (lambda (hook)
 		     (cc 'oops))))
-	    (set! (setter hk) (lambda (set) hk))
+	    (set! (setter hk) (lambda (data set) hk))
 	    (test (procedure? (setter hk)) #t)
 	    (func))
 	(lambda () #f)))
@@ -28921,7 +28921,7 @@ c"
 		  (list
 		   (lambda (hook)
 		     (cc 'oops))))
-	    (set! (setter hk) (lambda (set) hk))
+	    (set! (setter hk) (lambda (data set) hk))
 	    (test (procedure? (setter hk)) #t)
 	    (func))
 	(lambda () #f)))
@@ -28933,7 +28933,7 @@ c"
       (lambda ()
 	(define (func)
 	  (map hk (list 0 1 2)))
-	(set! (setter hk) (lambda (set) hk))
+	(set! (setter hk) (lambda (data set) hk))
 	(test (procedure? (setter hk)) #t)
 	(test (func) '(1 2 3)))
       (lambda () #f))
@@ -46509,7 +46509,7 @@ who says the continuation has to restart the map from the top?
   (test (sort! '(3 1 2 4) p1) '(1 2 3 4)))
 (let ((p1 (dilambda (lambda* (a (b 2)) (< a b)) (lambda (a b c) (error 'oops)))))
   (test (sort! '(3 1 2 4) p1) '(1 2 3 4)))
-(let ((p1 (dilambda (lambda args (< (car args) (cadr args))) (lambda (a b) (error 'oops)))))
+(let ((p1 (dilambda (lambda args (< (car args) (cadr args))) (lambda (a . b) (error 'oops)))))
   (test (sort! '(3 1 2 4) p1) '(1 2 3 4)))
 
 (let ((imploc (immutable! (cons 0 (immutable! (cons 1 (immutable! (cons 2 ()))))))))
@@ -50373,6 +50373,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (setter 'hi) #f)
 (let ((sym 3)) (set! (setter 'sym) (lambda (s x) x)) (test (procedure? (setter 'sym)) #t))
 (test (setter (symbol "a b") `((1))) 'error)
+(test (set! (setter abs) (lambda (a) a)) 'error)
 
 (for-each
  (lambda (arg)
@@ -50407,8 +50408,9 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   ;(test (set! (setter f1) (lambda (x v y) (+ x (* v 2)))) 'error) ; can't decide about this (more of these below)
   (set! (f1 3) 5)
   (test (f1 0) 0)                               ; so nothing got set!
-  (set! (setter f1) (lambda (v) (* v 2)))
-  (set! (f1) 3)
+  (test (set! (setter f1) (lambda (v) (* v 2))) 'error)
+  (set! (setter f1) (lambda (v z) (* v 2)))
+  (set! (f1 3) 3)
   (test (f1 0) 0)
   (test (set! (setter f1) (lambda () (* v 2))) 'error))
 
@@ -50418,7 +50420,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (setter f1) 'error))                     ; g_setter raises this error
 
 (let ()
-  (set! (setter *) (lambda (a) a)) ;op_set_pws[79080]: not a c function, but a function (type: 39)
+  (set! (setter *) (lambda a (car a))) ;op_set_pws[79080]: not a c function, but a function (type: 39)
   (define (ff) (set! (*) "asdf"))
   (test (ff) "asdf")
   (test (ff) "asdf"))
@@ -51252,13 +51254,13 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (set! (setter 'f) #f)
   (test (setter 'f) #f))
 
-(let-temporarily (((setter cons) abs))
+(let-temporarily (((setter cons) +))
   (define (func)
     (catch #t
       (lambda () (set! (cons 1 2) 321))  ; set_pair4 safe c_func->safe c_func, but 3 args to abs "set!: three arguments? (abs 1 2 321), abs is (setter cons)"
       (lambda (type info) 1)))
   (func)
-  (test (func) 1))
+  (test (func) 324))
 
 (let-temporarily (((setter cons) list))
   (define (func)
@@ -51277,50 +51279,32 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (func)
   (test (vector (func)) #((0))))
 
-(let-temporarily (((setter logand) abs))
+(let-temporarily (((setter logand) +))
   (define (func)
     (list (catch #t
        (lambda () (set! (logand 11) 12))  ;set_pair3 safe->safe(c_func), 2 args to abs "set!: two arguments? (abs 11 12), abs is (setter logand)"
        (lambda (type info) 10))))
   (func)
-  (test (vector (func)) #((10))))
-
-(let-temporarily (((setter logand) catch))
-  (define (func)
-    (list (catch #t
-       (lambda () (set! (logand 11) 12))  ;set_pair3 safe->unsafe(c_func), 2 args to catch "catch: not enough arguments: (catch 11 12)"
-       (lambda (type info) 10))))
-  (func)
-  (test (vector (func)) #((10))))
+  (test (vector (func)) #((23))))
 
 (let ()
   (define (f1 x) (+ x 1))
-  (let-temporarily (((setter f1) abs))
+  (let-temporarily (((setter f1) +))
     (define (func)
       (catch #t
 	(lambda () (set! (f1 2) 321))  ; clo->c_func -> error: "set!: two arguments? (abs 2 321), abs is (setter f1)"
 	(lambda (type info) 2)))
   (func)
-  (test (func) 2)))
+  (test (func) 323)))
 
 (let ()
-  (let-temporarily (((setter +) expt))
+  (let-temporarily (((setter +) *))
     (define (func)
       (catch #t
 	(lambda () (set! (+) 321))
 	(lambda (type info) 2)))
   (func)
-  (test (func) 2))) ; "set!: not enough arguments: (expt 321)"
-
-(let ()
-  (define (f2 x) (+ x 1))
-  (let-temporarily (((setter cons) f2))
-    (define (func)
-      (catch #t
-	(lambda () (set! (cons 1 2) 321))  ; set_pair4 safe cfunc -> clo; "f2: too many arguments: ((lambda (x) ...) 1 2 321)"
-	(lambda (type info) 1)))
-    (func)
-    (test (func) 1)))
+  (test (func) 321)))
 
 (test (let ((x #f)) (set! x (set! (setter 'x) values))) 'error) ; op_set1
 (test (let ((x #f)) (define (f) (set! x (set! (setter 'x) values))) (f)) 'error)
@@ -51423,18 +51407,17 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (set! (a4) (values 1 2)) 'error))
 
 (let ((m4 (macro (x) `(+ ,x 2))))
-  (set! (setter m4) (lambda (x) x))
-  (test (set! (m4) 12) 12)
-  (test (set! (m4 0) 12) 'error)
+  (set! (setter m4) (lambda (x y) x))
+  (test (set! (m4 0) 12) 0)
   (test (set! (m4 (values 1 2)) 12) 'error)
   (test (set! (m4) (values 1 2)) 'error)
 
   (when with-block
     (test (let () (define (f1) (set! (m4) (values 1 2))) (f1)) 'error)
-    (test (set! (m4) (c-function-with-values 1)) 1)
+    (test (set! (m4) (c-function-with-values 1)) 'error)
     (test (set! (m4) (c-function-with-values 1 2)) 'error)
     (test (set! (m4) (safe-c-function-with-2-values 1 2)) 'error)
-    (test (set! (m4) (c-macro-with-values 1)) 1)
+    (test (set! (m4) (c-macro-with-values 1)) 'error)
     (test (set! (m4) (c-macro-with-values 1 2)) 'error)))
 
 (let ((a4 (lambda () 32)))
@@ -59201,7 +59184,6 @@ hi6: (string-app...
     (test x 5)))
 
 (let ((p1 (dilambda (lambda () 1) (lambda (a) a)))) (test (dilambda? (dilambda p1 p1)) 'error))
-(test ((dilambda call-with-exit call/cc) (lambda (a) (a 1))) 1) ;call/cc itself is a c_function
 (test (length (dilambda < >)) #f)
 
 (let ()
@@ -105684,7 +105666,7 @@ etc
 ;(test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (char-numeric? (char-ready?  )))) (define (hi) (func #f)) (hi)) 'error) ;#t if opt
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (iterator-at-end? /))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (hash-table-ref /(flush-output-port  )))) (define (hi) (func #f)) (hi)) 'error)
-(test (let () (define (func x) (let () (set! ((dilambda / (let ((x 3)) (lambda (y) (+ x y)))  )) 3))) (define (hi) (func #f)) (hi)) 6) ;!
+(test (let () (define (func x) (let () (set! ((dilambda / (let ((x 3)) (lambda y (+ x (car y))))  )) 3))) (define (hi) (func #f)) (hi)) 6) ;!
 (test (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (unlet /(immutable?  )))) (define (hi) (func #f)) (hi)) 'error)
 (test (let () (define (func x) (catch #f (vector-ref #(1 2) 0 1.0+1.0i) (vector-ref #(1 2) 0 1.0+1.0i))) (define (hi) (func #f)) (hi)) 'error)
 (test ((vector abs log) 0 -1) 1) ; weird...
@@ -105949,7 +105931,7 @@ etc
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (procedure? //))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (iterator-at-end? /))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (hash-table-ref /(flush-output-port  )))) (define (hi) (func #f)) (test (hi) 'error))
-(let () (define (func x) (let () (set! ((dilambda / (let ((x 3)) (lambda (y) (+ x y)))  )) 3))) (define (hi) (func #f)) (test (hi) 6))
+(let () (define (func x) (let () (set! ((dilambda / (let ((x 3)) (lambda y (+ x (car y))))  )) 3))) (define (hi) (func #f)) (test (hi) 6))
 (let () (define (func x) (do ((i 0 (+ i 1))) ((= i 1)) (unlet /(immutable?  )))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (catch #f (vector-ref #(1 2) 0 1.0+1.0i) (vector-ref #(1 2) 0 1.0+1.0i))) (define (hi) (func #f)) (test (hi) 'error))
 (let () (define (func x) (cond (lambda (if x y) 0 1.0+1.0i (string>=? / `((+ x 1)) x y z (integer->char 255))) (else #f))) (define (hi) (func #f)) (test (hi) 'error))

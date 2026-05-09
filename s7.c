@@ -6,7 +6,7 @@
  * Bill Schottstaedt, bil@ccrma.stanford.edu
  *
  * Mike Scholz provided the FreeBSD support (complex trig funcs, etc)
- * Rick Taube, Andrew Burnson, Donny Ward, Greg Santucci, and Christos Vagias provided the MS Visual C++ support
+ * Rick Taube, Andrew Burnson, Donny Ward, Greg Santucci, Satoru Matsusaki, and Christos Vagias provided the MS Visual C++ support
  * Kjetil Matheussen provided the mingw support
  *
  * Documentation is in s7.h, s7.html, s7-ffi.html, and s7-scm.html.
@@ -7055,7 +7055,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 	wrong_type_error_nr(sc, sc->immutable_symbol, 2, let_int, A_Non_Negative_Integer_String);
     }
   if ((sc->safety > No_Safety) && (ignores_immutable(obj)))
-    s7_warn(sc, 256, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article));
+    s7_warn(sc, s7_Warn_Bufsize, "%s, %s, ignores immutable!", display(obj), type_name(sc, obj, Indefinite_Article));
 
   if (is_pair(obj)) /* the second arg saying how many pairs to set immutable makes object->string :readable of a circular patchwork list workable */
     {
@@ -30805,12 +30805,15 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
       const size_t bytes = fread(content, sizeof(uint8_t), size, fp);
       if (bytes != (size_t)size)
 	{
+#if !defined(_WIN32)
+	  /* on Windows-based environments, ftell counts CRLF as 2 bytes, while fread in text mode converts them to LF, resulting in a byte count mismatch (Satoru Matsusaki) */
 	  if (current_output_port(sc) != sc->F)
 	    {
 	      char tmp[s7_Warn_Bufsize];
 	      int32_t len = snprintf(tmp, s7_Warn_Bufsize, "(%s \"%s\") read %ld bytes of an expected %" ld64 "?", caller, name, (long)bytes, size);
-	      port_write_string(current_output_port(sc))(sc, tmp, clamp_length(len, 256), current_output_port(sc));
+	      port_write_string(current_output_port(sc))(sc, tmp, clamp_length(len, s7_Warn_Bufsize), current_output_port(sc));
 	    }
+#endif
 	  size = bytes;
 	}
       content[size] = '\0';
@@ -34264,7 +34267,8 @@ static void object_to_port_with_circle_check_1(s7_scheme *sc, s7_pointer vr, s7_
     else object_to_port(Sc, _V_, Port, Use_Write, Ci);			\
   } while (0)
 
-static void (*display_functions[256])(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *ci);
+#define Num_Display_Functions 256
+static void (*display_functions[Num_Display_Functions])(s7_scheme *sc, s7_pointer obj, s7_pointer port, use_write_t use_write, shared_info_t *ci);
 #define object_to_port(Sc, Obj, Port, Use_Write, Ci) (*display_functions[type_unchecked(Obj)])(Sc, Obj, Port, Use_Write, Ci)
 
 static bool string_needs_slashification(const uint8_t *str, s7_int len)
@@ -37077,7 +37081,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
 	  port_write_string(port)(sc, "#<", 2, port);
 	  c_object_name_to_port(sc, obj, port);
 	  nlen = snprintf(buf, Out_Bufsize, " %p>", obj);
-	  port_write_string(port)(sc, buf, clamp_length(nlen, 128), port);
+	  port_write_string(port)(sc, buf, clamp_length(nlen, Out_Bufsize), port);
 	}}
 }
 
@@ -37090,7 +37094,7 @@ static void stack_to_port(s7_scheme *sc, const s7_pointer obj, s7_pointer port, 
 
 static void init_display_functions(void)
 {
-  for (int32_t i = 0; i < 256; i++) display_functions[i] = display_fallback;
+  for (int32_t i = 0; i < Num_Display_Functions; i++) display_functions[i] = display_fallback;
   display_functions[T_BACRO] =           macro_to_port;
   display_functions[T_BACRO_STAR] =      macro_to_port;
 #if With_Gmp
@@ -49502,7 +49506,6 @@ s7_pointer s7_dilambda_with_environment(s7_scheme *sc, s7_pointer let,
   get_func = s7_make_safe_function(sc, name, getter, get_req_args, get_opt_args, false, documentation);
   s7_define(sc, T_Let(let), make_symbol(sc, name, name_len), get_func);
   set_func = s7_make_safe_function(sc, internal_set_name, setter, set_req_args, set_opt_args, false, documentation);
-  /* TODO: if set_req_args < get_req_args + 1 error? */
   c_function_set_setter(get_func, set_func);
   return(get_func);
 }
@@ -49562,6 +49565,7 @@ static s7_pointer g_dilambda(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->dilambda_symbol, 1, getter, A_Procedure_Or_A_Macro_String);
   if (!is_any_procedure(setter))
     wrong_type_error_nr(sc, sc->dilambda_symbol, 2, setter, A_Procedure_Or_A_Macro_String);
+  
   s7_set_setter(sc, getter, setter);
   return(getter);
 }
@@ -49778,11 +49782,11 @@ static int32_t arity_to_int(s7_scheme *sc, s7_pointer clo)
     case T_CLOSURE_STAR:
     case T_MACRO_STAR: case T_BACRO_STAR:       args = closure_star_arity_to_int(sc, clo);  return((args < 0) ? MaxArity : args);
     case T_C_MACRO:                             return(c_macro_max_args(clo));
-    /* case T_C_OBJECT: return(MaxArity); */ /* this currently can't be called */
-    /* vectors et al don't make sense here -- this is called only in g_set_setter below where it is restricted to is_any_procedure (type>=T_CLOSURE) */
+    case T_GOTO: case T_CONTINUATION:           return(MaxArity);
+    /* case T_C_OBJECT: return(MaxArity); */
     }
-  if (s7_Debugging) fprintf(stderr, "%s -1\n", __func__);
-  return(-1); /* unreachable I think */
+  /* if (s7_Debugging) fprintf(stderr, "%s -1 %s\n", __func__, display(clo)); */
+  return(-1);
 }
 
 
@@ -50100,11 +50104,14 @@ static s7_pointer g_set_setter(s7_scheme *sc, s7_pointer args)
 
   if (setter != sc->F)
     {
+      s7_int setter_arity;
       if (!is_any_procedure(setter))
 	wrong_type_error_nr(sc, wrap_string(sc, "set! setter", 11), 2, setter, wrap_string(sc, "a procedure or #f", 17));
-      if (arity_to_int(sc, setter) < 1)          /* we need at least an arg for the set! value */
+      setter_arity = arity_to_int(sc, setter);
+      if ((setter_arity <= arity_to_int(sc, obj)) &&    /* we need at least an arg for the set! value, but these are max argn? */
+	  (setter_arity != integer(Max_Arity)))
 	error_nr(sc, sc->wrong_type_arg_symbol,
-		 set_elist_2(sc, wrap_string(sc, "setter function, ~A, should take at least one argument", 54), setter));
+		 set_elist_2(sc, wrap_string(sc, "setter function, ~A, should take one more argument than its target", 66), setter));
       if (setter == global_value(sc->values_symbol))
 	error_nr(sc, make_symbol(sc, "invalid-setter", 14),
 		 set_elist_2(sc, wrap_string(sc, "~S's setter can't be values", 27), obj));
@@ -51662,7 +51669,6 @@ static s7_pointer is_equivalent_p_pp(s7_scheme *sc, s7_pointer a, s7_pointer b) 
 /* ---------------------------------------- length, copy, fill ---------------------------------------- */
 static s7_pointer s7_length(s7_scheme *sc, s7_pointer lst); /* why isn't this in s7.h? */
 
-static s7_pointer (*length_functions[256])(s7_scheme *sc, s7_pointer obj);
 static s7_pointer any_length(s7_scheme *sc, s7_pointer unused_obj) {return(sc->F);}
 
 static s7_pointer pair_length(s7_scheme *sc, s7_pointer a)
@@ -51733,9 +51739,12 @@ static s7_pointer op_length(s7_scheme *sc, s7_pointer port)
   return((is_string_port(port)) ? make_integer(sc, port_position(port)) : sc->F); /* length of string we've written */
 }
 
+#define Num_Length_Functions 256
+static s7_pointer (*length_functions[Num_Length_Functions])(s7_scheme *sc, s7_pointer obj);
+
 static void init_length_functions(void)
 {
-  for (int32_t i = 0; i < 256; i++) length_functions[i] = any_length;
+  for (int32_t i = 0; i < Num_Length_Functions; i++) length_functions[i] = any_length;
   length_functions[T_NIL]            = nil_length;
   length_functions[T_PAIR]           = pair_length;
   length_functions[T_VECTOR]         = v_length;
@@ -63291,7 +63300,7 @@ static s7_int opt_i_add_any_f(opt_info *o)
       s7_int new_val, val = q_call(o1).fi(o1); /* this is not worth all this bother */
       if (add_overflow(sum, val, &new_val))
 	{
-	  s7_warn(o->sc, 128, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", sum, val);
+	  s7_warn(o->sc, s7_Warn_Bufsize, "integer add overflow: (+ %" ld64 " %" ld64 ")\n", sum, val);
 	  return(sum);
 	}
       sum = new_val;
@@ -73208,6 +73217,12 @@ static bool op_map(s7_scheme *sc)
     sc->args = copy_proper_list(sc, sc->args);
   return(false);
 }
+
+/* s7 currently doesn't complain if the function changes the list:
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
+ *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2)
+ */
 
 static bool op_map_1(s7_scheme *sc)
 {
@@ -103862,16 +103877,6 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * let_to_let (in object->let) should show setters
- * (set! (cfunc ...) func) doesn't always check func arg number? [if c_func requires n args, setter needs n+1, might be passed n+2 (env) etc]
- *    (set! (setter abs) (lambda (a) a)): #<lambda (a)> -- should be an error
- *    (set! (setter abs) (lambda (a b c d) a)): #<lambda (a b ...)> -- also an error?? (maybe user intends to pass too many args?):
- *       (set! (setter abs) (lambda (a b c d) a)), (set! (abs 1 2 3) 4): 1?!?
- *    but (set! (setter abs) (lambda () a)): setter function, #<lambda ()>, should take at least one argument
- * (unspecified? #<no-value>): unspecified?: not enough arguments: (unspecified?)! but (unspecified? #<unspecified>): #t, (unspecified? #<do-unspecified>): #t
- * should this r7rs (not r5rs) error be added:
- *    (let ((L (list 1 2 3))) (map (lambda (x) (set! (car L) x) x) L)) -- currently returns '(1 2 3), the mutation is harmless
- *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr! L L) x) L)) -- '(1 2 3) as well
- *    (let ((L (list 1 2 3))) (map (lambda (x) (set-cdr!(cdr L) L) x) L)) -- '(1 2): why doesn't it loop?
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
