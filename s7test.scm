@@ -56172,6 +56172,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 (test (let ((b 2)) (varlet (curlet) 'a 1) (+ a b)) 3)
 (test (varlet (inlet 'a 1) (inlet 'a 2)) 'error)
+(test (let () (define (sym2 . a) (copy a)) (varlet (inlet 'a 1) 'a (sym2))) 'error)
 
 (let ()
   (apply varlet (curlet)

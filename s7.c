@@ -1491,7 +1491,7 @@ struct s7_scheme {
   s7_pointer allow_other_keys_keyword, and_symbol, anon_symbol, autoload_error_symbol, bad_result_symbol, baffled_symbol, begin_symbol, body_symbol, case_symbol,
              class_name_symbol, cond_symbol, define_bacro_star_symbol, define_bacro_symbol, define_constant_symbol, define_expansion_star_symbol,
              define_expansion_symbol, define_macro_star_symbol, define_macro_symbol, define_star_symbol, define_symbol, display_keyword,
-             division_by_zero_symbol, do_symbol, else_symbol, feed_to_symbol, format_error_symbol, if_keyword, if_symbol, immutable_error_symbol,
+             division_by_zero_symbol, do_symbol, duplicate_identifier_symbol, else_symbol, feed_to_symbol, format_error_symbol, if_keyword, if_symbol, immutable_error_symbol,
              invalid_exit_function_symbol, io_error_symbol, lambda_star_symbol, lambda_symbol, let_star_symbol, let_symbol,
              letrec_star_symbol, letrec_symbol, macroexpand_symbol, missing_method_symbol, no_setter_symbol, number_to_real_symbol, or_symbol,
              out_of_memory_symbol, out_of_range_symbol, profile_in_symbol, quasiquote_function, quasiquote_symbol, quote_function, quote_symbol,
@@ -1528,7 +1528,7 @@ struct s7_scheme {
 
   /* object->let symbols */
   s7_pointer active_symbol, alias_symbol, at_end_symbol, c_object_ref_symbol, c_type_symbol, class_symbol, closed_symbol,
-             current_value_symbol, data_symbol, dimensions_symbol, entries_symbol, file_info_symbol, file_symbol, function_symbol, info_symbol,
+             current_value_symbol, data_symbol, dimensions_symbol, entries_symbol, file_info_symbol, file_symbol, fileno_symbol, function_symbol, info_symbol,
              is_mutable_symbol, line_symbol, open_symbol, original_vector_symbol, pointer_symbol, port_type_symbol, position_symbol,
              sequence_symbol, size_symbol, source_symbol, weak_symbol;
 
@@ -3364,7 +3364,7 @@ static s7_pointer s7_t_slot_1(s7_scheme *sc, s7_pointer symbol, const char *func
 #define gensym_block(P)                symbol_name_cell(P)->object.string.gensym_block
 #define pointer_map(P)                 (s7_uint)((intptr_t)(P))
 #define symbol_id(P)                   (T_Sym(P))->object.sym.id
-#define symbol_set_id_unchecked(P, X)  (T_Sym(P))->object.sym.id = X
+#define symbol_set_id_unchecked(P, Id) (T_Sym(P))->object.sym.id = Id
 #if s7_Debugging
 static void symbol_set_id(s7_pointer sym, s7_int id)
 {
@@ -3373,7 +3373,7 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
   (T_Sym(sym))->object.sym.id = id;
 }
 #else
-#define symbol_set_id(P, X)            (T_Sym(P))->object.sym.id = X
+#define symbol_set_id(P, Id)            (T_Sym(P))->object.sym.id = Id
 #endif
 /* we need 64-bits here, since we don't want this thing to wrap around, and lets are created at a great rate
  *    callgrind says this is faster than a uint32_t!
@@ -9124,7 +9124,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   set_global_slot(new_sym, sc->undefined);  /* undefined_slot? */
   symbol_info(new_sym) = (block_t *)(base + 3 * sizeof(s7_cell));
   set_initial_value(new_sym, sc->undefined);
-  symbol_set_local_slot_unchecked_and_unincremented(new_sym, 0LL, sc->undefined);
+  symbol_set_local_slot_unchecked_and_unincremented(new_sym, (s7_int)0, sc->undefined);
   set_big_symbol_tag(new_sym, 0);
   set_small_symbol_tag(new_sym, 0);
   symbol_clear_shadows(new_sym);
@@ -9385,7 +9385,7 @@ static s7_pointer g_gensym(s7_scheme *sc, s7_pointer args)
       symbol_info(new_gensym) = ib;
       set_global_slot(new_gensym, sc->undefined);   /* undefined_slot? */
       set_initial_value(new_gensym, sc->undefined);
-      symbol_set_local_slot_unchecked(new_gensym, 0LL, sc->undefined);
+      symbol_set_local_slot_unchecked(new_gensym, (s7_int)0, sc->undefined);
       symbol_clear_ctr(new_gensym);
       set_big_symbol_tag(new_gensym, 0);
       set_small_symbol_tag(new_gensym, 0);
@@ -10419,7 +10419,7 @@ static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let, s7
 	  {
 	    /* fprintf(stderr, "%s %" ld64 " %" ld64 "\n", display(slot), let_id(new_let), symbol_id(slot_symbol(slot))); */
 	    if (let_id(new_let) == symbol_id(slot_symbol(slot)))
-	      error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+	      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
 	    add_slot_checked_with_id(sc, new_let, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
 	  }}
 }
@@ -10523,8 +10523,15 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
       else
 	{
 	  check_let_fallback(sc, sym, let);
-	  if (symbol_id(sym) == let_id(let))
-	    error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier ~S", 31), sym));
+	  if (symbol_id(sym) >= let_id(let)) /* either a duplicate id, or a tricky case, TODO: check other such cases */
+	    {
+	      if ((symbol_id(sym) == let_id(let)) ||
+		  (is_slot(symbol_to_local_slot(sc, sym, let)))) 
+		error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier ~S", 31), sym));
+	      /* we get here (with >) if the symbol we're checking was incremented during the evaluation of arguments:
+	       *   (define (sym . a) (copy a)) (varlet (inlet 'a 1) 'a (sym))
+	       */
+	    }
 	  add_slot_checked_with_id(sc, let, sym, val);
 	}}
   return(let);
@@ -10676,7 +10683,7 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 	  /* here we know new_let is a let and is not rootlet */
 
 	  if (let_id(new_let) == symbol_id(sym))
-	    error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, sym));
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, sym));
 	  if (!slot)
 	    slot = add_slot_checked_with_id(sc, new_let, sym, val);
 	  else
@@ -10763,7 +10770,7 @@ static s7_pointer g_simple_inlet(s7_scheme *sc, s7_pointer args)
 	  wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
 	}
       if (id == symbol_id(symbol))
-	error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, cadr(x), id);
@@ -10813,7 +10820,7 @@ static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in
       s7_pointer symbol = T_Sym(va_arg(ap, s7_pointer));
       s7_pointer value = T_Ext(va_arg(ap, s7_pointer));
       if (id == symbol_id(symbol))
-	error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, value, id);
@@ -11357,8 +11364,8 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
 	      abort();
 	    }
 #else
-	    error_nr(sc, sc->syntax_error_symbol,
-		     set_elist_2(sc, wrap_string(sc, "duplicate identifier in copy of a let: ~S", 41), slot_symbol(slot)));
+	    error_nr(sc, sc->duplicate_identifier_symbol,
+		     set_elist_2(sc, wrap_string(sc, "duplicate identifier in copy of a let: '~S", 41), slot_symbol(slot)));
 	    
 #endif	    
 	  new_cell(sc, new_slot, T_SLOT);
@@ -52207,7 +52214,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      (slot_symbol(slot) != sc->let_set_fallback_symbol))
 		    {
 		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
 		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		    }
 	      }
@@ -52219,7 +52226,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
 		  {
 		    if (let_id(dest) == symbol_id(slot_symbol(slot)))
-		      error_nr(sc, sc->syntax_error_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+		      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
 		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		  }}
 	  return(dest);
@@ -52500,7 +52507,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      (symbol != sc->let_set_fallback_symbol))
 		    {
 		      if (let_id(dest) == symbol_id(symbol)) /* (copy (hash-table 'a 1) (inlet :a 2)) */
-			error_nr(sc, sc->syntax_error_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier ~S in ~S ~S", 32), symbol, caller, args));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier ~S in ~S ~S", 32), symbol, caller, args));
 		      add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
 		    }
 		  entry = hash_entry_next(entry);
@@ -53987,6 +53994,7 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
       sc->port_type_symbol = make_symbol(sc, "port-type", 9);
       sc->closed_symbol = make_symbol(sc, "closed", 6);
       sc->file_info_symbol = make_symbol(sc, "file-info", 9);
+      sc->fileno_symbol = make_symbol(sc, "fileno", 6);
     }
   let = internal_inlet(sc, 10, sc->value_symbol, port,
 		       /* port as 'value means it will say "(closed)" when subsequently the let is displayed */
@@ -54004,7 +54012,7 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
       if ((!port_is_closed(port)) && (port != sc->standard_error) && (port != sc->standard_input) && (port != sc->standard_output))
 	{
 	  struct stat sb;
-	  s7_varlet(sc, let, sc->file_symbol, make_integer(sc, fileno(port_file(port))));
+	  s7_varlet(sc, let, sc->fileno_symbol, make_integer(sc, fileno(port_file(port))));
 	  if (fstat(fileno(port_file(port)), &sb) != -1)
 	    {
 	      #define Time_Bufsize 64
@@ -70946,7 +70954,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  if (is_constant_symbol(sc, sym))
 	    {end_small_symbol_set(sc); return_false(sc, expr);}
 	  if (symbol_is_in_small_symbol_set(sc, sym))
-	    syntax_error_nr(sc, "duplicate identifier in do: ~A", 30, var);
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in do: ~A", 30), sym));
 	  add_symbol_to_small_symbol_set(sc, sym);
 	  add_slot(sc, let, sym, sc->undefined);
 	}
@@ -80802,7 +80810,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 
 	/* check for name collisions -- not sure this is required by Scheme */
 	if (symbol_is_in_small_symbol_set(sc, sym))
-	  error_nr(sc, sc->syntax_error_symbol,
+	  error_nr(sc, sc->duplicate_identifier_symbol,
 		   set_elist_3(sc, wrap_string(sc, "duplicate identifier in let: ~S in ~S", 37), sym, form));
 	add_symbol_to_small_symbol_set(sc, sym);
 	set_local(sym);
@@ -81709,7 +81717,7 @@ static void check_letrec(s7_scheme *sc, bool letrec)
 
       /* check for name collisions -- this is needed in letrec* else which of the two legit values does our "rec" refer to, so to speak */
       if (symbol_is_in_small_symbol_set(sc, sym))
-	syntax_error_with_caller_nr(sc, "~A: duplicate identifier: ~A", 28, caller, sym);
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "~A: duplicate identifier: ~A", 28), caller, sym));
       add_symbol_to_small_symbol_set(sc, sym);
       set_local(sym);
     }
@@ -86324,7 +86332,7 @@ static void check_do_for_obvious_errors(s7_scheme *sc, s7_pointer form)
 	  set_local(car(var));
 
 	  if (symbol_is_in_small_symbol_set(sc, car(var))) /* (do ((i 0 (+ i 1)) (i 2))...) */
-	    syntax_error_nr(sc, "duplicate identifier in do: ~A", 30, vars);
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in do: ~A", 30), vars));
 	  add_symbol_to_small_symbol_set(sc, car(var));
 	}
       if (is_not_null(vars))                             /* (do ((i 0 i) . 1) ((= i 1))) */
@@ -101821,7 +101829,7 @@ static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointe
   set_initial_value(symbol, syn);  /* set_local_slot(x, global_slot(x)); */
   add_to_unlet(sc, symbol);
   set_type_bit(symbol, T_SYMBOL | T_Syntactic | T_Unheap);
-  symbol_set_local_slot_unchecked(symbol, 0LL, sc->undefined);
+  symbol_set_local_slot_unchecked(symbol, (s7_int)0, sc->undefined);
   symbol_clear_ctr(symbol);
   return(symbol);
 }
@@ -102080,6 +102088,7 @@ then returns each var to its original value."
   sc->read_error_symbol =           make_symbol(sc, "read-error", 10);
   sc->string_read_error_symbol =    make_symbol(sc, "string-read-error", 17);
   sc->syntax_error_symbol =         make_symbol(sc, "syntax-error", 12);
+  sc->duplicate_identifier_symbol = make_symbol(sc, "duplicate-identifier", 20);
   sc->unbound_variable_symbol =     make_symbol(sc, "unbound-variable", 16);
   sc->wrong_type_arg_symbol =       make_symbol(sc, "wrong-type-arg", 14);
   sc->wrong_number_of_args_symbol = make_symbol(sc, "wrong-number-of-args", 20);
