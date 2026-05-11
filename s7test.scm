@@ -41118,7 +41118,7 @@ in s7:
 ;(test (equivalent? (let () (define x 1) (define x (+ x 1)) (curlet)) (inlet 'x 2)) #t) ; ok but confuses t101 cases where first checks outlets, but second outlet is rootlet
 
 (let ((err (catch #t (lambda () (let ((x 1) (x 3)) x)) (lambda (type info) (apply format #f info)))))
-  (test err "duplicate identifier in let: x in (let ((x 1) (x 3)) x)"))
+  (test err "duplicate identifier in let: 'x in (let ((x 1) (x 3)) x)"))
 
 ;;; optimizer troubles
 (test (let () (define (f x) (let asd ())) (f 1)) 'error)

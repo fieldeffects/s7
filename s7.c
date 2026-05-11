@@ -1530,7 +1530,7 @@ struct s7_scheme {
   s7_pointer active_symbol, alias_symbol, at_end_symbol, c_object_ref_symbol, c_type_symbol, class_symbol, closed_symbol,
              current_value_symbol, data_symbol, dimensions_symbol, entries_symbol, file_info_symbol, file_symbol, fileno_symbol, function_symbol, info_symbol,
              is_mutable_symbol, line_symbol, open_symbol, original_vector_symbol, pointer_symbol, port_type_symbol, position_symbol,
-             sequence_symbol, size_symbol, source_symbol, weak_symbol;
+             sequence_symbol, setters_symbol, size_symbol, source_symbol, weak_symbol;
 
   s7_pointer is_directory_symbol, file_exists_symbol, delete_file_symbol, system_symbol, directory_to_list_symbol, file_mtime_symbol, getenv_symbol;
   s7_pointer open_input_function_choices[S7_NUM_READ_CHOICES];
@@ -2451,7 +2451,8 @@ static void init_types(void)
 
 #define T_Has_Setter                   T_Mid_Location
 #define slot_has_setter(P)             has_mid_type_bit(T_Slt(P), T_Has_Setter)
-#define slot_set_has_setter(P)         set_mid_type_bit(T_Slt(P), T_Has_Setter)
+#define set_slot_has_setter(P)         set_mid_type_bit(T_Slt(P), T_Has_Setter)
+#define clear_slot_has_setter(P)       clear_mid_type_bit(T_Slt(P), T_Has_Setter)
 /* marks a slot that has a setter */
 
 #define T_With_Let_Let                 T_Mid_Location
@@ -10419,7 +10420,7 @@ static void append_let(s7_scheme *sc, s7_pointer new_let, s7_pointer old_let, s7
 	  {
 	    /* fprintf(stderr, "%s %" ld64 " %" ld64 "\n", display(slot), let_id(new_let), symbol_id(slot_symbol(slot))); */
 	    if (let_id(new_let) == symbol_id(slot_symbol(slot)))
-	      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+	      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
 	    add_slot_checked_with_id(sc, new_let, slot_symbol(slot), slot_value(slot)); /* not add_slot here because it might run off the free heap end */
 	  }}
 }
@@ -10527,7 +10528,7 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
 	    {
 	      if ((symbol_id(sym) == let_id(let)) ||
 		  (is_slot(symbol_to_local_slot(sc, sym, let)))) 
-		error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier ~S", 31), sym));
+		error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier '~S", 32), sym));
 	      /* we get here (with >) if the symbol we're checking was incremented during the evaluation of arguments:
 	       *   (define (sym . a) (copy a)) (varlet (inlet 'a 1) 'a (sym))
 	       */
@@ -10683,7 +10684,7 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 	  /* here we know new_let is a let and is not rootlet */
 
 	  if (let_id(new_let) == symbol_id(sym))
-	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, sym));
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, sym));
 	  if (!slot)
 	    slot = add_slot_checked_with_id(sc, new_let, sym, val);
 	  else
@@ -10770,7 +10771,7 @@ static s7_pointer g_simple_inlet(s7_scheme *sc, s7_pointer args)
 	  wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
 	}
       if (id == symbol_id(symbol))
-	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: '~S", 34), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, cadr(x), id);
@@ -10820,7 +10821,7 @@ static s7_pointer internal_inlet(s7_scheme *sc, s7_int num_args, ...) /* used in
       s7_pointer symbol = T_Sym(va_arg(ap, s7_pointer));
       s7_pointer value = T_Ext(va_arg(ap, s7_pointer));
       if (id == symbol_id(symbol))
-	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: ~S", 33), symbol));
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in inlet: '~S", 34), symbol));
       if (!last_slot)
 	{
 	  add_slot_unchecked(sc, new_let, symbol, value, id);
@@ -11357,36 +11358,26 @@ static s7_pointer let_copy(s7_scheme *sc, s7_pointer let)
       for (s7_pointer last_slot = NULL, slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
 	{
 	  s7_pointer new_slot;
-	  if (id == symbol_id(slot_symbol(slot)))
-#if s7_Debugging
+	  if (id != symbol_id(slot_symbol(slot)))
+	    /* if ==, the symbol is already in new_let, so just ignore this duplicate.  This might be a sign that new_let has a
+	     *   duplicated identifier, but it can also happen innocently: (copy (inlet 'a 1) (inlet 'a 1)) or some facsimile thereof
+	     */
 	    {
-	      fprintf(stderr, "%s[%d]: slot: %s, code: %s, args: %s\n", __func__, __LINE__, display(slot), display(sc->code), display(sc->args));
-	      abort();
-	    }
-#else
-	    error_nr(sc, sc->duplicate_identifier_symbol,
-		     set_elist_2(sc, wrap_string(sc, "duplicate identifier in copy of a let: '~S", 41), slot_symbol(slot)));
-	    
-#endif	    
-	  new_cell(sc, new_slot, T_SLOT);
-	  slot_set_symbol_and_value(new_slot, slot_symbol(slot), slot_value(slot));
-	  if (symbol_id(slot_symbol(new_slot)) != id) /* keep shadowing intact */
-	    symbol_set_local_slot(slot_symbol(slot), id, new_slot);
-	  if (slot_has_setter(slot))
-	    {
-	      slot_set_setter(new_slot, slot_setter(slot));
-	      slot_set_has_setter(new_slot);
-	    }
-	  if (last_slot)
-	    slot_set_next(last_slot, new_slot);
-	  else let_set_slots(new_let, new_slot);
-	  slot_set_next(new_slot, Slot_End);        /* in case GC runs during this loop */
-	  last_slot = new_slot;
-	}}
-  /* We can't do a (normal) loop here then reverse the slots later because the symbol's local_slot has to
-   *    match the unshadowed slot, not the last in the list:
-   *    (let ((e1 (inlet 'a 1 'a 2))) (let ((e2 (copy e1))) (list (equal? e1 e2) (equal? (e1 'a) (e2 'a)))))
-   */
+	      new_cell(sc, new_slot, T_SLOT);
+	      slot_set_symbol_and_value(new_slot, slot_symbol(slot), slot_value(slot));
+	      if (symbol_id(slot_symbol(new_slot)) != id) /* keep shadowing intact */
+		symbol_set_local_slot(slot_symbol(slot), id, new_slot);
+	      if (slot_has_setter(slot))
+		{
+		  slot_set_setter(new_slot, slot_setter(slot));
+		  set_slot_has_setter(new_slot);
+		}
+	      if (last_slot)
+		slot_set_next(last_slot, new_slot);
+	      else let_set_slots(new_let, new_slot);
+	      slot_set_next(new_slot, Slot_End);        /* in case GC runs during this loop */
+	      last_slot = new_slot;
+	    }}}
   end_temp(sc->x);
   return(new_let);
 }
@@ -28188,7 +28179,7 @@ static void init_strings(void)
   It_Is_Negative_String =         make_permanent_string("it is negative", 14);
   It_Is_Too_Large_String =        make_permanent_string("it is too large", 15);
   It_Is_Too_Small_String =        make_permanent_string("it is less than the start position", 34);
-  Parameter_Set_Twice_String =    make_permanent_string("parameter set twice, ~S in ~S", 29);
+  Parameter_Set_Twice_String =    make_permanent_string("parameter set twice, '~S in ~S", 30);
   Result_Is_Too_Large_String =    make_permanent_string("result is too large", 19);
   Something_Applicable_String =   make_permanent_string("a procedure or something applicable", 35);
   Too_Many_Indices_String =       make_permanent_string("too many indices", 16);
@@ -32801,7 +32792,7 @@ static s7_pointer c_provide(s7_scheme *sc, s7_pointer sym)
 	  /* (setter symbol) follows local lets, so we need to make sure this one is set */
 	  s7_pointer slot = add_slot_checked_with_id(sc, sc->curlet, sc->features_symbol, cons(sc, sym, lst));
 	  slot_set_setter(slot, sc->features_setter);
-	  slot_set_has_setter(slot);
+	  set_slot_has_setter(slot);
 	}
       else
 	if ((!is_a_feature(sym, lst)) && (!is_a_feature(sym, slot_value(features))))
@@ -50097,7 +50088,8 @@ static s7_pointer symbol_set_setter(s7_scheme *sc, s7_pointer sym, s7_pointer ar
     s7_set_setter(sc, sym, func);   /* special GC protection for global vars */
   else slot_set_setter(slot, func); /* func might be #f */
   if (func != sc->F)
-    slot_set_has_setter(slot);
+    set_slot_has_setter(slot);
+  else clear_slot_has_setter(slot);
   return(func);
 }
 
@@ -50178,13 +50170,14 @@ s7_pointer s7_set_setter(s7_scheme *sc, s7_pointer obj, s7_pointer setter)
 	    }
       if (setter != sc->F)
 	{
-	  slot_set_has_setter(global_slot(obj));
+	  set_slot_has_setter(global_slot(obj));
 	  if (!is_c_function(setter)) protect_setter(sc, obj, T_Clo(setter)); /* c_functions don't need GC protection */
 	  slot_set_setter(global_slot(obj), setter);
 	  if (s7_is_aritable(sc, setter, 3))
 	    set_has_let_arg(setter);
 	  return(setter);
 	}
+      clear_slot_has_setter(global_slot(obj));
       slot_set_setter(global_slot(obj), sc->F);
       return(sc->F);
     }
@@ -50664,7 +50657,7 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 	shared_info_t *nci = ci;
 	if (!nci) nci = clear_shared_info(sc->circle_info);
 	for (s7_pointer slot = let_slots(x_let); is_slot_checked(slot); slot = next_slot(slot))
-	  if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
+	  if (small_symbol_tag(slot_symbol(slot)) == 0)                /* unshadowed */
 	    {
 	      set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag); /* so we don't see shadowed values(?) */
 	      if (!simple_slots_match(sc, slot, y_let, !equivalent, nci))
@@ -50673,6 +50666,7 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
       return(true);
     }
 
+  /* "shadowed" below refers to cases like: (equal? (sublet (inlet 'a 1) 'b 2) (sublet (inlet 'a 1 'b 2) 'b 2)) */
   clear_small_symbol_set(sc); /* not begin, slots_match below calls equal_1 -> let_equal_1 */
   x_len = 0;
   for (s7_pointer e = x_let; e; e = let_outlet(e))
@@ -50696,14 +50690,14 @@ static bool let_equal_1(s7_scheme *sc, s7_pointer x_let, s7_pointer y_let, share
 	  set_small_symbol_tag(slot_symbol(slot), 0);
 	}
 
-  if (x_len != y_len)                                             /* symbol in x, not in y */
+  if (x_len != y_len)                                                /* symbol in x, not in y */
     return(false);
   {
     shared_info_t *nci = ci;
     if (!nci) nci = clear_shared_info(sc->circle_info);
     for (s7_pointer e = x_let; e; e = let_outlet(e))
       for (s7_pointer slot = let_slots(e); is_slot_checked(slot); slot = next_slot(slot))
-	if (small_symbol_tag(slot_symbol(slot)) == 0)                       /* unshadowed */
+	if (small_symbol_tag(slot_symbol(slot)) == 0)                /* unshadowed */
 	  {
 	    set_small_symbol_tag(slot_symbol(slot), sc->small_symbol_tag);
 	    if (!slots_match(sc, slot, y_let, !equivalent, nci))
@@ -52214,7 +52208,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      (slot_symbol(slot) != sc->let_set_fallback_symbol))
 		    {
 		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
 		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		    }
 	      }
@@ -52226,7 +52220,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
 		  {
 		    if (let_id(dest) == symbol_id(slot_symbol(slot)))
-		      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: ~S", 30), caller, slot_symbol(slot)));
+		      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
 		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		  }}
 	  return(dest);
@@ -52507,7 +52501,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      (symbol != sc->let_set_fallback_symbol))
 		    {
 		      if (let_id(dest) == symbol_id(symbol)) /* (copy (hash-table 'a 1) (inlet :a 2)) */
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier ~S in ~S ~S", 32), symbol, caller, args));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier '~S in ~S ~S", 33), symbol, caller, args));
 		      add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
 		    }
 		  entry = hash_entry_next(entry);
@@ -53905,16 +53899,13 @@ static s7_pointer iterator_to_let(s7_scheme *sc, s7_pointer iter)
 
 static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
 {
-  /* how to handle setters?
-   *   (display (let ((e (let ((i 0)) (set! (setter 'i) integer?) (curlet)))) (object->let e))):
-   *   "(inlet 'value (inlet 'i 0) 'type let? 'length 1 'open #f 'outlet () 'immutable? #f)"
-   */
   s7_pointer new_let;
   s7_int gc_loc;
   if (!sc->open_symbol)
     {
       sc->open_symbol = make_symbol(sc, "open", 4);
       sc->alias_symbol = make_symbol(sc, "alias", 5);
+      sc->setters_symbol = make_symbol(sc, "setters", 7);
     }
   new_let = internal_inlet(sc, 12, sc->value_symbol, let,
 			   sc->type_symbol, sc->is_let_symbol,
@@ -53951,6 +53942,23 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
 	    }
 	  s7_gc_unprotect_at(sc, gc_loc1);
 	}
+  {
+    s7_int setter_loc = -1;
+    s7_pointer setter_list = sc->nil;
+    for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
+      if (slot_has_setter(slot))
+	{
+	  setter_list = cons(sc, slot_symbol(slot), cons(sc, slot_setter(slot), setter_list));
+	  if (setter_loc == -1)
+	    setter_loc = s7_gc_protect(sc, setter_list);
+	  else s7_gc_protect_via_location(sc, setter_list, setter_loc);
+	}
+    if (setter_loc != -1)
+      {
+	s7_varlet(sc, new_let, sc->setters_symbol, setter_list);
+	s7_gc_unprotect_at(sc, setter_loc);
+      }}
+      
   if (has_active_methods(sc, let))
     {
       s7_pointer func = find_method(sc, let, sc->object_to_let_symbol);
@@ -55430,7 +55438,7 @@ static bool catch_let_temp_unwind_function(s7_scheme *sc, s7_int catch_loc, s7_p
   const s7_pointer val = stack_args(sc->stack, catch_loc);
   if (Eval_Print) fprintf(stderr, "catcher: %s, unwind setting %s to %s\n", __func__, display_truncated(slot), display_truncated(val));
   if (is_immutable_slot(slot)) /* we're already in an error/throw situation, so raising an error here leads to an infinite loop */
-    s7_warn(sc, 512, "let-temporarily can't reset %s to %s: it is immutable!", symbol_name(slot_symbol(slot)), display(val));
+    s7_warn(sc, 512, "let-temporarily can't reset '%s to %s: it is immutable!", symbol_name(slot_symbol(slot)), display(val));
   else slot_set_value(slot, val);
   return(false);
 }
@@ -70954,7 +70962,7 @@ static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 	  if (is_constant_symbol(sc, sym))
 	    {end_small_symbol_set(sc); return_false(sc, expr);}
 	  if (symbol_is_in_small_symbol_set(sc, sym))
-	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in do: ~A", 30), sym));
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in do: '~A", 31), sym));
 	  add_symbol_to_small_symbol_set(sc, sym);
 	  add_slot(sc, let, sym, sc->undefined);
 	}
@@ -80811,7 +80819,7 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
 	/* check for name collisions -- not sure this is required by Scheme */
 	if (symbol_is_in_small_symbol_set(sc, sym))
 	  error_nr(sc, sc->duplicate_identifier_symbol,
-		   set_elist_3(sc, wrap_string(sc, "duplicate identifier in let: ~S in ~S", 37), sym, form));
+		   set_elist_3(sc, wrap_string(sc, "duplicate identifier in let: '~S in ~S", 38), sym, form));
 	add_symbol_to_small_symbol_set(sc, sym);
 	set_local(sym);
       }
@@ -81717,7 +81725,7 @@ static void check_letrec(s7_scheme *sc, bool letrec)
 
       /* check for name collisions -- this is needed in letrec* else which of the two legit values does our "rec" refer to, so to speak */
       if (symbol_is_in_small_symbol_set(sc, sym))
-	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "~A: duplicate identifier: ~A", 28), caller, sym));
+	error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "~A: duplicate identifier: '~A", 29), caller, sym));
       add_symbol_to_small_symbol_set(sc, sym);
       set_local(sym);
     }
@@ -86332,7 +86340,7 @@ static void check_do_for_obvious_errors(s7_scheme *sc, s7_pointer form)
 	  set_local(car(var));
 
 	  if (symbol_is_in_small_symbol_set(sc, car(var))) /* (do ((i 0 (+ i 1)) (i 2))...) */
-	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "duplicate identifier in do: ~A", 30), vars));
+	    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in do: '~A in ~A", 37), car(vars), vars));
 	  add_symbol_to_small_symbol_set(sc, car(var));
 	}
       if (is_not_null(vars))                             /* (do ((i 0 i) . 1) ((= i 1))) */
@@ -102089,6 +102097,11 @@ then returns each var to its original value."
   sc->string_read_error_symbol =    make_symbol(sc, "string-read-error", 17);
   sc->syntax_error_symbol =         make_symbol(sc, "syntax-error", 12);
   sc->duplicate_identifier_symbol = make_symbol(sc, "duplicate-identifier", 20);
+  /* in standard scheme this is a syntax error, but if so, the word "syntax" has become so nebulous as to mean anything.  These are
+   *   error type indications, so the question should be: what is most convenient here for the programmer.  The same applies
+   *   to #<do-unspecified> which is just a special case of #<unspecified> but helps debugging (I'm tempted to break out all
+   *   the #<unspecified> cases).
+   */
   sc->unbound_variable_symbol =     make_symbol(sc, "unbound-variable", 16);
   sc->wrong_type_arg_symbol =       make_symbol(sc, "wrong-type-arg", 14);
   sc->wrong_number_of_args_symbol = make_symbol(sc, "wrong-number-of-args", 20);
@@ -103886,6 +103899,7 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * let_to_let (in object->let) should show setters
+ *   perhaps 'setters (list (list sym setter) ...)
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
