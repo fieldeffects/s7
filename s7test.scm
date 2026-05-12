@@ -50989,6 +50989,18 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (catch #t (lambda () (set! iv1 123)) (lambda (t info) (apply format #f info)))
         "set! iv1: 123 should be a vector"))
 
+(let ((e (let ((a 1))
+           (set! (setter 'a) integer?)
+           (test (equal? integer? (setter 'a)) #t)
+           (curlet))))
+  (let ((ne (object->let e)))
+   (test (equal? 'a (car (ne 'setters))) #t)
+   (test (equal? integer? (cadr (ne 'setters))) #t)
+   (test (equal? #_integer? (cadr (ne 'setters)))#t)
+   (test (equivalent? (ne 'setters) (list 'a integer?)) #t)
+   (test ((setter 'a e) 32) #t)
+   ))
+
 (let ()
   (define (vtype v) (and (integer? v) (>= 4 v 0)))
 

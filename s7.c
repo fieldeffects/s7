@@ -49980,8 +49980,19 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
     case T_FLOAT_VECTOR: return(global_value(sc->float_vector_set_symbol));
     case T_COMPLEX_VECTOR: return(global_value(sc->complex_vector_set_symbol));
     case T_SLOT:         return((slot_has_setter(obj)) ? slot_setter(obj) : sc->F);
-    case T_SYMBOL:       return(symbol_setter(sc, obj, let)); /* (setter symbol let) */
-    }
+    case T_SYMBOL:
+      {
+	s7_pointer slot, setf = symbol_setter(sc, obj, let); /* (setter symbol let) */
+	if (setf != sc->F) return(setf);
+	slot = lookup_slot_from(obj, let);
+	if ((is_slot(slot)) && (slot_has_setter(slot)))
+	  {
+	    if (is_bool_function(slot_setter(slot)))
+	      return(initial_value(c_function_symbol(slot_setter(slot))));
+	    return(slot_setter(slot));
+	  }
+	return(sc->F);
+      }}
   /* wrong_type_error_nr(sc, sc->setter_symbol, 1, obj, wrap_string(sc, "something that might have a setter", 34)); */ /* this seems unfriendly */
   return(sc->F);
 }
@@ -53948,7 +53959,9 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
     for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
       if (slot_has_setter(slot))
 	{
-	  setter_list = cons(sc, slot_symbol(slot), cons(sc, slot_setter(slot), setter_list));
+	  if (is_bool_function(slot_setter(slot)))
+	    setter_list = cons(sc, slot_symbol(slot), cons(sc,initial_value(c_function_symbol(slot_setter(slot))), setter_list));
+	  else setter_list = cons(sc, slot_symbol(slot), cons(sc, slot_setter(slot), setter_list));
 	  if (setter_loc == -1)
 	    setter_loc = s7_gc_protect(sc, setter_list);
 	  else s7_gc_protect_via_location(sc, setter_list, setter_loc);
@@ -103898,8 +103911,6 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * let_to_let (in object->let) should show setters
- *   perhaps 'setters (list (list sym setter) ...)
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
