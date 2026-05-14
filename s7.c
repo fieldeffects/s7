@@ -8489,7 +8489,7 @@ static void check_free_heap_size(s7_scheme *sc, s7_int size)
 }
 
 #define Alloc_Pointer_Size 256
-static s7_cell *alloc_pointer(s7_scheme *sc)
+static inline s7_cell *alloc_pointer(s7_scheme *sc) /* inline for tload */
 {
   if (sc->alloc_pointer_k == Alloc_Pointer_Size)     /* if either no current block or the block is used up, make a new block */
     {
@@ -49980,19 +49980,8 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
     case T_FLOAT_VECTOR: return(global_value(sc->float_vector_set_symbol));
     case T_COMPLEX_VECTOR: return(global_value(sc->complex_vector_set_symbol));
     case T_SLOT:         return((slot_has_setter(obj)) ? slot_setter(obj) : sc->F);
-    case T_SYMBOL:
-      {
-	s7_pointer slot, setf = symbol_setter(sc, obj, let); /* (setter symbol let) */
-	if (setf != sc->F) return(setf);
-	slot = lookup_slot_from(obj, let);
-	if ((is_slot(slot)) && (slot_has_setter(slot)))
-	  {
-	    if (is_bool_function(slot_setter(slot)))
-	      return(initial_value(c_function_symbol(slot_setter(slot))));
-	    return(slot_setter(slot));
-	  }
-	return(sc->F);
-      }}
+    case T_SYMBOL:       return(symbol_setter(sc, obj, let));
+    }
   /* wrong_type_error_nr(sc, sc->setter_symbol, 1, obj, wrap_string(sc, "something that might have a setter", 34)); */ /* this seems unfriendly */
   return(sc->F);
 }
@@ -53960,7 +53949,8 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
       if (slot_has_setter(slot))
 	{
 	  if (is_bool_function(slot_setter(slot)))
-	    setter_list = cons(sc, slot_symbol(slot), cons(sc,initial_value(c_function_symbol(slot_setter(slot))), setter_list));
+	    setter_list = cons(sc, slot_symbol(slot), cons(sc, c_function_setter(slot_setter(slot)), setter_list));
+ 	                                                    /* initial_value(c_function_symbol(slot_setter(slot))) */
 	  else setter_list = cons(sc, slot_symbol(slot), cons(sc, slot_setter(slot), setter_list));
 	  if (setter_loc == -1)
 	    setter_loc = s7_gc_protect(sc, setter_list);
@@ -94459,12 +94449,14 @@ static void op_eval_args1(s7_scheme *sc)
   sc->code = pop_op_stack(sc);
   sc->args = cons(sc, sc->value, sc->args);
   sc->args = proper_list_reverse_in_place(sc, sc->args);
+  /* goto Apply in eval */
 }
 
 static void op_eval_args2(s7_scheme *sc)
 {
   sc->code = pop_op_stack(sc);
   sc->args = (is_null(sc->args)) ? list_1(sc, sc->value) : proper_list_reverse_in_place(sc, cons(sc, sc->value, sc->args));
+  /* goto Apply in eval */
 }
 
 static void op_eval_args3(s7_scheme *sc)
@@ -94474,12 +94466,14 @@ static void op_eval_args3(s7_scheme *sc)
     val = lookup_checked(sc, val);
   sc->args = proper_list_reverse_in_place(sc, cons_unchecked(sc, val, cons(sc, sc->value, sc->args)));
   sc->code = pop_op_stack(sc);
+  /* goto Apply in eval */
 }
 
 static void op_eval_args5(s7_scheme *sc)      /* sc->value is the last arg, sc->code is the previous */
 {
   sc->args = proper_list_reverse_in_place(sc, cons_unchecked(sc, sc->value, cons(sc, sc->code, sc->args)));
   sc->code = pop_op_stack(sc);
+  /* goto Apply in eval */
 }
 
 static bool eval_args_no_eval_args(s7_scheme *sc)
@@ -95598,7 +95592,7 @@ static bool op_read_quote(s7_scheme *sc) /* '<datum> -> (#_quote <datum) in s7, 
 static bool op_read_unquote(s7_scheme *sc)
 {
   /* here if sc->value is a constant, the unquote is pointless (should we complain?)
-   *   also currently stray "," can be ignored: (abs , 1) -- scanning the stack for quasiquote or quote seems to be unreliable
+   *   also currently stray "," can be ignored: (abs , 1) [here sc->value is 1] -- scanning the stack for quasiquote or quote seems to be unreliable
    */
   if ((is_pair(sc->value)) ||
       (is_symbol(sc->value)))
@@ -98555,7 +98549,7 @@ static s7_pointer cond_expand_clause_to_tree(s7_scheme *sc, s7_pointer clause)
       return(make_boolean(sc, is_a_feature(clause, global_value(sc->features_symbol))));
     }
   if (!is_pair(clause))
-    error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "cond-expand car(clause) entry is unexpected: ~S", 47), clause));
+    error_nr(sc, sc->syntax_error_symbol, set_elist_2(sc, wrap_string(sc, "cond-expand clause is not a pair: ~S", 36), clause));
   return(cons(sc, cond_expand_clause_to_tree(sc, car(clause)),
 	      (is_null(cdr(clause))) ? sc->nil : cond_expand_clause_to_tree(sc, cdr(clause))));
 }
@@ -103858,7 +103852,7 @@ int main(int argc, char **argv)
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
  * tmat               3042   2578   2522   2626   2630
- * tload                     2404   2506   2699   2722
+ * tload                     2404   2506   2699   2722  2702
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4910   3639   3252   3111          3063
  * tio                3752   3620   3127   3141   3109
@@ -103913,7 +103907,7 @@ int main(int argc, char **argv)
  *   [first try failed]
  *
  * old, maybe someday:
- *   apparently in mpfr "p" exponent prefix has a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 2 and 16?  Maybe later...
+ *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
  *   pcg random algorithm [64]
  *   gettext for errors?
  *   gmp ffi

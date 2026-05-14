@@ -50999,6 +50999,8 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
    (test (equal? #_integer? (cadr (ne 'setters)))#t)
    (test (equivalent? (ne 'setters) (list 'a integer?)) #t)
    (test ((setter 'a e) 32) #t)
+   (test ((setter 'a e) "asdf") #f)
+   (test ((cadr (ne 'setters)) 12) #t)
    ))
 
 (let ()
