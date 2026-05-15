@@ -4888,7 +4888,6 @@ typedef enum {sl_No_Field=0, sl_Accept_All_Keyword_Arguments, sl_Autoloading, sl
 	      sl_Profile_prefix, sl_Rootlet_Size, sl_Safety, sl_Scheme_Version, sl_Stack, sl_Stacktrace_defaults, sl_Stack_size, sl_Stack_top,
 	      sl_Symbol_Quote, sl_Symbol_Printer, sl_Undefined_Constant_Warnings, sl_Undefined_Identifier_Warnings, sl_Version,
 	      sl_Num_Fields} starlet_t;
-/* default_bignum_precision|print_length|history-size|random-state? */
 
 static const char *starlet_names[sl_Num_Fields] =
   {"no-field", "accept-all-keyword-arguments", "autoloading?", "bignum-precision", "catches", "cpu-time", "c-types",
@@ -55088,7 +55087,7 @@ static s7_pointer sanitize_history(s7_scheme *sc, s7_pointer code)
   add_symbol_to_small_symbol_set(sc, sc->starlet_symbol);
   add_symbol_to_small_symbol_set(sc, sc->eval_symbol);
   add_symbol_to_small_symbol_set(sc, make_symbol(sc, "debug", 5));
-  add_symbol_to_small_symbol_set(sc, make_symbol(sc, "trace-in", 8));
+  add_symbol_to_small_symbol_set(sc, sc->trace_in_symbol);
   add_symbol_to_small_symbol_set(sc, make_symbol(sc, "trace-out", 9));
   add_symbol_to_small_symbol_set(sc, sc->dynamic_unwind_symbol);
   add_symbol_to_small_symbol_set(sc, make_symbol(sc, "history-enabled", 15));
@@ -57069,27 +57068,6 @@ static s7_pointer s_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
   /* if ((curlet_has_slots(sc)) && (symbol == slot_symbol(let_slots(sc->curlet)))) fprintf(stderr, "t: %s in %s %s\n", display(symbol), display(expr), func); */
   return(lookup(sc, symbol));
 }
-
-#if 0
-static s7_pointer s1_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func, s7_pointer expr)
-{
-  if ((curlet_has_slots(sc)) &&
-      (symbol == slot_symbol(let_slots(sc->curlet))))
-    fprintf(stderr, "t: %s in %s %s\n", display(symbol), display(expr), func);
-  if ((curlet_has_slots(sc)) &&
-      (is_slot_checked(next_slot(let_slots(sc->curlet)))) &&
-      (symbol == slot_symbol(next_slot(let_slots(sc->curlet)))))
-    fprintf(stderr, "u: %s in %s %s\n", display(symbol), display(expr), func);
-  if ((curlet_has_slots(sc)) &&
-      (is_slot_checked(next_slot(let_slots(sc->curlet)))) &&
-      (is_slot_checked(next_slot(next_slot(let_slots(sc->curlet))))) &&
-      (symbol == slot_symbol(next_slot(next_slot(let_slots(sc->curlet))))))
-    fprintf(stderr, "v: %s in %s %s\n", display(symbol), display(expr), func);
-  return(lookup(sc, symbol));
-}
-
-#define s1_lookup(Sc, Symbol, Expr) s1_lookup_1(Sc, Symbol, __func__, Expr)
-#endif
 
 static void check_t_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
@@ -71501,20 +71479,6 @@ static bool int_optimize_1(s7_scheme *sc, s7_pointer form)
 	}}
   else
     {
-#if 0
-      /* if (is_closure(s_func)) and body is one expr and safe, we could pull out the body, substitute pars for args, int_optimize that */
-      /*    check for simple args and no definers/binders first (can't int-optimize them anyway) */
-      if ((is_closure(s_func)) && (is_safe_closure(s_func)) && (!no_cell_opt(form)))
-	{
-	  const s7_pointer body = closure_body(s_func);
-	  if ((is_null(cdr(body))) && (is_pair(car(body))))   /* this hits every test in s7test! */
-	    {
-	      if (caar(body) != sc->let_symbol)
-		fprintf(stderr, "%s[%d]: %s %s\n", __func__, __LINE__, display(body), display(form));
-	      /* see s7test (f3 123) -- expansion can lead to funclet confusion -- same in macros? but this would not be int_optimizable */
-	      /* timing tests don't get many useful hits */
-	    }}
-#endif
       if ((is_macro(s_func)) && (!no_cell_opt(form)))
 	{
 	  const s7_pointer body = closure_body(s_func);
