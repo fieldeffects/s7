@@ -67656,6 +67656,11 @@ static s7_pointer opt_p_pip_sff_lset(opt_info *o)
   return(list_set_p_pip_unchecked(o->sc, slot_value(q_arg1(o).p), i1, q_p_func3_call(o)));
 }
 
+static s7_pointer opt_p_pip_sif_lset(opt_info *o)
+{
+  return(list_set_p_pip_unchecked(o->sc, slot_value(q_arg1(o).p), q_arg2(o).i, q_p_func3_call(o)));
+}
+
 static s7_pointer opt_p_pip_sso(opt_info *o)
 {
   return(q_func(o).p_pip_f(o->sc, slot_value(q_arg1(o).p), integer(slot_value(q_arg2(o).p)),
@@ -67811,7 +67816,12 @@ static bool p_pip_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 	  if (cell_optimize(sc, cdddr(expr)))
 	    {
 	      q_call(opc).fp = (q_func(opc).p_pip_f == list_set_p_pip_unchecked) ? opt_p_pip_sff_lset : opt_p_pip_sff;
-	      q_func2(opc).fi = q_func2_arg(opc).q_call(o1).fi;
+	      if ((q_call(opc).fp == opt_p_pip_sff_lset) && (q_func2_arg(opc).q_call(o1).fi == opt_i_c))
+		{
+		  q_call(opc).fp = opt_p_pip_sif_lset;
+		  q_arg2(opc).i = integer(caddr(expr));
+		}
+	      else q_func2(opc).fi = q_func2_arg(opc).q_call(o1).fi;
 	      q_func3(opc).fp = q_func3_arg(opc).q_call(o1).fp;
 	      return_true(sc, expr);
 	    }}}
@@ -67925,6 +67935,8 @@ static s7_pointer opt_p_pii_sff(opt_info *o)
   s7_int i2 = q_i_func3_call(o);
   return(q_func(o).p_pii_f(o->sc, slot_value(q_arg1(o).p), i1, i2));
 }
+
+static s7_pointer opt_p_pii_sii_vref(opt_info *o) {return(vector_ref_p_pii_direct(o->sc, slot_value(q_arg1(o).p), q_arg2(o).i, q_arg3(o).i));}
 
 static s7_pointer vector_ref_pii_sss_unchecked(opt_info *o)
 {
@@ -68643,6 +68655,13 @@ static bool p_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 		    q_call(opc).fp = vector_ref_pii_sss_unchecked;
 		  return_true(sc, expr);
 		}}
+	  if ((is_t_integer(cadr(expr))) && (is_t_integer(caddr(expr))))  /* implicit ref = (v i i) */
+	    {
+	      q_call(opc).fp = opt_p_pii_sii_vref;
+	      q_arg2(opc).i = integer(cadr(expr));
+	      q_arg3(opc).i = integer(caddr(expr));
+	      return_true(sc, expr);
+	    }
 	  q_func2_arg(opc).o1 = sc->opts[sc->pc];
 	  if (int_optimize(sc, cdr(expr)))
 	    {
@@ -103833,7 +103852,7 @@ int main(int argc, char **argv)
  * tstar              7121   5565   5237   5172   5043
  * concordance 10.0   6095   5165   5345   5433   5122
  * tnum               6013   5396   5402   5336   5155
- * tlist       9219   7546   6240   5770   5770   5752
+ * tlist       9219   7546   6240   5770   5770   5752  5700
  * tleft       12.2   9753   7331   6393   6326   5833
  * trec        19.6   6980   6656   6015   5864   5874
  * tari        14.3   12.5   6662   6292   6032   5878
@@ -103849,7 +103868,7 @@ int main(int argc, char **argv)
  * tmap-hash                        10.3   10.2   9680  9731 [hash_map_hash_table]
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.3
+ * timp               24.4   19.6   15.5   15.3   15.2
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.1
  * sg                        55.8   55.3   56.2   56.2
