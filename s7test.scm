@@ -99934,7 +99934,13 @@ etc
     (test((f5 1 2) 3 4) 10)
   
     (nested-define ((f6 . args) a . more-args) (apply + (apply * args) a more-args))
-    (test ((f6 2 3) 4 5 6 7) 28))
+    (test ((f6 2 3) 4 5 6 7) 28)
+
+    (nested-define ((f7 a b) c d)
+      (if (> c 0)
+          ((f7 a b) (- c 1) d)
+          (+ a b c d)))
+    (test ((f7 3 2) 1 4) 9))
 
   ;; this tickled a tree-cyclic? bug
   (when full-s7test
