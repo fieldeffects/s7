@@ -99940,6 +99940,7 @@ etc
       (if (> c 0)
           ((f7 a b) (- c 1) d)
           (+ a b c d)))
+    ;; expanded: (define (f7 a b) (lambda (c d) (if (> c 0) ((f7 a b) (- c 1) d) (+ a b c d))))
     (test ((f7 3 2) 1 4) 9))
 
   ;; this tickled a tree-cyclic? bug

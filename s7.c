@@ -103906,7 +103906,7 @@ int main(int argc, char **argv)
  *     unsafe: s7_apply_function s7_values s7_call s7_eval s7_eval_c_string, only phase-vocoder is unsafe in clm2xen.c
  *     ffitest examples of unsafe funcs, for-each/map/member/assoc with push?
  *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
- *     there's room for int32_t in s7_cell func (ends with 23 arity)
+ *     there's room for int32_t in s7_cell func (ends with int32_t arity)
  *   immutable! + circular list + readable:
  *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))))) (set-cdr! (list-tail <L1> 3) <L1>)
  *       (display (object->string <L1> :readable)) (newline))
