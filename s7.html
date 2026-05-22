@@ -6534,14 +6534,16 @@ The second argument to *function* is the let from which to start searching for a
 In the example above, we start the search from the let outside the bacro, since we hope to find the bacro's caller.
 As a convenience, *function* takes an optional third argument specifying what information you want
 about the current function. An example: <code>(*function* (curlet) 'name)</code>.
+</p>
+<p>
 <code>name</code> returns the name (a symbol) of the current function.
 <code>line</code> returns the function's definition line number.
 <code>file</code> returns the function's definition file.
 Other possibilities are <code>signature</code>, <code>documentation</code>,
 <code>arity</code>, <code>arglist</code>, <code>value</code>, and <code>source</code>.
 <code>funclet</code> returns the current function's funclet.
+To get info about any function: <code>(*function* (funclet func) 'arglist)</code>.
 </p>
-
 </div>
 
 

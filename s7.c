@@ -46931,6 +46931,8 @@ static hash_entry_t *hash_equal_ratio(s7_scheme *sc, s7_pointer table, s7_pointe
 {
   const s7_int keynum = numerator(key), keyden = denominator(key);
   const s7_uint loc = s7_int_abs(keynum / keyden) % hash_table_mask(table);  /* hash_loc -> hash_map_ratio */
+  /* fprintf(stderr, "%s %u ", display(key), (unsigned int)loc); */
+
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
       if ((is_t_ratio(hash_entry_key(entry))) &&
@@ -86415,6 +86417,7 @@ static s7_pointer check_do(s7_scheme *sc)
   const s7_pointer form = sc->code;
   s7_pointer body, end, vars, code;
 
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(form));
   check_do_for_obvious_errors(sc, form);
   pair_set_syntax_op(form, OP_DO_UNCHECKED);
   code = cdr(form); /* ok here, since check_do_for_obvious_errors will call error_nr otherwise */
@@ -86692,6 +86695,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	  }
 	else set_opt2_con(code, Int_Zero);
       }
+
     if (do_passes_safety_check(sc, body, sc->nil, vars, NULL))
       {
 	s7_pointer var1 = NULL, var2 = NULL, var3 = NULL;
@@ -87031,12 +87035,13 @@ static goto_t op_dox(s7_scheme *sc)
   if (is_true(sc, sc->value = endf(sc, endp)))
     {
       sc->code = cdr(end);
+      if (Do_Print) fprintf(stderr, "op_dox[%d], at end at start\n", __LINE__);
       return(Goto_Do_End_Clauses);
     }
   code = cddr(sc->code);
   if (is_null(code)) /* no body -- how does this happen? from eval call of op_dox 96130 possibly from check_do */
     {
-      if (Do_Print) fprintf(stderr, "dox %d, no body\n", __LINE__);
+      if (Do_Print) fprintf(stderr, "op_dox[%d]: no body\n", __LINE__);
       return(op_dox_no_body_1(sc, slots, end, steppers, stepper));
     }
 
@@ -87047,6 +87052,7 @@ static goto_t op_dox(s7_scheme *sc)
       s7_pfunc bodyf = NULL;
 
       sc->do_body_p = body;
+      if (Do_Print) fprintf(stderr, "%d: no_cell: %d, safe_steppers: %d %s\n", __LINE__, no_cell_opt(code), has_safe_steppers(sc, sc->curlet), display(sc->curlet));
       if ((!no_cell_opt(code)) &&
 #if With_Gmp
 	  (!got_bignum) &&
@@ -87068,6 +87074,7 @@ static goto_t op_dox(s7_scheme *sc)
 	}
       if (bodyf)
 	{
+	  if ((Eval_Print) || (Do_Print)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(body));
 	  if (steppers == 1)                                /* one expr body, 1 stepper */
 	    {
 	      const s7_pointer stepa = car(slot_expression(stepper));
@@ -88051,6 +88058,7 @@ static /* inline */ bool op_dotimes_step_o(s7_scheme *sc) /* called once in eval
   s7_pointer now = slot_value(ctr);
   const s7_pointer code = sc->code;
   const s7_pointer end_test = opt2_pair(code);
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(code));
 
   if (is_t_integer(now))
     {
@@ -88096,7 +88104,7 @@ static /* inline */ bool op_dotimes_step_o(s7_scheme *sc) /* called once in eval
 
 static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool loop_end_ok) /* form = cdr(do...) */
 {
-  /* fprintf(stderr, "opt_dotimes %s\n", display(form)); */
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(form));
   if (loop_end_ok)
     set_safe_stepper(sc->args);
   else set_safe_stepper(let_dox_slot1(sc->curlet));
@@ -88409,6 +88417,7 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer form)
   memclr((void *)body, O_Size * sizeof(opt_info *)); /* placate the damned compiler */
   memclr((void *)vars, O_Size * sizeof(opt_info *));
 
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(form));
   /* do_let with non-float vars doesn't get many fixable hits */
   if ((!is_pair(cdr(let_code))) || (!is_list(cadr(let_code)))) /* (do ((j 0 (+ j 1))) ((= j 1)) (let name 123)) */
     return(false);
@@ -88574,6 +88583,7 @@ static goto_t op_safe_dotimes(s7_scheme *sc)
 {
   const s7_pointer form = sc->code;
   s7_pointer init_val;
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(form));
 
   sc->code = cdr(sc->code);
   init_val = fx_call(sc, cdaar(sc->code));
@@ -103816,7 +103826,7 @@ int main(int argc, char **argv)
 #endif
 
 /* ------------------------------------------------------
- *             19.0   21.0   23.0   25.0   26.0   26.2
+ *             19.0   21.0   23.0   25.0   26.0   26.5
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
@@ -103888,6 +103898,7 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
+ * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
