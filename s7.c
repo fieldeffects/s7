@@ -1510,7 +1510,7 @@ struct s7_scheme {
   s7_pointer add_1x, add_2, add_2_ints, add_3, add_4, add_i_random, add_x1, append_2, ash_ic, ash_ii, bv_ref_2, bv_ref_3, bv_set_3,
              cdr_let_ref, cdr_let_set, char_equal_2, char_greater_2, char_less_2, char_position_csi, complex_wrapped, curlet_ref, cv_ref_2, cv_set_3,
              display_2, display_f, dynamic_wind_body, dynamic_wind_init, dynamic_wind_unchecked,
-             format_as_objstr, format_f, format_just_control_string, format_no_column, fv_ref_2, fv_ref_3, fv_set_3, fv_set_unchecked, geq_2,
+             format_as_objstr, format_f, format_just_control_string, format_no_column, fv_ref_2, fv_ref_3, fv_set_3, fv_set_unchecked, gcd_2, geq_2,
              get_output_string_uncopied, hash_table_2, hash_table_ref_2, int_log2, is_defined_in_rootlet, is_defined_in_unlet, iv_ref_2, iv_ref_3, iv_set_3,
              list_0, list_1, list_2, list_3, list_4, list_ref_at_0, list_ref_at_1, list_ref_at_2, list_set_i,
              logand_2, logand_ii, logior_ii, logior_2, logxor_2, memq_2, memq_3, memq_4, memq_any, multiply_3,
@@ -19928,6 +19928,20 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 				A_Rational_String, position_of(nums, args)));
 	}}
   return((d <= 1) ? make_integer(sc, n) : make_simple_ratio(sc, n, d));
+}
+
+static s7_pointer g_gcd_2(s7_scheme *sc, s7_pointer args)
+{
+  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  if ((is_t_integer(arg1)) && (is_t_integer(arg2)) && (integer(arg1) != s7_Int64_Min) && (integer(arg2) != s7_Int64_Min))
+    return(make_integer(sc, c_gcd(integer(arg1), integer(arg2))));
+  return(g_gcd(sc, args));
+}
+
+static s7_pointer gcd_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+{
+  if (args == 2) return(sc->gcd_2);
+  return(func);
 }
 
 
@@ -74322,6 +74336,10 @@ static void init_choosers(s7_scheme *sc)
   func = set_function_chooser(sc->logxor_symbol, logxor_chooser);
   sc->logxor_2 = make_function_with_class(sc, func, "logxor", g_logxor_2, 2, 0, false);
 
+  /* gcd */
+  func = set_function_chooser(sc->gcd_symbol, gcd_chooser);
+  sc->gcd_2 = make_function_with_class(sc, func, "gcd", g_gcd_2, 2, 0, false);
+
 #if !With_Gmp
   /* ash */
   func = set_function_chooser(sc->ash_symbol, ash_chooser);
@@ -87291,32 +87309,48 @@ static goto_t op_dox(s7_scheme *sc)
 	      stepf = fx_proc(slot_expression(stepper));
 	      stepa = car(slot_expression(stepper));
 	    }
-	  while (true) /* (do ((i 0 (+ 1 i))) ((= end i)) (set! end 8) (display i)) */
+	  /* body_len = 3 in trec (steppers:1)/tshoot(steppers:3), 2's in s7test */
+	  if ((use_opts) && (body_len == 3) && (steppers == 1)) /* maybe not useful -- omit steppers check? */
 	    {
-	      if (use_opts)
-		for (int32_t i = 0; i < body_len; i++)
-		  q_call(body[i]).fp(body[i]);
-	      /* opt_set_p_d_f shoot: 144,186,857  => s7.c:opt_set_p_d_f (2,093,278x) (b also, big/fft as part of fft code 7M) */
-	      else
-		for (s7_pointer p1 = code; is_pair(p1); p1 = cdr(p1))
-		  fx_call(sc, p1);
-
-	      if (steppers == 1)
-		slot_set_value(stepper, stepf(sc, stepa));
-	      else
+	      opt_info *o1 = body[0], *o2 = body[1], *o3 = body[2];
+	      while(true)
 		{
-		  s7_pointer slot = slots;
-		  do {
-		    if (slot_has_expression(slot))
-		      slot_set_value(slot, fx_call(sc, slot_expression(slot)));
-		    slot = next_slot(slot);
-		  } while (is_slot_checked(slot));
-		}
-	      if (is_true(sc, sc->value = endf(sc, endp)))
-		{
-		  sc->code = cdr(end);
-		  return(Goto_Do_End_Clauses);
-		}}}}
+		  q_call(o1).fp(o1);
+		  q_call(o2).fp(o2);
+		  q_call(o3).fp(o3);
+		  slot_set_value(stepper, stepf(sc, stepa));
+		  if (is_true(sc, sc->value = endf(sc, endp)))
+		    {
+		      sc->code = cdr(end);
+		      return(Goto_Do_End_Clauses);
+		    }}}
+	  else
+	    while (true) /* (do ((i 0 (+ 1 i))) ((= end i)) (set! end 8) (display i)) */
+	      {
+		if (use_opts)
+		  for (int32_t i = 0; i < body_len; i++)
+		    q_call(body[i]).fp(body[i]);
+		/* opt_set_p_d_f shoot: 144,186,857  => s7.c:opt_set_p_d_f (2,093,278x) (b also, big/fft as part of fft code 7M) */
+		else
+		  for (s7_pointer p1 = code; is_pair(p1); p1 = cdr(p1))
+		    fx_call(sc, p1);
+		
+		if (steppers == 1)
+		  slot_set_value(stepper, stepf(sc, stepa));
+		else
+		  {
+		    s7_pointer slot = slots;
+		    do {
+		      if (slot_has_expression(slot))
+			slot_set_value(slot, fx_call(sc, slot_expression(slot)));
+		      slot = next_slot(slot);
+		    } while (is_slot_checked(slot));
+		  }
+		if (is_true(sc, sc->value = endf(sc, endp)))
+		  {
+		    sc->code = cdr(end);
+		    return(Goto_Do_End_Clauses);
+		  }}}}
   if ((is_null(cdr(code))) && /* one expr */
       (is_pair(car(code))))
     {
@@ -88376,15 +88410,18 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 		  for (int32_t i = 0; i < body_len; )
 		    Loop_4(q_call(body[i]).fp(body[i]); i++);
 	      else
-		if (body_len == 1)
+		if (body_len == 2)
 		  {
-		    opt_info *o1 = body[0];
+		    opt_info *o1 = body[0], *o2 = body[1];
 		    for (; integer(stepper) < end; integer(stepper)++)
-		      q_call(o1).fp(o1);
-		  }
+		      {
+			q_call(o1).fp(o1);
+			q_call(o2).fp(o2);
+		      }}
 		else
 		  for (; integer(stepper) < end; integer(stepper)++)
-		    for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
+		    for (int32_t i = 0; i < body_len; i++)
+		      q_call(body[i]).fp(body[i]);
 	      clear_mutable_integer(stepper);
 	    }
 	  else
@@ -88392,12 +88429,32 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 	      const s7_pointer step_slot = let_dox_slot1(sc->curlet);
 	      const s7_pointer end_slot = let_dox_slot2(sc->curlet);
 	      const s7_int stop = integer(slot_value(end_slot));
-	      /* fprintf(stderr, "%s %s\n", display(sc->curlet), display(let_outlet(sc->curlet))); */
-	      for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
+	      if (body_len == 2)
 		{
-		  slot_set_value(step_slot, make_integer(sc, step));
-		  for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
-		}}
+		  opt_info *o1 = body[0], *o2 = body[1];
+		  for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
+		    {
+		      slot_set_value(step_slot, make_integer(sc, step));
+		      q_call(o1).fp(o1);
+		      q_call(o2).fp(o2);
+		    }}
+	      else
+		if (body_len == 3)
+		  {
+		    opt_info *o1 = body[0], *o2 = body[1], *o3 = body[2];
+		    for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
+		      {
+			slot_set_value(step_slot, make_integer(sc, step));
+			q_call(o1).fp(o1);
+			q_call(o2).fp(o2);
+			q_call(o3).fp(o3);
+		      }}
+		else
+		  for (s7_int step = integer(slot_value(step_slot)); step < stop; step++)
+		    {
+		      slot_set_value(step_slot, make_integer(sc, step));
+		      for (int32_t i = 0; i < body_len; i++) q_call(body[i]).fp(body[i]);
+		    }}
 	  sc->value = sc->do_unspecified;
 	  sc->code = cdadr(form);
 	  return_true(sc, code);
@@ -103833,13 +103890,13 @@ int main(int argc, char **argv)
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1478
+ * tvect       3408   2464   1669   1457   1483   1480
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
- * lt          2222   2172   2185   1892   1895   1890
+ * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1912
- * dup                3788   2239   2012   1994   2050
+ * dup                3788   2239   2012   1994   2053
  * tread              2421   2408   2241   2255   2246
  * tcopy              5546   2375   2352   2330   2316
  * trclo       8248   2782   2634   2499   2430   2439
@@ -103847,35 +103904,35 @@ int main(int argc, char **argv)
  * tmat               3042   2578   2522   2626   2624
  * tload                     2404   2506   2699   2691
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4910   3639   3252   3111          3063
- * tio                3752   3620   3127   3141   3109
+ * titer       4910   3639   3252   3111          3064
+ * tio                3752   3620   3127   3141   3098
  * tbit        3836   3305   3261   3181   3184   3123
- * teq                4045   3486   3556   3552   3451
- * tobj               3970   3577   3434   3459   3438
+ * teq                4045   3486   3556   3552   3435
+ * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
- * tcomplex           3869   3844   4215   4194   3870
+ * tcomplex           3869   3844   4215   4194   3868
  * tmap               8774   4541   4380   4375   4285
- * tshoot             5447   5055   4833   4768   4340
+ * tshoot             5447   5055   4833   4768   4335
  * tcase              4793   4430   4376   4385   4385
  * tlet        11.0   6974   5980   4470   4448   4444
  * tfft               7729   4476   4538   4550   4537
  * tstar              7121   5565   5237   5172   5043
- * concordance 10.0   6095   5165   5345   5433   5122
+ * concordance 10.0   6095   5165   5345   5433   5120
  * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5700
  * tleft       12.2   9753   7331   6393   6326   5833
- * trec        19.6   6980   6656   6015   5864   5874
- * tari        14.3   12.5   6662   6292   6032   5878
+ * trec        19.6   6980   6656   6015   5864   5846
+ * tari        14.3   12.5   6662   6292   6032   5789
  * tgc                6720   5995   6092   6082   6018
- * tset                      6260   6278   6302   6227 [g_set_setter]
+ * tset                      6260   6278   6302   6227
  * tgsl               7802   6282   6208   6218   6225
  * tmisc                     7614   7130   7007   6946
  * tclo               8025   8809   7627   7645   7526
  * tlamb                     8003   7920   7925   7587
- * tform                     9992   9626   9030   8998
+ * tform                     9992   9626   9030   9005
  * thash              11.7   9479   9283   9191   9156
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9696
+ * tmap-hash                        10.3   10.2   9716
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
