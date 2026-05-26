@@ -31570,7 +31570,7 @@ static s7_pointer g_read_char(s7_scheme *sc, s7_pointer args)
   return(chars[port_read_character(port)(sc, port)]);
 }
 
-static s7_pointer read_char_p_p(s7_scheme *sc, s7_pointer port)
+static inline s7_pointer read_char_p_p(s7_scheme *sc, s7_pointer port) /* inline for fx_c_o_read_char */
 {
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_char_symbol, An_Input_Port_String));
@@ -46344,7 +46344,8 @@ static hash_entry_t *hash_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key
 static s7_uint hash_map_int(s7_scheme *unused_sc, s7_pointer unused_table, s7_pointer key)
 {
   s7_int k = integer(key);
-  return((k >= 0) ? k : ((k == s7_Int64_Min) ? s7_Int64_Max : -k));
+  return((k >= 0) ? k : ((k == s7_Int64_Min) ? s7_Int64_Max : -k)); /* ignoring s7_Int64_Min makes no difference in s7test/tmap-hash timings */
+  /* return((k >= 0) ? k : -k); */
 }
 
 static s7_uint hash_map_ratio(s7_scheme *unused_sc, s7_pointer unused_table, s7_pointer key)
@@ -46369,11 +46370,6 @@ static s7_uint hash_float_location(s7_double x)
   /* if ((x > 1.0e16) || (x < -1.0e16) || (is_NaN(x)) || (is_inf(x))) return(0); */ /* log(Double_To_Int64_Limit, 10) is about 16 */
   if ((is_NaN(x)) || (is_inf(x))) return(0);
   return((s7_uint)floor(fabs(x)));
-#if 0
-  decode_float_t num;
-  num.fx = x;
-  return((s7_uint)(num.ix));
-#endif
 #endif
 }
   /* isnormal here in place of is_NaN and is_inf is slower.
@@ -57228,6 +57224,7 @@ fx_c_any(fx_c_V, V_lookup)
 static s7_pointer fx_c_g_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, g_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_s_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, s_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_o_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, o_lookup(sc, cadr(expr), expr)));}
+static s7_pointer fx_c_o_read_char(s7_scheme *sc, s7_pointer expr) {return(read_char_p_p(sc, o_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_t_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, t_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_u_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, u_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_c_v_direct(s7_scheme *sc, s7_pointer expr) {return(((s7_p_p_t)opt2_direct(cdr(expr)))(sc, v_lookup(sc, cadr(expr), expr)));}
@@ -61319,7 +61316,8 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	  if (pfunc == fx_cddr_s)     return(with_fx(tree, fx_cddr_o));
 	  if (pfunc == fx_iterate_s)  return(with_fx(tree, fx_iterate_o));
 	  if (pfunc == fx_not_s)      return(with_fx(tree, fx_not_o));
-	  if (pfunc == fx_c_s_direct) return(with_fx(tree, fx_c_o_direct));
+	  if (pfunc == fx_c_s_direct) return(with_fx(tree, (opt2_direct(cdr(p)) == (s7_pointer)read_char_p_p) ? fx_c_o_read_char : fx_c_o_direct));
+	  /* this is faster only because read_char_p_p is inlined */
 	  if (pfunc == fx_c_s)        return(with_fx(tree, fx_c_o));
 	}
       break;
@@ -73937,7 +73935,7 @@ static s7_pointer values_p_p(s7_scheme *unused_sc, s7_pointer p) {return(p);}
 
 static s7_pointer values_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
-  if (args > 1) return(sc->values_uncopied); /* splice_in_values */
+  if (args > 1) return(sc->values_uncopied); /* values_uncopied == splice_in_values */
   return(func);
 }
 
@@ -80766,9 +80764,9 @@ static s7_pointer check_let(s7_scheme *sc) /* called only from op_let */
   named_let = (is_symbol(car(code)));
   if (named_let)
     {
-      if (!is_list(cadr(code)))             /* (let hi #t) */
+      if (!is_list(cadr(code)))     /* (let hi #t) */
 	syntax_error_nr(sc, "let variable list is messed up: ~A", 34, form);
-      if (!is_pair(cddr(code)))             /* (let hi () . =>) or (let hi () ) */
+      if (!is_pair(cddr(code)))     /* (let hi () . =>) or (let hi () ) */
 	{
 	  if (is_null(cddr(code)))
 	    syntax_error_nr(sc, "named let has no body: ~A", 25 , form);
@@ -103917,7 +103915,7 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4448   4444
  * tfft               7729   4476   4538   4550   4537
  * tstar              7121   5565   5237   5172   5043
- * concordance 10.0   6095   5165   5345   5433   5120
+ * concordance 10.0   6095   5165   5345   5433   5120  5110
  * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5700
  * tleft       12.2   9753   7331   6393   6326   5833
@@ -103956,6 +103954,7 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
+ * scc?
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...

@@ -58415,6 +58415,11 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
       (test (f3) 'z))
     (test (f3) 'z)))
 
+(let ((H (hash-table 'a 1)))
+  (let-temporarily (((H 'a) 2))
+    (test (H 'a) 2))
+  (test (H 'a) 1))
+
 (let ((z 1)
       (x 32))
   (let-temporarily ((z 'x))
@@ -94516,6 +94521,8 @@ gmp:
 (num-test (string->number "0-0e40i") 0.0)
 (num-test (string->number "0-0e100i") 0.0)
 (test (string->number "0e10e100") #f)
+(test (string->number "e" 15) 14)
+(test (string->number "e.0" 15) 14.0)
 
 (test (equal? (string->number (number->string -1e19)) -1e19) #t)
 (test (equal? (string->number (number->string 1e308)) 1e308) #t)
