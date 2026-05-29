@@ -3452,6 +3452,7 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define slot_set_symbol(P, Sym)        (T_Slt(P))->object.slt.sym = T_Sym(Sym)
 #define slot_value(P)                  T_Nmv((T_Slt(P))->object.slt.val)
 #define slot_set_value(P, Val)         (T_Slt(P))->object.slt.val = T_SetNmv(Val)
+#define slot_set_value_unchecked(P, Val) (T_Slt(P))->object.slt.val = Val
 #define slot_set_symbol_and_value(Slot, Symbol, Value) do {slot_set_symbol(Slot, Symbol); slot_set_value(Slot, Value);} while (0)
 #define slot_set_value_with_hook(Slot, Value) \
   do {if (hook_has_functions(sc->rootlet_redefinition_hook)) slot_set_value_with_hook_1(sc, T_Slt(Slot), T_SetNmv(Value)); else slot_set_value(T_Slt(Slot), Value);} while (0)
@@ -43253,6 +43254,8 @@ static s7_pointer t_vector_ref_p_pi_unchecked(s7_scheme *sc, s7_pointer vec, s7_
   return(vector_element(vec, index));
 }
 
+static s7_pointer t_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(vector_element(vec, index));}
+
 static s7_pointer vector_ref_p_pii(s7_scheme *sc, s7_pointer vec, s7_int i1, s7_int i2)
 {
   if ((!is_any_vector(vec)) ||
@@ -43270,8 +43273,6 @@ static s7_pointer vector_ref_p_pii_direct(s7_scheme *sc, s7_pointer vec, s7_int 
     return(g_vector_ref(sc, set_plist_3(sc, vec, make_integer(sc, i1), make_integer_unchecked(sc, i2))));
   return(vector_element(vec, i2 + (i1 * vector_offset(vec, 0))));
 }
-
-static s7_pointer t_vector_ref_p_pi_direct(s7_scheme *unused_sc, s7_pointer vec, s7_int index) {return(vector_element(vec, index));}
 
 static inline s7_pointer vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_pointer ind)
 {
@@ -55644,7 +55645,7 @@ static no_return void error_nr(s7_scheme *sc, s7_pointer type, s7_pointer info)
   if (type_unchecked(sc->curlet) != T_LET)
     set_curlet(sc, sc->rootlet);      /* in the reader, the sc->curlet stack entry is mostly ignored, so it can be (and usually is) garbage */
   let_set_outlet(sc->owlet, sc->curlet);
-  slot_set_value(sc->error_code, cur_code); /* if mv here, evalable code has the mv bit set, maybe from c-macro that uses s7_values */
+  slot_set_value_unchecked(sc->error_code, cur_code); /* if mv here, evalable code has the mv bit set, maybe from c-macro that uses s7_values, so use _unchecked */
 
 #if With_History
   slot_set_value(sc->error_history, sc->cur_code);
@@ -67072,6 +67073,8 @@ static s7_pointer check_loop_end_ref(s7_scheme *sc, s7_pointer p, const char *fu
 
 static void check_unchecked(s7_scheme *sc, s7_pointer obj, s7_pointer slot, opt_info *opc, s7_pointer expr)
 {
+  /* fprintf(stderr, "%s[%d]: %s %s %s\n", __func__, __LINE__, display(obj), display(slot), display(expr)); */
+  if ((!is_t_integer(slot_value(slot))) || (integer(slot_value(slot)) < 0)) return;
   switch (type(obj)) /* can't use funcs here (q_func(o).p_pi_f et al) because there are so many, and copy depends on this choice */
     {
     case T_STRING:
@@ -67151,11 +67154,17 @@ static bool p_pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, s7_pointer 
 	      ((is_pair(obj)) && (checker == sc->is_pair_symbol)) ||
 	      ((is_byte_vector(obj)) && (checker == sc->is_byte_vector_symbol)))
 	    q_func(opc).p_pi_f = (is_t_vector(obj)) ? t_vector_ref_p_pi_unchecked : s7_p_pi_unchecked_function(s_func);
+
+	  /* if (q_func(opc).p_pi_f == t_vector_ref_p_pi_unchecked) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(expr)); */
+
 	}}
   arg2_slot = opt_integer_symbol(sc, caddr(expr));
   if (arg2_slot)
     {
       q_arg2(opc).p = arg2_slot;
+
+      /* fprintf(stderr, "  obj: %p, arg2_slot: %s %d\n", obj, display(arg2_slot), (has_loop_end(arg2_slot))); */
+
       if ((obj) && /* this depends above on s7_p_pi_unchecked_function, but none of the typed vectors have one?? */
 	  (has_loop_end(arg2_slot)))
 	check_unchecked(sc, obj, arg2_slot, opc, expr);
@@ -68578,6 +68587,7 @@ static bool p_implicit_ok(s7_scheme *sc, s7_pointer s_slot, s7_pointer expr, int
 	  if (vector_rank(obj) != 1)
 	    return_false(sc, expr);
 	  q_func(opc).p_pi_f = t_vector_ref_p_pi_unchecked;
+	  /* if (q_func(opc).p_pi_f == t_vector_ref_p_pi_unchecked) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(expr)); */
 	  break;
 
 	case T_BYTE_VECTOR: case T_INT_VECTOR: case T_FLOAT_VECTOR: case T_COMPLEX_VECTOR:
@@ -103955,6 +103965,9 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
+ * define-constant-expansion? cf (define-constant mac (macro...))
+ *   works but ugly: (define-constant mac (define-expansion (mac x) `(+ ,x 1))) ; define-expansion returns the value
+ *   anonymous expansion doesn't make any sense (reader can't recognize it)
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...

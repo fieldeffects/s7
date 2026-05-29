@@ -34,7 +34,6 @@
   (define complex-vector? vector?)
   (set! *#readers* (cons (cons #\c (lambda (s) (apply vector (read)))) *#readers*)))
 
-
 ;; --------------------------------------------------------------------------------
 (format () "complex fft...~%")
 
@@ -576,7 +575,7 @@
 	  (set! j (+ ii prev))
 	  (set! end (+ ii (* pw mmax)))
 	  (do ((i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (float-vector-ref rl j)) (* wi (float-vector-ref im j))))
 	    (set! tempi (+ (* wr (float-vector-ref im j)) (* wi (float-vector-ref rl j))))
 	    (float-vector-set! rl j (- (float-vector-ref rl i) tempr))
@@ -680,7 +679,7 @@
 	  (set! j (+ ii prev))
 	  (set! end (+ ii (* pw mmax)))
 	  (do ((i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (float-vector-ref rl 0 j)) (* wi (float-vector-ref rl 1 j))))
 	    (set! tempi (+ (* wr (float-vector-ref rl 1 j)) (* wi (float-vector-ref rl 0 j))))
 	    (float-vector-set! rl 0 j (- (float-vector-ref rl 0 i) tempr))
@@ -892,7 +891,7 @@
 	  (set! j (+ ii prev))
 	  (set! end (+ ii (* pw mmax)))
 	  (do ((i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (int-vector-ref rl j)) (* wi (int-vector-ref im j))))
 	    (set! tempi (+ (* wr (int-vector-ref im j)) (* wi (int-vector-ref rl j))))
 	    (int-vector-set! rl j (round (- (int-vector-ref rl i) tempr)))
@@ -954,6 +953,7 @@
 
 
 ;; --------------------------------------------------------------------------------
+
 (format () "~%vectors...~%")
 (when (> total-memory (* 9 big-size))
   (let ((bigv (make-vector big-size 'a symbol?)))
@@ -1024,7 +1024,7 @@
 	  (do ((tempr 0.0+i)
 	       (tempi 0.0+i)
 	       (i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (vector-ref rl j)) (* wi (vector-ref im j))))
 	    (set! tempi (+ (* wr (vector-ref im j)) (* wi (vector-ref rl j))))
 	    (vector-set! rl j (- (vector-ref rl i) tempr))
@@ -1133,7 +1133,7 @@
 	  (set! j (+ ii prev))
 	  (set! end (+ ii (* pw mmax)))
 	  (do ((i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (vector-ref rl0 j)) (* wi (vector-ref rl1 j))))
 	    (set! tempi (+ (* wr (vector-ref rl1 j)) (* wi (vector-ref rl0 j))))
 	    (vector-set! rl0 j (- (vector-ref rl0 i) tempr))
@@ -1563,7 +1563,7 @@
 	  (do ((tempr 0.0+i) 
 	       (tempi 0.0+i) 
 	       (i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (string->number (vector-ref rl j))) (* wi (string->number (vector-ref im j)))))
 	    (set! tempi (+ (* wr (string->number (vector-ref im j))) (* wi (string->number (vector-ref rl j)))))
 	    (vector-set! rl j (number->string (- (string->number (vector-ref rl i)) tempr)))
@@ -1673,7 +1673,7 @@
 	  (do ((tempr 0.0+i) 
 	       (tempi 0.0+i)
 	       (i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (string->number (vector-ref rl j) radix)) (* wi (string->number (vector-ref im j) radix))))
 	    (set! tempi (+ (* wr (string->number (vector-ref im j) radix)) (* wi (string->number (vector-ref rl j) radix))))
 	    (vector-set! rl j (number->string (- (string->number (vector-ref rl i) radix) tempr) radix))
@@ -1782,7 +1782,7 @@
 	  (do ((tempr 0.0+i) 
 	       (tempi 0.0+i)
 	       (i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (with-input-from-string (vector-ref rl j) read)) (* wi (with-input-from-string (vector-ref im j) read))))
 	    (set! tempi (+ (* wr (with-input-from-string (vector-ref im j) read)) (* wi (with-input-from-string (vector-ref rl j) read))))
 	    (vector-set! rl j (number->string (- (with-input-from-string (vector-ref rl i) read) tempr)))
@@ -2014,7 +2014,6 @@
 
 (clear-and-gc)
 
-
 (define (iterator-vector-fft rl im n dir)
   (when rl
     (let ((m 0)
@@ -2063,7 +2062,7 @@
 	  (do ((tempr 0.0+i)
 	       (tempi 0.0+i)
 	       (i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (iterate (vector-ref rl j))) (* wi (iterate (vector-ref im j)))))
 	    (set! tempi (+ (* wr (iterate (vector-ref im j))) (* wi (iterate (vector-ref rl j)))))
 	    (vector-set! rl j (make-iterator (make-float-vector 2 (- (iterate (vector-ref rl i)) tempr))))
@@ -2357,7 +2356,7 @@
 	  (set! j (+ ii prev))
 	  (set! end (+ ii (* pw mmax)))
 	  (do ((i ii (+ i mmax)))
-	      ((= i end))
+	      ((>= i end))
 	    (set! tempr (- (* wr (block-ref (vector-ref rl j) 0)) (* wi (block-ref (vector-ref im j) 0))))
 	    (set! tempi (+ (* wr (block-ref (vector-ref im j) 0)) (* wi (block-ref (vector-ref rl j) 0))))
 	    (vector-set! rl j (block (- (block-ref (vector-ref rl i) 0) tempr)))
@@ -2419,6 +2418,7 @@
 
 ;(clear-and-gc)
 ;(*s7* 'memory-usage)
+
 
 (when (> (*s7* 'profile) 0)
   (show-profile 200))

@@ -13566,6 +13566,27 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (let ((v "012345")) (define (f1) (v 4/3)) (f1)) 'error)
 (test (let ((v (list 0 1 2 3 4 5))) (define (f1) (v 4/3)) (f1)) 'error)
 
+(let () ; check_unchecked
+  (define (f1 v len)
+    (do ((i -1 (+ i 1)))
+	((= i len))
+      (vector-set! v i (+ (vector-ref v i) 1.0))))
+  (test (f1 (make-vector 10 1.0) 10) 'error)
+
+  (define (f2 v len)
+    (do ((i 0 (+ i 1)))
+	((= i len))
+      (set! i -1)
+      (vector-set! v i (+ (vector-ref v i) 1.0))))
+  (test (f2 (make-vector 10 1.0) 10) 'error)
+
+  (define (f3 v len)
+    (do ((i 0 (+ i 1)))
+	((= i len))
+      (vector-set! v i (+ (vector-ref v i) 1.0))
+      (set! i -2)))
+  (test (f3 (make-vector 10 1.0) 10) 'error))
+
 (define-constant -a-global-vector- (vector 1 2 3))
 (let ()
   (define (fg a) (vector-ref -a-global-vector- a))
