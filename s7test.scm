@@ -13068,10 +13068,11 @@ i" (lambda (p) (eval (read p)))) pi)
      (define (f1) (do ((i 0 (+ i 1))) ((= i 10000)) (sym5 '(()) (string #\c #\null #\b) (make-list 512)))) ; 1M is a better limit
      (f1))
 
-   (test (let () (define (func) (do ((j 0 (+ j 1))) ((= j 1)) (do ((i 0 (+ i 1))) ((= i 10000)) (write (make-float-vector '(128 3) pi) (open-output-string))))) (func)) #t)
+   (test (let () (define (func) (do ((j 0 (+ j 1))) ((= j 1)) (do ((i 0 (+ i 1))) ((= i 10000)) (write (make-float-vector '(128 3) pi) (open-output-string))))) (func))
+         #<do-unspecified>)
    ;; this doesn't hit the GC problem in this context, but maybe it's useful -- opt_p_pp_ff
 
-   (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 10000)) (#_vector (apply-values (make-list 512)) #f))) (func) (func)) #t) ; pair_append
+   (test (let () (define (func) (do ((i 0 (+ i 1))) ((= i 10000)) (#_vector (apply-values (make-list 512)) #f))) (func) (func)) #<do-unspecified>) ; pair_append
 
   (let () ; g_sort float_vector (data is the free cell, not vec)
     (define (f)
@@ -13098,7 +13099,7 @@ i" (lambda (p) (eval (read p)))) pi)
           (define* (sym6 a b :rest c) (list a b (copy c)))
           (define (func) (do ((i 0 (+ i 1))) ((= i 100)) (sym6 (values 1.0 letrec* (cons i i) (log 1.0) (log 2.0) (log 3.0) (log 4.0) (log 5.0) (make-list 512)))))
           (func))
-        #t)
+        #<do-unspecified>)
 
   (let () ;elist_5 protect copy_any_list in no_setter_error_nr
     (define (_fnc12_ x) (- x 1))
@@ -13112,7 +13113,7 @@ i" (lambda (p) (eval (read p)))) pi)
 			     (_fnc12_))))
                  (func))
 	       (lambda args #f))))
-    (test (f) #t))
+    (test (f) #<do-unspecified>))
 )
 
 
@@ -54534,6 +54535,54 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (define v #i2d(((__add-1__ 1) (__read_vec__ 2) (__add-1__ (__add-1__ 3)))))
   (test v #i2d((2 3 5))))
 
+(define-constant mcex (define-expansion (mcex x) `(+ ,x 1))) ; define-expansion returns the value
+(test (immutable? 'mcex) #t)
+(test (mcex 2) 3)
+(let ()
+  (define (f x) (mcex x))
+  (test (procedure-source f) '(lambda (x) (+ x 1))))
+
+(define-expansion (mcex1 x) `(+ ,x 2))
+(test (immutable? 'mcex1) #f)
+(let ()
+  (define (f1 x) (mcex1 x))
+  (test (procedure-source f1) '(lambda (x) (+ x 2))))
+
+(define-macro (mcex2 x) `(+ ,x 2))
+(let ()
+  (define (f2 x) (mcex2 x))
+  (test (procedure-source f2) '(lambda (x) (mcex2 x))))
+
+(let ()
+  (define-expansion (mcex3 x) `(+ ,x 3)) ; not top-level, so actually a macro
+  (define (f3 x) (mcex3 x))
+  (test (procedure-source f3) '(lambda (x) (mcex3 x))))
+
+(define mcex5 (let ()
+		(define-expansion (mcex4 x) `(+ ,x 4))
+		mcex4))
+(let ()
+  (define (f5 x) (mcex5 x))
+  (test (procedure-source f5) '(lambda (x) (+ x 4))))
+
+(define mcex9 (let ((y 9))
+		(define-macro (mcex8 x) `(+ ,x ,y))
+		mcex8))
+(let ()
+  (define (f9 x) (mcex9 x))
+  (test (procedure-source f9) '(lambda (x) (mcex9 x)))
+  (test (f9 1) 10))
+
+(define mcex11 (let ()
+		(define-expansion (mcex10 x) `(+ ,x 4))
+		(test (mcex10 32) 36)
+		mcex10))
+(let ()
+  (define (f11 x) (mcex11 x))
+  (test (procedure-source f11) '(lambda (x) (+ x 4))))
+
+
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; define-constant
@@ -73260,7 +73309,8 @@ hi6: (string-app...
   (list "hi" () (integer->char 65) #f #t '(1 2) _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ 'a-symbol (cons 1 2) #(0 1 2) abs
         #<eof> '(1 2 3) #\newline (lambda (a) (+ a 1)) #<unspecified> #<undefined>))
 
-(test (let () (define (func) (let ((x #f) (i 0)) (begin (do ((i 0 (+ i 1))) ((= i 1)) (truncate  -1e18))))) (define (hi) (func)) (hi)) (if with-bignums #t 'error))
+(test (let () (define (func) (let ((x #f) (i 0)) (begin (do ((i 0 (+ i 1))) ((= i 1)) (truncate -1e18))))) (define (hi) (func)) (hi))
+      (if with-bignums #<do-unspecified> 'error))
 
 (let ()
   (define most-positive-fixnum (*s7* 'most-positive-fixnum))
@@ -77189,7 +77239,8 @@ hi6: (string-app...
       (test (< (abs (- (rationalize 3796553736732654909229441/2684568892382786771291329) 3796553736732654909229441/2684568892382786771291329)) 1e-12) #t)
       (test (rationalize 3796553736732654909229441/2684568892382786771291329 1) 1)
 
-      (test (let () (define (func) (let ((x 8796093022208)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (rationalize x))))) (define (hi) (func)) (hi)) #t)
+      (test (let () (define (func) (let ((x 8796093022208)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (rationalize x))))) (define (hi) (func)) (hi))
+            #<do-unspcified>)
 #|
       (let-temporarily (((*s7* 'bignum-precision) 1024))
 	(test (rationalize (expt 2 1/3) 1e-40) 77270484057362988877/61329623839374997455)

@@ -2378,7 +2378,8 @@ static void init_types(void)
 
 #define T_Expansion                    (1 << (8 + 6))
 #define is_expansion(P)                has_low_type_bit(T_Ext(P), T_Expansion)
-#define clear_expansion(P)             clear_low_type_bit(T_Sym(P), T_Expansion)
+#define set_is_expansion(P)            set_low_type_bit(T_Sym(P), T_Expansion)
+#define clear_is_expansion(P)          clear_low_type_bit(T_Sym(P), T_Expansion)
 /* this marks the symbol and its run-time macro value, distinguishing it from an ordinary macro */
 
 #define T_Multiple_Value               (1 << (8 + 7))
@@ -11928,8 +11929,8 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     case OP_DEFINE_MACRO_STAR: case OP_MACRO_STAR: typ = T_MACRO_STAR; break;
     case OP_DEFINE_BACRO:      case OP_BACRO:      typ = T_BACRO;      break;
     case OP_DEFINE_BACRO_STAR: case OP_BACRO_STAR: typ = T_BACRO_STAR; break;
-    case OP_DEFINE_EXPANSION:      typ = T_MACRO | ((sc->curlet != sc->rootlet) ? 0 : T_Expansion); break; /* local expansions are just normal macros */
-    case OP_DEFINE_EXPANSION_STAR: typ = T_MACRO_STAR | ((sc->curlet != sc->rootlet) ? 0 : T_Expansion); break;
+    case OP_DEFINE_EXPANSION:      typ = T_MACRO | /* ((sc->curlet != sc->rootlet) ? 0 : */ T_Expansion; break; /* ??? local expansions were just normal macros */
+    case OP_DEFINE_EXPANSION_STAR: typ = T_MACRO_STAR | /* ((sc->curlet != sc->rootlet) ? 0 : */ T_Expansion; break;
     default:
 #if s7_Debugging
       fprintf(stderr, "%s[%d]: got %s\n", __func__, __LINE__, op_names[op]);
@@ -83532,7 +83533,7 @@ static goto_t op_expansion(s7_scheme *sc)
       else sc->code = symbol;
 
       if ((!is_any_macro(sc->code)) || (!is_expansion(sc->code)))
-	clear_expansion(symbol);
+	clear_is_expansion(symbol);
       else
 	{
 	  /* call the reader macro */
@@ -90139,6 +90140,7 @@ static void op_define_with_setter(s7_scheme *sc)
 	{
 	  set_pair_macro(closure_body(sc->value), code);
 	  set_has_pair_macro(sc->value);
+	  if (is_expansion(sc->value)) set_is_expansion(code);
 	}}
 }
 
@@ -103967,7 +103969,7 @@ int main(int argc, char **argv)
  * scc?
  * define-constant-expansion? cf (define-constant mac (macro...))
  *   works but ugly: (define-constant mac (define-expansion (mac x) `(+ ,x 1))) ; define-expansion returns the value
- *   anonymous expansion doesn't make any sense (reader can't recognize it)
+ *   (define-constant mac (expansion (x) `(+ ,x 1))), also expansion* and expansion?
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
