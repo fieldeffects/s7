@@ -13588,6 +13588,58 @@ i" (lambda (p) (eval (read p)))) pi)
       (set! i -2)))
   (test (f3 (make-vector 10 1.0) 10) 'error))
 
+;; op_simple_do
+(let ()
+  (define (f1 v len)
+    (do ((i 0 (+ i 4)))
+	((= i len) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+(let ()
+  (define (f1 v len)
+    (do ((i 1 (+ i 2)))
+	((= i len) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+(let ()
+  (define (f1 v len)
+    (do ((i 9 (+ i 2)))
+	((= i 0) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+(let ()
+  (define (f1 v len)
+    (do ((i 1 (+ i 12)))
+	((= i 0) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+(let ()
+  (define (f1 v len)
+    (do ((i 0 (+ i 2)))
+	((= i 3) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+;; opt_dotimes
+(let ()
+  (define (f1 v len)
+    (do ((i 12 (+ i 1)))
+	((= i len) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10) 'error))
+
+(let ()
+  (define (f1 v len)
+    (do ((i 0 (+ i 1)))
+	((= i -10) v)
+      (vector-set! v i (+ (vector-ref v i) 1))))
+  (test (f1 (make-vector 10 1) 10)'error))
+
+
 (define-constant -a-global-vector- (vector 1 2 3))
 (let ()
   (define (fg a) (vector-ref -a-global-vector- a))

@@ -11929,8 +11929,8 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     case OP_DEFINE_MACRO_STAR: case OP_MACRO_STAR: typ = T_MACRO_STAR; break;
     case OP_DEFINE_BACRO:      case OP_BACRO:      typ = T_BACRO;      break;
     case OP_DEFINE_BACRO_STAR: case OP_BACRO_STAR: typ = T_BACRO_STAR; break;
-    case OP_DEFINE_EXPANSION:      typ = T_MACRO | /* ((sc->curlet != sc->rootlet) ? 0 : */ T_Expansion; break; /* ??? local expansions were just normal macros */
-    case OP_DEFINE_EXPANSION_STAR: typ = T_MACRO_STAR | /* ((sc->curlet != sc->rootlet) ? 0 : */ T_Expansion; break;
+    case OP_DEFINE_EXPANSION:        typ = T_MACRO | T_Expansion;      break; /* ??? local expansions were just normal macros (checked curlet == rootlet) */
+    case OP_DEFINE_EXPANSION_STAR:   typ = T_MACRO_STAR | T_Expansion; break;
     default:
 #if s7_Debugging
       fprintf(stderr, "%s[%d]: got %s\n", __func__, __LINE__, op_names[op]);
@@ -67075,7 +67075,12 @@ static s7_pointer check_loop_end_ref(s7_scheme *sc, s7_pointer p, const char *fu
 static void check_unchecked(s7_scheme *sc, s7_pointer obj, s7_pointer slot, opt_info *opc, s7_pointer expr)
 {
   /* fprintf(stderr, "%s[%d]: %s %s %s\n", __func__, __LINE__, display(obj), display(slot), display(expr)); */
-  if ((!is_t_integer(slot_value(slot))) || (integer(slot_value(slot)) < 0)) return;
+  if (!is_t_integer(slot_value(slot))) return;
+  if (integer(slot_value(slot)) < 0) return; /* p_pi_ok 67164 p_2x_ok 71555 cell_optimize_1 71769 (vector-ref v i) */
+#if 0 /* no effect */
+  if (integer(slot_value(slot)) > loop_end(slot)) return;
+  fprintf(stderr, "%" ld64 " <= %" ld64 "?\n", integer(slot_value(slot)), loop_end(slot));
+#endif
   switch (type(obj)) /* can't use funcs here (q_func(o).p_pi_f et al) because there are so many, and copy depends on this choice */
     {
     case T_STRING:
@@ -67155,17 +67160,11 @@ static bool p_pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, s7_pointer 
 	      ((is_pair(obj)) && (checker == sc->is_pair_symbol)) ||
 	      ((is_byte_vector(obj)) && (checker == sc->is_byte_vector_symbol)))
 	    q_func(opc).p_pi_f = (is_t_vector(obj)) ? t_vector_ref_p_pi_unchecked : s7_p_pi_unchecked_function(s_func);
-
-	  /* if (q_func(opc).p_pi_f == t_vector_ref_p_pi_unchecked) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display(expr)); */
-
 	}}
   arg2_slot = opt_integer_symbol(sc, caddr(expr));
   if (arg2_slot)
     {
       q_arg2(opc).p = arg2_slot;
-
-      /* fprintf(stderr, "  obj: %p, arg2_slot: %s %d\n", obj, display(arg2_slot), (has_loop_end(arg2_slot))); */
-
       if ((obj) && /* this depends above on s7_p_pi_unchecked_function, but none of the typed vectors have one?? */
 	  (has_loop_end(arg2_slot)))
 	check_unchecked(sc, obj, arg2_slot, opc, expr);
@@ -86545,6 +86544,8 @@ static s7_pointer check_do(s7_scheme *sc)
 	      set_opt2_pair(code, step_expr); /* caddr(caar(code)) */
 	      pair_set_syntax_op(form, OP_SIMPLE_DO);              /* simple_do: 1 var easy step/end */
 
+	      /* fprintf(stderr, "%d: step: %s %d %d\n", __LINE__, display(step_expr), caddr(step_expr) == Int_One, opt1_cfunc(end) == sc->geq_2); */
+
 	      if ((c_function_class(opt1_cfunc(step_expr)) == sc->add_class) &&  /* we check above that (car(var) == cadr(step_expr)) and (car(var) == cadr(end)) */
 		  ((c_function_class(opt1_cfunc(end)) == sc->num_eq_class) ||
 		   (opt1_cfunc(end) == sc->geq_2)))
@@ -87801,6 +87802,7 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
   s7_function stepf, endf;
   s7_pfunc func;
 
+  /* fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display(code)); */
   if (no_cell_opt(cddr(code)))
     return(false);
   sc->do_body_p = caddr(code);
@@ -87981,9 +87983,11 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 
 static bool op_simple_do(s7_scheme *sc)
 {
-  /* body might not be safe in this case, but the step and end exprs are easy */
+  /* body might not be safe in this case, but the step and end exprs are easy, 1 var, might not be + for step I think */
   const s7_pointer code = cdr(sc->code);
+  const s7_pointer end_expr = caadr(code);
   const s7_pointer end = opt1_any(code);        /* caddr(caadr(code)) */
+  const s7_pointer step_expr = opt2_pair(code);
   const s7_pointer body = cddr(code);
 
   set_curlet(sc, make_let(sc, sc->curlet));
@@ -87995,19 +87999,66 @@ static bool op_simple_do(s7_scheme *sc)
   else let_set_dox_slot2(sc->curlet, make_slot(sc, caaar(code), end));
   set_car(sc->t2_1, let_dox1_value(sc->curlet));
   set_car(sc->t2_2, let_dox2_value(sc->curlet));
-  sc->value = fn_proc(caadr(code))(sc, sc->t2_1);
+  /* fprintf(stderr, "%s[%d]: %s t2: %s\n", __func__, __LINE__, display(end_expr), display(sc->t2_1)); */
+  sc->value = fn_proc(end_expr)(sc, sc->t2_1);
   if (is_true(sc, sc->value))
     {
       sc->code = cdadr(code);
       return(true);                       /* goto Do_End_Clauses */
     }
+  
+#if 0
+  fprintf(stderr, "%s[%d]: code: %s, end: %s, step: %s\n", __func__, __LINE__, display_truncated(code), display(end_expr), display(step_expr));
+  {
+    s7_pointer end_val = let_dox2_value(sc->curlet);
+    if (is_t_integer(end_val))
+      fprintf(stderr, "  end int: %" ld64 "\n", integer(end_val));
+    else fprintf(stderr, "  end: %s\n", display(end_val));
+  }
+#endif
+
   if ((is_null(cdr(body))) &&             /* one expr in body */
       (is_pair(car(body))) &&             /*   and it is a pair */
-      (is_symbol(cadr(opt2_pair(code)))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
-      (is_t_integer(caddr(opt2_pair(code)))) &&
-      (op_simple_do_1(sc, cdr(sc->code))))
-    return(true);                         /* goto Do_End_Clauses */
-
+      (is_symbol(cadr(step_expr))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
+      (is_t_integer(caddr(step_expr))) &&
+      (is_t_integer(let_dox1_value(sc->curlet))) &&
+      (is_t_integer(let_dox2_value(sc->curlet))))
+    {
+      s7_int end_int = integer(let_dox2_value(sc->curlet));
+      s7_int step_int = integer(caddr(step_expr));
+      s7_int init_int = integer(let_dox1_value(sc->curlet));
+      if (((car(end_expr) != sc->num_eq_symbol) || /* TODO: this can be earlier (see below) */
+	   ((car(step_expr) == sc->add_symbol) &&
+	    ((end_int - init_int % step_int) == 0))) &&
+	  (op_simple_do_1(sc, cdr(sc->code))))
+	return(true);                         /* goto Do_End_Clauses */
+    }
+#if s7_Debugging
+  else
+    {
+      if ((is_null(cdr(body))) &&
+	  (is_pair(car(body))) &&
+	  (is_symbol(cadr(opt2_pair(code)))) &&
+	  (is_t_integer(caddr(opt2_pair(code)))))
+	{
+	  /* newly rejected? */
+	  if (!is_t_integer(let_dox1_value(sc->curlet))) fprintf(stderr, "dox1 (init) is not an integer: %s\n", display(code));
+	  /* s7test: dox1 (init) is not an integer: (((i 1.0 (+ i 1))) ((> i 3)) (set! x (+ x i))) which is ok */
+	  else
+	    if (!is_t_integer(let_dox2_value(sc->curlet))) fprintf(stderr, "dox2 (end) is not an integer: %s\n", display(code));
+	    else
+	      if (car(end_expr) == sc->num_eq_symbol)
+		{
+		  if (car(step_expr) != sc->add_symbol) fprintf(stderr, "step op not +: %s\n", display(code));
+		  else
+		    {
+		      s7_int end_int = integer(let_dox2_value(sc->curlet));
+		      s7_int step_int = integer(caddr(step_expr));
+		      s7_int init_int = integer(let_dox1_value(sc->curlet));
+		      if ((end_int - init_int % step_int) != 0)
+			fprintf(stderr, "end-init mod step != 0: %s\n", display(code));
+		    }}}}
+#endif
   push_stack_no_args(sc, OP_SIMPLE_DO_STEP, code);
   sc->code = body;
   return(false);                          /* goto Begin */
@@ -88147,7 +88198,7 @@ static /* inline */ bool op_dotimes_step_o(s7_scheme *sc) /* called once in eval
 
 static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool loop_end_ok) /* form = cdr(do...) */
 {
-  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display_truncated(form));
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %d\n", __func__, __LINE__, display_truncated(form), loop_end_ok);
   if (loop_end_ok)
     set_safe_stepper(sc->args);
   else set_safe_stepper(let_dox_slot1(sc->curlet));
@@ -88257,7 +88308,7 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 	      for (; integer(stepper) < end; integer(stepper)++)
 		func(sc);
 	  clear_mutable_integer(stepper);
-	}
+	} /* loop_end_ok */
       else
 	{
 	  const s7_pointer step_slot = let_dox_slot1(sc->curlet);
@@ -88265,6 +88316,15 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 	  s7_int step = integer(slot_value(step_slot));
 	  const s7_int stop = integer(slot_value(end_slot));
 	  const s7_pointer step_val = slot_value(step_slot);
+#if 0
+	  fprintf(stderr, "%d: init: %" ld64 ", stop: %" ld64 "\n", __LINE__, step, stop);
+	  fprintf(stderr, "  form: %s, loop_end_ok: %d\n", display(form), loop_end_ok);
+#endif
+#if s7_Debugging
+	  if (step > stop) fprintf(stderr, "%s[%d]: bad: %s\n", __func__, __LINE__, display(form));
+#endif
+	  if (step > stop) return_false(sc, code);
+
 	  if (func == opt_cell_any_nv)
 	    {
 	      opt_info *o = sc->opts[0];
