@@ -1415,7 +1415,8 @@ struct s7_scheme {
              cond_expand_symbol, cons_symbol, copy_symbol, cos_symbol, cosh_symbol, coverlet_symbol,
              curlet_symbol, current_error_port_symbol, current_input_port_symbol, current_output_port_symbol, cutlet_symbol, cyclic_sequences_symbol,
              denominator_symbol, dilambda_symbol, display_symbol, divide_symbol, documentation_symbol, dynamic_wind_symbol, dynamic_unwind_symbol,
-             num_eq_symbol, error_symbol, eval_string_symbol, eval_symbol, exact_to_inexact_symbol, exit_symbol, exp_symbol, expt_symbol,
+             num_eq_symbol, error_symbol, eval_string_symbol, eval_symbol, exact_to_inexact_symbol, exit_symbol,
+             exp_symbol, expansion_symbol, expansion_star_symbol, expt_symbol,
              features_symbol, file__symbol, fill_symbol, float_vector_ref_symbol, float_vector_set_symbol, float_vector_symbol, floor_symbol,
              flush_output_port_symbol, for_each_symbol, format_symbol, funclet_symbol, _function__symbol, procedure_arglist_symbol,
              gc_symbol, gcd_symbol, gensym_symbol, geq_symbol, get_output_string_symbol, goto_is_active_symbol, gt_symbol,
@@ -4546,6 +4547,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_COND, OP_COND1, OP_FEED_TO_1, OP_COND_SIMPLE, OP_COND1_SIMPLE, OP_COND_SIMPLE_O, OP_COND1_SIMPLE_O,
       OP_AND, OP_OR,
       OP_DEFINE_MACRO, OP_DEFINE_MACRO_STAR, OP_DEFINE_EXPANSION, OP_DEFINE_EXPANSION_STAR, OP_MACRO, OP_MACRO_STAR,
+      OP_EXPANSION, OP_EXPANSION_STAR,
       OP_CASE,
       OP_READ_LIST, OP_READ_NEXT, OP_READ_DOT, OP_READ_QUOTE, OP_READ_QUASIQUOTE, OP_READ_UNQUOTE, OP_READ_APPLY_VALUES,
       OP_READ_VECTOR, OP_READ_BYTE_VECTOR, OP_READ_INT_VECTOR, OP_READ_FLOAT_VECTOR, OP_READ_COMPLEX_VECTOR, OP_READ_DONE,
@@ -4555,7 +4557,7 @@ enum {OP_UNOPT, OP_GC_PROTECT, /* must be an even number of ops here, op_gc_prot
       OP_DO, OP_DO_END, OP_DO_END1, OP_DO_STEP, OP_DO_STEP2, OP_DO_INIT,
       OP_DEFINE_STAR, OP_LAMBDA_STAR, OP_LAMBDA_STAR_DEFAULT, OP_ERROR_QUIT, OP_UNWIND_INPUT, OP_UNWIND_OUTPUT, OP_ERROR_HOOK_QUIT,
       OP_WITH_LET, OP_WITH_LET1, OP_WITH_LET_UNCHECKED, OP_WITH_LET_S,
-      OP_WITH_BAFFLE, OP_WITH_BAFFLE_UNCHECKED, OP_EXPANSION,
+      OP_WITH_BAFFLE, OP_WITH_BAFFLE_UNCHECKED, OP_EXPANSION_MV,
       OP_FOR_EACH, OP_FOR_EACH_1, OP_FOR_EACH_2, OP_FOR_EACH_3,
       OP_MAP, OP_MAP_1, OP_MAP_2, OP_MAP_GATHER, OP_MAP_GATHER_1, OP_MAP_GATHER_2, OP_MAP_GATHER_3, OP_MAP_UNWIND,
       OP_BARRIER, OP_DEACTIVATE_GOTO,
@@ -4760,6 +4762,7 @@ static const char *op_names[Num_Ops] =
       "cond", "cond1", "feed_to_1", "cond_simple", "cond1_simple", "cond_simple_o", "cond1_simple_o",
       "and", "or",
       "define_macro", "define_macro*", "define_expansion", "define_expansion*", "macro", "macro*",
+      "expansion", "expansion*",
       "case", "read_list", "read_next", "read_dot", "read_quote", "read_quasiquote", "read_unquote", "read_apply_values",
       "read_vector", "read_byte_vector", "read_int_vector", "read_float_vector", "read_complex_vector", "read_done",
       "load_return_if_eof", "load_close_and_pop_if_eof", "eval_done", "splice_values", "no_values",
@@ -4768,7 +4771,7 @@ static const char *op_names[Num_Ops] =
       "do", "do_end", "do_end1", "do_step", "do_step2", "do_init",
       "define*", "lambda*", "lambda*_default", "error_quit", "unwind_input", "unwind_output", "error_hook_quit",
       "with_let", "with_let1", "with_let_unchecked", "with_let_s",
-      "with_baffle", "with_baffle_unchecked", "expansion",
+      "with_baffle", "with_baffle_unchecked", "expansion_mv",
       "for_each", "for_each_1", "for_each_2", "for_each_3",
       "map", "map_1", "map_2", "map_gather", "map_gather_1", "map_gather_2", "map_gather_3", "map_unwind",
       "barrier", "deactivate_goto",
@@ -10432,10 +10435,11 @@ s7_pointer s7_varlet(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7_pointe
     wrong_type_error_nr(sc, sc->varlet_symbol, 1, let, A_Let_String);
   if (!is_symbol(symbol))
     wrong_type_error_nr(sc, sc->varlet_symbol, 2, symbol, A_Symbol_String);
+#if 0
   if ((is_slot(global_slot(symbol))) &&
       (is_syntax(global_value(symbol))))
     wrong_type_error_nr(sc, sc->varlet_symbol, 2, symbol, wrap_string(sc, "a non-syntactic symbol", 22));
-
+#endif
   if (let == sc->rootlet)
     {
       if (is_slot(global_slot(symbol)))
@@ -10792,9 +10796,11 @@ static s7_pointer inlet_p_pp(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
     symbol = keyword_symbol(symbol);
   if (is_constant_symbol(sc, symbol))
     wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, A_Non_Constant_Symbol_String);
+#if 0
   if ((is_defined_global(symbol)) &&
       (is_syntax_or_qq(global_value(symbol))))
     wrong_type_error_nr(sc, sc->inlet_symbol, 1, symbol, wrap_string(sc, "a non-syntactic symbol", 22));
+#endif
   {
     s7_pointer new_let;
     new_cell(sc, new_let, T_LET | T_Safe_Procedure);
@@ -11181,8 +11187,10 @@ static s7_pointer let_set_1(s7_scheme *sc, s7_pointer let, s7_pointer symbol, s7
       if (!is_slot(slot))
 	error_nr(sc, sc->wrong_type_arg_symbol,
 		 set_elist_3(sc, wrap_string(sc, "let-set!: ~A is not defined in ~A", 33), symbol, let));
+#if 0
       if (is_syntax(slot_value(slot)))
 	wrong_type_error_nr(sc, sc->let_set_symbol, 2, symbol, wrap_string(sc, "a non-syntactic symbol", 22));
+#endif
       if (is_immutable(slot))
 	immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "~S is immutable in (rootlet)", 28), symbol)); /* also (set! (with-let...)...) */
       symbol_increment_ctr(symbol);
@@ -11906,6 +11914,8 @@ static s7_pointer cur_op_to_caller(s7_scheme *sc, opcode_t op)
     case OP_MACRO_STAR:            return(sc->macro_star_symbol);
     case OP_BACRO:                 return(sc->bacro_symbol);
     case OP_BACRO_STAR:            return(sc->bacro_star_symbol);
+    case OP_EXPANSION:             return(sc->expansion_symbol);
+    case OP_EXPANSION_STAR:        return(sc->expansion_star_symbol);
     default:
 #if s7_Debugging
       fprintf(stderr, "%s[%d]: %s?\n", __func__, __LINE__, op_names[op]);
@@ -11929,7 +11939,9 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     case OP_DEFINE_MACRO_STAR: case OP_MACRO_STAR: typ = T_MACRO_STAR; break;
     case OP_DEFINE_BACRO:      case OP_BACRO:      typ = T_BACRO;      break;
     case OP_DEFINE_BACRO_STAR: case OP_BACRO_STAR: typ = T_BACRO_STAR; break;
+    case OP_EXPANSION:
     case OP_DEFINE_EXPANSION:        typ = T_MACRO | T_Expansion;      break; /* ??? local expansions were just normal macros (checked curlet == rootlet) */
+    case OP_EXPANSION_STAR:
     case OP_DEFINE_EXPANSION_STAR:   typ = T_MACRO_STAR | T_Expansion; break;
     default:
 #if s7_Debugging
@@ -11952,8 +11964,9 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     {
       s7_pointer mac_slot;
       mac_name = caar(sc->code);
-      if (((op == OP_DEFINE_EXPANSION) || (op == OP_DEFINE_EXPANSION_STAR)) &&
-	  (sc->curlet == sc->rootlet))
+      if ((op == OP_DEFINE_EXPANSION) || (op == OP_DEFINE_EXPANSION_STAR))
+	set_full_type(mac_name, T_Expansion | T_SYMBOL | (full_type(mac_name) & T_Unheap));
+      if ((op == OP_EXPANSION) || (op == OP_EXPANSION_STAR))
 	set_full_type(mac_name, T_Expansion | T_SYMBOL | (full_type(mac_name) & T_Unheap));
 
       /* symbol? macro name has already been checked, find name in let, and define it */
@@ -11992,12 +12005,6 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
 	  set_has_location(closure_body(mac));
 	}}
   /* passed to maclet in apply_macro et al, copied in copy_closure */
-
-  /* we can't add the T_Expansion bit ourselves if
-   *  ((mac_name) && (!is_bacro(mac_name)) && (!is_expansion(mac_name)) && (sc->curlet == sc->rootlet) && (is_global(mac_name)))
-   * because the user might reuse mac_name locally later, and our hidden expansion setting will cause the s7 reader to try to
-   * treat that reuse as a call of the original macro.
-   */
   return(mac);
 }
 
@@ -48732,6 +48739,7 @@ static s7_pointer g_is_macro(s7_scheme *sc, s7_pointer args)
   check_boolean_method(sc, is_any_macro, sc->is_macro_symbol, args);
 }
 
+
 static bool closure_is_aritable(s7_scheme *sc, s7_pointer x, s7_pointer x_args, int32_t args);
 
 static s7_pointer s7_macroexpand(s7_scheme *sc, s7_pointer mac, s7_pointer args)
@@ -67077,10 +67085,6 @@ static void check_unchecked(s7_scheme *sc, s7_pointer obj, s7_pointer slot, opt_
   /* fprintf(stderr, "%s[%d]: %s %s %s\n", __func__, __LINE__, display(obj), display(slot), display(expr)); */
   if (!is_t_integer(slot_value(slot))) return;
   if (integer(slot_value(slot)) < 0) return; /* p_pi_ok 67164 p_2x_ok 71555 cell_optimize_1 71769 (vector-ref v i) */
-#if 0 /* no effect */
-  if (integer(slot_value(slot)) > loop_end(slot)) return;
-  fprintf(stderr, "%" ld64 " <= %" ld64 "?\n", integer(slot_value(slot)), loop_end(slot));
-#endif
   switch (type(obj)) /* can't use funcs here (q_func(o).p_pi_f et al) because there are so many, and copy depends on this choice */
     {
     case T_STRING:
@@ -73850,7 +73854,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args)
 	 */
       }
 
-    case OP_EXPANSION:
+    case OP_EXPANSION_MV:
       /* we get here if a reader-macro (define-expansion) returns multiple values.
        *    these need to be read in order into the current reader lists (we'll assume OP_READ_LIST is next in the stack,
        *    and that it will be expecting the next arg entry in sc->value; but it could be OP_LOAD_RETURN_IF_EOF if the expansion is at top level).
@@ -83507,7 +83511,7 @@ static void check_c_macro_args(s7_scheme *sc, s7_pointer args)
 	     set_elist_4(sc, wrap_string(sc, "~A: too many arguments: (~A~{~^ ~S~})", 37), sc->code, sc->code, sc->args));
 }
 
-static goto_t op_expansion(s7_scheme *sc)
+static goto_t op_call_expansion(s7_scheme *sc)
 {
   const s7_pointer caller = (is_pair(stack_top_args(sc))) ? car(stack_top_args(sc)) : sc->F; /* this can be garbage */
   if ((sc->stack_end > sc->stack_start) &&          /* there is a stack... */
@@ -83537,7 +83541,7 @@ static goto_t op_expansion(s7_scheme *sc)
 	{
 	  /* call the reader macro */
 	  sc->args = cdr(sc->value);
-	  push_stack_no_code(sc, OP_EXPANSION, sc->nil);
+	  push_stack_no_code(sc, OP_EXPANSION_MV, sc->nil);
 	  if (is_c_macro(sc->code))
 	    {
 	      check_c_macro_args(sc, sc->args);
@@ -83581,7 +83585,7 @@ static goto_t op_macroexpand(s7_scheme *sc)
 {
   const s7_pointer form = sc->code;
   sc->code = cdr(sc->code);
-  /* mimic OP_APPLY, but don't push OP_EVAL_MACRO or OP_EXPANSION
+  /* mimic OP_APPLY, but don't push OP_EVAL_MACRO or OP_EXPANSION_MV(?)
    *   (define-macro (mac a) `(+ ,a 1)) (macroexpand (mac 3)), sc->code: ((mac 3))
    */
   if ((!is_pair(sc->code)) ||
@@ -88006,16 +88010,6 @@ static bool op_simple_do(s7_scheme *sc)
       sc->code = cdadr(code);
       return(true);                       /* goto Do_End_Clauses */
     }
-  
-#if 0
-  fprintf(stderr, "%s[%d]: code: %s, end: %s, step: %s\n", __func__, __LINE__, display_truncated(code), display(end_expr), display(step_expr));
-  {
-    s7_pointer end_val = let_dox2_value(sc->curlet);
-    if (is_t_integer(end_val))
-      fprintf(stderr, "  end int: %" ld64 "\n", integer(end_val));
-    else fprintf(stderr, "  end: %s\n", display(end_val));
-  }
-#endif
 
   if ((is_null(cdr(body))) &&             /* one expr in body */
       (is_pair(car(body))) &&             /*   and it is a pair */
@@ -88033,32 +88027,6 @@ static bool op_simple_do(s7_scheme *sc)
 	  (op_simple_do_1(sc, cdr(sc->code))))
 	return(true);                         /* goto Do_End_Clauses */
     }
-#if s7_Debugging
-  else
-    {
-      if ((is_null(cdr(body))) &&
-	  (is_pair(car(body))) &&
-	  (is_symbol(cadr(opt2_pair(code)))) &&
-	  (is_t_integer(caddr(opt2_pair(code)))))
-	{
-	  /* newly rejected? */
-	  if (!is_t_integer(let_dox1_value(sc->curlet))) fprintf(stderr, "dox1 (init) is not an integer: %s\n", display(code));
-	  /* s7test: dox1 (init) is not an integer: (((i 1.0 (+ i 1))) ((> i 3)) (set! x (+ x i))) which is ok */
-	  else
-	    if (!is_t_integer(let_dox2_value(sc->curlet))) fprintf(stderr, "dox2 (end) is not an integer: %s\n", display(code));
-	    else
-	      if (car(end_expr) == sc->num_eq_symbol)
-		{
-		  if (car(step_expr) != sc->add_symbol) fprintf(stderr, "step op not +: %s\n", display(code));
-		  else
-		    {
-		      s7_int end_int = integer(let_dox2_value(sc->curlet));
-		      s7_int step_int = integer(caddr(step_expr));
-		      s7_int init_int = integer(let_dox1_value(sc->curlet));
-		      if ((end_int - init_int % step_int) != 0)
-			fprintf(stderr, "end-init mod step != 0: %s\n", display(code));
-		    }}}}
-#endif
   push_stack_no_args(sc, OP_SIMPLE_DO_STEP, code);
   sc->code = body;
   return(false);                          /* goto Begin */
@@ -88316,13 +88284,6 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 	  s7_int step = integer(slot_value(step_slot));
 	  const s7_int stop = integer(slot_value(end_slot));
 	  const s7_pointer step_val = slot_value(step_slot);
-#if 0
-	  fprintf(stderr, "%d: init: %" ld64 ", stop: %" ld64 "\n", __LINE__, step, stop);
-	  fprintf(stderr, "  form: %s, loop_end_ok: %d\n", display(form), loop_end_ok);
-#endif
-#if s7_Debugging
-	  if (step > stop) fprintf(stderr, "%s[%d]: bad: %s\n", __func__, __LINE__, display(form));
-#endif
 	  if (step > stop) return_false(sc, code);
 
 	  if (func == opt_cell_any_nv)
@@ -89260,7 +89221,8 @@ static no_return void apply_lambda_arg_error_1_nr(s7_scheme *sc)
   error_nr(sc, sc->wrong_number_of_args_symbol,
 	   set_elist_5(sc, wrap_string(sc, "~S: not enough arguments: ((~S ~S ...)~{~^ ~S~})", 48),
 		       closure_name(sc, sc->code),
-		       (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
+		       (is_closure(sc->code)) ? sc->lambda_symbol : 
+                         ((is_bacro(sc->code)) ? sc->bacro_symbol : ((is_expansion(sc->code)) ? sc->expansion_symbol : sc->macro_symbol)),
 		       closure_pars(sc->code), sc->args));
 }
 
@@ -89269,7 +89231,8 @@ static no_return void apply_lambda_arg_error_2_nr(s7_scheme *sc)
   error_nr(sc, sc->wrong_number_of_args_symbol,
 	   set_elist_5(sc, wrap_string(sc, "~S: too many arguments: ((~S ~S ...)~{~^ ~S~})", 46),
 		       closure_name(sc, sc->code),
-		       (is_closure(sc->code)) ? sc->lambda_symbol : ((is_bacro(sc->code)) ? sc->bacro_symbol : sc->macro_symbol),
+		       (is_closure(sc->code)) ? sc->lambda_symbol : 
+                         ((is_bacro(sc->code)) ? sc->bacro_symbol : ((is_expansion(sc->code)) ? sc->expansion_symbol : sc->macro_symbol)),
 		       closure_pars(sc->code), sc->args));
 }
 
@@ -98315,7 +98278,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	case OP_EVAL_MACRO:    op_eval_macro(sc);                  goto Eval;
 	case OP_EVAL_MACRO_MV: if (op_eval_macro_mv(sc)) continue; goto Eval;
-	case OP_EXPANSION:     op_finish_expansion(sc);            continue;
+	case OP_EXPANSION_MV:  op_finish_expansion(sc);            continue;
 
 	case OP_DEFINE_BACRO:     case OP_DEFINE_BACRO_STAR:
 	case OP_DEFINE_EXPANSION: case OP_DEFINE_EXPANSION_STAR:
@@ -98323,6 +98286,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	  op_define_macro(sc);
 	  continue;
 
+	case OP_EXPANSION: case OP_EXPANSION_STAR:
 	case OP_MACRO: case OP_BACRO: case OP_MACRO_STAR: case OP_BACRO_STAR:
 	  op_macro(sc);
 	  continue;
@@ -98532,7 +98496,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	      sc->value = proper_list_reverse_in_place(sc, sc->args);
 	      if ((is_expansion(car(sc->value))) &&
 		  (sc->is_expanding))
-		switch (op_expansion(sc))
+		switch (op_call_expansion(sc))
 		  {
 		  case Goto_Begin:        goto Begin;
 		  case Goto_Apply_Lambda: goto Apply_Lambda;
@@ -98574,7 +98538,14 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_UNOPT:
 	  goto Unopt;
 	default:
-	  if (s7_Debugging) fprintf(stderr, "%s[%d]: eval unknown op: %d\n", __func__, __LINE__, (int)(sc->cur_op));
+#if s7_Debugging
+	  {
+	    fprintf(stderr, "%s[%d]: eval unknown op: %d", __func__, __LINE__, (int)(sc->cur_op));
+	    if (sc->cur_op < Num_Ops)
+	      fprintf(stderr, ", %s\n", op_names[sc->cur_op]);
+	    else fprintf(stderr, "\n");
+	  }
+#endif
 	  return(sc->F);
 	}
 
@@ -102156,6 +102127,8 @@ shorthand for (define func (lambda args ...))"
   #define H_define_macro_star "(define-macro* (mac args) ...) defines mac to be a macro with optional/keyword arguments."
   #define H_macro             "(macro args ...) defines an unnamed macro."
   #define H_macro_star        "(macro* args ...) defines an unnamed macro with optional/keyword arguments."
+  #define H_expansion         "(expansion args ...) defines an unnamed expansion (reader macro)."
+  #define H_expansion_star    "(expansion* args ...) defines an unnamed expansion (reader macro) with optional/keyword arguments."
   #define H_define_expansion  "(define-expansion (mac args) ...) defines mac to be a read-time macro."
   #define H_define_expansion_star "(define-expansion* (mac args) ...) defines mac to be a read-time macro*."
   #define H_define_bacro      "(define-bacro (mac args) ...) defines mac to be a bacro."
@@ -102201,6 +102174,8 @@ then returns each var to its original value."
   sc->lambda_star_symbol =       binder_syntax(sc,    "lambda*",          OP_LAMBDA_STAR,       Int_Two,  Max_Arity,  H_lambda_star);
   sc->macro_symbol =             binder_syntax(sc,    "macro",            OP_MACRO,             Int_Two,  Max_Arity,  H_macro);
   sc->macro_star_symbol =        binder_syntax(sc,    "macro*",           OP_MACRO_STAR,        Int_Two,  Max_Arity,  H_macro_star);
+  sc->expansion_symbol =         binder_syntax(sc,    "expansion",        OP_EXPANSION,         Int_Two,  Max_Arity,  H_expansion);
+  sc->expansion_star_symbol =    binder_syntax(sc,    "expansion*",       OP_EXPANSION_STAR,    Int_Two,  Max_Arity,  H_expansion_star);
   sc->bacro_symbol =             binder_syntax(sc,    "bacro",            OP_BACRO,             Int_Two,  Max_Arity,  H_bacro);
   sc->bacro_star_symbol =        binder_syntax(sc,    "bacro*",           OP_BACRO_STAR,        Int_Two,  Max_Arity,  H_bacro_star);
   sc->with_baffle_symbol =       binder_syntax(sc,    "with-baffle",      OP_WITH_BAFFLE,       Int_Zero, Max_Arity,  H_with_baffle); /* (with-baffle) is () */
@@ -102215,6 +102190,8 @@ then returns each var to its original value."
   set_is_escaper_syntax(sc->lambda_star_symbol);
   set_is_escaper_syntax(sc->macro_symbol);
   set_is_escaper_syntax(sc->macro_star_symbol);
+  set_is_escaper_syntax(sc->expansion_symbol);
+  set_is_escaper_syntax(sc->expansion_star_symbol);
   set_is_escaper_syntax(sc->bacro_symbol);
   set_is_escaper_syntax(sc->bacro_star_symbol);
 
@@ -103564,7 +103541,8 @@ s7_scheme *s7_init(void)
   s7_define_function(sc, "report-missed-calls", g_report_missed_calls, 0, 0, false, NULL); /* tc/recur tests in s7test.scm */
   if (strcmp(op_names[HOP_SAFE_C_PP], "h_safe_c_pp") != 0) fprintf(stderr, "c op_name: %s\n", op_names[HOP_SAFE_C_PP]);
   if (strcmp(op_names[OP_SET_WITH_LET_2], "set_with_let_2") != 0) fprintf(stderr, "set op_name: %s\n", op_names[OP_SET_WITH_LET_2]);
-  if (Num_Ops != 924) fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
+  if (Num_Ops != 926)
+    fprintf(stderr, "size: cell: %d, block: %d, max op: %d, opt: %d\n", (int)sizeof(s7_cell), (int)sizeof(block_t), Num_Ops, (int)sizeof(opt_info));
   /* cell size: 48, 112 if debugging, block size: 40, opt: 128 */
   if (!s7_type_names[0]) {fprintf(stderr, "no type_names\n"); gdb_break();} /* squelch very stupid warnings! */
   if (Pointer_32) fprintf(stderr, "pointer 32!?\n");
@@ -103960,28 +103938,28 @@ int main(int argc, char **argv)
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1480
+ * tvect       3408   2464   1669   1457   1483   1480  1497 [eval g_vector_set_3 fx_c_sss]
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1912
- * dup                3788   2239   2012   1994   2053
- * tread              2421   2408   2241   2255   2246
+ * dup                3788   2239   2012   1994   2053  2076 [eval fx_c_opssq_s_direct fx_c_ssa g_vector_set_3]
+ * tread              2421   2408   2241   2255   2246  2252
  * tcopy              5546   2375   2352   2330   2316
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2624
+ * tmat               3042   2578   2522   2626   2624  2629
  * tload                     2404   2506   2699   2691
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4910   3639   3252   3111          3064
+ * titer       4910   3639   3252   3111          3064  3226 [eval fx_c_sss g_add_x1 g_num_eq_2 g_hash_table_set -- op_simple_do]
  * tio                3752   3620   3127   3141   3098
  * tbit        3836   3305   3261   3181   3184   3123
  * teq                4045   3486   3556   3552   3435
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
  * tcomplex           3869   3844   4215   4194   3868
- * tmap               8774   4541   4380   4375   4285
+ * tmap               8774   4541   4380   4375   4285  4332 [eval etc g_vector_ref_2 -- opt_p_pi_sf opt_unless_p op_simple_do]
  * tshoot             5447   5055   4833   4768   4335
  * tcase              4793   4430   4376   4385   4385
  * tlet        11.0   6974   5980   4470   4448   4444
@@ -103990,7 +103968,7 @@ int main(int argc, char **argv)
  * concordance 10.0   6095   5165   5345   5433   5120  5110
  * tnum               6013   5396   5402   5336   5155
  * tlist       9219   7546   6240   5770   5770   5700
- * tleft       12.2   9753   7331   6393   6326   5833
+ * tleft       12.2   9753   7331   6393   6326   5833  5821 [opt_dotimes]
  * trec        19.6   6980   6656   6015   5864   5846
  * tari        14.3   12.5   6662   6292   6032   5789
  * tgc                6720   5995   6092   6082   6018
@@ -104000,15 +103978,15 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7645   7526
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   9005
- * thash              11.7   9479   9283   9191   9156
+ * thash              11.7   9479   9283   9191   9156  11.4 [eval etc g_hash_table_set fx_c_sss g_vector_set_3 -- op_simple_do by 312]
  * cb          12.9   11.0   9564   9657   9551   9420
  * tmap-hash                        10.3   10.2   9716
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.2
- * tmv                21.9   20.7   16.6   17.9   17.9
- * calls              37.5   37.5   37.1   38.2   38.1
- * sg                        55.8   55.3   56.2   56.2
+ * timp               24.4   19.6   15.5   15.3   15.2  15/5 [as above]
+ * tmv                21.9   20.7   16.6   17.9   17.9  18.0 [same]
+ * calls              37.5   37.5   37.1   38.2   38.1  38.2 [opt_dotimes down]
+ * sg                        55.8   55.3   56.2   56.2  56.0
  * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
@@ -104027,9 +104005,8 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
- * define-constant-expansion? cf (define-constant mac (macro...))
- *   works but ugly: (define-constant mac (define-expansion (mac x) `(+ ,x 1))) ; define-expansion returns the value
- *   (define-constant mac (expansion (x) `(+ ,x 1))), also expansion* and expansion?
+ * doc/test anonymous expansion(*), test redef varlet/inlet etc
+ * op_simple_do timing troubles (above) -- stepper is not always a size (hash-table let etc)
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
