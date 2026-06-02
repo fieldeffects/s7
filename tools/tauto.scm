@@ -12,7 +12,7 @@
 		  cutlet varlet gc cond-expand reader-cond
 		  openlet coverlet eval vector list cons values hash-table
 		  symbol-table load throw error
-		  make-rectangular macro macro* bacro bacro*
+		  make-rectangular macro macro* bacro bacro* expansion expansion*
 		  copy fill! hash-table-set! vector-set! let-set! list-values apply-values immutable!
 		  *unbound-variable-hook* *load-hook* *rootlet-redefinition-hook* *missing-close-paren-hook* *read-error-hook*
 		  tree-count ; signature is kinda silly here
@@ -21,7 +21,7 @@
 		  heap-scan heap-analyze heap-holders heap-holder
 		  check check-funcs type-ok
 		  show-stack trace-in apply call-with-exit
-		  define-expansion call-with-current-continuation 
+		  define-expansion* call-with-current-continuation 
 		  vector-append append ; append gets uninteresting type conversion complaints
 		  call/cc call-with-output-string open-input-function open-output-function
 		  set-current-input-port ;set-current-output-port

@@ -317,17 +317,17 @@
 		       (set! (h op) #t))
 		     '(quote #_quote if begin let let* letrec letrec* cond case or and do set! unless when
 		       with-let with-baffle
-		       lambda lambda* define define*
+		       lambda lambda* define define* macro macro* bacro bacro*
 		       define-macro define-macro* define-bacro define-bacro*
-		       define-constant define-expansion))
+		       define-constant define-expansion define-expansion* expansion expansion*))
 		    h))
 
 	(definers '(define define* define-constant lambda lambda* curlet require load eval eval-string
-		    define-macro define-macro* define-bacro define-bacro* define-expansion
+		    define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*
 		    definstrument define-animal define-envelope))
 
 	(open-definers '(define define* define-constant require load eval eval-string
-			 define-macro define-macro* define-bacro define-bacro* define-expansion
+			 define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*
 			 definstrument define-animal define-envelope defgenerator))
 
 	(cxars (hash-table 'car ()  'caar 'car  'cdar 'cdr
@@ -1987,7 +1987,7 @@
 	  (or (hash-table-ref macros f)
 	      (let ((fd (var-member f env)))
 		(and fd
-		     (memq (var-ftype fd) '(define-macro define-macro* define-expansion
+		     (memq (var-ftype fd) '(define-macro define-macro* define-expansion define-expansion*
 					    define-bacro define-bacro* define-syntax))))))))
 
     (define (any-procedure? f v)
@@ -2020,7 +2020,7 @@
 			   (->lint-type (caddr c))))))
 	     ((define* lambda lambda* case-lambda) 'procedure?)
 	     ((dilambda) 'dilambda?)
-	     ((define-macro define-macro* define-bacro define-bacro* define-expansion) 'macro?)
+	     ((define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*) 'macro?)
 	     ((:call/cc :call/exit) 'continuation?)
 	     (else #t))))
 
@@ -2201,7 +2201,7 @@
 	      ;; else return #t: side-effects are possible -- this is too hard to read
 	      (case (car form)
 
-		((define-constant define-expansion) #t)
+		((define-constant define-expansion define-expansion*) #t)
 
 		((define define* define-macro define-macro* define-bacro define-bacro*
 		  quote)
@@ -11315,7 +11315,7 @@
 					       (not (lint-any? (lambda (a) (eq? sym a)) (args->proper-list (cdadr tree)))))
 					  (fwalk sym (cddr tree))))
 
-				     ((define* define-macro define-macro* define-expansion define-bacro define-bacro*)
+				     ((define* define-macro define-macro* define-expansion define-expansion* define-bacro define-bacro*)
 				      (if (and (len>1? (cdr tree))
 					       (pair? (cadr tree))
 					       (not (lint-any? (lambda (a) (eq? sym a)) (args->proper-list (cdadr tree)))))
@@ -13822,7 +13822,7 @@
 			      (truncated-list->string prev-f)
 			      (truncated-list->string f))))
 
-	    ((set! define define* define-macro define-constant define-macro* define-expansion define-bacro define-bacro*)
+	    ((set! define define* define-macro define-constant define-macro* define-expansion define-expansion* define-bacro define-bacro*)
 	     (cond ((not (and (pair? (cddr prev-f))                 ; (set! ((L 1) 2)) an error, but lint should keep going
 			      (or (and (equal? (caddr prev-f) f)    ; (begin ... (set! x (...)) (...))
 				       (not (side-effect? f env)))
@@ -14101,7 +14101,7 @@
 		    (when (and (= ctr (- len 1))
 			       (len>1? f))
 		      (if (and (pair? (cadr f))
-			       (memq (car f) '(define define* define-macro define-constant define-macro* define-expansion define-bacro define-bacro*)))
+			       (memq (car f) '(define define* define-macro define-constant define-macro* define-expansion define-expansion* define-bacro define-bacro*)))
 			  (set-ref (caadr f) caller f env)))))
 
 		(set! lint-mid-form old-mid-form)
@@ -14853,7 +14853,7 @@
       (let ((binders '(let let* letrec letrec* do
 		       lambda lambda* define define*
 		       call/cc call-with-current-continuation
-		       define-macro define-macro* define-bacro define-bacro* define-constant define-expansion
+		       define-macro define-macro* define-bacro define-bacro* define-constant define-expansion define-expansion*
 		       load eval eval-string require))
     	    (walker-table (make-hash-table))
 	    (lint-let-reduction-factor 3)) ; maybe make this a global switch -- the higher this number, the fewer let-reduction suggestions
@@ -15439,7 +15439,7 @@
 	  (for-each (lambda (op)
 		      (hash-walker op define-walker))
 		    '(define define* define-constant
-		      define-macro define-macro* define-bacro define-bacro* define-expansion
+		      define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*
 		      definstrument define-animal define-envelope)))       ; for clm
 
 
@@ -19017,7 +19017,7 @@
 		   (let walker ((code (cdddr form))) ; get anything that changes in the loop
 		     (when (pair? code)
 		       (if (memq (car code) binders)
-			   (cond ((and (memq (car code) '(define* define-macro define-macro* define-bacro define-bacro* define-expansion))
+			   (cond ((and (memq (car code) '(define* define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*))
 				       (pair? (cdr code))             ; lg hits this
 				       (pair? (cadr code)))
 				  (set! local-vars (cons (caadr code) local-vars)))
@@ -19423,7 +19423,7 @@
 	    (lint-tree-set-memq
 	     '(define define* define-constant
 		curlet require load eval eval-string
-		define-macro define-macro* define-bacro define-bacro* define-expansion
+		define-macro define-macro* define-bacro define-bacro* define-expansion define-expansion*
 		definstrument define-animal define-envelope defgenerator
 		call/cc call-with-current-continuation)
 	     form))
@@ -21475,7 +21475,7 @@
 			    (when (and (> (length body) 3)
 				       (> (length vars) 1)
 				       (not (tree-set-car-member '(define define* define-macro define-macro*
-								    define-bacro define-bacro* define-constant define-expansion)
+								    define-bacro define-bacro* define-constant define-expansion define-expansion*)
 								 body)))
 			      (reduce-let*-scope caller form vars))))))))
 
@@ -22516,7 +22516,7 @@
 				    ;; functions within a function (fvar not #f).
 				    ;; but adding that possibility got no hits
 				    list-values #_list-values apply-values #_apply-values append quasiquote unquote
-				    define-constant define-macro define-macro* define-expansion
+				    define-constant define-macro define-macro* define-expansion define-expansion*
 				    define-syntax let-syntax letrec-syntax match syntax-rules
 				    require import module cond-expand reader-cond while case-lambda
 				    call-with-values let-values define-values let*-values multiple-value-bind)

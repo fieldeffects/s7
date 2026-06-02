@@ -54527,7 +54527,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
 
 
-;;; define-expansion
+;;; define-expansion expansion define-expansion* expansion*
 (define-expansion (_expansion_ a) `(+ ,a 1))
 (test (_expansion_ 3) 4)
 (test (macroexpand (_expansion_ 3)) `(+ 3 1))
@@ -54540,6 +54540,29 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ((val (+ 1 (whatever->zero 2 3) 4)))
   (if (not (= val 5))
       (format *stderr* "whatever->zero: ~A?" val)))
+
+(define-constant conex (expansion (x) `(+ ,x 1)))
+(let ()
+  (define (f z) (conex z))
+  (test (procedure-source f) '(lambda (z) (+ z 1))))
+
+(define conex1 (expansion (x . y) `(+ ,x ,@y 1)))
+(let () 
+  (define (f1 z) (conex1 z 2 3))
+  (test (procedure-source f1) '(lambda (z) (+ z 2 3 1)))
+  (define (f2 z) (conex1 z))
+  (test (procedure-source f2) '(lambda (z) (+ z 1))))
+
+(define conex3 (expansion* ((x 1) (y 2)) `(+ ,x ,y)))
+(let ()
+  (define (f3 x) (conex3 x))
+  (test (procedure-source f3) '(lambda (x) (+ x 2)))
+  (define (f4 x) (conex3 x 3))
+  (test (procedure-source f4) '(lambda (x) (+ x 3)))
+  (define (f5) (conex3))
+  (test (procedure-source f5) '(lambda () (+ 1 2)))
+  (define (f6 a b) (conex3 :y a :x b))
+  (test (procedure-source f6) '(lambda (a b) (+ b a))))
 
 (define (make-instrument-conf6) (<gui3>))
 (define-expansion (<gui3>) `(+ 2 3))
@@ -54633,6 +54656,21 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (define (f11 x) (mcex11 x))
   (test (procedure-source f11) '(lambda (x) (+ x 4))))
 
+(define mcex13 (let ((mcex12 (expansion (x) `(+ ,x 5))))
+                 mcex12))
+(let ()
+  (define (f13 x) (mcex13 x))
+  (test (procedure-source f13) '(lambda (x) (+ x 5))))
+
+(define conex4 (let ((x 0))
+		 (expansion (y)
+                   (set! x (+ x 1))
+                   `(+ ,x ,y))))
+(let ()
+  (define (f7 z) (conex4 z))
+  (test (procedure-source f7) '(lambda (z) (+ 1 z)))
+  (define (f8 z) (conex4 (+ z 1)))
+  (test (procedure-source f8) '(lambda (z) (+ 2 (+ z 1)))))
 
 
 
@@ -70249,6 +70287,13 @@ hi6: (string-app...
 (test (zero? 1 2) 'error)
 (test (zero? 0.@2211) #t)
 (test (zero? 0@0) #t) ; ?? (expt 0 0) -> 1 but 0@0 -> 0.0 because (expt 0.0 0) -> 0.0?
+(unless with-bignums
+  (test (zero? 1e-323) #f)
+  (test (zero? 1e-324) #t)
+  (test (zero? (* 1.0e-161 1.0e-162)) #f)
+  (test (zero? (* 0.25e-161 1.0e-162)) #f) ;(4503599627370497 -1075 1) from integer-decode-float, same as (* 0.5e-161 1.0e-1662)
+  ;; (equal? (* 0.25e-161 1.0e-162) (* 0.5e-161 1.0e-162)) -> #t
+  (test (zero? (* 1.0e-162 1.0e-162)) #t))
 
 (for-each
  (lambda (arg)

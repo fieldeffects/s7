@@ -5723,8 +5723,8 @@ static const char *pointer_to_name(s7_scheme *sc, s7_pointer p, const char *func
   for (i = 0, wrapper = sc->c_pointer_wrappers; i < Num_C_Pointer_Wrappers; i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("c-pointer-wrapper");
   for (i = 0, wrapper = sc->let_wrappers;       i < Num_Let_Wrappers;       i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("let-wrapper");
   for (i = 0, wrapper = sc->slot_wrappers;      i < Num_Slot_Wrappers;      i++, wrapper = cdr(wrapper)) if (car(wrapper) == p) return("slot-wrapper");
-  
-  if (p == sc->v)       return("sc->v"); 
+
+  if (p == sc->v)       return("sc->v");
   if (p == sc->y)       return("sc->v");
   if ((strcmp(func, "make_sharp_constant") != 0) && (p == sc->w)) return("sc->w");
   if (p == sc->x)       return("sc->x");
@@ -5767,7 +5767,7 @@ static const char *pointer_to_name(s7_scheme *sc, s7_pointer p, const char *func
   if (p == sc->dlist_1) return("sc->dlist_1");
   if (p == sc->mlist_1) return("sc->mlist_1");
   if (p == sc->mlist_2) return("sc->mlist_2");
-  
+
   return(NULL);
 }
 
@@ -10532,7 +10532,7 @@ to the let target-let, and returns target-let.  (varlet (curlet) 'a 1) adds 'a t
 	  if (symbol_id(sym) >= let_id(let)) /* either a duplicate id, or a tricky case, TODO: check other such cases */
 	    {
 	      if ((symbol_id(sym) == let_id(let)) ||
-		  (is_slot(symbol_to_local_slot(sc, sym, let)))) 
+		  (is_slot(symbol_to_local_slot(sc, sym, let))))
 		error_nr(sc, sc->duplicate_identifier_symbol, set_elist_2(sc, wrap_string(sc, "varlet: duplicate identifier '~S", 32), sym));
 	      /* we get here (with >) if the symbol we're checking was incremented during the evaluation of arguments:
 	       *   (define (sym . a) (copy a)) (varlet (inlet 'a 1) 'a (sym))
@@ -10672,7 +10672,7 @@ static s7_pointer sublet_1(s7_scheme *sc, s7_pointer let, s7_pointer bindings, s
 	    {
 	      if (is_symbol(entry))
 		wrong_type_error_nr(sc, caller, argn - 1, sym, A_Non_Constant_Symbol_String);
-	      else error_nr(sc, sc->wrong_type_arg_symbol, 
+	      else error_nr(sc, sc->wrong_type_arg_symbol,
 			    set_elist_5(sc, wrap_string(sc, "~S ~:D argument, ~S, the symbol ~S is a constant", 48),
 					caller, wrap_integer(sc, argn), entry, sym));
 	    }
@@ -11964,11 +11964,8 @@ static s7_pointer make_macro(s7_scheme *sc, opcode_t op, bool named)
     {
       s7_pointer mac_slot;
       mac_name = caar(sc->code);
-      if ((op == OP_DEFINE_EXPANSION) || (op == OP_DEFINE_EXPANSION_STAR))
-	set_full_type(mac_name, T_Expansion | T_SYMBOL | (full_type(mac_name) & T_Unheap));
-      if ((op == OP_EXPANSION) || (op == OP_EXPANSION_STAR))
-	set_full_type(mac_name, T_Expansion | T_SYMBOL | (full_type(mac_name) & T_Unheap));
-
+      if ((op == OP_DEFINE_EXPANSION) || (op == OP_DEFINE_EXPANSION_STAR) || (op == OP_EXPANSION) || (op == OP_EXPANSION_STAR))
+	set_full_type(mac_name, T_Expansion | T_SYMBOL | (full_type(mac_name) & T_Unheap)); /* T_Unheap because T_SYMBOL? not direct for gensyms? */
       /* symbol? macro name has already been checked, find name in let, and define it */
       mac_slot = symbol_to_local_slot(sc, mac_name, sc->curlet);
 
@@ -16310,7 +16307,7 @@ static s7_double string_to_double_with_radix(const char *ur_str, int32_t radix)
 
   /* there's an ambiguity in number notation here if we allow "1e1" or "1.e1" in base 16 (or 15) -- is e a digit or an exponent marker?
    *   but 1e+1, for example disambiguates it -- kind of messy! -- the scheme spec says "e" can only occur in base 10.
-   * '@' can now be used as the exponent marker (26-Mar-12), and 'p' (4-May-26).   
+   * '@' can now be used as the exponent marker (26-Mar-12), and 'p' (4-May-26).
    * Another slight ambiguity: 1+1/2i is parsed as 1 + 0.5i, not 1+1/(2i), or (1+1)/(2i) or (1+1/2)i etc
    */
   if (*str == '-')
@@ -16819,7 +16816,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 		if (current_radix > 10)
 		  return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
 #endif
-		
+
 	      case 'e': case 'E':
 	      case '@':
 		current_radix = 10;
@@ -49584,7 +49581,7 @@ static s7_pointer g_dilambda(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->dilambda_symbol, 1, getter, A_Procedure_Or_A_Macro_String);
   if (!is_any_procedure(setter))
     wrong_type_error_nr(sc, sc->dilambda_symbol, 2, setter, A_Procedure_Or_A_Macro_String);
-  
+
   s7_set_setter(sc, getter, setter);
   return(getter);
 }
@@ -53982,7 +53979,7 @@ static s7_pointer let_to_let(s7_scheme *sc, s7_pointer let)
 	s7_varlet(sc, new_let, sc->setters_symbol, setter_list);
 	s7_gc_unprotect_at(sc, setter_loc);
       }}
-      
+
   if (has_active_methods(sc, let))
     {
       s7_pointer func = find_method(sc, let, sc->object_to_let_symbol);
@@ -63755,7 +63752,7 @@ static bool d_7pi_ok(s7_scheme *sc, opt_info *opc, s7_pointer s_func, const s7_p
 	  if (is_t_integer(arg2))
 	    {
 	      q_arg2(opc).i = integer(arg2);
-	      q_call(opc).fd = (ifunc == float_vector_ref_d_7pi) ? 
+	      q_call(opc).fd = (ifunc == float_vector_ref_d_7pi) ?
 		(((integer(arg2) >= 0) && (vector_length(obj) > integer(arg2))) ? opt_d_7pi_sc_fvref_direct : opt_d_7pi_sc_fvref) : opt_d_7pi_sc;
 	      return_true(sc, expr);
 	    }
@@ -65328,9 +65325,9 @@ static bool opt_float_vector_set(s7_scheme *sc, opt_info *opc, s7_pointer v, s7_
 	      q_func3_arg(opc).o1 = sc->opts[sc->pc];
 	      if (float_optimize(sc, valp))
 		{
-		  q_call(opc).fd = (q_func(opc).d_7pid_f == float_vector_set_d_7pid) ? 
+		  q_call(opc).fd = (q_func(opc).d_7pid_f == float_vector_set_d_7pid) ?
 		    ((is_t_integer(arg2)) ? opt_d_7pid_sif_fvset : opt_d_7pid_sff_fvset) : opt_d_7pid_sff;
-		  if (q_call(opc).fd != opt_d_7pid_sif_fvset) 
+		  if (q_call(opc).fd != opt_d_7pid_sif_fvset)
 		    q_func2(opc).fi = q_func2_arg(opc).q_call(o1).fi;
 		  else
 		    {
@@ -67369,7 +67366,7 @@ static bool p_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  q_arg2(opc).p = opt_simple_symbol(sc, arg2);
 	  if (q_arg2(opc).p)
 	    {
-	      q_call(opc).fp = (func == set_car_p_pp) ? opt_set_car_pp_ss : ((func == multiply_p_pp) ? opt_p_pp_ss_mul : 
+	      q_call(opc).fp = (func == set_car_p_pp) ? opt_set_car_pp_ss : ((func == multiply_p_pp) ? opt_p_pp_ss_mul :
 		                (((is_hash_table(obj)) && (func == hash_table_ref_p_pp)) ? opt_p_pp_ss_href :
 		                 (((is_let(obj)) && (func == let_ref)) ? opt_p_pp_ss_lref : opt_p_pp_ss)));
 	      /* if ss = s+k use slot_ref */
@@ -74735,7 +74732,7 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	    (sym == car(err_code)) && (sym_len < 24))     /* don't treat these as common variables */
 	  {         /* perhaps also check that the suggested new name actually fits the rest of err_code!: "char -> caar (char #\a)" */
 	    /* check main symbols, from t865.scm */
-	    #define Main_Names_Size 449
+	    #define Main_Names_Size 451
 	    static const char *main_names[Main_Names_Size] = {
 	      "<=", ">=", "gc", "if", "pi", "do", "or",
 	      "cos", "not", "ash", "exp", "sym", "nan", "tan", "map", "gcd", "car", "max", "abs", "lcm", "cdr", "let", "min", "sin", "eq?", "and", "log",
@@ -74757,9 +74754,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "substring", "imag-part", "signature", "constant?", "remainder", "dilambda?", "read-byte", "read-char", "infinite?",
 	        "sequence?", "magnitude", "peek-char", "char-ci>?", "iterator?", "numerator", "rational?", "char-ci=?", "subvector", "list-set!",
 	        "negative?", "provided?", "string<=?", "char-ci<?", "real-part", "aritable?", "make-list", "read-line", "list-tail", "tree-memq",
-	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code", "type-name",
+	        "c-pointer", "let->list", "make-hook", "string>=?", "positive?", "c-object?", "port-file", "hash-code", "type-name", "expansion",
 	      "int-vector", "write-char", "undefined?", "quasiquote", "make-polar", "stacktrace", "read-bytes", "write-byte", "c-pointer?", "hash-table", "profile-in",
-	        "immutable!", "*function*", "immutable?", "string-ref", "char-ci>=?", "file-mtime",
+	        "immutable!", "*function*", "immutable?", "string-ref", "char-ci>=?", "file-mtime", "expansion*",
 		"subvector?", "char-ci<=?", "directory?", "tree-count", "procedure?", "vector-ref",
 	      "object->let", "with-baffle", "make-string", "denominator", "tree-leaves", "vector-set!", "int-vector?", "vector-rank",
 	        "eval-string", "hash-table?", "rationalize", "string-ci<?", "string-ci=?", "string-ci>?", "input-port?", "write-bytes",
@@ -74793,8 +74790,9 @@ static no_return void unbound_variable_error_nr(s7_scheme *sc, s7_pointer sym)
 	      "set-current-error-port", "call-with-input-string", "set-current-input-port", "hash-table-value-typer", "with-input-from-string",
 	      "set-current-output-port", "call-with-output-string", NULL};
 
-	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 244, 267, 299, 325, 348, 365,
-	                                                            384, 404, 414, 422, 430, 437, 440, 445, 447};
+	    static const int32_t main_names_index[Leven_Max_Len] = {0, 7, 27, 62, 103, 156, 184, 206, 245, 269, 301, 327, 350, 367,
+	                                                            386, 406, 416, 424, 432, 439, 442, 447, 449};
+
 	    const int32_t start = main_names_index[sym_len - 2], end = main_names_index[sym_len - 1];
 #if 0
 	    { /* if above list changed, this might help: (use something like (string-upcass 1) to trigger this) */
@@ -87348,7 +87346,7 @@ static goto_t op_dox(s7_scheme *sc)
 		else
 		  for (s7_pointer p1 = code; is_pair(p1); p1 = cdr(p1))
 		    fx_call(sc, p1);
-		
+
 		if (steppers == 1)
 		  slot_set_value(stepper, stepf(sc, stepa));
 		else
@@ -87807,13 +87805,16 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
   s7_pfunc func;
 
   /* fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display(code)); */
+#if 0
   if (no_cell_opt(cddr(code)))
     return(false);
+#endif
   sc->do_body_p = caddr(code);
   func = s7_optimize_nv(sc, cddr(code));
   if (!func)
     {
       set_no_cell_opt(cddr(code));
+      if (Do_Print) fprintf(stderr, "%s[%d]: can't s7_optimize %s\n", __func__, __LINE__, display(caddr(code)));
       return(false);
     }
   /* func must be set */
@@ -88008,28 +88009,29 @@ static bool op_simple_do(s7_scheme *sc)
   if (is_true(sc, sc->value))
     {
       sc->code = cdadr(code);
-      return(true);                       /* goto Do_End_Clauses */
+      return(true);                           /* goto Do_End_Clauses */
     }
-
-  if ((is_null(cdr(body))) &&             /* one expr in body */
-      (is_pair(car(body))) &&             /*   and it is a pair */
-      (is_symbol(cadr(step_expr))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
-      (is_t_integer(caddr(step_expr))) &&
-      (is_t_integer(let_dox1_value(sc->curlet))) &&
-      (is_t_integer(let_dox2_value(sc->curlet))))
+  if (!no_cell_opt(cdddr(sc->code)))
     {
-      s7_int end_int = integer(let_dox2_value(sc->curlet));
-      s7_int step_int = integer(caddr(step_expr));
-      s7_int init_int = integer(let_dox1_value(sc->curlet));
-      if (((car(end_expr) != sc->num_eq_symbol) || /* TODO: this can be earlier (see below) */
-	   ((car(step_expr) == sc->add_symbol) &&
-	    ((end_int - init_int % step_int) == 0))) &&
-	  (op_simple_do_1(sc, cdr(sc->code))))
-	return(true);                         /* goto Do_End_Clauses */
-    }
+      if ((is_null(cdr(body))) &&             /* one expr in body */
+	  (is_pair(car(body))) &&             /*   and it is a pair */
+	  (is_symbol(cadr(step_expr))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
+	  (is_t_integer(caddr(step_expr))) &&
+	  (is_t_integer(let_dox1_value(sc->curlet))) &&
+	  (is_t_integer(let_dox2_value(sc->curlet))))
+	{
+	  s7_int end_int = integer(let_dox2_value(sc->curlet));
+	  s7_int step_int = integer(caddr(step_expr));
+	  s7_int init_int = integer(let_dox1_value(sc->curlet));
+	  if (((car(end_expr) != sc->num_eq_symbol) ||
+	       ((car(step_expr) == sc->add_symbol) &&
+		(((end_int - init_int) % step_int) == 0))) &&
+	      (op_simple_do_1(sc, cdr(sc->code))))
+	    return(true);                     /* goto Do_End_Clauses */
+	}}
   push_stack_no_args(sc, OP_SIMPLE_DO_STEP, code);
   sc->code = body;
-  return(false);                          /* goto Begin */
+  return(false);                              /* goto Begin */
 }
 
 static bool op_simple_do_step(s7_scheme *sc)
@@ -89221,7 +89223,7 @@ static no_return void apply_lambda_arg_error_1_nr(s7_scheme *sc)
   error_nr(sc, sc->wrong_number_of_args_symbol,
 	   set_elist_5(sc, wrap_string(sc, "~S: not enough arguments: ((~S ~S ...)~{~^ ~S~})", 48),
 		       closure_name(sc, sc->code),
-		       (is_closure(sc->code)) ? sc->lambda_symbol : 
+		       (is_closure(sc->code)) ? sc->lambda_symbol :
                          ((is_bacro(sc->code)) ? sc->bacro_symbol : ((is_expansion(sc->code)) ? sc->expansion_symbol : sc->macro_symbol)),
 		       closure_pars(sc->code), sc->args));
 }
@@ -89231,7 +89233,7 @@ static no_return void apply_lambda_arg_error_2_nr(s7_scheme *sc)
   error_nr(sc, sc->wrong_number_of_args_symbol,
 	   set_elist_5(sc, wrap_string(sc, "~S: too many arguments: ((~S ~S ...)~{~^ ~S~})", 46),
 		       closure_name(sc, sc->code),
-		       (is_closure(sc->code)) ? sc->lambda_symbol : 
+		       (is_closure(sc->code)) ? sc->lambda_symbol :
                          ((is_bacro(sc->code)) ? sc->bacro_symbol : ((is_expansion(sc->code)) ? sc->expansion_symbol : sc->macro_symbol)),
 		       closure_pars(sc->code), sc->args));
 }
@@ -103938,37 +103940,37 @@ int main(int argc, char **argv)
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1480  1497 [eval g_vector_set_3 fx_c_sss]
+ * tvect       3408   2464   1669   1457   1483   1480
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1912
- * dup                3788   2239   2012   1994   2053  2076 [eval fx_c_opssq_s_direct fx_c_ssa g_vector_set_3]
- * tread              2421   2408   2241   2255   2246  2252
- * tcopy              5546   2375   2352   2330   2316
+ * s7test             1831   1829   1849   1914   1912  1944
+ * dup                3788   2239   2012   1994   2053
+ * tread              2421   2408   2241   2255   2250
+ * tcopy              5546   2375   2352   2330   2315
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2624  2629
- * tload                     2404   2506   2699   2691
+ * tmat               3042   2578   2522   2626   2617
+ * tload                     2404   2506   2699   2690
  * tsort       3683   3104   2804   2858   2850   2850
- * titer       4910   3639   3252   3111          3064  3226 [eval fx_c_sss g_add_x1 g_num_eq_2 g_hash_table_set -- op_simple_do]
+ * titer       4910   3639   3252   3111          3064
  * tio                3752   3620   3127   3141   3098
  * tbit        3836   3305   3261   3181   3184   3123
- * teq                4045   3486   3556   3552   3435
+ * teq                4045   3486   3556   3552   3439
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
  * tcomplex           3869   3844   4215   4194   3868
- * tmap               8774   4541   4380   4375   4285  4332 [eval etc g_vector_ref_2 -- opt_p_pi_sf opt_unless_p op_simple_do]
+ * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335
- * tcase              4793   4430   4376   4385   4385
- * tlet        11.0   6974   5980   4470   4448   4444
- * tfft               7729   4476   4538   4550   4537
- * tstar              7121   5565   5237   5172   5043
- * concordance 10.0   6095   5165   5345   5433   5120  5110
- * tnum               6013   5396   5402   5336   5155
+ * tcase              4793   4430   4376   4385   4384
+ * tlet        11.0   6974   5980   4470   4448   4443
+ * tfft               7729   4476   4538   4550   4536
+ * tstar              7121   5565   5237   5172   5042
+ * concordance 10.0   6095   5165   5345   5433   5108
+ * tnum               6013   5396   5402   5336   5159
  * tlist       9219   7546   6240   5770   5770   5700
- * tleft       12.2   9753   7331   6393   6326   5833  5821 [opt_dotimes]
+ * tleft       12.2   9753   7331   6393   6326   5822
  * trec        19.6   6980   6656   6015   5864   5846
  * tari        14.3   12.5   6662   6292   6032   5789
  * tgc                6720   5995   6092   6082   6018
@@ -103977,16 +103979,16 @@ int main(int argc, char **argv)
  * tmisc                     7614   7130   7007   6946
  * tclo               8025   8809   7627   7645   7526
  * tlamb                     8003   7920   7925   7587
- * tform                     9992   9626   9030   9005
- * thash              11.7   9479   9283   9191   9156  11.4 [eval etc g_hash_table_set fx_c_sss g_vector_set_3 -- op_simple_do by 312]
+ * tform                     9992   9626   9030   8998
+ * thash              11.7   9479   9283   9191   9139
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9716
+ * tmap-hash                        10.3   10.2   9721
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
- * timp               24.4   19.6   15.5   15.3   15.2  15/5 [as above]
- * tmv                21.9   20.7   16.6   17.9   17.9  18.0 [same]
- * calls              37.5   37.5   37.1   38.2   38.1  38.2 [opt_dotimes down]
- * sg                        55.8   55.3   56.2   56.2  56.0
+ * timp               24.4   19.6   15.5   15.3   15.2
+ * tmv                21.9   20.7   16.6   17.9   17.9
+ * calls              37.5   37.5   37.1   38.2   38.1
+ * sg                        55.8   55.3   56.2   56.2
  * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
@@ -104005,8 +104007,7 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
- * doc/test anonymous expansion(*), test redef varlet/inlet etc
- * op_simple_do timing troubles (above) -- stepper is not always a size (hash-table let etc)
+ * doc anonymous expansion(*), test redef varlet/inlet etc, do <+- and >=
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
