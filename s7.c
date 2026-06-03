@@ -251,7 +251,7 @@
 #define With_Immutable_Unquote WITH_IMMUTABLE_UNQUOTE
 
 #ifndef WITH_C_LOADER
-  #if WITH_GCC && (!__MINGW32__) && (!__CYGWIN__)
+  #if (WITH_GCC && (!__MINGW32__) && (!__CYGWIN__)) || defined(__TINYC__)
     #define WITH_C_LOADER 1
   /* (load file.so [e]) looks for ([e] 'init_func) and if found, calls it as the shared object init function.
    * If With_System_Extras is 0, the caller needs to supply system and delete-file so that cload.scm works.
@@ -16307,7 +16307,7 @@ static s7_double string_to_double_with_radix(const char *ur_str, int32_t radix)
 
   /* there's an ambiguity in number notation here if we allow "1e1" or "1.e1" in base 16 (or 15) -- is e a digit or an exponent marker?
    *   but 1e+1, for example disambiguates it -- kind of messy! -- the scheme spec says "e" can only occur in base 10.
-   * '@' can now be used as the exponent marker (26-Mar-12), and 'p' (4-May-26).
+   * '@' can now be used as the exponent marker (26-Mar-12).
    * Another slight ambiguity: 1+1/2i is parsed as 1 + 0.5i, not 1+1/(2i), or (1+1)/(2i) or (1+1/2)i etc
    */
   if (*str == '-')
@@ -87806,8 +87806,7 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
 
   /* fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display(code)); */
 #if 0
-  if (no_cell_opt(cddr(code)))
-    return(false);
+  if (no_cell_opt(cddr(code))) return(false);
 #endif
   sc->do_body_p = caddr(code);
   func = s7_optimize_nv(sc, cddr(code));
@@ -88015,7 +88014,7 @@ static bool op_simple_do(s7_scheme *sc)
     {
       if ((is_null(cdr(body))) &&             /* one expr in body */
 	  (is_pair(car(body))) &&             /*   and it is a pair */
-	  (is_symbol(cadr(step_expr))) && /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
+	  (is_symbol(cadr(step_expr))) &&     /* caddr(caar(code)), caar=(i 0 (+ i 1)), caddr=(+ i 1), so this checks that stepf is reasonable? */
 	  (is_t_integer(caddr(step_expr))) &&
 	  (is_t_integer(let_dox1_value(sc->curlet))) &&
 	  (is_t_integer(let_dox2_value(sc->curlet))))
@@ -103915,7 +103914,7 @@ int main(int argc, char **argv)
  * in *BSD:   gcc s7.c -o repl -DWITH_MAIN -I. -O2 -g -lm -Wl,-export-dynamic
  * in OSX:    clang s7.c -o repl -DWITH_MAIN -I. -O2 -g -lm
  * in msys2:  gcc s7.c -o s7 -DWITH_MAIN -I. -O2 -g -ldl -lm -Wl,-export-all-symbols,--out-implib,s7.lib
- * for tcc:   tcc -o s7 s7.c -I. -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER
+ * for tcc:   tcc -o s7 s7.c -I. -lm -DWITH_MAIN -ldl -rdynamic
  * for nrepl: gcc s7.c -o repl -DWITH_MAIN -DWITH_NOTCURSES -I. -O2 -g -lnotcurses-core -ldl -lm -Wl,-export-dynamic
  * for iOS, Swift, and clang: https://rodschmidt.com/posts/s7-scheme/
  * with gmp:  gcc s7.c -c -I. -O2 -DWITH_GMP=1, gcc -o repl repl.c s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dynamic
@@ -103940,7 +103939,7 @@ int main(int argc, char **argv)
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1480
+ * tvect       3408   2464   1669   1457   1483   1480  [1524 if = -> >=]
  * thook       7651   ----   2030   1731   1696   1590
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
@@ -104007,7 +104006,6 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
- * doc anonymous expansion(*), test redef varlet/inlet etc, do <+- and >=
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
