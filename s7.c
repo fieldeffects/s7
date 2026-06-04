@@ -59539,6 +59539,8 @@ fx_c_sa_any(fx_c_ta, t_lookup)
 fx_c_sa_any(fx_c_ua, u_lookup)
 
 static s7_pointer fx_vref_ran(s7_scheme *sc, s7_pointer expr) {return(vector_ref_p_pp(sc, s_lookup(sc, opt3_sym(expr), expr), fx_random_i_wrapped(sc, caddr(expr))));}
+static s7_pointer fx_vref_ran_T(s7_scheme *sc, s7_pointer expr) {return(vector_ref_p_pp(sc, T_lookup(sc, opt3_sym(expr), expr), fx_random_i_wrapped(sc, caddr(expr))));}
+static s7_pointer fx_vref_ran_U(s7_scheme *sc, s7_pointer expr) {return(vector_ref_p_pp(sc, U_lookup(sc, opt3_sym(expr), expr), fx_random_i_wrapped(sc, caddr(expr))));}
 
 #define fx_c_sa_direct_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
@@ -60391,7 +60393,7 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
       switch (optimize_op(expr))
 	{
 	case HOP_SAFE_C_NC: /* includes 0-arg cases, newline/current-input|output-port, [make-]hash-table?, read-line, [float-]vector/list, gensym */
-	  if (cdr(expr) == sc->nil) return((fn_proc(expr) == g_read_char) ? fx_read_char_0 : fx_c_0c);
+	  if (cdr(expr) == sc->nil) return((fn_proc(expr) == g_read_char) ? fx_read_char_0 : ((fn_proc(expr) == g_curlet) ? fx_curlet : fx_c_0c));
 #if !With_Gmp
 	  if (fn_proc(expr) == g_add_i_random) return(fx_add_i_random);
 #endif
@@ -61156,6 +61158,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	}
       return(false);
     }
+  /* fprintf(stderr, "%s: %s\n", __func__, display(tree)); */
   if ((is_pair(p)) && (is_pair(cdr(p))))
     {
       const s7_pointer arg1 = cadr(p);
@@ -61170,11 +61173,12 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	  if (pfunc == fx_add_s1)      return(with_fx(tree, fx_add_T1));
 	  if (pfunc == fx_c_sca)       return(with_fx(tree, fx_c_Tca));
 	  if ((pfunc == fx_num_eq_si) || (pfunc == fx_num_eq_s0) || (pfunc == fx_num_eq_oi)) return(with_fx(tree, fx_num_eq_Ti));
-	  /* if (pfunc == fx_cons_ss)     return(with_fx(tree, fx_cons_Ts)); */ /* can be fooled -- there is no fx_cons_us etc -- need fx_cons_os */
+	  /* if (pfunc == fx_cons_ss)  return(with_fx(tree, fx_cons_Ts)); */ /* can be fooled -- there is no fx_cons_us etc -- need fx_cons_os */
 	  /* if (pfunc == fx_multiply_ss) return(with_fx(tree, fx_multiply_Ts)); */ /* this also can be fooled? */
 	  if ((pfunc == fx_c_scs_direct) && (cadddr(p) == var2)) return(with_fx(tree, fx_c_TcU_direct));
 	  if ((pfunc == fx_hash_table_ref_ss) && (var3 == caddr(p))) return(with_fx(tree, fx_hash_table_ref_TV));
 	  if ((pfunc == fx_geq_ss) && (var2 == caddr(p))) return(with_fx(tree, fx_geq_TU));
+	  if (pfunc == fx_vref_ran) return(with_fx(tree, fx_vref_ran_T));
 	}
       else
 	if (arg1 == var2)
@@ -61183,6 +61187,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	    if (pfunc == fx_add_s1) return(with_fx(tree, fx_add_U1));
 	    if ((pfunc == fx_car_s) || (pfunc == fx_car_o)) return(with_fx(tree, fx_car_U));
 	    if ((pfunc == fx_cdr_s) || (pfunc == fx_cdr_o)) return(with_fx(tree, fx_cdr_U));
+	    if (pfunc == fx_vref_ran) return(with_fx(tree, fx_vref_ran_U));
 	  }
 	else
 	  if (arg1 == var3)
@@ -61248,6 +61253,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
     }
   /* fprintf(stderr, "  %s: fx_treed: %d, has_fx: %d\n", op_names[optimize_op(p)], is_fx_treed(tree), has_fx(tree)); */
   if ((!is_pair(p)) || (is_fx_treed(tree)) || (!has_fx(tree))) return(false);
+  /* fprintf(stderr, "%d:  %s %s %s\n", __LINE__, display(p), display(var1), (var2) ? display(var2) : ""); */
   set_fx_treed(tree);
   pfunc = fx_proc(tree);
   arg1 = (is_pair(cdr(p))) ? cadr(p) : sc->nil;
@@ -71975,6 +71981,7 @@ static void fx_curlet_tree(s7_scheme *sc, s7_pointer code)
   s7_pointer slot1 = let_slots(sc->curlet), slot3 = NULL, outer_e;
   bool more_vars;
   s7_pointer slot2 = next_slot(slot1);
+  /* fprintf(stderr, "%s: %s\n", __func__, display(code)); */
   if (is_slot_checked(slot2)) slot3 = next_slot(slot2);
 
   more_vars = (is_slot_checked(slot3)) && (is_slot_checked(next_slot(slot3)));
@@ -71983,7 +71990,6 @@ static void fx_curlet_tree(s7_scheme *sc, s7_pointer code)
 	  (is_slot_checked(slot2)) ? slot_symbol(slot2) : NULL,
 	  (is_slot_checked(slot3)) ? slot_symbol(slot3) : NULL,
 	  more_vars);
-
   outer_e = let_outlet(sc->curlet);
   if ((!more_vars) &&
       (is_let(outer_e)) &&
@@ -72090,7 +72096,7 @@ static bool fb_leq_ui(s7_scheme *sc, s7_pointer expr)
   return(g_leq_xi(sc, set_plist_2(sc, x, opt1_con(cdr(expr)))));
 }
 
-static s7_pointer fx_to_fb(s7_function fx) /* eventually parallel arrays? */
+static s7_pointer fx_to_fb(s7_scheme *sc, s7_function fx, s7_pointer expr) /* eventually parallel arrays? */
 {
   if (fx == fx_num_eq_ss) return((s7_pointer)fb_num_eq_ss);
   if (fx == fx_lt_ss) return((s7_pointer)fb_lt_ss);
@@ -72109,24 +72115,15 @@ static s7_pointer fx_to_fb(s7_function fx) /* eventually parallel arrays? */
 static void fb_annotate(s7_scheme *sc, s7_pointer form, s7_pointer fx_expr, opcode_t op)
 {
   s7_pointer bfunc;
-  if ((is_fx_treeable(cdr(form))) && (curlet_has_slots(sc))) fx_curlet_tree(sc, cdr(form)); /* and not already treed? just the one expr? */
-  bfunc = fx_to_fb(fx_proc(fx_expr));
+  if ((is_fx_treeable(cdr(form))) && (curlet_has_slots(sc)))
+    fx_curlet_tree(sc, cdr(form)); /* and not already treed? just the one expr? */
+  bfunc = fx_to_fb(sc, fx_proc(fx_expr), cadr(form));
   if (bfunc)
     {
       set_opt3_any(cdr(form), bfunc);
       pair_set_syntax_op(form, op);
     }
-#if 0
-  /* fb_annotate additions? [these currently require new "B" ops] */
-  else
-    {
-      fprintf(stderr, "fx: %s %s\n", ((is_pair(fx_expr)) && (is_pair(car(fx_expr)))) ? op_names[optimize_op(car(fx_expr))] : "", display_truncated(fx_expr));
-      if (caar(fx_expr) == sc->num_eq_symbol) abort();
-      /* [fx_leq_ti] fx_lt_t0 fx_gt_ti fx_num_eq_u0 */
-    }
-#endif
 }
-
 /* when_b cond? do end-test? num_eq_vs|us */
 
 
@@ -103939,8 +103936,8 @@ int main(int argc, char **argv)
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1031
- * tvect       3408   2464   1669   1457   1483   1480  [1524 if = -> >=]
- * thook       7651   ----   2030   1731   1696   1590
+ * tvect       3408   2464   1669   1457   1483   1480
+ * thook       7651   ----   2030   1731   1696   1587
  * tauto                     2048   1760   1792   1790
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
@@ -103976,12 +103973,12 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6302   6227
  * tgsl               7802   6282   6208   6218   6225
  * tmisc                     7614   7130   7007   6946
- * tclo               8025   8809   7627   7645   7526
+ * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9139
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9721
+ * tmap-hash                        10.3   10.2   9721  9509 9262
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
