@@ -2645,10 +2645,10 @@ static void init_types(void)
 #define T_Safe_Stepper                 (1 << (16 + 11))
 #define T_Mid_Safe_Stepper             (1 << 11)
 #define is_safe_stepper(P)             has_mid_type_bit(T_Slt(P), T_Mid_Safe_Stepper)
-#define set_safe_stepper(P)            set_mid_type_bit(T_Slt(P), T_Mid_Safe_Stepper)
-#define clear_safe_stepper(P)          clear_mid_type_bit(T_Slt(P), T_Mid_Safe_Stepper)
+#define set_is_safe_stepper(P)         set_mid_type_bit(T_Slt(P), T_Mid_Safe_Stepper)
+#define clear_is_safe_stepper(P)       clear_mid_type_bit(T_Slt(P), T_Mid_Safe_Stepper)
 #define is_safe_stepper_expr(P)        has_mid_type_bit(T_Pair(P), T_Mid_Safe_Stepper)
-#define set_safe_stepper_expr(P)       set_mid_type_bit(T_Pair(P), T_Mid_Safe_Stepper)
+#define set_is_safe_stepper_expr(P)    set_mid_type_bit(T_Pair(P), T_Mid_Safe_Stepper)
 
 #define T_Wrapper                      T_Safe_Stepper
 #define T_Mid_Wrapper                  T_Mid_Safe_Stepper
@@ -70884,25 +70884,6 @@ static bool tree_has_setters(s7_scheme *sc, s7_pointer tree)
   return(is_setter(tree));
 }
 
-#if Do_Print
-#define do_is_safe(Sc, Body, Stepper, Var_list, Step_vars, Has_set) do_is_safe_1(Sc, Body, Stepper, Var_list, Step_vars, Has_set, __func__, __LINE__)
-static bool do_is_safe_1(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer var_list, s7_pointer step_vars, bool *has_set, const char *funcly, int linely);
-#else
-static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer var_list, s7_pointer step_vars, bool *has_set);
-#endif
-
-static bool do_passes_safety_check(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer step_vars, bool *has_set)
-{
-  if (!is_pair(body)) return(true);
-  if (!is_safety_checked(body))
-    {
-      set_safety_checked(body);
-      if (!do_is_safe(sc, body, stepper, sc->nil, step_vars, has_set))
-	set_unsafe_do(body);
-    }
-  return(!is_unsafe_do(body));
-}
-
 static bool all_integers(s7_scheme *sc, s7_pointer expr)
 {
   if ((is_symbol(car(expr))) && (is_all_integer(car(expr))))
@@ -70932,6 +70913,8 @@ static bool all_floats(s7_scheme *sc, s7_pointer expr)
     }
   return(false);
 }
+
+static bool do_passes_safety_check(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer step_vars, bool *has_set);
 
 static bool opt_cell_do(s7_scheme *sc, s7_pointer expr, int32_t len)
 {
@@ -72096,7 +72079,7 @@ static bool fb_leq_ui(s7_scheme *sc, s7_pointer expr)
   return(g_leq_xi(sc, set_plist_2(sc, x, opt1_con(cdr(expr)))));
 }
 
-static s7_pointer fx_to_fb(s7_scheme *sc, s7_function fx, s7_pointer expr) /* eventually parallel arrays? */
+static s7_pointer fx_to_fb(s7_function fx) /* eventually parallel arrays? */
 {
   if (fx == fx_num_eq_ss) return((s7_pointer)fb_num_eq_ss);
   if (fx == fx_lt_ss) return((s7_pointer)fb_lt_ss);
@@ -72117,7 +72100,7 @@ static void fb_annotate(s7_scheme *sc, s7_pointer form, s7_pointer fx_expr, opco
   s7_pointer bfunc;
   if ((is_fx_treeable(cdr(form))) && (curlet_has_slots(sc)))
     fx_curlet_tree(sc, cdr(form)); /* and not already treed? just the one expr? */
-  bfunc = fx_to_fb(sc, fx_proc(fx_expr), cadr(form));
+  bfunc = fx_to_fb(fx_proc(fx_expr));
   if (bfunc)
     {
       set_opt3_any(cdr(form), bfunc);
@@ -86163,6 +86146,18 @@ static bool do_is_safe(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_po
   return(true);
 }
 
+static bool do_passes_safety_check(s7_scheme *sc, s7_pointer body, s7_pointer stepper, s7_pointer step_vars, bool *has_set)
+{
+  if (!is_pair(body)) return(true);
+  if (!is_safety_checked(body))
+    {
+      set_safety_checked(body);
+      if (!do_is_safe(sc, body, stepper, sc->nil, step_vars, has_set))
+	set_unsafe_do(body);
+    }
+  return(!is_unsafe_do(body));
+}
+
 static bool preserves_type(s7_scheme *sc, uint32_t ctype)
 {
   return((ctype == sc->add_class) ||
@@ -86660,7 +86655,7 @@ static s7_pointer check_do(s7_scheme *sc)
 	    if (!is_pair(step_expr))                /* (i 0 0) */
 	      {
 		if (cadr(var) == caddr(var))        /* not types match: (i x y) etc */
-		  set_safe_stepper_expr(cddr(var));
+		  set_is_safe_stepper_expr(cddr(var));
 	      }
 	    else
 	      {
@@ -86672,11 +86667,16 @@ static s7_pointer check_do(s7_scheme *sc)
 		     (car(step_expr) == sc->cdr_symbol) ||
 		     (car(step_expr) == sc->cddr_symbol) ||
 		     ((is_pair(cadr(var))) &&
+#if 0
 		      (is_pair(c_function_signature(c_function_base(opt1_cfunc(step_expr))))) &&
 		      (car(c_function_signature(c_function_base(opt1_cfunc(step_expr)))) != sc->T) &&
+#endif
 		      (caadr(var) == car(step_expr)))))	       /* i.e. accept char-position as init/step, but not iterate */
-		  set_safe_stepper_expr(cddr(var));
-
+		  {
+		    if (Do_Print)
+		      fprintf(stderr, "%s[%d]: %s is a safe expression\n", __func__, __LINE__, display(caddr(var)));
+		    set_is_safe_stepper_expr(cddr(var));
+		  }
 		if ((is_proper_list_3(sc, endp)) && (is_proper_list_3(sc, step_expr)) &&
 		    ((car(endp) == sc->num_eq_symbol) || (car(endp) == sc->geq_symbol)) &&
 		    (is_symbol(cadr(endp))) &&
@@ -86794,69 +86794,83 @@ static s7_pointer check_do(s7_scheme *sc)
 
 static bool has_safe_steppers(s7_scheme *sc, s7_pointer let)
 {
+  if (Do_Print) fprintf(stderr, "%s[%d]: curlet: %s\n", __func__, __LINE__, display(let));
   for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
     {
       const s7_pointer val = slot_value(slot);
       if (slot_has_expression(slot))
 	{
 	  const s7_pointer step_expr = T_Pair(slot_expression(slot));
+	  if (Do_Print)
+	    fprintf(stderr, "%s[%d]: %s: %s safe: %d, val: %s\n", __func__, __LINE__, display(slot), display(step_expr), is_safe_stepper_expr(step_expr), display(val));
 	  if (is_safe_stepper_expr(step_expr))
 	    {
 	      if (is_t_integer(val))
 		{
 		  if (is_int_optable(step_expr))
-		    set_safe_stepper(slot);
+		    set_is_safe_stepper(slot);
 		  else
 		    if (no_int_opt(step_expr))
-		      clear_safe_stepper(slot);
+		      clear_is_safe_stepper(slot);
 		    else
 		      {
 			sc->pc = 0;
 			if (int_optimize(sc, step_expr))
 			  {
-			    set_safe_stepper(slot);
+			    set_is_safe_stepper(slot);
 			    set_is_int_optable(step_expr);
 			  }
 			else
 			  {
-			    clear_safe_stepper(slot);
+			    clear_is_safe_stepper(slot);
 			    set_no_int_opt(step_expr);
 			  }}}
 	      else
-		if (is_small_real(val))
+		if (is_t_real(val)) /* is_small_real: t_integer, t_ratio, t_real */
 		  {
 		    if (is_float_optable(step_expr))
-		      set_safe_stepper(slot);
+		      set_is_safe_stepper(slot);
 		    else
 		      if (no_float_opt(step_expr))
-			clear_safe_stepper(slot);
+			clear_is_safe_stepper(slot);
 		      else
 			{
 			  sc->pc = 0;
 			  if (float_optimize(sc, step_expr))
 			    {
-			      set_safe_stepper(slot);
+			      set_is_safe_stepper(slot);
 			      set_is_float_optable(step_expr);
 			    }
 			  else
 			    {
-			      clear_safe_stepper(slot);
+			      clear_is_safe_stepper(slot);
 			      set_no_float_opt(step_expr);
 			    }}}
-		else set_safe_stepper(slot);  /* ?? shouldn't this check types ?? */
-	    }}
+		else
+		  {
+		    if (Do_Print) fprintf(stderr, "  %s is safe\n", display(slot));
+		    set_is_safe_stepper(slot);  /* ?? shouldn't this check types ?? */
+		  }
+	    }
+	  else 
+	    if (Do_Print)
+	      fprintf(stderr, "%s[%d]: %s in slot %s is not a safe stepper expression\n", __func__, __LINE__, display(step_expr), display(slot));
+	}
       else
 	{
 	  if (is_t_real(val))
-	    slot_set_value(slot, make_real(sc, real(val)));         /* 2-Mar-25 was mutable?  this is not a stepper, just a do local with no step expr */
+	    slot_set_value(slot, make_real(sc, real(val))); /* 2-Mar-25 was mutable?  this is not a stepper, just a do local with no step expr */
 	  else
 	    if (is_t_integer(val))
 	      slot_set_value(slot, make_integer(sc, integer(val))); /* same as above */
-	  set_safe_stepper(slot);
+	  set_is_safe_stepper(slot);
 	}
       if (!is_safe_stepper(slot))
-	return(false);
-    }
+	{
+	  if (Do_Print)
+	    fprintf(stderr, "%s[%d]: %s is not a safe stepper\n", __func__, __LINE__, display(slot));
+	  return(false);
+	}}
   return(true);
 }
 
@@ -87071,6 +87085,8 @@ static goto_t op_dox(s7_scheme *sc)
       if (Do_Print) fprintf(stderr, "op_dox[%d]: no body\n", __LINE__);
       return(op_dox_no_body_1(sc, slots, end, steppers, stepper));
     }
+
+  if (Do_Print) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, display_truncated(code));
 
   if ((is_null(cdr(code))) && /* 1 expr, code is cdddr(form) here */
       (is_pair(car(code))))
@@ -88166,8 +88182,8 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
 {
   if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %d\n", __func__, __LINE__, display_truncated(form), loop_end_ok);
   if (loop_end_ok)
-    set_safe_stepper(sc->args);
-  else set_safe_stepper(let_dox_slot1(sc->curlet));
+    set_is_safe_stepper(sc->args);
+  else set_is_safe_stepper(let_dox_slot1(sc->curlet));
 
   if (is_null(cdr(code)))
     {
@@ -88511,7 +88527,7 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer form)
   if ((body_len <= 0) || (body_len >= 32)) return(false);
   let_star = (symbol_syntax_op_checked(let_code) == OP_LET_STAR);
   let_vars = cadr(let_code);
-  set_safe_stepper(step_slot);
+  set_is_safe_stepper(step_slot);
   stepper = slot_value(step_slot);
   old_let = sc->curlet;
   set_curlet(sc, make_let(sc, sc->curlet));
@@ -97742,7 +97758,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 
 	Dox:                  /* from check_do */
 	case OP_DOX:
-	  switch (op_dox(sc)) /* lg fft exit */
+	  switch (op_dox(sc)) /* lg fft exit map-hash */
 	    {
 	    case Goto_Do_End_Clauses: goto Do_End_Clauses;
 	    case Goto_Start:          continue;
@@ -103913,6 +103929,7 @@ int main(int argc, char **argv)
  * in msys2:  gcc s7.c -o s7 -DWITH_MAIN -I. -O2 -g -ldl -lm -Wl,-export-all-symbols,--out-implib,s7.lib
  * for tcc:   tcc -o s7 s7.c -I. -lm -DWITH_MAIN -ldl -rdynamic
  * for nrepl: gcc s7.c -o repl -DWITH_MAIN -DWITH_NOTCURSES -I. -O2 -g -lnotcurses-core -ldl -lm -Wl,-export-dynamic
+ * for repl:  gcc s7.c -o repl repl.c -Wl,-export-dynamic -lm -I. -ldl
  * for iOS, Swift, and clang: https://rodschmidt.com/posts/s7-scheme/
  * with gmp:  gcc s7.c -c -I. -O2 -DWITH_GMP=1, gcc -o repl repl.c s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dynamic
 
@@ -103938,16 +103955,16 @@ int main(int argc, char **argv)
  * tmock              1145   1042   1031   1032   1031
  * tvect       3408   2464   1669   1457   1483   1480
  * thook       7651   ----   2030   1731   1696   1587
- * tauto                     2048   1760   1792   1790
+ * tauto                     2048   1760   1792   1793
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1912  1944
- * dup                3788   2239   2012   1994   2053
+ * s7test             1831   1829   1849   1914   1924
+ * dup                3788   2239   2012   1994   2057
  * tread              2421   2408   2241   2255   2250
  * tcopy              5546   2375   2352   2330   2315
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2617
+ * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2690
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4910   3639   3252   3111          3064
@@ -103972,19 +103989,19 @@ int main(int argc, char **argv)
  * tgc                6720   5995   6092   6082   6018
  * tset                      6260   6278   6302   6227
  * tgsl               7802   6282   6208   6218   6225
+ * tmap-hash                        9765          6467
  * tmisc                     7614   7130   7007   6946
  * tclo               8025   8809   7627   7645   7522
- * tlamb                     8003   7920   7925   7587
+ * tlamb                     8003   7920   7925   7594
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9139
  * cb          12.9   11.0   9564   9657   9551   9420
- * tmap-hash                        10.3   10.2   9721  9509 9262
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.1
- * sg                        55.8   55.3   56.2   56.2
+ * sg                        55.8   55.3   56.2   56.1
  * tbig              175.8  148.1  145.5  145.2  145.0
  * ------------------------------------------------------
  *
@@ -104003,6 +104020,8 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
+ * full-s7test "no method goto-active?"
+ * need to test TUV cases with shadowing inner vars
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...

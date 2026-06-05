@@ -160,9 +160,7 @@ static s7_pointer g_glob_gl_pathv(s7_scheme *sc, s7_pointer args)
 #include <signal.h>
 
 static struct sigaction new_action, old_action;
-#if (!USE_SND)
-  static s7_scheme *s7;
-#endif
+static s7_scheme *s7;
 static struct notcurses *nc;
 
 void eval_sigint_handler(int signum)
