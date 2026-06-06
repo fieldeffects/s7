@@ -3794,7 +3794,7 @@ is cleaner than call/cc, and much faster.
 The call-with-exit function's argument (the "continuation") is only valid
 within the call-with-exit function.  In call/cc, you can save it, then call it later
 to jump back, but if you try that with call-with-exit (from outside the call-with-exit function's body), you'll get an error.
-This is similar to trying to read from a closed input port.  goto-active? returns #t if a goto is currently callable.
+This is similar to trying to read from a closed input port.  goto-active? returns #t if a goto or a continuation is currently callable.
 </p>
 
 

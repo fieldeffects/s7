@@ -43055,6 +43055,9 @@ in s7:
  (list "hi" '(1 2) (integer->char 65) 1 'a-symbol #(0 1 2) abs _ht_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
        3.14 3/4 1.0+1.0i #\f (lambda (a) (+ a 1)) :hi #<unspecified> #<eof> #<undefined>))
 
+(test (goto-active? (with-baffle (call/cc (lambda (ret) ret)))) #f)
+(with-baffle (let ((cc #f)) (call/cc (lambda (r) (set! cc r))) (test (goto-active? cc) #t)))
+
 (test (call-with-exit abs 12) 'error)
 
 (test (+ 2 (call-with-exit (lambda (k) (* 5 (k 4))))) 6)
@@ -52033,7 +52036,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (signature gensym?) '(boolean? #t))
 (test (signature get-output-string) '(string? (output-port? not) boolean?))
 (when with-system-extras (test (signature getenv) '((string? not) string?)))
-(test (signature goto-active?) '(boolean? goto?))
+(test (signature goto-active?) '(boolean? (goto? continuation?)))
 (test (signature goto?) '(boolean? #t))
 (test (signature hash-code) '(integer? #t #t))
 (test (signature hash-table) (let ((L (list 'hash-table? #t))) (set-cdr! (cdr L) (cdr L)) L))
@@ -104759,7 +104762,7 @@ etc
 	   set-current-output-port unspecified? undefined? byte-vector-ref with-input-from-string
 	   set-current-input-port set-current-error-port directory->list system subvector-position
            ;; newline write display ; these 3 cause unwanted printout
-           read-char peek-char write-char write-string read-byte write-byte 
+           read-char peek-char write-char write-string read-byte write-byte read-bytes write-bytes
            read-line read-string read call-with-input-string call-with-input-file
 	   tree-count tree-set-memq tree-cyclic?)))
     ;; can't decide:  sublet varlet inlet cons list vector hash-table eval apply for-each map values catch throw error eq? eqv? dilambda list-values apply-values

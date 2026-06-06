@@ -13378,18 +13378,24 @@ static bool op_implicit_goto_a(s7_scheme *sc) /* in tgc implicit_goto_s saves 15
 
 static s7_pointer g_goto_is_active(s7_scheme *sc, s7_pointer args)
 {
-  #define H_goto_is_active "(goto-active? goto) returns #t if the goto can be called, exiting its call-with-exit's body"
-  #define Q_goto_is_active s7_make_signature(sc, 2, sc->is_boolean_symbol, sc->is_goto_symbol)
+  #define H_goto_is_active "(goto-active? goto) returns #t if the goto can be called, exiting its call-with-exit's body, or a continuation is not baffled"
+  #define Q_goto_is_active s7_make_signature(sc, 2, sc->is_boolean_symbol, s7_make_signature(sc, 2, sc->is_goto_symbol, sc->is_continuation_symbol))
+
   s7_pointer obj = car(args);
-  if (!is_goto(obj))
-    sole_arg_wrong_type_error_nr(sc, sc->goto_is_active_symbol, obj, sc->type_names[T_GOTO]);
-  return(make_boolean(sc, call_exit_active(obj)));
+  if (is_continuation(obj))
+    return(make_boolean(sc, (continuation_key(obj) == Not_Baffled) || (find_baffle(sc, continuation_key(obj)))));
+  if (is_goto(obj))
+    return(make_boolean(sc, call_exit_active(obj)));
+  return(method_or_bust(sc, obj, sc->goto_is_active_symbol, set_mlist_1(sc, obj), wrap_string(sc, "a goto or a continuation", 24), 1));
 }
 
 static bool goto_is_active_b_7p(s7_scheme *sc, s7_pointer obj)
 {
-  if (!is_goto(obj)) return(method_or_bust(sc, obj, sc->goto_is_active_symbol, set_mlist_1(sc, obj), sc->type_names[T_GOTO], 1) != sc->F);
-  return(call_exit_active(obj));
+  if (is_continuation(obj))
+    return(make_boolean(sc, (continuation_key(obj) == Not_Baffled) || (find_baffle(sc, continuation_key(obj)))));
+  if (is_goto(obj))
+    return(call_exit_active(obj));
+  return(method_or_bust(sc, obj, sc->goto_is_active_symbol, set_mlist_1(sc, obj), wrap_string(sc, "a goto or a continuation", 24), 1) != sc->F);
 }
 
 
@@ -104020,8 +104026,6 @@ int main(int argc, char **argv)
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  * scc?
- * full-s7test "no method goto-active?"
- * need to test TUV cases with shadowing inner vars
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
