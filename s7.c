@@ -58364,6 +58364,7 @@ static s7_pointer fx_c_scc(s7_scheme *sc, s7_pointer expr)
 
 fx_c_css_any(fx_c_css, s_lookup, s_lookup)
 fx_c_css_any(fx_c_ctv, t_lookup, v_lookup)
+fx_c_css_any(fx_c_cTs, T_lookup, s_lookup)
 
 static s7_pointer fx_c_csc(s7_scheme *sc, s7_pointer expr)
 {
@@ -58635,6 +58636,14 @@ static s7_pointer fx_c_opssq_s_direct(s7_scheme *sc, s7_pointer expr)
   s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
   return(((s7_p_pp_t)opt2_direct(cdr(expr)))(sc,
 	   ((s7_p_pp_t)opt3_direct(cdr(expr)))(sc, s_lookup(sc, car(arg1_p), expr), s_lookup(sc, opt1_sym(arg1_p), expr)),
+	   s_lookup(sc, caddr(expr), expr)));
+}
+
+static s7_pointer fx_c_opsuq_s_direct(s7_scheme *sc, s7_pointer expr)
+{
+  s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
+  return(((s7_p_pp_t)opt2_direct(cdr(expr)))(sc,
+	   ((s7_p_pp_t)opt3_direct(cdr(expr)))(sc, s_lookup(sc, car(arg1_p), expr), u_lookup(sc, opt1_sym(arg1_p), expr)),
 	   s_lookup(sc, caddr(expr), expr)));
 }
 
@@ -58940,6 +58949,7 @@ static s7_pointer fx_c_s_opssq(s7_scheme *sc, s7_pointer expr)
 fx_c_s_opssq_direct_any(fx_c_s_opssq_direct, s_lookup, s_lookup)
 fx_c_s_opssq_direct_any(fx_c_s_opstq_direct, s_lookup, t_lookup)
 fx_c_s_opssq_direct_any(fx_c_t_opsuq_direct, t_lookup, u_lookup)
+fx_c_s_opssq_direct_any(fx_c_s_opsuq_direct, s_lookup, u_lookup)
 
 static s7_pointer fx_vref_g_vref_gs(s7_scheme *sc, s7_pointer expr)
 {
@@ -60366,6 +60376,7 @@ static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg) /* hardly called */
 
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
+
 #if s7_Debugging
 #define fx_choose(Sc, Holder, Var_List, Checker) fx_choose_1(Sc, Holder, Var_List, Checker, __func__, __LINE__)
 static s7_function fx_choose_1(s7_scheme *sc, const s7_pointer holder, const s7_pointer var_list, safe_sym_t *checker, const char *func, int line)
@@ -60374,6 +60385,8 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 #endif
 {
   const s7_pointer expr = car(holder);
+  /* fprintf(stderr, "%s[%d] from %s[%d]: %s\n", __func__, __LINE__, func, line, display(expr)); */
+
 #if s7_Debugging
   if ((!is_let(var_list)) && (!is_list(var_list))) fprintf(stderr, "%s[%d]: var_list: %s\n", __func__, __LINE__, display(var_list));
 #endif
@@ -60601,8 +60614,9 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 		}
 	      if ((head == sc->cons_symbol) && (car(arg1) == sc->cons_symbol)) return(fx_cons_cons_s);
 	      /* also div(sub)[2] mul(div) */
-	      return(((head == sc->gt_symbol) && (car(arg1) == sc->add_symbol)) ? fx_gt_add_s :
-		     (((head == sc->add_symbol) && (car(arg1) == sc->multiply_symbol)) ? fx_add_mul_opssq_s : fx_c_opssq_s_direct));
+	      if ((head == sc->gt_symbol) && (car(arg1) == sc->add_symbol)) return(fx_gt_add_s);
+	      if ((head == sc->add_symbol) && (car(arg1) == sc->multiply_symbol)) return(fx_add_mul_opssq_s);
+	      return(fx_c_opssq_s_direct);
 	    }
 	  return(fx_c_opssq_s);
 
@@ -61210,6 +61224,7 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 		    if ((pfunc == fx_gt_ts) || (pfunc == fx_gt_to)) return(with_fx(tree, fx_gt_tT));
 		    if (pfunc == fx_lt_ts) return(with_fx(tree, fx_lt_tT));
 		    if ((pfunc == fx_geq_ts) || (pfunc == fx_geq_to)) return(with_fx(tree, fx_geq_tT));
+		    if (pfunc == fx_c_css) return(with_fx(tree, fx_c_cTs));
 		  }
 		else
 		  if (caddr(p) == var2)
@@ -61244,7 +61259,10 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
   const s7_pointer p = car(tree);
   s7_pointer arg1;
   s7_function pfunc;
-  /* fprintf(stderr, "%s: %s\n", __func__, display(tree)); */
+#if 0
+  fprintf(stderr, "  %s[%d]: %s, vars: %s %s %s %d\n", __func__, __LINE__, display(tree), 
+	  (var1) ? display(var1) : "", (var2) ? display(var2) : "", (var3) ? display(var3) : "", more_vars);
+#endif
   if (is_symbol(p))
     {
       if (fx_proc(tree) == fx_s)
@@ -61259,7 +61277,6 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
     }
   /* fprintf(stderr, "  %s: fx_treed: %d, has_fx: %d\n", op_names[optimize_op(p)], is_fx_treed(tree), has_fx(tree)); */
   if ((!is_pair(p)) || (is_fx_treed(tree)) || (!has_fx(tree))) return(false);
-  /* fprintf(stderr, "%d:  %s %s %s\n", __LINE__, display(p), display(var1), (var2) ? display(var2) : ""); */
   set_fx_treed(tree);
   pfunc = fx_proc(tree);
   arg1 = (is_pair(cdr(p))) ? cadr(p) : sc->nil;
@@ -61875,10 +61892,12 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	      }
 	    if ((s1 == var1) && (s2 == var2) && (s3 == var3)) return(with_fx(tree, fx_vref_vref_tu_v));
 	  }
-	if ((pfunc == fx_gt_add_s) && (s1 == var1) && (s2 == var2))
-	  return(with_fx(tree, fx_gt_add_tu_s));
-	if ((pfunc == fx_add_sub_s) && (s1 == var1) && (s2 == var2))
-	  return(with_fx(tree, fx_add_sub_tu_s));
+	if ((s1 == var1) && (s2 == var2))
+	  {
+	    if (pfunc == fx_gt_add_s) return(with_fx(tree, fx_gt_add_tu_s));
+	    if (pfunc == fx_add_sub_s) return(with_fx(tree, fx_add_sub_tu_s));
+	  }
+	if ((pfunc == fx_c_opssq_s_direct) && (s2 == var2)) return(with_fx(tree, fx_c_opsuq_s_direct));
       }
       break;
 
@@ -61892,7 +61911,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	    }
 	  if (pfunc == fx_c_s_opssq_direct) return(with_fx(tree, fx_c_s_opstq_direct));
 	}
-      if ((pfunc == fx_c_s_opssq_direct) && (arg1 == var1) && (caddaddr(p) == var2)) return(with_fx(tree, fx_c_t_opsuq_direct));
+      if ((caddaddr(p) == var2) && (pfunc == fx_c_s_opssq_direct)) return(with_fx(tree, (arg1 == var1) ? fx_c_t_opsuq_direct : fx_c_s_opsuq_direct));
       break;
 
     case HOP_SAFE_C_op_opSq_Sq:
@@ -61937,12 +61956,22 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
   return(false);
 }
 
+#if s7_Debugging
+#define fx_tree(Sc, Tree, Var1, Var2, Var3, More_Vars) fx_tree_1(Sc, Tree, Var1, Var2, Var3, More_Vars, __func__, __LINE__)
+static void fx_tree_1(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer var2, s7_pointer var3, bool more_vars, const char *func, int line)
+#else
 static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer var2, s7_pointer var3, bool more_vars)
+#endif
 {
+#if 0
+  fprintf(stderr, "  %s[%d] from %s[%d]: %s, vars: %s %s %s %d\n", __func__, __LINE__, func, line, display(tree), 
+	  (var1) ? display(var1) : "", (var2) ? display(var2) : "", (var3) ? display(var3) : "", more_vars);
+#endif
   if (!is_pair(tree)) return;
   if ((is_symbol(car(tree))) &&
       (is_definer_or_binder(car(tree))))
     {
+      /* fprintf(stderr, "definer: %s\n", display(tree)); */
       if (((car(tree) == sc->let_symbol) || (car(tree) == sc->letrec_symbol)) &&
 	  /* let* vars can be in any combination of lets (outlet for each but sometimes combined) etc */
 	  /*   in s7test tok? the let*'s data variable is in the of the result variable, so access has to be U not u, but no way to disambiguate here */
@@ -61967,14 +61996,38 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
 		}}
 	  fx_tree(sc, cddr(tree), let_var1, let_var2, let_var3, more_let_vars);
 	}
-      return;
+#if 0
+      else
+	if (car(tree) == sc->do_symbol)
+	  {
+	    s7_pointer do_var1 = caaadr(tree), do_var2 = NULL, do_var3 = NULL, do_vars = cdadr(tree);
+	    bool more_do_vars = false;
+	    while ((is_pair(do_vars)) && (is_pair(car(do_vars))))
+	      {
+		if (do_var3) more_vars = true;
+		do_var3 = do_var2;
+		do_var2 = do_var1;
+		do_var1 = caar(do_vars);
+		do_vars = cdr(do_vars);
+	      }
+	    fx_tree(sc, cddr(tree), do_var1, do_var2, do_var3, more_do_vars);
+	    fx_tree(sc, cdddr(tree), do_var1, do_var2, do_var3, more_do_vars);
+	  }
+#endif
+	/* else */
+	  {
+	    /* fprintf(stderr, "returning from %s\n", display(tree)); */
+	    return;
+	  }
     }
+  /* if (is_syntax(car(tree))) fprintf(stderr, "  %s: syntax\n", display(car(tree))); */
   if (is_syntax(car(tree))) return; /* someday let #_when/#_if etc through -- the symbol 'if, for example, is not syntax */
 
   if ((!has_fx(tree)) ||
       (!fx_tree_in(sc, tree, var1, var2, var3, more_vars)))
     fx_tree(sc, car(tree), var1, var2, var3, more_vars);
   fx_tree(sc, cdr(tree), var1, var2, var3, more_vars);
+  return;
 }
 
 /* -------------------------------------------------------------------------------- */
@@ -67565,6 +67618,7 @@ static void check_opc_vector_wraps_1(opt_info *opc)
   if (q_func2(opc).fp == opt_p_pi_ss_ivref_direct) q_func2(opc).fp = opt_p_pi_ss_ivref_direct_wrapped;
   if (q_func2(opc).fp == opt_p_pi_ss_fvref_direct) q_func2(opc).fp = opt_p_pi_ss_fvref_direct_wrapped;
 }
+
 
 static bool p_call_pp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr, int32_t pstart)
 {
@@ -86673,7 +86727,7 @@ static s7_pointer check_do(s7_scheme *sc)
 		     (car(step_expr) == sc->cdr_symbol) ||
 		     (car(step_expr) == sc->cddr_symbol) ||
 		     ((is_pair(cadr(var))) &&
-#if 0
+#if 0 /* allow "p" steppers */
 		      (is_pair(c_function_signature(c_function_base(opt1_cfunc(step_expr))))) &&
 		      (car(c_function_signature(c_function_base(opt1_cfunc(step_expr)))) != sc->T) &&
 #endif
@@ -86779,16 +86833,22 @@ static s7_pointer check_do(s7_scheme *sc)
 	  }
 
 	/* fprintf(stderr, "%d: %s %d\n", __LINE__, display(body), is_fxable(sc, car(body))); */
-
+#if 1
 	if ((is_pair(body)) && (is_null(cdr(body))) &&
 	    (is_fxable(sc, car(body))))
+#endif
 	  {
 	    s7_pointer var_list;
 	    begin_temp(sc->y, sc->nil);
 	    for (s7_pointer e1 = vars; is_pair(e1); e1 = cdr(e1)) sc->y = cons(sc, caar(e1), sc->y);
 	    var_list = sc->y;
 	    end_temp(sc->y);
-	    fx_annotate_arg(sc, body, var_list);
+
+	    fx_annotate_arg(sc, body, var_list); /* ridiculous... */
+#if 0
+	    for (s7_pointer p = body; is_pair(p); p = cdr(p))
+	      fx_annotate_arg(sc, car(p), var_list); /* collides with check_if use of opt2 for caddr! */
+#endif
 	    if (stepper0) fx_tree(sc, body, stepper0, stepper1, stepper2, stepper3);
 	    if ((var1) && (!outer_shadowed) && (!stepper3)) fx_tree_outer(sc, body, var1, var2, var3, more_vars);
 	  }}}
@@ -87824,9 +87884,6 @@ static bool op_simple_do_1(s7_scheme *sc, s7_pointer code)
   s7_pfunc func;
 
   /* fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, display(code)); */
-#if 0
-  if (no_cell_opt(cddr(code))) return(false);
-#endif
   sc->do_body_p = caddr(code);
   func = s7_optimize_nv(sc, cddr(code));
   if (!func)
@@ -104025,6 +104082,7 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
+ *   why does this matter to hash-float?
  * scc?
  *
  * old, maybe someday:
