@@ -60376,7 +60376,6 @@ static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg) /* hardly called */
 
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
-
 #if s7_Debugging
 #define fx_choose(Sc, Holder, Var_List, Checker) fx_choose_1(Sc, Holder, Var_List, Checker, __func__, __LINE__)
 static s7_function fx_choose_1(s7_scheme *sc, const s7_pointer holder, const s7_pointer var_list, safe_sym_t *checker, const char *func, int line)
@@ -61275,7 +61274,9 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	}
       return(false);
     }
-  /* fprintf(stderr, "  %s: fx_treed: %d, has_fx: %d\n", op_names[optimize_op(p)], is_fx_treed(tree), has_fx(tree)); */
+#if 0
+  fprintf(stderr, "  %s: fx_treed: %d, has_fx: %d\n", op_names[optimize_op(p)], is_fx_treed(tree), has_fx(tree));
+#endif
   if ((!is_pair(p)) || (is_fx_treed(tree)) || (!has_fx(tree))) return(false);
   set_fx_treed(tree);
   pfunc = fx_proc(tree);
@@ -61998,7 +61999,7 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
 	}
 #if 0
       else
-	if (car(tree) == sc->do_symbol)
+	if ((car(tree) == sc->do_symbol) && (is_pair(cadr(tree)))) /* there is at least one do var */
 	  {
 	    s7_pointer do_var1 = caaadr(tree), do_var2 = NULL, do_var3 = NULL, do_vars = cdadr(tree);
 	    bool more_do_vars = false;
@@ -62014,11 +62015,7 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
 	    fx_tree(sc, cdddr(tree), do_var1, do_var2, do_var3, more_do_vars);
 	  }
 #endif
-	/* else */
-	  {
-	    /* fprintf(stderr, "returning from %s\n", display(tree)); */
-	    return;
-	  }
+      return;
     }
   /* if (is_syntax(car(tree))) fprintf(stderr, "  %s: syntax\n", display(car(tree))); */
   if (is_syntax(car(tree))) return; /* someday let #_when/#_if etc through -- the symbol 'if, for example, is not syntax */
@@ -62027,7 +62024,6 @@ static void fx_tree(s7_scheme *sc, s7_pointer tree, s7_pointer var1, s7_pointer 
       (!fx_tree_in(sc, tree, var1, var2, var3, more_vars)))
     fx_tree(sc, car(tree), var1, var2, var3, more_vars);
   fx_tree(sc, cdr(tree), var1, var2, var3, more_vars);
-  return;
 }
 
 /* -------------------------------------------------------------------------------- */
@@ -69027,6 +69023,7 @@ static bool check_type_uncertainty(s7_scheme *sc, s7_pointer target, s7_pointer 
 {
   const s7_pointer code = sc->code;
   /* if we're optimizing do, sc->code is (sometimes) ((vars...) (end...) expr) where expr is the do body, but it can also be for-each etc */
+  /* fprintf(stderr, "%s[%d]: %s %s %s\n", __func__, __LINE__, display(target), display(cur_type), display(expr)); */
 
   /* maybe the type uncertainty is not a problem */
   if ((is_pair(code)) &&      /* t101-14: (vector-set! !v! 0 (do ((x (list 1 2 3) (cdr x)) (j -1)) ((null? x) j) (set! j (car x)))) */
@@ -86833,22 +86830,15 @@ static s7_pointer check_do(s7_scheme *sc)
 	  }
 
 	/* fprintf(stderr, "%d: %s %d\n", __LINE__, display(body), is_fxable(sc, car(body))); */
-#if 1
 	if ((is_pair(body)) && (is_null(cdr(body))) &&
 	    (is_fxable(sc, car(body))))
-#endif
 	  {
 	    s7_pointer var_list;
 	    begin_temp(sc->y, sc->nil);
 	    for (s7_pointer e1 = vars; is_pair(e1); e1 = cdr(e1)) sc->y = cons(sc, caar(e1), sc->y);
 	    var_list = sc->y;
 	    end_temp(sc->y);
-
 	    fx_annotate_arg(sc, body, var_list); /* ridiculous... */
-#if 0
-	    for (s7_pointer p = body; is_pair(p); p = cdr(p))
-	      fx_annotate_arg(sc, car(p), var_list); /* collides with check_if use of opt2 for caddr! */
-#endif
 	    if (stepper0) fx_tree(sc, body, stepper0, stepper1, stepper2, stepper3);
 	    if ((var1) && (!outer_shadowed) && (!stepper3)) fx_tree_outer(sc, body, var1, var2, var3, more_vars);
 	  }}}
@@ -104065,7 +104055,7 @@ int main(int argc, char **argv)
  * tmv                21.9   20.7   16.6   17.9   17.9
  * calls              37.5   37.5   37.1   38.2   38.1
  * sg                        55.8   55.3   56.2   56.1
- * tbig              175.8  148.1  145.5  145.2  145.0
+ * tbig              175.8  148.1  145.5  145.2  145.0  144.5
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
