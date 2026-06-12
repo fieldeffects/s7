@@ -16,17 +16,6 @@
 
 (define (tgc-cyclic tries)
   (let ((wait (make-vector (wait-size) #f)))
-
-    (define (checkr a)
-      (vector-set! wait (random (wait-size)) a)
-      (catch #t
-	(lambda ()
-	  (call-with-exit
-	   (lambda (r)
-	     (r a))))
-	(lambda (type info)
-	  (format *stderr* "~A: ~A~%" type (apply format #f info)))))
-
     (do ((i 0 (+ i 1)))
 	((= i tries))
       (let ((p1 (cons 1 2))
@@ -97,25 +86,15 @@
 				    (let ((b1 (block 1 2 3)))
 				      (check-cyclic b1)
 				      (for-each
-				       checkr
-				       (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))))))))))))))))
+				       (lambda (a)
+					 (vector-set! wait (random (wait-size)) a))
+				       (vector p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))))))))))))))))
 
 (tgc-cyclic 25000)
 
 
 (define (tgc tries)
   (let ((wait (make-vector (wait-size) #f)))
-
-    (define (checkr a)
-      (vector-set! wait (random (wait-size)) a)
-      (catch #t
-	(lambda ()
-	  (call-with-exit
-	   (lambda (r)
-	     (r a))))
-	(lambda (type info)
-	  (format *stderr* "~A: ~A~%" type (apply format #f info)))))
-
     (do ((i 0 (+ i 1)))
 	((= i tries))
       (let ((p1 (cons 1 2))
@@ -147,8 +126,9 @@
 	(let* ((h2 (weak-hash-table 'b p1))
 	       (c1 (c-pointer 0 integer? "info" (cons h1 h2) (vector p3 p2 p1))))
 	  (for-each
-	   checkr
-	   (list p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))
+	   (lambda (a)
+	     (vector-set! wait (random (wait-size)) a))
+	   (vector p1 p2 p3 v1 v2 v3 v4 s1 iv2 iv2 h1 h2 i1 in1 in2 c1 cc ex1 u1 g1 it1 b1)))))))
 
 (if (defined? 'big-case)
     (tgc 1000000)

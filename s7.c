@@ -62455,6 +62455,7 @@ static bool opt_int_not_pair(s7_scheme *sc, s7_pointer expr)
 static s7_int opt_i_i_c(opt_info *o)  {return(q_func(o).i_i_f(q_arg1(o).i));}
 static s7_int opt_i_i_s(opt_info *o)  {return(q_func(o).i_i_f(integer(slot_value(q_arg1(o).p))));}
 static s7_int opt_i_7i_c(opt_info *o) {return(q_func(o).i_7i_f(o->sc, q_arg1(o).i));}
+static s7_int opt_i_7i_c_rand(opt_info *o) {return(random_i_7i(o->sc, q_arg1(o).i));}
 static s7_int opt_i_7i_s(opt_info *o) {return(q_func(o).i_7i_f(o->sc, integer(slot_value(q_arg1(o).p))));}
 static s7_int opt_i_7i_s_rand(opt_info *o) {return(random_i_7i(o->sc, integer(slot_value(q_arg1(o).p))));}
 static s7_int opt_i_d_c(opt_info *o)  {return(q_func(o).i_7d_f(o->sc, q_arg1(o).x));}
@@ -62497,7 +62498,7 @@ static bool i_idp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 	  else
 	    {
 	      q_arg1(opc).i = integer(arg1);
-	      q_call(opc).fi = (func) ? opt_i_i_c : opt_i_7i_c;
+	      q_call(opc).fi = (func) ? opt_i_i_c : ((func7 == random_i_7i) ? opt_i_7i_c_rand : opt_i_7i_c);
 	    }
 	  return_true(sc, expr);
 	}
@@ -104026,6 +104027,7 @@ int main(int argc, char **argv)
  * teq                4045   3486   3556   3552   3439
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
+ * tgc                4042   3666   3801          3816  3712
  * tcomplex           3869   3844   4215   4194   3868
  * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335
@@ -104039,7 +104041,6 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6326   5822
  * trec        19.6   6980   6656   6015   5864   5846
  * tari        14.3   12.5   6662   6292   6032   5789
- * tgc                6720   5995   6092   6082   6018
  * tset                      6260   6278   6302   6227
  * tgsl               7802   6282   6208   6218   6225
  * tmap-hash                        9765          6467
@@ -104076,7 +104077,7 @@ int main(int argc, char **argv)
  * scc?
  *
  * old, maybe someday:
- *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Maybe later...
+ *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...
  *   pcg random algorithm [64]
  *   gettext for errors?
  *   gmp ffi
