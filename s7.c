@@ -21042,6 +21042,9 @@ static bool has_two_int_args(s7_scheme *sc, s7_pointer expr)
 static s7_pointer g_random_i(s7_scheme *sc, s7_pointer args);
 /* C should let forward declarations be local to the procedure they occur in */
 
+static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args);
+static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args);
+
 static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
 {
   /* (+ s f) (+ (* s s) s) (+ s s) (+ s (* s s)) */
@@ -21057,6 +21060,8 @@ static s7_pointer add_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 	  return(sc->add_i_random);
 	}
       if (arg1 == Int_One) return(sc->add_1x);   /* (+ 1 ...) */
+      if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
+      if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
       return(sc->add_2);
     }
   return((args == 3) ? sc->add_3 : ((args == 4) ? sc->add_4 : func));
@@ -21753,6 +21758,8 @@ static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
       if (arg2 == Int_One) return(sc->subtract_x1);
       if (is_t_real(arg1)) return(sc->subtract_f2);
       if (is_t_real(arg2)) return(sc->subtract_2f);
+      if ((is_pair(arg1)) && (has_fn(arg1)) && (fn_proc(arg1) == g_multiply_2)) set_fn_direct(arg1, g_multiply_2_wrapped);
+      if ((is_pair(arg2)) && (has_fn(arg2)) && (fn_proc(arg2) == g_multiply_2)) set_fn_direct(arg2, g_multiply_2_wrapped);
       return(sc->subtract_2);
     }
   return((args == 3) ? sc->subtract_3 : func);
@@ -22262,6 +22269,7 @@ static s7_pointer g_multiply(s7_scheme *sc, s7_pointer args)
 }
 
 static s7_pointer g_multiply_2(s7_scheme *sc, s7_pointer args) {return(multiply_p_pp(sc, car(args), cadr(args)));}
+static s7_pointer g_multiply_2_wrapped(s7_scheme *sc, s7_pointer args) {return(multiply_p_pp_wrapped(sc, car(args), cadr(args)));}
 static s7_pointer g_multiply_3(s7_scheme *sc, s7_pointer args) {return(multiply_p_ppp(sc, car(args), cadr(args), caddr(args)));}
 
 static s7_pointer g_mul_xi(s7_scheme *sc, s7_pointer x, s7_int n, int32_t loc)
@@ -63721,6 +63729,7 @@ static bool d_v_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 static s7_double opt_d_p_s(opt_info *o) {return(q_func(o).d_p_f(slot_value(q_arg1(o).p)));}
 static s7_double opt_d_p_f(opt_info *o) {return(q_func(o).d_p_f(q_p_func1_call(o)));}
 static s7_double opt_d_7p_s(opt_info *o) {return(q_func(o).d_7p_f(o->sc, slot_value(q_arg1(o).p)));}
+static s7_double opt_d_7p_s_magnitude(opt_info *o) {return(magnitude_d_7p(o->sc, slot_value(q_arg1(o).p)));}
 static s7_double opt_d_7p_f(opt_info *o) {return(q_func(o).d_7p_f(o->sc, q_p_func1_call(o)));}
 
 static bool d_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
@@ -63738,7 +63747,7 @@ static bool d_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
       if (!slot)
 	return_false(sc, expr);
       q_arg1(opc).p = slot;
-      q_call(opc).fd = (dpf) ? opt_d_p_s : opt_d_7p_s;
+      q_call(opc).fd = (dpf) ? opt_d_p_s : ((d7pf == magnitude_d_7p) ? opt_d_7p_s_magnitude : opt_d_7p_s);
       return_true(sc, expr);
     }
   q_func1_arg(opc).o1 = sc->opts[sc->pc];
@@ -104028,7 +104037,7 @@ int main(int argc, char **argv)
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
  * tgc                4042   3666   3801          3816  3712
- * tcomplex           3869   3844   4215   4194   3868
+ * tcomplex           3869   3844   4215   4194   3868  3809
  * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335
  * tcase              4793   4430   4376   4385   4384
