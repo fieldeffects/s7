@@ -9584,6 +9584,8 @@ static s7_pointer g_symbol(s7_scheme *sc, s7_pointer args)
   }
 }
 
+/* chooser, if arg=number->string wrap but even g_number_to_string_p_p is unpleasing */
+
 static s7_pointer symbol_p_pp(s7_scheme *sc, s7_pointer str1, s7_pointer str2)
 {
   #define Sym_Bufsize 256
@@ -58810,6 +58812,12 @@ static s7_pointer fx_c_opscq_c(s7_scheme *sc, s7_pointer expr)
   return(fn_proc(expr)(sc, sc->t2_1));
 }
 
+static s7_pointer fx_c_optcq_c_ash(s7_scheme *sc, s7_pointer expr)
+{
+  s7_pointer arg1 = cadr(expr);
+  return(make_integer(sc, c_ash(sc, integer(fn_proc(arg1)(sc, with_list_t2(sc, t_lookup(sc, cadr(arg1), expr), opt1_con(cdr(arg1))))), integer(caddr(expr)))));
+}
+
 static s7_pointer fx_c_optcq_c(s7_scheme *sc, s7_pointer expr)
 {
   const s7_pointer arg1 = cadr(expr);
@@ -61845,7 +61853,7 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 
     case HOP_SAFE_C_opSCq_C:
       if ((pfunc == fx_c_opscq_c) && (cadr(arg1) == var1))
-	return(with_fx(tree, fx_c_optcq_c));
+	return(with_fx(tree, (fn_proc(p) == g_ash_ii) ? fx_c_optcq_c_ash : fx_c_optcq_c));
       break;
 
     case HOP_SAFE_C_S_opSCq:
@@ -104032,7 +104040,7 @@ int main(int argc, char **argv)
  * tsort       3683   3104   2804   2858   2850   2850
  * titer       4910   3639   3252   3111          3064
  * tio                3752   3620   3127   3141   3098
- * tbit        3836   3305   3261   3181   3184   3123
+ * tbit        3836   3305   3261   3181   3184   3123  3094
  * teq                4045   3486   3556   3552   3439
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
