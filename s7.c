@@ -43335,8 +43335,7 @@ static s7_pointer g_vector_ref_3(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer vector_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
-  if (args == 2)
-    return(sc->vector_ref_2);
+  if (args == 2) return(sc->vector_ref_2);
   return((args == 3) ? sc->vector_ref_3 : func);
 }
 
@@ -58887,6 +58886,7 @@ fx_cons_car_s_s_any(fx_cons_car_s_s, s_lookup, s_lookup)
 fx_cons_car_s_s_any(fx_cons_car_t_s, t_lookup, s_lookup)
 fx_cons_car_s_s_any(fx_cons_car_t_v, t_lookup, v_lookup)
 fx_cons_car_s_s_any(fx_cons_car_u_t, u_lookup, t_lookup)
+fx_cons_car_s_s_any(fx_cons_car_T_V, T_lookup, V_lookup)
 
 
 static s7_pointer fx_cons_opuq_t(s7_scheme *sc, s7_pointer expr)
@@ -59709,7 +59709,7 @@ static s7_pointer fx_c_opaq_s(s7_scheme *sc, s7_pointer expr)
   return(fn_proc(expr)(sc, sc->t2_1));
 }
 
-static s7_pointer fx_c_s_opaq(s7_scheme *sc, s7_pointer expr)
+static s7_pointer fx_c_s_opaq(s7_scheme *sc, s7_pointer expr) /* (vector-ref v (random i)) */
 {
   set_car(sc->t2_2, fn_proc(caddr(expr))(sc, with_list_t1(sc, fx_call(sc, opt3_pair(expr))))); /* cdaddr(expr) */
   set_car(sc->t2_1, lookup_checked(sc, cadr(expr)));
@@ -61193,7 +61193,10 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 	}
       return(false);
     }
-  /* fprintf(stderr, "%s: %s\n", __func__, display(tree)); */
+#if 0
+  fprintf(stderr, "  %s[%d]: %s, vars: %s %s %s %d\n", __func__, __LINE__, display(tree), 
+	  (var1) ? display(var1) : "", (var2) ? display(var2) : "", (var3) ? display(var3) : "", unused_more_vars);
+#endif
   if ((is_pair(p)) && (is_pair(cdr(p))))
     {
       const s7_pointer arg1 = cadr(p);
@@ -61252,8 +61255,10 @@ static bool fx_tree_out(s7_scheme *sc, s7_pointer tree, const s7_pointer var1, c
 		      if (pfunc == fx_num_eq_vs)   return(with_fx(tree, fx_num_eq_vU));
 		    }
 		  else
-		    if ((pfunc == fx_add_sqr_s) && (cadr(arg1) == var1)) return(with_fx(tree, fx_add_sqr_T));
-	      }}
+		    {
+		      if ((pfunc == fx_add_sqr_s) && (cadr(arg1) == var1)) return(with_fx(tree, fx_add_sqr_T));
+		      if ((pfunc == fx_cons_car_s_s) && (cadr(arg1) == var1) && (caddr(p) == var3)) return(with_fx(tree, fx_cons_car_T_V));
+		    }}}
   return(false);
 }
 
@@ -104066,7 +104071,7 @@ int main(int argc, char **argv)
  * tlamb                     8003   7920   7925   7594
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9139
- * cb          12.9   11.0   9564   9657   9551   9420
+ * cb          12.9   11.0   9564   9657   9551   9420  9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
@@ -104092,6 +104097,8 @@ int main(int argc, char **argv)
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
  *   why does this matter to hash-float?
  * scc?
+ * ffi choosers, fx_* and opt_*? these at least could choose wrapped generators (but GC is often less than 1% of the compute time)
+ *   and t_lookup et al
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...

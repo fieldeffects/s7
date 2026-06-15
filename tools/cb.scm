@@ -1,6 +1,5 @@
 (set! (*s7* 'heap-size) 1024000)
 
-(define factor 1)
 
 (define (map-iota proc limit)
   (let loop ((i 0) (result ()))
@@ -18,13 +17,12 @@
          (error 'bad-indices n k))))
 
 (define (pascal-row n)
-  (map-iota (lambda (k) (pascal n k))
-            (+ n 1)))
+  (map-iota (lambda (k) (pascal n k)) (+ n 1)))
 
 (define (pascal-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 15)))
-    (map-iota pascal-row (+ 1 (modulo i 20)))))
+      ((= i 15))
+    (pascal-row i)))
 ;; => ((1)
 ;;     (1 1)
 ;;     (1 2 1)
@@ -62,7 +60,7 @@
 
 (define (int->list-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 150000)))
+      ((= i 150000))
     (integer->list i)))
 
 (int->list-test)
@@ -84,7 +82,9 @@
 		(else
 		 (apply append
 			(map (lambda (tail)
-			       (map (lambda (sub) (cons (car tail) sub)) (combinations (- n 1) (rest tail) rest)))
+			       (map (lambda (sub)
+				      (cons (car tail) sub))
+				    (combinations (- n 1) (rest tail) rest)))
 			     (tails-of set))))))))
     (lambda (n set rest)
       (combinations n set rest))))
@@ -105,7 +105,7 @@
 
 (define (combine-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 30000)))
+      ((= i 30000))
     (combine 2 '(a b c))
     (combine* 2 '(a b c))))
 
@@ -143,7 +143,7 @@
 
 (define (freq-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 50000)))
+      ((= i 50000))
     (most-frequent '(1 2 3 4 2 3 4 2 2 2) ())
     (most-frequent '(1 2 3 4 5 6 7) ())))
 
@@ -176,7 +176,7 @@
 
 (define (split-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 50000)))
+      ((= i 50000))
     (string-split char-whitespace? " \t  ")
     (string-split char-whitespace? "ab   c  d \t efg ")))
 
@@ -257,7 +257,7 @@
 
 (define (topo-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 20000)))
+      ((= i 20000))
     (topological-sort '((shirt tie belt)
 			(tie jacket)
 			(belt jacket)
@@ -316,7 +316,7 @@
 
 (define (group-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 20000)))
+      ((= i 20000))
     (group-by odd? '(1 3 5 2 1 6 4 1 7))
     (group-by string-length '("aa" "bb" "ccc" "dddd" "eeee" "ffff" "g" "h"))
     (group-by (lambda (i) (quotient i 3)) (iota 20))))
@@ -351,13 +351,13 @@
 
 (define (join-test)
   (do ((i 0 (+ i 1)))
-      ((= i (* factor 200000)))
+      ((= i 200000))
     (string-join1 '("foo" "bar" "baz") ":")
     (string-join2 '("foo" "bar" "baz") ":")))
 
 (join-test)
 
-;;; ================================================================================
+;;; --------------------------------------------------------------------------------
 
 (define dft ; K Dybvig I think (I forgot to write down the source)
   (let ()
@@ -407,6 +407,7 @@
       (set! (L i) 1.0)
       (dft L))))
 (f)
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; char-type tests for the eof-object first, since the eof-object
