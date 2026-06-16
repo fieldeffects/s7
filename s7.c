@@ -62815,8 +62815,8 @@ static bool i_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 		{
 		  q_call(opc).fi = opt_i_ii_cf;       /* caller(sc->opts[start]).fi -> opt_i_7i_c -> func(same_opt).i_7i_f = random_i_7i tmap */
 		  if ((ifunc == add_i_ii) && (opc == sc->opts[sc->pc - 2]) &&
-		      (q_call(sc->opts[start]).fi == opt_i_7i_c) &&
-		      (q_func(sc->opts[start]).i_7i_f == random_i_7i))
+		      ((q_call(sc->opts[start]).fi == opt_i_7i_c_rand) ||
+		       ((q_call(sc->opts[start]).fi == opt_i_7i_c) && (q_func(sc->opts[start]).i_7i_f == random_i_7i))))
 		    {
 		      q_call(opc).fi = opt_add_i_random_i;
 		      q_arg2(opc).i = q_arg1(sc->opts[start]).i;
@@ -62923,8 +62923,8 @@ static bool i_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 		      q_call(opc).fi = opt_i_ii_fc;
 
 		      if ((q_func(opc).i_ii_f == subtract_i_ii) && (opc == sc->opts[sc->pc - 2]) &&
-			  (q_call(sc->opts[start]).fi == opt_i_7i_c) &&
-			  (q_func(sc->opts[start]).i_7i_f == random_i_7i))
+			  ((q_call(sc->opts[start]).fi == opt_i_7i_c_rand) ||
+			   ((q_call(sc->opts[start]).fi == opt_i_7i_c) && (q_func(sc->opts[start]).i_7i_f == random_i_7i))))
 			{
 			  q_call(opc).fi = opt_subtract_random_i_i;
 			  q_arg1(opc).i = q_arg1(sc->opts[start]).i;
@@ -104028,33 +104028,33 @@ int main(int argc, char **argv)
  * tref        1081    687    459    412    405    405
  * tlimit             5371   5371    783    778    776
  * index              1016    967    988    992    989
- * tmock              1145   1042   1031   1032   1031
+ * tmock              1145   1042   1031   1032   1030
  * tvect       3408   2464   1669   1457   1483   1480
  * thook       7651   ----   2030   1731   1696   1587
  * tauto                     2048   1760   1792   1793
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1924
+ * s7test             1831   1829   1849   1914   1920
  * dup                3788   2239   2012   1994   2057
- * tread              2421   2408   2241   2255   2250
+ * tread              2421   2408   2241   2255   2249
  * tcopy              5546   2375   2352   2330   2315
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2523
  * tmat               3042   2578   2522   2626   2628
  * tload                     2404   2506   2699   2690
- * tsort       3683   3104   2804   2858   2850   2850
+ * tsort       3683   3104   2804   2858   2850   2848
  * titer       4910   3639   3252   3111          3064
  * tio                3752   3620   3127   3141   3098
- * tbit        3836   3305   3261   3181   3184   3123  3094
+ * tbit        3836   3305   3261   3181   3184   3094
  * teq                4045   3486   3556   3552   3439
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
- * tgc                4042   3666   3801          3816  3712
- * tcomplex           3869   3844   4215   4194   3868  3809
+ * tgc                4042   3666   3801          3710
+ * tcomplex           3869   3844   4215   4194   3802
  * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335
  * tcase              4793   4430   4376   4385   4384
- * tlet        11.0   6974   5980   4470   4448   4443
+ * tlet        11.0   6974   5980   4470   4448   4447
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5108
@@ -104063,22 +104063,22 @@ int main(int argc, char **argv)
  * tleft       12.2   9753   7331   6393   6326   5822
  * trec        19.6   6980   6656   6015   5864   5846
  * tari        14.3   12.5   6662   6292   6032   5789
+ * tgsl               7802   6282   6208   6218   6222
  * tset                      6260   6278   6302   6227
- * tgsl               7802   6282   6208   6218   6225
- * tmap-hash                        9765          6467
+ * tmap-hash                        9765          6463
  * tmisc                     7614   7130   7007   6946
  * tclo               8025   8809   7627   7645   7522
- * tlamb                     8003   7920   7925   7594
+ * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9139
- * cb          12.9   11.0   9564   9657   9551   9420  9390
+ * cb          12.9   11.0   9564   9657   9551   9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
- * tmv                21.9   20.7   16.6   17.9   17.9
+ * tmv                21.9   20.7   16.6   17.9   17.8
  * calls              37.5   37.5   37.1   38.2   38.1
  * sg                        55.8   55.3   56.2   56.1
- * tbig              175.8  148.1  145.5  145.2  145.0  144.5
+ * tbig              175.8  148.1  145.5  145.2  144.5
  * ------------------------------------------------------
  *
  * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
