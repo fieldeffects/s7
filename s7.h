@@ -1,10 +1,10 @@
 #ifndef S7_H
 #define S7_H
 
-#define S7_VERSION "11.8"
-#define S7_DATE "17-Jun-2026"
+#define S7_VERSION "11.9"
+#define S7_DATE "19-Jun-2026"
 #define S7_MAJOR_VERSION 11
-#define S7_MINOR_VERSION 8
+#define S7_MINOR_VERSION 9
 
 #include <stdint.h>           /* for int64_t */
 
@@ -62,6 +62,7 @@ s7_scheme *s7_init(void);
 void s7_free(s7_scheme *sc);                                         /* free all the memory associated with just the given interpreter */
 
 typedef s7_pointer (*s7_function)(s7_scheme *sc, s7_pointer args);   /* that is, obj = func(s7, args) -- args is a list of arguments */
+typedef s7_pointer (*s7_chooser)(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr);
 typedef s7_pointer (*s7_pfunc)(s7_scheme *sc);
 
 s7_pointer s7_f(s7_scheme *sc);                                      /* #f */
@@ -290,6 +291,7 @@ bool s7_is_real(s7_pointer p);                                               /* 
 s7_double s7_real(s7_pointer p);                                             /* Scheme real -> C double */
 s7_pointer s7_make_real(s7_scheme *sc, s7_double num);                       /* C double -> Scheme real */
 s7_pointer s7_make_mutable_real(s7_scheme *sc, s7_double n);
+s7_pointer s7_wrap_real(s7_scheme *sc, s7_double x);
 s7_double s7_number_to_real(s7_scheme *sc, s7_pointer x);                    /* x can be any kind of number */
 s7_double s7_number_to_real_with_caller(s7_scheme *sc, s7_pointer x, const char *caller);
 s7_double s7_number_to_real_with_location(s7_scheme *sc, s7_pointer x, s7_pointer caller);
@@ -534,6 +536,7 @@ s7_pointer s7_arity(s7_scheme *sc, s7_pointer x);                           /* (
 const char *s7_help(s7_scheme *sc, s7_pointer obj);                         /* (help obj) */
 s7_pointer s7_make_continuation(s7_scheme *sc);                             /* call/cc... (see example below) */
 s7_pointer s7_function_let(s7_scheme *sc, s7_pointer obj);                  /* obj is from s7_make_c_function and friends */
+s7_pointer s7_function_set_chooser(s7_scheme *sc, s7_pointer func, s7_chooser chooser);
 
 const char *s7_documentation(s7_scheme *sc, s7_pointer p);                  /* (documentation x) if any (don't free the string) */
 const char *s7_set_documentation(s7_scheme *sc, s7_pointer p, const char *new_doc);
@@ -964,6 +967,7 @@ bool s7_is_bignum(s7_pointer obj);
  *
  *        s7 changes
  *
+ * 17-Jun:    s7_wrap_real, s7_function_set_chooser, s7_chooser typedef.
  * 5-Apr:     read-bytes, write-bytes.
  * 31-Mar-26: s7_type_name, goto-active?
  * --------

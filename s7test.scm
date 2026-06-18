@@ -1555,6 +1555,18 @@ static s7_pointer g_d_id_func(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer check_s7_values(s7_scheme *sc, s7_pointer args) {return(s7_values(sc, s7_list(sc, 2, s7_make_integer(sc, 42), s7_make_integer(sc, 84))));}
 
+/* for function_chooser tests */
+
+static s7_pointer fch_2(s7_scheme *sc, s7_pointer args) {return(s7_make_integer(sc, s7_integer(s7_car(args)) + s7_integer(s7_cadr(args))));}
+static s7_pointer fch_1(s7_scheme *sc, s7_pointer args) {return(s7_make_integer(sc, s7_integer(s7_car(args)) + 1));}
+static s7_pointer fch_1_f;
+
+static s7_pointer fch_chooser(s7_scheme *sc, s7_pointer f, int32_t args, s7_pointer expr)
+{
+  if (args == 1) return(fch_1_f);
+  return(f);
+}
+
 void block_init(s7_scheme *sc);
 void block_init(s7_scheme *sc)
 {
@@ -1745,6 +1757,13 @@ void block_init(s7_scheme *sc)
   /* if safe here: fx_c_opncq[57532]: (ckvals) clobbered sc->code, op_safe_thunk_a[88856]: (ckvals) clobbered sc->code */
   s7_define(sc, s7_rootlet(sc), s7_make_symbol(sc, \"unsafe-check-s7-values\"),
               s7_make_function(sc, \"unsafe-check-s7-values\", check_s7_values, 0, 0, false, NULL));
+
+  /* chooser */
+  {
+    s7_pointer sym = s7_define_function(sc, \"fch-2\", fch_2, 1, 1, false, \"chooser test\");
+    fch_1_f = s7_make_safe_function(sc, \"fch-2\", fch_1, 1, 0, false, NULL);
+    s7_function_set_chooser(sc, s7_symbol_value(sc, sym), fch_chooser);
+  }
 }
 ")))
 
@@ -51633,6 +51652,25 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (set! (setter quasiquote) (macro* (a b) `(+ ,a ,b)))
   (let () (define (func) (let ((x #f)) (let-temporarily ((x (list (set! (quasiquote (random 1)) (logxor))))) x))) (func) (func))
   (set! (setter quasiquote) old-setter))
+
+
+;;; --------------------------------------------------------------------------------
+;;; chooser
+
+(define (fch-call-1 i)
+  (let ((ni (fch-2 i))) ; should call fch_1 which adds 1, fch-2 looks at cadr(args) which doesn't exist
+    (unless (= ni (+ i 1)) ; fch-1
+      (format *stderr* "ni-1: ~D, i: ~D\n" ni i))))
+(define (fch-call-2 i k)
+  (let ((ni (fch-2 i k))) ; should call fch_2 = 3*i
+    (unless (= ni (* 3 i)) ; fch-2
+      (format *stderr* "ni-2: ~D, i: ~D\n" ni i))))
+(define (fch-test)
+  (do ((i 0 (+ i 1)))
+      ((= i 10))
+    (fch-call-1 i)
+    (fch-call-2 i (* i 2))))
+(fch-test)
 
 
 ;;; --------------------------------------------------------------------------------
