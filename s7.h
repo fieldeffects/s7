@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.9"
-#define S7_DATE "19-Jun-2026"
+#define S7_DATE "20-Jun-2026"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 9
 
@@ -254,7 +254,7 @@ s7_pointer s7_make_list(s7_scheme *sc, s7_int len, s7_pointer init);         /* 
 s7_pointer s7_list(s7_scheme *sc, s7_int num_values, ...);                   /* (list ...) */
 s7_pointer s7_list_nl(s7_scheme *sc, s7_int num_values, ...);                /* (list ...) arglist should be NULL terminated (more error checks than s7_list) */
 s7_pointer s7_array_to_list(s7_scheme *sc, s7_int num_values, s7_pointer *array); /* array contents -> list */
-void s7_list_to_array(s7_scheme *sc, s7_pointer list, s7_pointer *array, int32_t len); /* list -> array (intended for old code) */
+void s7_list_to_array(s7_scheme *sc, s7_pointer list, s7_pointer *array, int32_t len); /* list -> array (intended for old code, array not filled if too long) */
 s7_pointer s7_reverse(s7_scheme *sc, s7_pointer a);                          /* (reverse a) */
 s7_pointer s7_append(s7_scheme *sc, s7_pointer a, s7_pointer b);             /* (append a b) */
 s7_pointer s7_list_ref(s7_scheme *sc, s7_pointer lst, s7_int num);           /* (list-ref lst num) */

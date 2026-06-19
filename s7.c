@@ -39289,7 +39289,7 @@ void s7_list_to_array(s7_scheme *sc, s7_pointer list, s7_pointer *array, int32_t
 {
   int32_t i = 0;
   for (s7_pointer p = list; is_pair(p); p = cdr(p), i++) array[i] = car(p);
-  for (; i < len; i++) array[i] = sc->undefined;
+  for (; i < len; i++) array[i] = sc->undefined;  /* fill unprovided optional args */
 }
 
 
@@ -104109,12 +104109,8 @@ int main(int argc, char **argv)
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
  * hash_map_ratio is pessimal if small ratios -- maybe a flag to use a different mapper? presumably floats are similar.
- *   why does this matter to hash-float?
  * scc?
- * ffi choosers, maybe fx_* and opt_*? and t_lookup et al
- *   doc/test s7_set_chooser and use it more in clm2xen etc
- *   currently exported wraps: string, c-pointer, real, maybe add wrap_complex/int?
- *   doc/test s7_wrap_real
+ * maybe add wrap_complex|int?
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...

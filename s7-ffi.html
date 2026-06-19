@@ -3653,6 +3653,15 @@ Don't use s7_values in the new code portion of a C-side scheme macro definition
 <p>s7_is_valid is a debugging aid; it tries to tell if an arbitrary value is pointing to
 an s7 object.  Set the compile-time switch TRAP_SEGFAULT to 1 before using this function!
 </p>
+<p>s7_wrap_real returns an s7 real variable with the given s7_double value, but it is not a heap-allocated
+variable; it is intended for temporary values passed between functions, where the overhead of allocation
+and later GC is undesirable.
+</p>
+<p>s7_function_set_chooser sets the "chooser" of a function. When the optimizer encounters this function,
+it looks to see if it has a chooser, and if so, calls that chooser to determine how to optimize its call.
+There is a brief example in s7test.scm, and a longer one in clm2xen.c.  In the latter case, oscil is split
+into three functions to avoid the overhead of checking each argument when possible.
+</p>
 <p>
 s7_function_let is an experiment. Its argument should be a c_function from s7_make_c_function and friends.
 It returns the let associated with that function, normally rootlet, but s7_make_typed_function_with_environment

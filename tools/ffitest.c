@@ -1052,6 +1052,11 @@ int main(int argc, char **argv)
     s7_set_shadow_rootlet(sc, p);
   }
 
+  {
+    s7_pointer p = s7_wrap_real(sc, 2.5);
+    if (s7_real(p) != 2.5) {fprintf(stderr, "wrapped real: %s\n", s1 = TO_STR(p)); free(s1);}
+  }
+
   if (s7_c_pointer(s7_make_c_pointer(sc, NULL)))
     fprintf(stderr, "s7_c_pointer 0 is not null\n");
   if (s7_c_pointer_type(s7_make_c_pointer_with_type(sc, NULL, s7_nil(sc), s7_f(sc))) != s7_nil(sc))
