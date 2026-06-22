@@ -42036,6 +42036,21 @@ in s7:
 
 ;;; s7/chibi do not treat a body as letrec*
 
+(let ()
+  (define (make-f1)
+    (let* ((x 0)
+	   (f1 (lambda (y) 
+		 (let ((res (+ x y)))
+		   (set! x (+ x 1))
+		   res))))
+      f1))
+  (define f11 (make-f1))
+  (test (f11 2) 2)
+  (define f12 (make-f1))
+  (test (f12 2) 2)
+  (test (f11 2) 3)
+  (test (f11 2) 4)
+  (test (f12 2) 3))
 
 (test (let #((a 1)) a) 'error)
 (test (let* #((a 1)) a) 'error)
