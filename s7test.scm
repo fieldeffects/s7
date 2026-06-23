@@ -94805,6 +94805,7 @@ gmp:
       (num-test (string->number (string-append "-111" exponent "-1-1i") 10) -11.1-1i)
       (num-test (string->number (string-append "122" exponent "9-2" exponent "0i") 10) 122000000000-2i)
       (num-test (string->number (string-append "-0" exponent "+10-20i") 10) 0-20i)
+      (num-test (string->number (string-append "2.0" exponent "10-2.0" exponent "2i") 10) 2.0e10-2.0e2i)
       (num-test (string->number (string-append "+2" exponent "-909221") 10) 0.0))
     (list "e" "E" "d" "D" "f" "F" "s" "S" "l" "L")))
 

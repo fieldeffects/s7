@@ -51488,7 +51488,7 @@ static bool fraction_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, share
       return(floats_are_equivalent(sc, (double)fraction(x), real(y)));
     case T_COMPLEX:
       return((fabs(imag_part(y)) <= sc->equivalent_float_epsilon) &&
-	     (floats_are_equivalent(sc, fraction(x), real_part(y))));
+	     (floats_are_equivalent(sc, (double)fraction(x), real_part(y))));
 #if With_Gmp
     case T_BIG_INTEGER:
       mpfr_set_z(sc->mpfr_1, big_integer(y), Mpfr_Rndn);
@@ -86359,8 +86359,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
    * but what about ((f...)...) where (f...) returns a macro that defines something? Or (for-each or ...) where for-each and or might be
    * obfuscated and the args might contain a definer?
    */
-  s7_int i = 0;
-  for (s7_pointer p = tree; is_pair(p); p = cdr(p), i++)
+  for (s7_pointer p = tree; is_pair(p); p = cdr(p))
     {
       s7_pointer pp = car(p);
       if (is_symbol(pp))
@@ -104110,7 +104109,22 @@ int main(int argc, char **argv)
  *   [first try failed]
  * scc?
  * maybe add wrap_complex|int?
- * fix music5.f warnings
+ *
+ *   hash-table-float-epsilon is messed up:
+(let (((*s7* 'hash-table-float-epsilon) .01)) ; this is applied only to the key, only used for equivalent? why have it at all?
+  (define H1 (hash-table 1/2 1))
+  (define H2 (hash-table .5 1))
+  (equivalent? H1 H2) ; #f  -- (equivalent? H2 H1) is #t! (e? 1/2 .5)=(e? .5 1/2)=#t
+  (define H3 (hash-table 1/2 1 3/2 2))
+  (define H4 (hash-table .5 1 3/2 2))
+  (equivalent? H3 H4) ; #t
+  (set! H4 (hash-table .5001 1 3/2 2))
+  (equivalent? H3 H4) ; #f
+  (set! H4 (hash-table .5 1.0001 3/2 2))
+  (equivalent? H3 H4)) ; #f ; still #f if both are made with equivalent? in make-hash-table, are equivalent if H4 has value 1, not if key is .5001
+ *   remove hash-table-float-epsilon and use(*s7* 'equivalent-float-epsilon) for the check:
+ *     (let-temporarily (((*s7* 'equivalent-float-epsilon) .001)) (equivalent? (hash-table 1/2 1) (hash-table .5 1)))
+ *     s7.c, s7test.scm -> equivalent-float-epsilon, t725/auto-tester, tmock.scm, stuff.scm, t101.scm, thash, tmap-hash?
  *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...

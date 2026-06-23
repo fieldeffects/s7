@@ -10808,7 +10808,7 @@
 					max-string-port-length max-stack-size cpu-time catches stack max-string-length
 					max-list-length max-vector-length max-vector-dimensions hash-table-missing-key-value
 					default-hash-table-length initial-string-port-length default-rationalize-error
-					default-random-state equivalent-float-epsilon hash-table-float-epsilon print-length
+					default-random-state equivalent-float-epsilon print-length
 					bignum-precision memory-usage float-format-precision history history-enabled
 					history-size profile profile-info profile-prefix autoloading? accept-all-keyword-arguments
 					muffle-warnings? most-positive-fixnum most-negative-fixnum output-file-port-length debug version
