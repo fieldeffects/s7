@@ -131,7 +131,7 @@
       ((= i cfft-size))
     (set! (mockdata i) (mock-number (cfft-mdata i))))
 
-  (let-temporarily (((*s7* 'hash-table-float-epsilon) 1e-8))
+  (let-temporarily (((*s7* 'equivalent-float-epsilon) 1e-8))
   (test (equivalent? (cfft cfft-data cfft-size)
 		     (cfft mockdata cfft-size)) #t)))
 

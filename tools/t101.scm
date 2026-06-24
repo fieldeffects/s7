@@ -16,7 +16,7 @@
   (call-with-output-file aux-file
     (lambda (p)
       (format p "(define aux-counter ~D)\n" aux-counter)
-      (format p "(set! (*s7* 'initial-string-port-length) 32)~%(set! (*s7* 'undefined-identifier-warnings) #t)~%(set! (*s7* 'hash-table-float-epsilon) 1e-3)~%")
+      (format p "(set! (*s7* 'initial-string-port-length) 32)~%(set! (*s7* 'undefined-identifier-warnings) #t)~%")
       (format p "(load \"s7test.scm\")~%(exit)~%")))
   (format *stderr* "~%~NC~%test: port-length=32 etc~%" 80 #\-)
   (system (string-append "./repl " aux-file)))

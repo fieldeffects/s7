@@ -249,7 +249,7 @@
     (do ((i 0 (+ i 1))) 
 	((= i size)) 
       (hash-table-set! int-hash i i))
-    (let-temporarily (((*s7* 'hash-table-float-epsilon) 1.0e-6))
+    (let-temporarily (((*s7* 'equivalent-float-epsilon) 1.0e-6))
       (do ((i 0 (+ i 1)))	
 	  ((= i size))
 	(unless (= (hash-table-ref int-hash (+ i (random 9.0e-7))) i)

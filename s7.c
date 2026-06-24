@@ -1269,7 +1269,7 @@ struct s7_scheme {
   s7_int rec_tc_args;
   s7_int let_number;
   unsigned char number_separator;
-  s7_double default_rationalize_error, equivalent_float_epsilon, hash_table_float_epsilon;
+  s7_double default_rationalize_error, equivalent_float_epsilon;
   s7_int default_hash_table_length, initial_string_port_length, print_length, objstr_max_len, history_size, true_history_size, output_file_port_length;
   s7_int max_vector_length, max_string_length, max_list_length, max_vector_dimensions, max_string_port_length, rec_loc, rec_len, max_show_stack_frames;
   s7_pointer stacktrace_defaults, symbol_printer, do_body_p, do_unspecified, iterator_at_end_value, scheme_version;
@@ -4885,7 +4885,7 @@ typedef enum {sl_No_Field=0, sl_Accept_All_Keyword_Arguments, sl_Autoloading, sl
 	      sl_Debug, sl_Default_Hash_Table_Length, sl_Default_Random_State, sl_Default_Rationalize_Error, sl_Equivalent_Float_Epsilon,
 	      sl_Expansions, sl_Filenames, sl_File_Names, sl_Float_Format_Precision, sl_Free_Heap_Size, sl_gc_Freed, sl_Gc_Info,
 	      sl_Gc_Protected_Objects, sl_Gc_Resize_Heap_By_4_Fraction, sl_Gc_Resize_Heap_Fraction, sl_Gc_Stats, sl_Gc_Temps_Size,
-	      sl_Gc_Total_Freed, sl_Hash_Table_Float_Epsilon, sl_Hash_Table_Missing_Key_Value, sl_Heap_Size, sl_History, sl_History_enabled,
+	      sl_Gc_Total_Freed, sl_Hash_Table_Missing_Key_Value, sl_Heap_Size, sl_History, sl_History_enabled,
 	      sl_History_size, sl_Initial_String_Port_Length, sl_Iterator_At_End_Value, sl_Major_Version, sl_Max_Heap_Size, sl_Max_List_Length,
 	      sl_Max_Stack_Size, sl_Max_String_Length, sl_Max_String_Port_Length, sl_Max_Vector_Dimensions, sl_Max_Vector_Length,
 	      sl_Memory_Usage, sl_Minor_Version, sl_Most_Negative_Fixnum, sl_Most_Positive_Fixnum, sl_Muffle_Warnings,
@@ -4899,7 +4899,7 @@ static const char *starlet_names[sl_Num_Fields] =
    "debug", "default-hash-table-length", "default-random-state", "default-rationalize-error", "equivalent-float-epsilon",
    "expansions?", "filenames", "file-names", "float-format-precision", "free-heap-size", "gc-freed", "gc-info",
    "gc-protected-objects", "gc-resize-heap-by-4-fraction", "gc-resize-heap-fraction", "gc-stats", "gc-temps-size",
-   "gc-total-freed", "hash-table-float-epsilon", "hash-table-missing-key-value", "heap-size", "history", "history-enabled",
+   "gc-total-freed", "hash-table-missing-key-value", "heap-size", "history", "history-enabled",
    "history-size", "initial-string-port-length", "iterator-at-end-value", "major-version", "max-heap-size", "max-list-length",
    "max-stack-size", "max-string-length", "max-string-port-length", "max-vector-dimensions", "max-vector-length",
    "memory-usage", "minor-version", "most-negative-fixnum", "most-positive-fixnum", "muffle-warnings?",
@@ -46384,7 +46384,7 @@ static s7_uint hash_map_ratio(s7_scheme *unused_sc, s7_pointer unused_table, s7_
    *    floor ratio is 1: (- (* 2 1720656898084610641) 3441313796169221281) -> 1
    *    or (gmp:) 1.999999999999999999418826611445214136431E0, so the floorl(fabsl) version is wrong
    */
-  return(s7_int_abs(numerator(key) / denominator(key))); /* needs to be compatible with default-hash-table-float-epsilon which is unfortunate */
+  return(s7_int_abs(numerator(key) / denominator(key)));
 }
 
 static s7_uint hash_float_location(s7_double x)
@@ -46402,7 +46402,7 @@ static s7_uint hash_float_location(s7_double x)
 #endif
 }
   /* isnormal here in place of is_NaN and is_inf is slower.
-   *   using x*100 to expand small float bin range runs afoul of the hash-table-float-epsilon bin calcs
+   *   try using x*100 to expand small float bin range
    */
 
 static s7_uint hash_map_real(s7_scheme *unused_sc, s7_pointer unused_table, s7_pointer key)
@@ -46457,17 +46457,10 @@ static s7_uint hash_map_big_complex(s7_scheme *sc, s7_pointer table, s7_pointer 
 
 static hash_entry_t *find_number_in_bin(s7_scheme *sc, hash_entry_t *bin, s7_pointer key)
 {
-  const s7_double old_eps = sc->equivalent_float_epsilon;
   bool (*equiv)(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) = equivalents[type(key)];
-  sc->equivalent_float_epsilon = sc->hash_table_float_epsilon;
   for (; bin; bin = hash_entry_next(bin))
     if (equiv(sc, key, hash_entry_key(bin), NULL))
-      {
-	sc->equivalent_float_epsilon = old_eps;
-	return(bin);
-      }
-    /* else fprintf(stderr, "%s[%d]: %s != %s\n", __func__, __LINE__, display(key), display(hash_entry_key(bin))); */
-  sc->equivalent_float_epsilon = old_eps;
+      return(bin);
   return(NULL);
 }
 
@@ -46496,7 +46489,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
 
   /* mpfr_1 is big_real, so we can use hash_loc of big_real (and can ignore NaN's): */
   mpfr_abs(sc->mpfr_1, sc->mpfr_1, Mpfr_Rndn);
-  mpfr_add_d(sc->mpfr_2, sc->mpfr_1, sc->hash_table_float_epsilon, Mpfr_Rndn);
+  mpfr_add_d(sc->mpfr_2, sc->mpfr_1, sc->equivalent_float_epsilon, Mpfr_Rndn);
   mpfr_get_z(sc->mpz_1, sc->mpfr_2, MPFR_RNDD);
   {
     s7_uint loc1 = mpz_get_si(sc->mpz_1);
@@ -46507,7 +46500,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
 	i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
 	return((i1) ? i1 : sc->unentry);
       }
-    mpfr_sub_d(sc->mpfr_2, sc->mpfr_1, sc->hash_table_float_epsilon, Mpfr_Rndn);
+    mpfr_sub_d(sc->mpfr_2, sc->mpfr_1, sc->equivalent_float_epsilon, Mpfr_Rndn);
     mpfr_get_z(sc->mpz_1, sc->mpfr_2, MPFR_RNDD);
     loc1 = mpz_get_si(sc->mpz_1);
     if (loc1 != loc)
@@ -46531,10 +46524,10 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
   hash_entry_t *i1 = find_number_in_bin(sc, hash_table_element(table, loc), key);
   if (i1) return(i1);
 
-  if (bin_dist <= sc->hash_table_float_epsilon)        /* maybe closest is below iprobe, key+eps>iprobe but key maps to iprobe-1 */
+  if (bin_dist <= sc->equivalent_float_epsilon)        /* maybe closest is below iprobe, key+eps>iprobe but key maps to iprobe-1 */
     i1 = find_number_in_bin(sc, hash_table_element(table, (loc > 0) ? loc - 1 : hash_table_mask(table)), key);
   else
-    if (bin_dist >= (1.0 - sc->hash_table_float_epsilon))
+    if (bin_dist >= (1.0 - sc->equivalent_float_epsilon))
       i1 = find_number_in_bin(sc, hash_table_element(table, (loc < hash_table_mask(table)) ? loc + 1 : 0), key);
   return((i1) ? i1 : sc->unentry);
 #endif
@@ -46992,7 +46985,7 @@ static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer
 {
   s7_uint loc;
   const s7_double keydbl = real(key);
-  if (is_NaN(keydbl)) return(sc->unentry);
+  /* if (is_NaN(keydbl)) return(sc->unentry); */
   loc = hash_float_location(keydbl) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
@@ -99747,7 +99740,6 @@ static s7_pointer starlet(s7_scheme *sc, s7_int choice)
     case sl_Gc_Stats:                      return(make_integer(sc, sc->gc_stats));
     case sl_Gc_Temps_Size:                 return(make_integer(sc, sc->gc_temps_size));
     case sl_Gc_Total_Freed:                return(make_integer(sc, sc->gc_total_freed));
-    case sl_Hash_Table_Float_Epsilon:      return(make_real(sc, sc->hash_table_float_epsilon));
     case sl_Hash_Table_Missing_Key_Value:  return(missing_key_value(sc));
     case sl_Heap_Size:                     return(make_integer(sc, sc->heap_size));
     case sl_History:                       return(sl_history_to_list(sc));
@@ -100834,7 +100826,6 @@ static s7_pointer starlet_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
     case sl_Gc_Resize_Heap_By_4_Fraction:  sc->gc_resize_heap_by_4_fraction = sl_real_0_to_1(sc, sym, val); return(val);
     case sl_Gc_Stats:                      return(sl_set_gc_stats(sc, sym, val));
     case sl_Gc_Info:                       return(sl_set_gc_info(sc, sym, val));
-    case sl_Hash_Table_Float_Epsilon:      sc->hash_table_float_epsilon = sl_real_geq_0(sc, sym, val); return(val);
     case sl_Hash_Table_Missing_Key_Value:  hash_entry_set_value(sc->unentry, val); return(val);
     case sl_Heap_Size:                     return(sl_set_heap_size(sc, sym, val));
     case sl_History:                       replace_current_code(sc, val); return(val);
@@ -103407,7 +103398,6 @@ s7_scheme *s7_init(void)
   sc->typnam = NULL;
   sc->typnam_len = 0;
   sc->default_rationalize_error = 1.0e-12;
-  sc->hash_table_float_epsilon = 1.0e-12;
   sc->equivalent_float_epsilon = 1.0e-15;
   sc->float_format_precision = Write_Real_Precision;
   sc->number_separator = '\0';
@@ -104109,23 +104099,26 @@ int main(int argc, char **argv)
  *   [first try failed]
  * scc?
  * maybe add wrap_complex|int?
- *
- *   hash-table-float-epsilon is messed up:
-(let (((*s7* 'hash-table-float-epsilon) .01)) ; this is applied only to the key, only used for equivalent? why have it at all?
+
+(let-temporarily (((*s7* 'equivalent-float-epsilon) .01))
   (define H1 (hash-table 1/2 1))
   (define H2 (hash-table .5 1))
-  (equivalent? H1 H2) ; #f  -- (equivalent? H2 H1) is #t! (e? 1/2 .5)=(e? .5 1/2)=#t
+  (display (equivalent? H1 H2)) (newline) ; #f
+  (display (equivalent? H2 H1)) (newline) ; #t
   (define H3 (hash-table 1/2 1 3/2 2))
   (define H4 (hash-table .5 1 3/2 2))
-  (equivalent? H3 H4) ; #t
+  (display (equivalent? H3 H4)) (newline) ; #t
+  (display (equivalent? H4 H3)) (newline) ; #t
   (set! H4 (hash-table .5001 1 3/2 2))
-  (equivalent? H3 H4) ; #f
+  (display (equivalent? H3 H4)) (newline) ; #t
+  (display (equivalent? H4 H3)) (newline) ; #t
   (set! H4 (hash-table .5 1.0001 3/2 2))
-  (equivalent? H3 H4)) ; #f ; still #f if both are made with equivalent? in make-hash-table, are equivalent if H4 has value 1, not if key is .5001
- *   remove hash-table-float-epsilon and use(*s7* 'equivalent-float-epsilon) for the check:
- *     (let-temporarily (((*s7* 'equivalent-float-epsilon) .001)) (equivalent? (hash-table 1/2 1) (hash-table .5 1)))
- *     s7.c, s7test.scm -> equivalent-float-epsilon, t725/auto-tester, tmock.scm, stuff.scm, t101.scm, thash, tmap-hash?
- *
+  (display (equivalent? H3 H4)) (newline) ; #t
+  (display (equivalent? H4 H3)) (newline)) ; #t
+
+(let-temporarily (((*s7* 'equivalent-float-epsilon) .001))
+  (equivalent? (hash-table 1/2 1) (hash-table .5 1))) ; #f!
+
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...
  *   pcg random algorithm [64]

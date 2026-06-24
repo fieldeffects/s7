@@ -33,7 +33,7 @@
     (when debugging (format *stderr* "ref-int: (~A ~{~A~^ ~})~%"
 			    (hash-table-entries H) ((object->let H) 'hash-stats:empty|1|2|n|most))))) ; ref-int: (6384 10000 0 0 1)
 
-(define (ref-rat lim) ; [4821, 4546 hash_equal_ratio] this is a worst case -- 0..1 mostly and default-hash-table-float-epsilon constrains our options
+(define (ref-rat lim) ; [4821, 4546 hash_equal_ratio] this is a worst case -- 0..1 mostly
   (let ((rats (let ((V (make-vector 10000)))
 		(do ((i 0 (+ i 1)))
 		    ((= i 10000) V)

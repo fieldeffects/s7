@@ -457,7 +457,6 @@
 (define (s7-history-size) (*s7* 'history-size))
 (define (s7-default-rationalize-error) (*s7* 'default-rationalize-error))
 (define (s7-equivalent-float-epsilon) (*s7* 'equivalent-float-epsilon))
-(define (s7-hash-table-float-epsilon) (*s7* 'hash-table-float-epsilon))
 (define (s7-bignum-precision) (*s7* 'bignum-precision))
 ;(define (s7-float-format-precision) (*s7* 'float-format-precision))
 (define (s7-default-random-state) (*s7* 'default-random-state))
@@ -562,7 +561,7 @@
 (define (checked-*function* . args)
   (procedure? (apply *function* args)))
 
-(define *read-file-name* "s7test.scm")
+(define-constant *read-file-name* "s7test.scm")
 ;(define *read-file-name* "libdl.scm")
 
 
@@ -641,6 +640,7 @@
 	   ,@(map (lambda (x)
 		    (list 'values x))
 		  args))))))
+(immutable! '_do1_)
 
 (define-expansion (_do2_ . args)
   `(with-output-to-string
@@ -1059,7 +1059,7 @@
 			  's7-c-types
 			  's7-initial-string-port-length 's7-history-size
 			  's7-default-rationalize-error 's7-equivalent-float-epsilon
-			  's7-hash-table-float-epsilon 's7-bignum-precision
+			  's7-bignum-precision
 			  ;'s7-float-format-precision
 			  's7-stacktrace-defaults
 
@@ -1438,7 +1438,6 @@
 		    ;"(*s7* 'gc-stats)"
 		    ;"(*s7* 'gc-temps-size)" ; almost equivalent to calling (gc) anywhere (set! (*s7* 'gc-temps-size) 2)
 		    ;"(*s7* 'gc-total-freed)"
-		    "(*s7* 'hash-table-float-epsilon)"
 		    ;"(*s7* 'hash-table-missing-key-value)" ; needs GC protection
 		    "(*s7* 'heap-size)"
 		    ;"(*s7* 'history)"
@@ -2049,6 +2048,19 @@
 	(set! last-func outer-funcs))
 
       (when (setter Hk) (set! (setter Hk) #f))
+
+      (when (or (let? my-with-baffle) (let? _definee_) (let? my-let))
+	(let ((vars ()))
+	  (for-each (lambda (entry)
+		      (when (memq (car entry) vars)
+			(format *stderr* "~S repeated in ~S~%" (car entry) 
+				(if (let? my-with-baffle) my-with-baffle
+				    (if (let? _definee_) _definee_
+					my-let)))
+			(abort))
+		      (set! vars (cons (car entry) vars)))
+		    (if (let? my-with-baffle) my-with-baffle (if (let? _definee_) _definee_ my-let)))))
+
       ;(unless (output-port? imfo) (format *stderr* "(new) imfo ~S -> ~S~%" estr imfo) (abort)) ; with-mock-data
       (set! *features* (copy %features%))
       (set! error-info #f)
