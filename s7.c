@@ -46610,6 +46610,7 @@ static hash_entry_t *hash_float(s7_scheme *sc, s7_pointer table, s7_pointer key)
   return(sc->unentry);
 }
 
+#if With_Gmp
 static hash_entry_t *hash_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
@@ -46621,25 +46622,18 @@ static hash_entry_t *hash_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key
 
 static hash_entry_t *hash_real_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-#if With_Gmp
   if ((is_t_real(key)) && (is_NaN(real(key)))) return(sc->unentry);
   if ((is_t_big_real(key)) && (mpfr_nan_p(big_real(key)))) return(sc->unentry);
   return(hash_num_eq(sc, table, key));
-#else
-  return((is_NaN(s7_real(key))) ? sc->unentry : hash_num_eq(sc, table, key));
-#endif
 }
 
 static hash_entry_t *hash_complex_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-#if With_Gmp
   if ((is_t_complex(key)) && ((is_NaN(real_part(key))) || (is_NaN(imag_part(key))))) return(sc->unentry);
   if ((is_t_big_complex(key)) && ((mpfr_nan_p(mpc_realref(big_complex(key)))) || (mpfr_nan_p(mpc_imagref(big_complex(key)))))) return(sc->unentry);
   return(hash_num_eq(sc, table, key));
-#else
-  return(((is_NaN(real_part(key))) || (is_NaN(imag_part(key)))) ? sc->unentry : hash_num_eq(sc, table, key));
-#endif
 }
+#endif
 
 static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
@@ -46656,8 +46650,15 @@ static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_poin
 	      return(entry);
 	}
       else
-#endif
+	{
+	  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+	  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
+	    if (num_eq_b_7pp(sc, key, hash_entry_key(entry)))
+	      return(entry);
+	}
+#else
 	return((is_real(key)) ? hash_real_num_eq(sc, table, key) : hash_complex_num_eq(sc, table, key));
+#endif
     }
   return(sc->unentry);
 }
@@ -46989,9 +46990,9 @@ static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer
   loc = hash_float_location(keydbl) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
-      if ((is_t_real(hash_entry_key(entry))) &&
+      if ((is_t_real(hash_entry_key(entry))) && /* can real(key) == keydbl by accident? maybe complex key with the same real part? */
 	  (keydbl == real(hash_entry_key(entry))))
-	return(entry);
+	  return(entry);
 #if With_Gmp
       if ((is_t_big_real(hash_entry_key(entry))) &&
 	  (mpfr_cmp_d(big_real(hash_entry_key(entry)), keydbl) == 0) &&
@@ -61857,10 +61858,12 @@ static bool fx_tree_in(s7_scheme *sc, const s7_pointer tree, const s7_pointer va
 	}
       break;
 
+#if !With_Gmp
     case HOP_SAFE_C_opSCq_C:
       if ((pfunc == fx_c_opscq_c) && (cadr(arg1) == var1))
 	return(with_fx(tree, (fn_proc(p) == g_ash_ii) ? fx_c_optcq_c_ash : fx_c_optcq_c));
       break;
+#endif
 
     case HOP_SAFE_C_S_opSCq:
       if (arg1 == var1)
@@ -63743,7 +63746,9 @@ static bool d_v_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 static s7_double opt_d_p_s(opt_info *o) {return(q_func(o).d_p_f(slot_value(q_arg1(o).p)));}
 static s7_double opt_d_p_f(opt_info *o) {return(q_func(o).d_p_f(q_p_func1_call(o)));}
 static s7_double opt_d_7p_s(opt_info *o) {return(q_func(o).d_7p_f(o->sc, slot_value(q_arg1(o).p)));}
-static s7_double opt_d_7p_s_magnitude(opt_info *o) {return(magnitude_d_7p(o->sc, slot_value(q_arg1(o).p)));}
+#if !With_Gmp
+  static s7_double opt_d_7p_s_magnitude(opt_info *o) {return(magnitude_d_7p(o->sc, slot_value(q_arg1(o).p)));}
+#endif
 static s7_double opt_d_7p_f(opt_info *o) {return(q_func(o).d_7p_f(o->sc, q_p_func1_call(o)));}
 
 static bool d_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr)
@@ -63761,7 +63766,11 @@ static bool d_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
       if (!slot)
 	return_false(sc, expr);
       q_arg1(opc).p = slot;
+#if With_Gmp
+      q_call(opc).fd = (dpf) ? opt_d_p_s : opt_d_7p_s;
+#else
       q_call(opc).fd = (dpf) ? opt_d_p_s : ((d7pf == magnitude_d_7p) ? opt_d_7p_s_magnitude : opt_d_7p_s);
+#endif
       return_true(sc, expr);
     }
   q_func1_arg(opc).o1 = sc->opts[sc->pc];
@@ -104068,12 +104077,12 @@ int main(int argc, char **argv)
  * tari        14.3   12.5   6662   6292   6032   5789
  * tgsl               7802   6282   6208   6218   6222
  * tset                      6260   6278   6302   6227
- * tmap-hash                        9765          6463
+ * tmap-hash                        9765          6463  6422
  * tmisc                     7614   7130   7007   6946
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
- * thash              11.7   9479   9283   9191   9139
+ * thash              11.7   9479   9283   9191   9139  9070
  * cb          12.9   11.0   9564   9657   9551   9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
@@ -104099,26 +104108,7 @@ int main(int argc, char **argv)
  *   [first try failed]
  * scc?
  * maybe add wrap_complex|int?
-
-(let-temporarily (((*s7* 'equivalent-float-epsilon) .01))
-  (define H1 (hash-table 1/2 1))
-  (define H2 (hash-table .5 1))
-  (display (equivalent? H1 H2)) (newline) ; #f
-  (display (equivalent? H2 H1)) (newline) ; #t
-  (define H3 (hash-table 1/2 1 3/2 2))
-  (define H4 (hash-table .5 1 3/2 2))
-  (display (equivalent? H3 H4)) (newline) ; #t
-  (display (equivalent? H4 H3)) (newline) ; #t
-  (set! H4 (hash-table .5001 1 3/2 2))
-  (display (equivalent? H3 H4)) (newline) ; #t
-  (display (equivalent? H4 H3)) (newline) ; #t
-  (set! H4 (hash-table .5 1.0001 3/2 2))
-  (display (equivalent? H3 H4)) (newline) ; #t
-  (display (equivalent? H4 H3)) (newline)) ; #t
-
-(let-temporarily (((*s7* 'equivalent-float-epsilon) .001))
-  (equivalent? (hash-table 1/2 1) (hash-table .5 1))) ; #f!
-
+ *
  * old, maybe someday:
  *   apparently in mpfr "p" exponent prefix is a special case for base 16 -- 1p2 is 4.0, but 1@2 is 256.0 and it's only defined for base 16?  Later...
  *   pcg random algorithm [64]

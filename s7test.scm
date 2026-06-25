@@ -17523,6 +17523,28 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (hash-table-ref (let ((h (make-hash-table 8 equivalent?))) (set! (h 1+1.0e-10i) 'a) h) 1.0) 'a)
   (test (hash-table-ref (let ((h (make-hash-table 8 equivalent?))) (set! (h 1+1.0e-10i) 'a) h) 1.0-1.0e-10i) 'a))
 
+(let-temporarily (((*s7* 'equivalent-float-epsilon) .01))
+  (define H1 (hash-table 1/2 1))
+  (define H2 (hash-table .5 1))
+  (test (equivalent? H1 H2) #f) ; see below -- need equivalence-based hashes here
+  (test (equivalent? H2 H1) #t)
+
+  (define H11 (let ((H (make-hash-table 8 equivalent?))) (set! (H 1/2) 1) H))
+  (define H21 (let ((H (make-hash-table 8 equivalent?))) (set! (H .5) 1) H))
+  (test (equivalent? H11 H21) #t)
+  (test (equivalent? H21 H11) #t)
+
+  (define H3 (hash-table 1/2 1 3/2 2))
+  (define H4 (hash-table .5 1 3/2 2))
+  (test (equivalent? H3 H4) #t)
+  (test (equivalent? H4 H3) #t)
+  (set! H4 (hash-table .501 1 3/2 2))
+  (test (equivalent? H3 H4) #t)
+  (test (equivalent? H4 H3) #t)
+  (set! H4 (hash-table .5 1.001 3/2 2))
+  (test (equivalent? H3 H4) #t)
+  (test (equivalent? H4 H3) #t))
+
 (let-temporarily (((*s7* 'equivalent-float-epsilon) 1.0e-9)
                   ((*s7* 'hash-table-missing-key-value) #f))
   (let ((eps5 5.0e-10)
@@ -107554,7 +107576,7 @@ etc
 	(test (not (member (group.gr_name (getgrgid 0)) '("root" "wheel"))) #f)
 	(test (not (memv (group.gr_gid (getgrnam "root")) '(0 -1))) #f)
 	(test (let ((g (glob.make))) (glob "s7t*.scm" 0 g) (let ((res (glob.gl_pathv g))) (globfree g) (free g) res)) '("s7test.scm"))
-	(test (fegetround) 0)
+	(test (fegetround) FE_TONEAREST) ; tone a rest? a tone can't be a rest!
 	(test (let* ((p (fenv_t.make))
 		     (result (fegetenv p)))
 		(free p)
