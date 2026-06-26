@@ -15806,7 +15806,7 @@ static s7_pointer number_to_string_p_p(s7_scheme *sc, s7_pointer p)
 #endif
 }
 
-static s7_pointer number_to_string_p_i(s7_scheme *sc, s7_int p)
+static s7_pointer integer_to_string_p_i(s7_scheme *sc, s7_int p)
 {
   s7_int nlen = 0;
   const char *result = integer_to_string(sc, p, &nlen);
@@ -35706,7 +35706,7 @@ static const char *hash_table_typer_name(s7_scheme *sc, s7_pointer typer)
 
 static void hash_typers_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port)
 {
-  if (((is_typed_hash_table(hash)) || (is_pair(hash_table_procedures(hash)))) &&
+  if ((is_typed_hash_table(hash)) && /* || (is_pair(hash_table_procedures(hash)))) */
       ((!is_boolean(hash_table_key_typer(hash))) || (!is_boolean(hash_table_value_typer(hash)))))
     {
       const char *typer = hash_table_typer_name(sc, hash_table_key_typer(hash));
@@ -35845,7 +35845,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 
   if (use_write == p_Readable)
     {
-      if ((is_typed_hash_table(hash)) || (is_pair(hash_table_procedures(hash))) || (hash_chosen(hash)))
+      if ((is_typed_hash_table(hash)) || /* (is_pair(hash_table_procedures(hash))) || */ (hash_chosen(hash)))
 	{
 	  port_write_string(port)(sc, "(let ((<h> ", 11, port);
 	  letd = true;
@@ -35861,7 +35861,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
       (hash_cyclic))
     {
       if (href < 0) href = -href;
-      if ((!is_typed_hash_table(hash)) && (!is_pair(hash_table_procedures(hash))) && (!hash_chosen(hash)))
+      if ((!is_typed_hash_table(hash)) && /* (!is_pair(hash_table_procedures(hash))) && */ (!hash_chosen(hash)))
 	{
 	  if (is_weak_hash_table(hash))
 	    port_write_string(port)(sc, "(weak-hash-table", 16, port);
@@ -35907,7 +35907,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 	      }}}}
   else
     {
-      if (((!is_typed_hash_table(hash)) && (!is_pair(hash_table_procedures(hash))) && (!hash_chosen(hash))) || (use_write != p_Readable))
+      if (((!is_typed_hash_table(hash)) && /* (!is_pair(hash_table_procedures(hash))) && */ (!hash_chosen(hash))) || (use_write != p_Readable))
 	{
 	  if (is_weak_hash_table(hash))
 	    port_write_string(port)(sc, "(weak-hash-table", 16, port);
@@ -47033,16 +47033,18 @@ static hash_entry_t *hash_equal_complex(s7_scheme *sc, s7_pointer table, s7_poin
 
 static hash_entry_t *hash_equal_any(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  bool (*equal)(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) = equals[type(key)];
   const s7_uint hash = hash_loc(sc, table, key);
   const s7_uint loc = hash % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
-    if (key == hash_entry_key(entry)) /* avoid the equal funcs if possible -- this saves in both hash timing tests */
+    if (key == hash_entry_key(entry)) /* avoid the equal funcs if possible -- this saves in both hash timing tests, but is it safe? */
       return(entry);
-  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
-    if ((hash_entry_raw_hash(entry) == hash) &&
-	(equal(sc, key, hash_entry_key(entry), NULL)))
-      return(entry);
+  {
+    bool (*equal)(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci) = equals[type(key)];
+    for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
+      if ((hash_entry_raw_hash(entry) == hash) &&
+	  (equal(sc, key, hash_entry_key(entry), NULL)))
+	return(entry);
+  }
   return(sc->unentry);
 }
 
@@ -66976,9 +66978,16 @@ static bool p_p_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 }
 
 /* -------- p_i -------- */
-static s7_pointer opt_p_i_s(opt_info *o) {return(q_func(o).p_i_f(o->sc, integer(slot_value(q_arg1(o).p))));} /* number_to_string_p_i expanded here doesn't gain much */
+static s7_pointer opt_p_i_s(opt_info *o) {return(q_func(o).p_i_f(o->sc, integer(slot_value(q_arg1(o).p))));} /* integer_to_string_p_i expanded here doesn't gain much */
 static s7_pointer opt_p_i_f(opt_info *o) {return(q_func(o).p_i_f(o->sc, q_i_func1_call(o)));}
 static s7_pointer opt_p_i_f_intc(opt_info *o) {return(integer_to_char_p_i(o->sc, q_i_func1_call(o)));}
+
+static s7_pointer opt_p_i_s_str(opt_info *o)
+{
+  s7_int nlen = 0;
+  const char *result = integer_to_string(o->sc, integer(slot_value(q_arg1(o).p)), &nlen);
+  return(inline_make_string_with_length(o->sc, result, nlen));
+}
 
 static bool p_i_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const s7_pointer expr, int32_t pstart)
 {
@@ -66990,7 +66999,7 @@ static bool p_i_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
   if (slot)
     {
       q_arg1(opc).p = slot;
-      q_call(opc).fp = opt_p_i_s;
+      q_call(opc).fp = (ifunc == integer_to_string_p_i) ? opt_p_i_s_str : opt_p_i_s;
       return_true(sc, expr);
     }
   if (int_optimize(sc, cdr(expr)))
@@ -67007,9 +67016,17 @@ static bool p_i_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const 
 /* -------- p_ii -------- */
 static s7_pointer opt_p_ii_ss(opt_info *o) {return(q_func(o).p_ii_f(o->sc, integer(slot_value(q_arg1(o).p)), integer(slot_value(q_arg2(o).p))));}
 static s7_pointer opt_p_ii_fs(opt_info *o) {return(q_func(o).p_ii_f(o->sc, q_i_func1_call(o), integer(slot_value(q_arg2(o).p))));}
+
 static s7_pointer opt_p_ii_ff_divide(opt_info *o)
 {
   return(make_ratio_with_div_check(o->sc, o->sc->divide_symbol, q_i_func1_call(o), q_i_func2_call(o)));
+}
+
+static s7_pointer opt_p_ii_ss_cmplx(opt_info *o)
+{
+  s7_int x = integer(slot_value(q_arg1(o).p));
+  s7_int y = integer(slot_value(q_arg2(o).p));
+  return((y == 0.0) ? make_integer(o->sc, x) : make_complex_not_0i(o->sc, (s7_double)x, (s7_double)y));
 }
 
 static s7_pointer opt_p_ii_ff(opt_info *o)
@@ -67032,7 +67049,7 @@ static bool p_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  q_arg1(opc).p = arg1_slot;
 	  q_arg2(opc).p = arg2_slot;
 	  q_func(opc).p_ii_f = ifunc;
-	  q_call(opc).fp = opt_p_ii_ss;
+	  q_call(opc).fp = (ifunc == complex_p_ii) ? opt_p_ii_ss_cmplx : opt_p_ii_ss;
 	  return_true(sc, expr);
 	}
       q_func1_arg(opc).o1 = sc->opts[sc->pc];
@@ -101342,7 +101359,7 @@ static void init_opt_functions(s7_scheme *sc)
   s7_set_p_dd_function(sc, global_value(sc->complex_symbol), complex_p_dd);
   s7_set_p_pp_function(sc, global_value(sc->complex_symbol), complex_p_pp);
 
-  s7_set_p_i_function(sc, global_value(sc->number_to_string_symbol), number_to_string_p_i);
+  s7_set_p_i_function(sc, global_value(sc->number_to_string_symbol), integer_to_string_p_i);
   s7_set_p_p_function(sc, global_value(sc->number_to_string_symbol), number_to_string_p_p);
   s7_set_p_pp_function(sc, global_value(sc->number_to_string_symbol), number_to_string_p_pp);
   s7_set_p_p_function(sc, global_value(sc->string_to_number_symbol), string_to_number_p_p);
@@ -104072,9 +104089,9 @@ int main(int argc, char **argv)
  * concordance 10.0   6095   5165   5345   5433   5108
  * tnum               6013   5396   5402   5336   5159
  * tlist       9219   7546   6240   5770   5770   5700
+ * tari        14.3   12.5   6662   6292   6032   5789
  * tleft       12.2   9753   7331   6393   6326   5822
  * trec        19.6   6980   6656   6015   5864   5846
- * tari        14.3   12.5   6662   6292   6032   5789
  * tgsl               7802   6282   6208   6218   6222
  * tset                      6260   6278   6302   6227
  * tmap-hash                        9765          6463  6422
@@ -104082,7 +104099,7 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
- * thash              11.7   9479   9283   9191   9139  9070
+ * thash              11.7   9479   9283   9191   9139  9070 9052
  * cb          12.9   11.0   9564   9657   9551   9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1

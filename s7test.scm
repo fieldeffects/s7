@@ -17544,6 +17544,10 @@ i" (lambda (p) (eval (read p)))) pi)
   (set! H4 (hash-table .5 1.001 3/2 2))
   (test (equivalent? H3 H4) #t)
   (test (equivalent? H4 H3) #t))
+;; the problem here is that the hash-table itself needs to agree with the current equivalent-float-epsilon for the equivalent? to work:
+;;   (let-temporarily (((*s7* 'equivalent-float-epsilon) .01)) (hash-table .5 .1 .501 2)) -> (hash-table 0.501 2 0.5 0.1)
+;;   (let-temporarily (((*s7* 'equivalent-float-epsilon) .01)) (define H (make-hash-table 8 equivalent?)) (set! (H .5) 1) (set! (H .501) 2) H) -> (hash-table 0.5 2)
+;;   now (equivalent? H H1) or whatever depends on how the hash mapping function worked in hash-table-set!
 
 (let-temporarily (((*s7* 'equivalent-float-epsilon) 1.0e-9)
                   ((*s7* 'hash-table-missing-key-value) #f))
