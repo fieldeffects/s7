@@ -77419,7 +77419,7 @@ hi6: (string-app...
       (test (rationalize 3796553736732654909229441/2684568892382786771291329 1) 1)
 
       (test (let () (define (func) (let ((x 8796093022208)) (do ((i 0 (+ i 1))) ((= i 1)) (do ((j 0 (+ j 1))) ((= j 1)) (rationalize x))))) (define (hi) (func)) (hi))
-            #<do-unspcified>)
+            #<do-unspecified>)
 #|
       (let-temporarily (((*s7* 'bignum-precision) 1024))
 	(test (rationalize (expt 2 1/3) 1e-40) 77270484057362988877/61329623839374997455)

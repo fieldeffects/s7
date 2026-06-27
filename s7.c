@@ -31804,8 +31804,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
 	{
 	  memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
 	  port_position(port) += n;
-	}
-    }
+	}}
   return(bv);
 }
 
@@ -52247,8 +52246,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
 			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
 		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
-		    }
-	      }
+		    }}
 	    else
 	      {
 		/* this copies reversing the order -- if shadowing, this unshadows, tmp has in-order copy code, but it's too much effort */
@@ -58815,6 +58813,7 @@ static s7_pointer fx_c_opscq_c(s7_scheme *sc, s7_pointer expr)
   return(fn_proc(expr)(sc, sc->t2_1));
 }
 
+#if !With_Gmp
 static s7_pointer fx_c_optcq_c_ash(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer arg1 = cadr(expr);
@@ -58830,6 +58829,7 @@ static s7_pointer fx_c_optcq_c(s7_scheme *sc, s7_pointer expr)
   set_car(sc->t2_2, caddr(expr));
   return(fn_proc(expr)(sc, sc->t2_1));
 }
+#endif
 
 #define fx_c_opssq_c_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
@@ -67029,6 +67029,13 @@ static s7_pointer opt_p_ii_ss_cmplx(opt_info *o)
   return((y == 0.0) ? make_integer(o->sc, x) : make_complex_not_0i(o->sc, (s7_double)x, (s7_double)y));
 }
 
+static s7_pointer opt_p_ii_ss_cmplx_wrapped(opt_info *o)
+{
+  s7_int x = integer(slot_value(q_arg1(o).p));
+  s7_int y = integer(slot_value(q_arg2(o).p));
+  return((y == 0.0) ? wrap_integer(o->sc, x) : wrap_complex(o->sc, (s7_double)x, (s7_double)y));
+}
+
 static s7_pointer opt_p_ii_ff(opt_info *o)
 {
   s7_int i1 = q_i_func1_call(o);
@@ -68328,8 +68335,11 @@ static bool p_ppp_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, cons
 			if (q_func1_arg(opc).q_func(o1).p_dd_f == complex_p_dd)   /* same below but (complex d 1.0), d float stepper */
 			  q_func1_arg(opc).q_func(o1).p_dd_f = complex_p_dd_wrapped;
 			else
-			  if (q_func1_arg(opc).q_func(o1).p_ii_f == complex_p_ii) /* (complex-vector-set! cv1 i (complex i i)) */
-			    q_func1_arg(opc).q_func(o1).p_ii_f = complex_p_ii_wrapped;
+			  if (q_func1(opc).fp == opt_p_ii_ss_cmplx)
+			    q_func1(opc).fp = opt_p_ii_ss_cmplx_wrapped;
+			  else 
+			    if (q_func1_arg(opc).q_func(o1).p_ii_f == complex_p_ii) /* (complex-vector-set! cv1 i (complex i i)) */
+			      q_func1_arg(opc).q_func(o1).p_ii_f = complex_p_ii_wrapped;
 		    }
 		  return_true(sc, expr);
 		}
@@ -86961,8 +86971,7 @@ static bool has_safe_steppers(s7_scheme *sc, s7_pointer let)
 		  {
 		    if (Do_Print) fprintf(stderr, "  %s is safe\n", display(slot));
 		    set_is_safe_stepper(slot);  /* ?? shouldn't this check types ?? */
-		  }
-	    }
+		  }}
 	  else 
 	    if (Do_Print)
 	      fprintf(stderr, "%s[%d]: %s in slot %s is not a safe stepper expression\n", __func__, __LINE__, display(step_expr), display(slot));
@@ -104063,63 +104072,52 @@ int main(int argc, char **argv)
  * tauto                     2048   1760   1792   1793
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
- * s7test             1831   1829   1849   1914   1920
+ * s7test             1831   1829   1849   1914   1915
  * dup                3788   2239   2012   1994   2057
  * tread              2421   2408   2241   2255   2249
- * tcopy              5546   2375   2352   2330   2315
+ * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
- * fbench      2933   2583   2430   2536   2532   2523
- * tmat               3042   2578   2522   2626   2628
- * tload                     2404   2506   2699   2690
- * tsort       3683   3104   2804   2858   2850   2848
- * titer       4910   3639   3252   3111          3064
+ * fbench      2933   2583   2430   2536   2532   2520
+ * tmat               3042   2578   2522   2626   2625
+ * tload                     2404   2506   2699   2703
+ * tsort       3683   3104   2804   2858   2850   2847
+ * titer       4910   3639   3252   3111          3062
+ * tbit        3836   3305   3261   3181   3184   3095
  * tio                3752   3620   3127   3141   3098
- * tbit        3836   3305   3261   3181   3184   3094
- * teq                4045   3486   3556   3552   3439
+ * teq                4045   3486   3556   3552   3446
  * tobj               3970   3577   3434   3459   3436
  * tmac               4373   4193   4024   3825   3709
- * tgc                4042   3666   3801          3710
- * tcomplex           3869   3844   4215   4194   3802
+ * tgc                4042   3666   3801          3712
+ * tcomplex           3869   3844   4215   4194   3807
  * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335
- * tcase              4793   4430   4376   4385   4384
- * tlet        11.0   6974   5980   4470   4448   4447
+ * tcase              4793   4430   4376   4385   4383
+ * tlet        11.0   6974   5980   4470   4448   4441
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5108
- * tnum               6013   5396   5402   5336   5159
+ * tnum               6013   5396   5402   5336   5156
  * tlist       9219   7546   6240   5770   5770   5700
- * tari        14.3   12.5   6662   6292   6032   5789
- * tleft       12.2   9753   7331   6393   6326   5822
+ * tari        14.3   12.5   6662   6292   6032   5788
+ * tleft       12.2   9753   7331   6393   6326   5823
  * trec        19.6   6980   6656   6015   5864   5846
  * tgsl               7802   6282   6208   6218   6222
- * tset                      6260   6278   6302   6227
- * tmap-hash                        9765          6463  6422
- * tmisc                     7614   7130   7007   6946
+ * tset                      6260   6278   6302   6225
+ * tmap-hash                        9765          6400
+ * tmisc                     7614   7130   7007   6945
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
- * thash              11.7   9479   9283   9191   9139  9070 9052
+ * thash              11.7   9479   9283   9191   9052
  * cb          12.9   11.0   9564   9657   9551   9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
  * tmv                21.9   20.7   16.6   17.9   17.8
- * calls              37.5   37.5   37.1   38.2   38.1
+ * calls              37.5   37.5   37.1   38.2   38.0
  * sg                        55.8   55.3   56.2   56.1
  * tbig              175.8  148.1  145.5  145.2  144.5
  * ------------------------------------------------------
- *
- * (+ a (values b c) d) -> op_safe_c_a_m2a|m2c|m2s_a expanded directly, or safe_c_apa?
- * (...(set! var val) var) can ignore the redundant var|val.
- * is (eval 'expr (curlet)) the same as expr? and `expr if no unquote?
- * sbcl 2.6.1 opts vector-dimensions to omit consing in (equal? (vector-dimensions a) (vector-dimensions b)) and (make-array (vector-dimensions a))
- *  (let* ((V (make-vector '(2 3)))
- *         (V1 (make-vector (vector-dimensions V))))
- *    (equal? (vector-dimensions V) (vector-dimensions V1))) ; via chooser?
- *  also (car (vector-dimensions..)) in tnum
- * empty let w/o defs/binds in body is like begin -- don't allocate (#<empty-let>?) is this common? [use a let_wrapper?]
- * when|unless_a_a -> fx a_aa?
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
