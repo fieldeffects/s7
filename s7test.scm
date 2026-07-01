@@ -21653,6 +21653,15 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (with-input-from-file tmp-output-file (lambda () (eq? (current-input-port) start-input-port))) #f)
 (test (char->integer ((with-input-from-string (string (integer->char 255))(lambda () (read-string 1))) 0)) 255)
 
+(let ()
+  (define (fop file)
+    (with-input-from-file file
+      (define iof
+        (let ((+documentation+ "this is helpful"))
+	  (lambda ()
+	    (*function* (curlet) 'documentation))))))
+  (test (fop "s7test.scm") "this is helpful"))
+
 (test (with-output-to-file tmp-output-file (lambda () (eq? (current-output-port) start-output-port))) #f)
 (if (not (eq? start-output-port (current-output-port)))
     (format #t "with-output-to-file did not restore current-output-port? ~A from ~A~%" start-output-port (current-output-port)))

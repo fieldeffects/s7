@@ -2691,7 +2691,7 @@ static void init_types(void)
 #define T_Funclet                      T_Gensym
 #define T_Mid_Funclet                  T_Mid_Gensym
 #define is_funclet(P)                  has_mid_type_bit(T_Let(P), T_Mid_Funclet)
-#define set_funclet(P)                 set_mid_type_bit(T_Let(P), T_Mid_Funclet)
+#define set_is_funclet(P)              set_mid_type_bit(T_Let(P), T_Mid_Funclet)
 /* this marks a funclet */
 
 #define T_Hash_Chosen                  T_Mid_Gensym
@@ -31758,8 +31758,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
  destination-vector can be any numeric vector"
   #define Q_read_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
 
-  s7_pointer port = car(args), bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F, bv = NULL;
-  s7_int n, size = 1;
+  s7_pointer port = car(args);
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
   if (port_is_closed(port))
@@ -31767,45 +31766,54 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
   if (is_function_port(port))
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, wrap_string(sc, "read-bytes currently does not work with a function port", 55));
   /* since a vector is involved one way or another, I don't think max size error checks are needed here */
-  if (!s7_is_integer(bytes))
-    return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
-  if ((dest != sc->F) && (!is_numeric_vector(dest)))
-    wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
-  n = s7_integer_clamped_if_gmp(sc, bytes);
-  if (n < 0)
-    wrong_type_error_nr(sc, sc->read_bytes_symbol, 2, bytes, A_Non_Negative_Integer_String);
-  if (dest == sc->F)
-    bv = make_simple_byte_vector(sc, n);
-  else
+  {
+    s7_pointer bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+    s7_int n;
+    
+    if (!s7_is_integer(bytes))
+      return(method_or_bust(sc, bytes, sc->read_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+    if ((dest != sc->F) && (!is_numeric_vector(dest)))
+      wrong_type_error_nr(sc, sc->read_bytes_symbol, 3, dest, wrap_string(sc, "a numeric vector", 16));
+    n = s7_integer_clamped_if_gmp(sc, bytes);
+    if (n < 0)
+      wrong_type_error_nr(sc, sc->read_bytes_symbol, 2, bytes, A_Non_Negative_Integer_String);
     {
-      s7_int lim = vector_length(dest);
-      if (!is_byte_vector(dest)) size = (is_complex_vector(dest)) ? 16 : 8;
-      if (n > lim) n = lim;
-      bv = dest;
-    }
-  if (n == 0) return(bv);
-  if (is_file_port(port)) /* so it has file_port(port), port_data/position are ignored(?) */
-    {
-      s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, n, port_file(port));
-      if ((bytes_read != (n * size)) && (dest == sc->F))
-	byte_vector_length(bv) = bytes_read;
-    }
-  else
-    { /* must be an input string port */
-      s7_int bytes_available = (port_data_size(port) - port_position(port));
-      n *= size;
-      if (n > bytes_available)
+      s7_pointer bv = NULL;
+      s7_int size = 1;
+      if (dest == sc->F)
+	bv = make_simple_byte_vector(sc, n);
+      else
 	{
-	  if (dest == sc->F) /* we made bv too big above */
-	    byte_vector_length(bv) = bytes_available;
-	  n = bytes_available;
+	  s7_int lim = vector_length(dest);
+	  if (!is_byte_vector(dest)) size = (is_complex_vector(dest)) ? 16 : 8;
+	  if (n > lim) n = lim;
+	  bv = dest;
 	}
-      if (n > 0)
+      if (n == 0) return(bv);
+      if (is_file_port(port)) /* so it has file_port(port), port_data/position are ignored(?) */
 	{
-	  memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
-	  port_position(port) += n;
-	}}
-  return(bv);
+	  s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, n, port_file(port));
+	  if ((bytes_read != (n * size)) && (dest == sc->F))
+	    byte_vector_length(bv) = bytes_read;
+	}
+      else
+	{ /* must be an input string port */
+	  s7_int bytes_available = (port_data_size(port) - port_position(port));
+	  n *= size;
+	  if (n > bytes_available)
+	    {
+	      if (dest == sc->F) /* we made bv too big above */
+		byte_vector_length(bv) = bytes_available;
+	      n = bytes_available;
+	    }
+	  if (n > 0)
+	    {
+	      memcpy((void *)vector_bytes_unchecked(bv), (uint8_t *)(port_data(port) + port_position(port)), n);
+	      port_position(port) += n;
+	    }}
+      return(bv);
+    }}
+  return(NULL); /* can't happen */
 }
 
 
@@ -31815,7 +31823,6 @@ static s7_pointer g_write_byte(s7_scheme *sc, s7_pointer args)
   #define H_write_byte "(write-byte byte (port (current-output-port))): writes byte to the output port"
   #define Q_write_byte s7_make_signature(sc, 3, sc->is_byte_symbol, sc->is_byte_symbol, s7_make_signature(sc, 2, sc->is_output_port_symbol, sc->not_symbol))
 
-  s7_pointer port;
   const s7_pointer b = car(args);
   s7_int val;
   if (!s7_is_integer(b))
@@ -31824,18 +31831,19 @@ static s7_pointer g_write_byte(s7_scheme *sc, s7_pointer args)
   val = s7_integer_clamped_if_gmp(sc, b);
   if ((val < 0) || (val > 255)) /* need to check this before port==#f, else (write-byte most-positive-fixnum #f) is not an error */
     wrong_type_error_nr(sc, sc->write_byte_symbol, 1, b, An_Unsigned_Byte_String);
-
-  port = (is_pair(cdr(args))) ? cadr(args) : current_output_port(sc);
-  if (!is_output_port(port))
-    {
-      if (port == sc->F) return(b);
-      if_method_exists_return_value(sc, port, sc->write_byte_symbol, args);
-      wrong_type_error_nr(sc, sc->write_byte_symbol, 2, port, An_Output_Port_Or_F_String);
-    }
-  if (port_is_closed(port))          /* avoid reporting caller here as write-char */
-    wrong_type_error_nr(sc, sc->write_byte_symbol, 2, port, An_Open_Output_Port_String);
-
-  port_write_character(port)(sc, (uint8_t)val, port);
+  {
+    s7_pointer port = (is_pair(cdr(args))) ? cadr(args) : current_output_port(sc);
+    if (!is_output_port(port))
+      {
+	if (port == sc->F) return(b);
+	if_method_exists_return_value(sc, port, sc->write_byte_symbol, args);
+	wrong_type_error_nr(sc, sc->write_byte_symbol, 2, port, An_Output_Port_Or_F_String);
+      }
+    if (port_is_closed(port))          /* avoid reporting caller here as write-char */
+      wrong_type_error_nr(sc, sc->write_byte_symbol, 2, port, An_Open_Output_Port_String);
+    
+    port_write_character(port)(sc, (uint8_t)val, port);
+  }
   return(b);
 }
 
@@ -31845,8 +31853,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
   #define Q_write_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_output_port_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
   /* signature entries 'vector? are incorrect -- they should be 'numeric-vector? */
 
-  s7_pointer port = car(args), bv = cadr(args), bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
-  s7_int lim, size = 1;
+  s7_pointer port = car(args), bv = cadr(args);
   if (!is_output_port(port))
     return(method_or_bust_p(sc, port, sc->write_bytes_symbol, An_Output_Port_String));
   if (port_is_closed(port))
@@ -31855,23 +31862,29 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes currently does not work with a function port", 56));
   if (!is_numeric_vector(bv))
     wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes: the second argument should be a numeric vector", 59));
-  if (!s7_is_integer(bytes))
+  {
+    s7_int lim;
+    s7_pointer bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+    if (!s7_is_integer(bytes))
+      {
+	if (bytes == sc->F)
+	  lim = vector_length(bv);
+	else return(method_or_bust(sc, bytes, sc->write_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
+      }
+    else
+      {
+	lim = s7_integer_clamped_if_gmp(sc, bytes);
+	if (lim > vector_length(bv)) lim = vector_length(bv);
+	else if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
+      }
+    if (lim == 0) return(bv);
     {
-      if (bytes == sc->F)
-	lim = vector_length(bv);
-      else return(method_or_bust(sc, bytes, sc->write_bytes_symbol, args, sc->type_names[T_INTEGER], 2));
-    }
-  else
-    {
-      lim = s7_integer_clamped_if_gmp(sc, bytes);
-      if (lim > vector_length(bv)) lim = vector_length(bv);
-      else if (lim < 0) wrong_type_error_nr(sc, sc->write_bytes_symbol, 3, bytes, A_Non_Negative_Integer_String);
-    }
-  if (lim == 0) return(bv);
-  if (!is_byte_vector(bv)) size = (is_complex_vector(bv)) ? 16 : 8;
-  if (is_file_port(port))
-    file_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
-  else string_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
+      s7_int size = 1;
+      if (!is_byte_vector(bv)) size = (is_complex_vector(bv)) ? 16 : 8;
+      if (is_file_port(port))
+	file_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
+      else string_write_string(sc, (const char *)vector_bytes_unchecked(bv), lim * size, port);
+    }}
   return(bv);
 }
 
@@ -73204,7 +73217,7 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 		  if (fp == char_to_integer_p_p)
 		    {
 		      s7_int i = 0;
-		      s7_pointer val = make_list(sc, slen, sc->nil);
+		      val = make_list(sc, slen, sc->nil);
 		      for (s7_pointer p = val; i < slen; i++, p = cdr(p))
 			set_car(p, small_int((uint8_t)(s[i])));
 		      return(val);
@@ -81141,7 +81154,7 @@ static bool op_let(s7_scheme *sc) /* from OP_LET */
 	  begin_temp(sc->y, make_closure_unchecked(sc, sc->nil, body, T_CLOSURE, 0));
 	  /* args = () in new closure, see OP_NAMED_LET_NO_VARS above */
 	  /* if this is a safe closure, we can build its let in advance and name it (a thunk in this case) */
-	  set_funclet(closure_let(sc->y));
+	  set_is_funclet(closure_let(sc->y));
 	  funclet_set_function(closure_let(sc->y), car(sc->code));
 	  add_slot_checked(sc, sc->curlet, car(sc->code), sc->y);
 	  set_curlet(sc, make_let(sc, sc->curlet)); /* inner let */
@@ -83262,10 +83275,11 @@ static bool op_define_unchecked(s7_scheme *sc)
 static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer func_name, s7_pointer outer_let)
 {
   s7_pointer new_let, pars;
-  new_cell_unchecked(sc, new_let, T_LET | T_Funclet);
+  new_cell_unchecked(sc, new_let, T_LET | T_Funclet); /* T_Funclet only here */
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, outer_let);
   closure_set_let(new_func, new_let);
+  set_is_funclet(new_let);
   funclet_set_function(new_let, func_name); /* *function* returns at least funclet_function */
   let_set_slots(new_let, Slot_End);
 
@@ -83591,6 +83605,7 @@ static void transfer_macro_info(s7_scheme *sc, s7_pointer mac)
   if (has_pair_macro(mac))
     {
       set_maclet(sc->curlet);
+      set_is_funclet(sc->curlet);
       funclet_set_function(sc->curlet, pair_macro(body));
     }
   if (has_location(body))
@@ -104046,7 +104061,6 @@ int main(int argc, char **argv)
  * for repl:  gcc s7.c -o repl repl.c -Wl,-export-dynamic -lm -I. -ldl
  * for iOS, Swift, and clang: https://rodschmidt.com/posts/s7-scheme/
  * with gmp:  gcc s7.c -c -I. -O2 -DWITH_GMP=1, gcc -o repl repl.c s7.o -I. -lgmp -lmpfr -lmpc -lm -ldl -Wl,-export-dynamic
-
  *
  * (s7.c compile time 49 secs on x86 Linux, 16 secs on M4 OSX)
  * musl works, but there is some (musl-related) problem in libgsl.scm with gsl/gsl_blas.h I think
@@ -104054,13 +104068,13 @@ int main(int argc, char **argv)
  * g++ s7.c -c -I. -g -O2 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough
  * valgrind --leak-check=full --show-reachable=no --suppressions=/home/bil/cl/free.supp repl s7test.scm
  * addr2line -e repl 0xd7237 -> s7.c:29697
- * 6-May-25: cloc: blank 8773, comment 4007, code 88585, [gmp: ~5600, s7_debugging: ~2900 see search.scm] -> ca 80000 lines of code normally
+ * 28-Jun-26: cloc blank 8723, comment 4217, code 91209, [gmp: ~5600, s7_debugging: ~2900 see search.scm] -> ca 82000 lines of code normally
  */
 #endif
 #endif
 
 /* ------------------------------------------------------
- *             19.0   21.0   23.0   25.0   26.0   26.5
+ *             19.0   21.0   23.0   25.0   26.0   26.6
  * ------------------------------------------------------
  * tpeak        148    114    105    109    109    109
  * tref        1081    687    459    412    405    405
@@ -104121,7 +104135,6 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * scc?
  * maybe add wrap_complex|int?
  *
  * old, maybe someday:
