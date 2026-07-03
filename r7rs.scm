@@ -1,5 +1,8 @@
 ;;; r7rs compatibility
 
+;;; s7 is not an r7rs scheme.  For example, any name starting with : is a keyword in s7 and can't be used as a variable.
+;;;    The following code implements a few r7rs functions that are not native to s7.
+
 (require libc.scm)
 (provide 'r7rs.scm)
 
