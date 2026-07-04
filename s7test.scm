@@ -39096,6 +39096,7 @@ in s7:
 (test (let () (define _definee_ (values 1))) 1)
 (test (let () (define _definee_ (values 1 2))) 'error)
 (test ((lambda () (define _definee_ (values 1 2)))) 'error)
+(test (let () (define (:+ x y) (+ x y))) 'error) ; define: :+ is immutable
 
 (test (let () (define (f . f) f) (f 1 2)) '(1 2))
 ;(test (let () (define (f f) (define* (f1 (f f)) f) (f1)) (f 0)) 0)
