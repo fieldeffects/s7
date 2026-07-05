@@ -41244,6 +41244,9 @@ in s7:
     (set! x (+ x var3))
     (test x 10)))
 
+;; from r7rs discussions I think
+(test (let () (define (broken) (let loop ((x 0)) (if (zero? x) (loop (+ x 1) 10) x))) (broken)) 'error) ; loop: too many arguments: ((lambda (x) ...) 1 10)
+
 ;(test (equivalent? (let () (define x 1) (define x (+ x 1)) (curlet)) (inlet 'x 2)) #t) ; ok but confuses t101 cases where first checks outlets, but second outlet is rootlet
 
 (let ((err (catch #t (lambda () (let ((x 1) (x 3)) x)) (lambda (type info) (apply format #f info)))))
