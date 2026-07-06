@@ -16033,8 +16033,8 @@ static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_poi
   /* if name[len - 1] != '>' there's no > delimiter at the end */
   if (hook_has_functions(sc->read_error_hook))  /* check *read-error-hook* */
     {
-      bool old_history_enabled = s7_set_history_enabled(sc, false); /* see sc->error_hook for a more robust way to handle this */
-      s7_pointer result = s7_call(sc, sc->read_error_hook, set_plist_2(sc, sc->T, wrap_string(sc, name, safe_strlen(name))));
+      const bool old_history_enabled = s7_set_history_enabled(sc, false); /* see sc->error_hook for a more robust way to handle this */
+      const s7_pointer result = s7_call(sc, sc->read_error_hook, set_plist_2(sc, sc->T, wrap_string(sc, name, safe_strlen(name))));
       s7_set_history_enabled(sc, old_history_enabled);
       if (result != sc->unspecified)
 	return(result);
@@ -17044,7 +17044,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 #endif
 	return(result);
       }
-
+    
     /* not complex */
     if ((has_dec_point1) ||
 	(ex1))
@@ -17052,7 +17052,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	s7_pointer result;
 	if (slash1)  /* not complex, so slash and "." is not a number */
 	  return((want_symbol) ? make_symbol_with_strlen(sc, q) : sc->F);
-
+	
 #if !With_Gmp
 	result = make_real(sc, string_to_double_with_radix(q, radix));
 #else
@@ -17070,7 +17070,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 #endif
 	return(result);
       }
-
+    
     /* rational */
     if (slash1)
 #if !With_Gmp
@@ -17079,7 +17079,7 @@ static s7_pointer make_atom(s7_scheme *sc, char *q, int32_t radix, bool want_sym
 	const s7_int n = string_to_integer(q, radix, &overflow);
 	if (overflow) return(make_undefined_bignum(sc, q));
 	d = string_to_integer(slash1, radix, &overflow);
-
+	
 	if ((n == 0) && (d != 0))                        /* 0/100000000000000000000000000000000000000 */
 	  return(Int_Zero);
 	if (d == 0) return(Real_NaN);                    /* nan.__LINE__ here seems less than optimal */
@@ -19960,7 +19960,7 @@ static s7_pointer g_gcd_2(s7_scheme *sc, s7_pointer args)
   return(g_gcd(sc, args));
 }
 
-static s7_pointer gcd_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+static s7_pointer gcd_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
   if (args == 2) return(sc->gcd_2);
   return(func);
@@ -22384,7 +22384,7 @@ static s7_double multiply_d_ddd(s7_double x1, s7_double x2, s7_double x3) {retur
 static s7_double multiply_d_dddd(s7_double x1, s7_double x2, s7_double x3, s7_double x4) {return(x1 * x2 * x3 * x4);}
 static s7_pointer mul_p_dd(s7_scheme *sc, s7_double x1, s7_double x2) {return(make_real(sc, x1 * x2));}
 
-static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer expr)
+static s7_pointer multiply_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
 {
   if (args == 2) return(sc->multiply_2);
   if (args == 3) return(sc->multiply_3);
@@ -83387,7 +83387,7 @@ static void op_define_constant1(s7_scheme *sc)
 	{
 	  /* currently only strings here, if wrapped value can change as wrapper is reused! */
 	  /*  PERHAPS: c_pointer wrapped if from C? can the others happen in this context (not numbers surely?) */
-	  s7_pointer dest = make_string_with_length(sc, string_value(value), string_length(value));
+	  const s7_pointer dest = make_string_with_length(sc, string_value(value), string_length(value));
 	  if (s7_Debugging) fprintf(stderr, "%s[%d]: %s is wrapped\n", __func__, __LINE__, display(slot));
 	  set_immutable(dest); /* ?? */
 	  slot_set_value(slot, dest);
@@ -83503,8 +83503,7 @@ static s7_pointer check_macro(s7_scheme *sc, opcode_t op, s7_pointer form)
     syntax_error_with_caller_nr(sc, "~S: ~S has no body?", 19, caller, form);
 
   args = car(sc->code);
-  if ((!is_list(args)) &&
-      (!is_symbol(args)))
+  if ((!is_list(args)) && (!is_symbol(args)))
     error_nr(sc, sc->syntax_error_symbol,                      /* (macro #(0) ...) */
 	     set_elist_2(sc, wrap_string(sc, "macro parameter list is ~S?", 27), args));
 
@@ -84309,14 +84308,13 @@ static void check_set(s7_scheme *sc)
 	syntax_error_nr(sc, "set!: not enough arguments: ~A", 30, form);
       syntax_error_nr(sc, "set!: stray dot? ~A", 19, form);          /* (set! . 1) */
     }
-  settee = car(code);
-
   if (!is_pair(cdr(code)))
     {
       if (is_null(cdr(code)))                                        /* (set! var) */
 	syntax_error_nr(sc, "set!: not enough arguments: ~A", 30, form);
       syntax_error_nr(sc, "set!: stray dot? ~A", 19, form);          /* (set! var . 1) */
     }
+  settee = car(code);
   value = cadr(code);                                                /* the value has not yet been evaluated */
 
   if ((is_not_null(cddr(code))) ||                                   /* (set! var 1 2) */
@@ -84555,7 +84553,7 @@ static void op_set_s_p(s7_scheme *sc)
 
 static void op_set_sp_1(s7_scheme *sc)
 {
-  s7_pointer slot = s7_t_slot(sc, sc->code);
+  const s7_pointer slot = s7_t_slot(sc, sc->code);
   if (is_slot(slot))
     {
       if (is_immutable_slot(slot))
@@ -84570,8 +84568,8 @@ static void op_set_sp_1(s7_scheme *sc)
 
 static void op_set_from_let_temp(s7_scheme *sc)
 {
-  s7_pointer settee = sc->code;
-  s7_pointer slot = s7_t_slot(sc, settee);
+  const s7_pointer settee = sc->code;
+  const s7_pointer slot = s7_t_slot(sc, settee);
   if (!is_slot(slot)) unbound_variable_error_nr(sc, settee);
   if (is_immutable_slot(slot))
     immutable_object_error_nr(sc, set_elist_2(sc, wrap_string(sc, "let-temporarily can't reset ~S: it is immutable!", 48), settee));
@@ -84770,7 +84768,7 @@ static bool set_pair3(s7_scheme *sc, s7_pointer obj, s7_pointer arg, s7_pointer 
 
 static bool op_set_opsq_a(s7_scheme *sc)        /* (set! (symbol) fxable) */
 {
-  s7_pointer setf, value;
+  s7_pointer setf;
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
 
   if ((is_sequence(obj)) && (!is_c_object(obj)))
@@ -84784,23 +84782,24 @@ static bool op_set_opsq_a(s7_scheme *sc)        /* (set! (symbol) fxable) */
       sc->args = cdr(code);
       return(true);
     }
-  value = fx_call(sc, cdr(code));
-  if (is_c_function(setf))
-    {
-      if (c_function_min_args(setf) > 1)
-	error_nr(sc, sc->wrong_number_of_args_symbol,
-		 set_elist_3(sc, wrap_string(sc, "set!: not enough arguments: (~A ~S)", 35), setf, value));
-      sc->value = c_function_call(setf)(sc, with_list_t1(sc, value));
-      return(false);
-    }
-  sc->code = setf;
-  sc->args = list_1(sc, value);
+  {
+    const s7_pointer value = fx_call(sc, cdr(code));
+    if (is_c_function(setf))
+      {
+	if (c_function_min_args(setf) > 1)
+	  error_nr(sc, sc->wrong_number_of_args_symbol,
+		   set_elist_3(sc, wrap_string(sc, "set!: not enough arguments: (~A ~S)", 35), setf, value));
+	sc->value = c_function_call(setf)(sc, with_list_t1(sc, value));
+	return(false);
+      }
+    sc->code = setf;
+    sc->args = list_1(sc, value);
+  }
   return(true);
 }
 
 static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable) */
 {
-  s7_pointer index, value;
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
   if (has_macro_setter(obj))
     {
@@ -84809,18 +84808,21 @@ static bool op_set_opsaq_a(s7_scheme *sc)        /* (set! (symbol fxable) fxable
       sc->args = pair_append(sc, cdar(code), cdr(code));
       return(true); /* goto Apply (if false, continue) */
     }
-  value = fx_call(sc, cdr(code));
-  gc_protect_via_stack(sc, value);
-  if (dont_eval_args(obj)) /* this check is expensive, 8 in tstar, similar lg, but it's faster than is_any_macro */
-    index = cadar(code);   /* if obj is a c_macro, surely we don't want to evaluate cdar(code)? */
-  else index = fx_call(sc, cdar(code));
-  set_gc_protected2(sc, index);
-  return(set_pair3(sc, obj, index, value));
-  /* set_pair3 can assume goto Apply as above, and can push the setter on the stack preparing to goto Apply, but that means
-   *   we can't blithely unstack_gc_protect.
-   *   (set! (setter for-each) map) (define (func) (set! (for-each (make-vector '(2 3 4) 1)) (vector-append))) (func) (func)
-   *   set_pair3 -> pair3_cfunc which returns false even if it invokes map so we have no way to tell whether we can unstack.
-   */
+  {
+    s7_pointer index;
+    const s7_pointer value = fx_call(sc, cdr(code));
+    gc_protect_via_stack(sc, value);
+    if (dont_eval_args(obj)) /* this check is expensive, 8 in tstar, similar lg, but it's faster than is_any_macro */
+      index = cadar(code);   /* if obj is a c_macro, surely we don't want to evaluate cdar(code)? */
+    else index = fx_call(sc, cdar(code));
+    set_gc_protected2(sc, index);
+    return(set_pair3(sc, obj, index, value));
+    /* set_pair3 can assume goto Apply as above, and can push the setter on the stack preparing to goto Apply, but that means
+     *   we can't blithely unstack_gc_protect.
+     *   (set! (setter for-each) map) (define (func) (set! (for-each (make-vector '(2 3 4) 1)) (vector-append))) (func) (func)
+     *   set_pair3 -> pair3_cfunc which returns false even if it invokes map so we have no way to tell whether we can unstack.
+     */
+  }
 }
 
 static inline bool op_set_opsaq_p(s7_scheme *sc)
@@ -84847,7 +84849,7 @@ static inline bool op_set_opsaq_p(s7_scheme *sc)
 
 static inline bool op_set_opsaq_p_1(s7_scheme *sc)
 {
-  s7_pointer value = sc->value;
+  const s7_pointer value = sc->value;
   s7_pointer index;
   if (dont_eval_args(sc->args)) /* see above */
     index = cadar(sc->code);
@@ -84944,7 +84946,6 @@ static bool set_pair4(s7_scheme *sc, s7_pointer obj, s7_pointer index1, s7_point
 
 static bool op_set_opsaaq_a(s7_scheme *sc)        /* (set! (symbol fxable fxable) fxable) */
 {
-  s7_pointer index1, value;
   const s7_pointer code = cdr(sc->code), obj = lookup_checked(sc, caar(code));
   if (has_macro_setter(obj))
     {
@@ -84953,15 +84954,17 @@ static bool op_set_opsaaq_a(s7_scheme *sc)        /* (set! (symbol fxable fxable
       sc->args = pair_append(sc, cdar(code), cdr(code));
       return(true);
     }
-  value = fx_call(sc, cdr(code));
-  gc_protect_via_stack(sc, value);
-  index1 = fx_call(sc, cdar(code));
-  set_gc_protected2(sc, index1);
   {
-    bool result = set_pair4(sc, obj, index1, fx_call(sc, cddar(code)), value);
-    if (!result) unstack_gc_protect(sc); /* see comment under op_set_opsaq_a above */
-    return(result);
-  }
+    s7_pointer index1;
+    const s7_pointer value = fx_call(sc, cdr(code));
+    gc_protect_via_stack(sc, value);
+    index1 = fx_call(sc, cdar(code));
+    set_gc_protected2(sc, index1);
+    {
+      bool result = set_pair4(sc, obj, index1, fx_call(sc, cddar(code)), value);
+      if (!result) unstack_gc_protect(sc); /* see comment under op_set_opsaq_a above */
+      return(result);
+    }}
 }
 
 static bool op_set_opsaaq_p(s7_scheme *sc)
@@ -85037,8 +85040,6 @@ static bool op_set1(s7_scheme *sc)
 
 static bool op_set_with_let_1(s7_scheme *sc)
 {
-  s7_pointer arg1, settee;
-  const s7_pointer val = sc->value;
   /* from the T_SYNTAX branch of op_set_pair: (set! (with-let arg1 settee) val) as in let-temporarily
    *   here sc->value is the new value for the settee = val, args has the (as yet unevaluated) let and settee-expression.
    *   'settee above can be a pair = generalized set in the 'arg1 environment.
@@ -85048,30 +85049,33 @@ static bool op_set_with_let_1(s7_scheme *sc)
   if (!is_pair(cdr(sc->args)))           /* (set! (with-let e) ...) */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_3(sc, wrap_string(sc, "with-let in (set! (with-let ~S) ~$) has no symbol to set?", 57), car(sc->args), sc->value));
+  {
+    const s7_pointer val = sc->value;
+    const s7_pointer arg1 = car(sc->args);
+    const s7_pointer settee = cadr(sc->args);
 
-  arg1 = car(sc->args);
-  settee = cadr(sc->args);
-  if (is_multiple_value(val))            /* (set! (with-let lt) (values 1 2)) */
-    error_nr(sc, sc->syntax_error_symbol,
-	     set_elist_4(sc, wrap_string(sc, "can't (set! (with-let ~S ~S) (values ~{~S~^ ~})): too many values", 65), arg1, settee, val));
-  if (is_symbol(arg1))
-    {
-      if (is_symbol(settee))
-	{
-	  s7_pointer let = lookup_checked(sc, arg1);
-	  if (!is_let(let))
-	    wrong_type_error_nr(sc, sc->let_set_symbol, 1, let, A_Let_String);
-	  sc->value = let_set_1(sc, let, settee, val);
-	  pop_stack(sc);
-	  return(true);
-	}
-      sc->value = lookup_checked(sc, arg1);
-      sc->code = set_plist_3(sc, sc->set_symbol, settee, ((is_symbol(val)) || (is_pair(val))) ? set_plist_2(sc, sc->quote_function, val) : val);
-      /* (let* ((x (vector 1 2)) (lt (curlet))) (set! (with-let lt (x 0)) 32) x) here: (set! (x 0) 32) */
-      return(false); /* goto Set_With_Let */
-    }
-  sc->code = arg1;                              /* 'arg1 above, an expression we need to evaluate */
-  sc->args = set_plist_2(sc, settee, val);      /* can't reuse sc->args here via set-car! etc */
+    if (is_multiple_value(val))            /* (set! (with-let lt) (values 1 2)) */
+      error_nr(sc, sc->syntax_error_symbol,
+	       set_elist_4(sc, wrap_string(sc, "can't (set! (with-let ~S ~S) (values ~{~S~^ ~})): too many values", 65), arg1, settee, val));
+    if (is_symbol(arg1))
+      {
+	if (is_symbol(settee))
+	  {
+	    s7_pointer let = lookup_checked(sc, arg1);
+	    if (!is_let(let))
+	      wrong_type_error_nr(sc, sc->let_set_symbol, 1, let, A_Let_String);
+	    sc->value = let_set_1(sc, let, settee, val);
+	    pop_stack(sc);
+	    return(true);
+	  }
+	sc->value = lookup_checked(sc, arg1);
+	sc->code = set_plist_3(sc, sc->set_symbol, settee, ((is_symbol(val)) || (is_pair(val))) ? set_plist_2(sc, sc->quote_function, val) : val);
+	/* (let* ((x (vector 1 2)) (lt (curlet))) (set! (with-let lt (x 0)) 32) x) here: (set! (x 0) 32) */
+	return(false); /* goto Set_With_Let */
+      }
+    sc->code = arg1;                              /* 'arg1 above, an expression we need to evaluate */
+    sc->args = set_plist_2(sc, settee, val);      /* can't reuse sc->args here via set-car! etc */
+  }
   push_stack_direct(sc, OP_SET_WITH_LET_2);
   sc->cur_op = optimize_op(sc->code);
   return(true); /* goto Top_No_Pop */
@@ -85255,7 +85259,6 @@ static void setup_eval_args_pair(s7_scheme *sc, s7_pointer obj, s7_pointer inds,
 static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer inds, s7_pointer val, s7_pointer form)
 {
   /* vect is the vector, sc->code is expr without the set!, form is the full expr, args have not been evaluated! */
-  s7_pointer index;
   s7_int argnum;
 
   if (!is_pair(inds))
@@ -85308,7 +85311,7 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 	      set_car(args, vect);
 	      for (p = inds, pa = cdr(args); is_pair(p); p = cdr(p), pa = cdr(pa))
 		{
-		  index = car(p);
+		  s7_pointer index = car(p);
 		  if (is_symbol(index))
 		    index = lookup_checked(sc, index);
 		  if (!s7_is_integer(index))
@@ -85333,35 +85336,36 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
       sc->cur_op = optimize_op(sc->code);
       return(Goto_Top_No_Pop);
     }
-  /* one index, rank == 1 */
-  index = car(inds);
-  if (!is_pair(index))
-    {
-      s7_int ind;
-      s7_pointer value;
-      if (is_symbol(index))
-	index = lookup_checked(sc, index);
-      if (!s7_is_integer(index))
-	error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "vector-set!: index must be an integer: ~S", 41), sc->code));
-      ind = s7_integer_clamped_if_gmp(sc, index);
-      if ((ind < 0) || (ind >= vector_length(vect)))
-	out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
-      value = car(val);
-      if (!is_pair(value))
-	{
-	  if (is_symbol(value))
-	    value = lookup_checked(sc, value);
-	  if (is_typed_t_vector(vect))
-	    typed_vector_setter(sc, vect, ind, value);
-	  else vector_setter(vect)(sc, vect, ind, value);
-	  sc->value = T_Ext(value);
-	  return(Goto_Start);
-	}
-      push_op_stack(sc, sc->vector_set_function);
-      sc->args = list_2(sc, index, vect);
-      sc->code = val;
-      return(Goto_Eval_Args);
-    }
+  {
+    /* one index, rank == 1 */
+    s7_pointer index = car(inds);
+    if (!is_pair(index))
+      {
+	s7_int ind;
+	s7_pointer value;
+	if (is_symbol(index))
+	  index = lookup_checked(sc, index);
+	if (!s7_is_integer(index))
+	  error_nr(sc, sc->wrong_type_arg_symbol, set_elist_2(sc, wrap_string(sc, "vector-set!: index must be an integer: ~S", 41), sc->code));
+	ind = s7_integer_clamped_if_gmp(sc, index);
+	if ((ind < 0) || (ind >= vector_length(vect)))
+	  out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
+	value = car(val);
+	if (!is_pair(value))
+	  {
+	    if (is_symbol(value))
+	      value = lookup_checked(sc, value);
+	    if (is_typed_t_vector(vect))
+	      typed_vector_setter(sc, vect, ind, value);
+	    else vector_setter(vect)(sc, vect, ind, value);
+	    sc->value = T_Ext(value);
+	    return(Goto_Start);
+	  }
+	push_op_stack(sc, sc->vector_set_function);
+	sc->args = list_2(sc, index, vect);
+	sc->code = val;
+	return(Goto_Eval_Args);
+      }}
   /* here the index calc might be trivial -- (+ i 1) or (- j 1) but this branch hardly ever happens */
   push_stack(sc, OP_EVAL_ARGS4, list_1(sc, vect), val);
   push_op_stack(sc, sc->vector_set_function);
@@ -85372,7 +85376,6 @@ static goto_t set_implicit_vector(s7_scheme *sc, s7_pointer vect, s7_pointer ind
 
 static goto_t set_implicit_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer inds, s7_pointer val, s7_pointer unused_form)
 {
-  s7_pointer index;
   /* c_obj's set! method needs to provide error checks */
 
   if ((!is_pair(inds)) || (!is_null(cdr(inds))))
@@ -85392,24 +85395,25 @@ static goto_t set_implicit_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer 
       sc->cur_op = optimize_op(sc->code);
       return(Goto_Top_No_Pop);
     }
-  index = car(inds);
-  if (!is_pair(index))
-    {
-      s7_pointer value = car(val);
-      if (is_symbol(index))
-	index = lookup_checked(sc, index);
-      if (!is_pair(value))
-	{
-	  if (is_symbol(value))
-	    value = lookup_checked(sc, value);
-	  sc->value = (*(c_object_set(sc, c_obj)))(sc, with_list_t3(sc, c_obj, index, value));
-	  return(Goto_Start);
-	}
-      push_op_stack(sc, sc->c_object_set_function);
-      sc->args = list_2(sc, index, c_obj);
-      sc->code = val;
-      return(Goto_Eval_Args);
-    }
+  {
+    s7_pointer index = car(inds);
+    if (!is_pair(index))
+      {
+	s7_pointer value = car(val);
+	if (is_symbol(index))
+	  index = lookup_checked(sc, index);
+	if (!is_pair(value))
+	  {
+	    if (is_symbol(value))
+	      value = lookup_checked(sc, value);
+	    sc->value = (*(c_object_set(sc, c_obj)))(sc, with_list_t3(sc, c_obj, index, value));
+	    return(Goto_Start);
+	  }
+	push_op_stack(sc, sc->c_object_set_function);
+	sc->args = list_2(sc, index, c_obj);
+	sc->code = val;
+	return(Goto_Eval_Args);
+      }}
   push_stack(sc, OP_EVAL_ARGS4, list_1(sc, c_obj), val);
   push_op_stack(sc, sc->c_object_set_function);
   sc->code = car(inds);
@@ -85419,7 +85423,6 @@ static goto_t set_implicit_c_object(s7_scheme *sc, s7_pointer c_obj, s7_pointer 
 
 static bool op_implicit_string_ref_a(s7_scheme *sc)
 {
-  s7_int index;
   const s7_pointer str = lookup_checked(sc, car(sc->code));
   const s7_pointer val = fx_call(sc, cdr(sc->code));
   if (!is_string(str))
@@ -85432,12 +85435,13 @@ static bool op_implicit_string_ref_a(s7_scheme *sc)
       sc->value = string_ref_1(sc, str, set_plist_1(sc, val));
       return(true);
     }
-  index = s7_integer_clamped_if_gmp(sc, val);
-  if ((index < string_length(str)) && (index >= 0))
-    {
-      sc->value = chars[((uint8_t *)string_value(str))[index]];
-      return(true);
-    }
+  {
+    const s7_int index = s7_integer_clamped_if_gmp(sc, val);
+    if ((index < string_length(str)) && (index >= 0))
+      {
+	sc->value = chars[((uint8_t *)string_value(str))[index]];
+	return(true);
+      }}
   sc->value = string_ref_1(sc, str, val);
   return(true);
 }
@@ -85509,7 +85513,7 @@ static goto_t set_implicit_pair(s7_scheme *sc, s7_pointer lst, s7_pointer inds, 
       /* split (set! (a b c...) v) into (set! ((a b) c ...) v), eval (a b), return (let ((L (list (list 1 2)))) (set! (L 0 0) 3) L) */
       if (index_val)
 	{
-	  s7_pointer obj = list_ref_1(sc, lst, index_val);
+	  const s7_pointer obj = list_ref_1(sc, lst, index_val);
 	  if (!is_applicable(obj))
 	    error_nr(sc, sc->no_setter_symbol,
 		     set_elist_5(sc, wrap_string(sc, "in ~S, (~S ~$) is ~S which can't take arguments", 47), form, lst, index_val, obj));
@@ -85929,7 +85933,7 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
 #endif
 {
   /* since any type change causes false return, we can accept inits across step-vars */
-  s7_pointer func, sig;
+  s7_pointer func;
   if (is_number(expr))
     return(is_t_integer(expr));
   if (is_symbol(expr))
@@ -85971,13 +85975,15 @@ static bool all_ints_here(s7_scheme *sc, s7_pointer settee, s7_pointer expr, s7_
       s7_pointer vec = lookup_unexamined(sc, cadr(expr));
       if ((vec) && ((is_int_vector(vec)) || (is_byte_vector(vec)))) return(true);
     }
-  sig = c_function_signature(func);
+  {
+  const s7_pointer sig = c_function_signature(func);
   if ((is_pair(sig)) &&
       ((car(sig) == sc->is_integer_symbol) || (car(sig) == sc->is_byte_symbol) ||
        ((is_pair(car(sig))) && /* tvect tshoot tbig */
 	((direct_memq(sc->is_integer_symbol, car(sig))) || (direct_memq(sc->is_byte_symbol, car(sig)))))))
     /* maybe make int|byte_vector_ref|set explicit, or check indices=rank? or just use (func == sc->int_vector_ref) etc */
     return(true);
+  }
   if (!is_all_integer(car(expr)))
     do_return_false(expr);
   for (s7_pointer p = cdr(expr); is_pair(p); p = cdr(p))
@@ -86385,7 +86391,7 @@ static /* inline */ bool do_tree_has_definer(s7_scheme *sc, s7_pointer tree)
    */
   for (s7_pointer p = tree; is_pair(p); p = cdr(p))
     {
-      s7_pointer pp = car(p);
+      const s7_pointer pp = car(p);
       if (is_symbol(pp))
 	{
 	  if (is_definer(pp))
@@ -86501,8 +86507,8 @@ static s7_pointer do_end_bad(s7_scheme *sc, s7_pointer form)
 	}
       for (s7_pointer vars = car(code); is_pair(vars); vars = cdr(vars))  /* look for stuff like (do ((i 0 j) (j 0 (+ j 1))) ((= j 3) i)) */
 	{
-	  s7_pointer var = car(vars);
-	  s7_pointer val = cddr(var);
+	  const s7_pointer var = car(vars);
+	  const s7_pointer val = cddr(var);
 	  if (is_pair(val))
 	    {
 	      clear_match_symbol(car(var));        /* ignore current var */
@@ -86993,7 +86999,7 @@ static bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7
 {
   if ((fn_proc(endp) == g_num_eq_2) && (is_symbol(cadr(endp))) && (is_symbol(caddr(endp))))
     {
-      s7_pointer end_slot = s7_t_slot(sc, (cadr(endp) == slot_symbol(stepper)) ? caddr(endp) : cadr(endp));
+      const s7_pointer end_slot = s7_t_slot(sc, (cadr(endp) == slot_symbol(stepper)) ? caddr(endp) : cadr(endp));
       if ((is_slot(end_slot)) && (is_t_integer(slot_value(end_slot))))
 	{
 	  copy_to_same_type(sc, dest, source, i, integer(slot_value(end_slot)), i);
@@ -87004,7 +87010,6 @@ static bool copy_if_end_ok(s7_scheme *sc, s7_pointer dest, s7_pointer source, s7
 
 static bool op_dox_init(s7_scheme *sc)
 {
-  s7_pointer test;
   const s7_pointer code = cdr(sc->code);
   const s7_pointer let = inline_make_let(sc, sc->curlet);
   sc->temp1 = let;
@@ -87017,12 +87022,13 @@ static bool op_dox_init(s7_scheme *sc)
     }
   set_curlet(sc, let);
   sc->temp1 = sc->unused;
-  test = cadr(code);
-  if (is_true(sc, sc->value = fx_call(sc, test)))
-    {
-      sc->code = cdr(test);
-      return(true); /* goto Do_End_Clauses */
-    }
+  {
+    const s7_pointer test = cadr(code);
+    if (is_true(sc, sc->value = fx_call(sc, test)))
+      {
+	sc->code = cdr(test);
+	return(true); /* goto Do_End_Clauses */
+      }}
   sc->code = T_Pair(cddr(code));
   push_stack_no_args(sc, (intptr_t)((is_null(cdr(sc->code))) ? OP_DOX_STEP_O : OP_DOX_STEP), code);
   return(false); /* goto Begin */
@@ -87145,23 +87151,23 @@ static goto_t op_dox(s7_scheme *sc)
   for (s7_pointer vars = car(sc->code); is_pair(vars); vars = cdr(vars))
     {
       const s7_pointer expr = cdar(vars);
-      s7_pointer slot;
+      s7_pointer new_slot;
       const s7_pointer val = fx_call(sc, expr);
       const s7_pointer stp = cdr(expr); /* cddar(vars) */
 #if With_Gmp
       if (!got_bignum) got_bignum = is_big_number(val);
 #endif
-      new_cell_unchecked(sc, slot, T_SLOT);
-      slot_set_symbol_and_value(slot, caar(vars), val);
+      new_cell_unchecked(sc, new_slot, T_SLOT);
+      slot_set_symbol_and_value(new_slot, caar(vars), val);
       if (is_pair(stp))
 	{
 	  steppers++;
-	  stepper = slot;
-	  slot_set_expression(slot, stp);
+	  stepper = new_slot;
+	  slot_set_expression(new_slot, stp);
 	}
-      else slot_just_set_expression(slot, sc->nil);
-      slot_set_next(slot, let_slots(let));
-      let_set_slots(let, slot);
+      else slot_just_set_expression(new_slot, sc->nil);
+      slot_set_next(new_slot, let_slots(let));
+      let_set_slots(let, new_slot);
     }
   set_curlet(sc, let);
   slots = let_slots(sc->curlet);
@@ -87254,7 +87260,7 @@ static goto_t op_dox(s7_scheme *sc)
 			{
 			  if (has_loop_end(stepper))
 			    {                /* (do ((val 0) (i 0 (+ i 1))) ((= i 1) val) (set! val (real-part (v b1 b2)))) */
-			      s7_int lim = loop_end(stepper);
+			      const s7_int lim = loop_end(stepper);
 			      if ((i >= 0) && (lim < Num_Small_Ints))
 				do {fp(o); slot_set_value(stepper, small_int(++i));} while (i < lim);
 			      else do {fp(o); slot_set_value(stepper, make_integer(sc, ++i));} while (i < lim);
@@ -87316,7 +87322,7 @@ static goto_t op_dox(s7_scheme *sc)
 		       ((endf == fx_num_eq_us) && (slot3 = opt_integer_symbol(sc, caddr(endp))) && (!s7_tree_memq(sc, caddr(endp), body)))))
 		    { /* (do ((i 0 (+ i 1)) (z (random 100) (random 100))) ((= i 5000000) counts) (hash-table-set! counts z (+ (or (hash-table-ref counts z) 0) 1))) */
 		      s7_int i = integer(slot_value(slot2));
-		      s7_int endi = (is_t_integer(caddr(endp))) ? integer(caddr(endp)) : integer(slot_value(slot3));
+		      const s7_int endi = (is_t_integer(caddr(endp))) ? integer(caddr(endp)) : integer(slot_value(slot3));
 		      do {
 			fp(o);
 			slot_set_value(slot1, f1(sc, p1));
@@ -87378,7 +87384,7 @@ static goto_t op_dox(s7_scheme *sc)
 	  ((has_fx(cddr(body))) || (is_fxable(sc, caddr(body)))) &&
 	  (is_null(cdddr(body))))
 	{
-	  s7_pointer val = cddr(body), stepa;
+	  s7_pointer val = cddr(body);
 	  s7_function stepf, valf;
 	  const s7_pointer slot = s7_slot(sc, cadr(body));
 	  if (slot == sc->undefined)      /* (let ((lim 1)) (define (f) (let ((y 1)) (do ((i 0 (+ i y))) ((= i lim)) (set! xxx 3)))) (f)) */
@@ -87396,11 +87402,13 @@ static goto_t op_dox(s7_scheme *sc)
 	  valf = fx_proc(val);
 	  val = car(val);
 	  stepf = fx_proc(slot_expression(stepper));
-	  stepa = car(slot_expression(stepper));
-	  do {             /* (do ((i 1 4)) ((> i 3)) (set! x (+ x i))) */
-	    slot_set_value(slot, valf(sc, val));
-	    slot_set_value(stepper, stepf(sc, stepa));
-	  } while ((sc->value = endf(sc, endp)) == sc->F);
+	  {
+	    const s7_pointer stepa = car(slot_expression(stepper));
+	    do {             /* (do ((i 1 4)) ((> i 3)) (set! x (+ x i))) */
+	      slot_set_value(slot, valf(sc, val));
+	      slot_set_value(stepper, stepf(sc, stepa));
+	    } while ((sc->value = endf(sc, endp)) == sc->F);
+	  }
 	  sc->code = cdr(end);
 	  return(Goto_Do_End_Clauses);
 	}}
@@ -90231,9 +90239,8 @@ static void op_define_with_setter(s7_scheme *sc)
 	{
 	  if (let_id(sc->curlet) <= symbol_id(code)) /* we're adding a later-bound symbol to an old let (?) */
 	    {                                        /* was < 16-Aug-22: (let ((a 3)) (define (a) 4) (curlet)) */
-	      s7_pointer slot;
 	      sc->let_number++; /* dummy let, force symbol lookup */
-	      for (slot = let_slots(sc->curlet); is_slot_checked(slot); slot = next_slot(slot))
+	      for (s7_pointer slot = let_slots(sc->curlet); is_slot_checked(slot); slot = next_slot(slot))
 		if (slot_symbol(slot) == code)
 		  {
 		    if (is_immutable_slot(slot))
@@ -90244,12 +90251,14 @@ static void op_define_with_setter(s7_scheme *sc)
 		    sc->value = new_func; /* probably not needed? */
 		    return;
 		  }
-	      new_cell_unchecked(sc, slot, T_SLOT);
-	      slot_set_symbol_and_value(slot, code, new_func);
-	      symbol_set_local_slot(code, sc->let_number, slot);
-	      slot_set_next(slot, let_slots(sc->curlet));
-	      let_set_slots(sc->curlet, slot);
-	    }
+	      {
+		s7_pointer new_slot;
+		new_cell_unchecked(sc, new_slot, T_SLOT);
+		slot_set_symbol_and_value(new_slot, code, new_func);
+		symbol_set_local_slot(code, sc->let_number, new_slot);
+		slot_set_next(new_slot, let_slots(sc->curlet));
+		let_set_slots(sc->curlet, new_slot);
+	      }}
 	  else add_slot(sc, sc->curlet, code, new_func);
 	  set_local(code);
 	}
@@ -90901,14 +90910,16 @@ static void op_closure_5s(s7_scheme *sc) /* .1 in lg but this is marginal -- add
 
 static void op_safe_closure_aa(s7_scheme *sc)             /* sc->code: (close3 1 2) */
 {
-  s7_pointer args = cdr(sc->code), body;
+  const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
   sc->code = fx_call(sc, cdr(args)); /* fx_call can affect sc->value, but not sc->code, I think */
   set_curlet(sc, update_let_with_two_slots(sc, closure_let(func), fx_call(sc, args), sc->code));
-  body = T_Pair(closure_body(func));
-  /* check_stack_size(sc); */ /* pretty-print if cycles=#f? */
-  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
-  sc->code = car(body);
+  {
+    const s7_pointer body = T_Pair(closure_body(func));
+    /* check_stack_size(sc); */ /* pretty-print if cycles=#f? */
+    push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
+    sc->code = car(body);
+  }
 }
 
 static inline void op_safe_closure_aa_o(s7_scheme *sc)    /* sc->code: (tree-member 1 '(2 3 (4 1) 5)) */
@@ -90923,15 +90934,17 @@ static inline void op_safe_closure_aa_o(s7_scheme *sc)    /* sc->code: (tree-mem
 
 static void op_closure_aa(s7_scheme *sc)                 /* sc->code: (substring? "hiho" "test hih") */
 {
-  s7_pointer args = cdr(sc->code), body;
+  const s7_pointer args = cdr(sc->code);
   const s7_pointer func = opt1_lambda(sc->code);
   sc->code = fx_call(sc, cdr(args));
   sc->value = fx_call(sc, args);
   set_curlet(sc, inline_make_let_with_two_slots(sc, closure_let(func), car(closure_pars(func)), sc->value, cadr(closure_pars(func)), sc->code));
-  body = T_Pair(closure_body(func));
-  check_stack_size(sc);
-  push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
-  sc->code = car(body);
+  {
+    const s7_pointer body = T_Pair(closure_body(func));
+    check_stack_size(sc);
+    push_stack_no_args(sc, sc->begin_op, T_Pair(cdr(body)));
+    sc->code = car(body);
+  }
 }
 
 static Inline void inline_op_closure_aa_o(s7_scheme *sc) /* called once in eval, b cb left lg list, sc->code: (ack1 m (- n 1)) */
@@ -91712,7 +91725,7 @@ static s7_pointer op_tc_or_a_and_a_la(s7_scheme *sc, s7_pointer code)
     }
   while (true)
     {
-      s7_pointer result = fx_call(sc, fx_or);
+      const s7_pointer result = fx_call(sc, fx_or);
       if (result != sc->F) return(result);
       if (fx_call(sc, fx_and) == sc->F) return(sc->F);
       slot_set_value(la_slot, fx_call(sc, fx_la));
@@ -91749,7 +91762,7 @@ static s7_pointer op_tc_or_a_and_a_a_la(s7_scheme *sc, s7_pointer code)
   tick_tc(sc, OP_TC_OR_A_AND_A_A_LA);
   while (true)
     {
-      s7_pointer result = fx_call(sc, fx_or);
+      const s7_pointer result = fx_call(sc, fx_or);
       if (result != sc->F) return(result);
       if ((fx_call(sc, fx_and1) == sc->F) ||
 	  (fx_call(sc, fx_and2) == sc->F))
@@ -91825,7 +91838,7 @@ static s7_pointer op_tc_or_a_and_a_l2a(s7_scheme *sc, s7_pointer code)
   tick_tc(sc, OP_TC_OR_A_AND_A_L2A);
   while (true)
     {
-      s7_pointer result = fx_call(sc, fx_or);
+      const s7_pointer result = fx_call(sc, fx_or);
       if (result != sc->F) return(result);
       if (fx_call(sc, fx_and) == sc->F) return(sc->F);
       sc->rec_p1 = fx_call(sc, fx_la);
@@ -91872,7 +91885,7 @@ static s7_pointer op_tc_or_a_and_a_l3a(s7_scheme *sc, s7_pointer code)
   tick_tc(sc, OP_TC_OR_A_AND_A_L3A);
   while (true)
     {
-      s7_pointer result = fx_call(sc, fx_or);
+      const s7_pointer result = fx_call(sc, fx_or);
       if (result != sc->F) return(result);
       if (fx_call(sc, fx_and) == sc->F) return(sc->F);
       sc->rec_p1 = fx_call(sc, fx_la);
@@ -91901,7 +91914,7 @@ static s7_pointer op_tc_or_a_and_a_a_l3a(s7_scheme *sc, s7_pointer code)
       fx_and2 = cdar(fx_and2);
       while (true)
 	{
-	  s7_pointer result = fx_call(sc, fx_or);
+	  const s7_pointer result = fx_call(sc, fx_or);
 	  if (result != sc->F) return(result);
 	  if ((fx_call(sc, fx_and1) != sc->F) || (fx_call(sc, fx_and2) != sc->F)) return(sc->F);
 	  sc->rec_p1 = fx_call(sc, fx_la);
@@ -91912,7 +91925,7 @@ static s7_pointer op_tc_or_a_and_a_a_l3a(s7_scheme *sc, s7_pointer code)
 	}}
   while (true)
     {
-      s7_pointer result = fx_call(sc, fx_or);
+      const s7_pointer result = fx_call(sc, fx_or);
       if (result != sc->F) return(result);
       if ((fx_call(sc, fx_and1) == sc->F) || (fx_call(sc, fx_and2) == sc->F)) return(sc->F);
       sc->rec_p1 = fx_call(sc, fx_la);
@@ -91961,7 +91974,7 @@ static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
 	      opt_info *o2 = sc->opts[sc->pc];
  	      if (int_optimize(sc, la))
  		{
- 		  s7_pointer val = make_mutable_integer(sc, integer(slot_value(la_slot)));
+ 		  const s7_pointer val = make_mutable_integer(sc, integer(slot_value(la_slot)));
  		  slot_set_value(la_slot, val);
  		  if (tc_and)
 		    while (true)
@@ -92379,7 +92392,7 @@ static s7_pointer op_tc_let_when_l2a(s7_scheme *sc, s7_pointer code)
       else
 	while (true)
 	  {
-	    s7_pointer p2 = fx_call(sc, if_test);
+	    const s7_pointer p2 = fx_call(sc, if_test);
 	    if (when) {if (p2 == sc->F) break;} else {if (p2 != sc->F) break;}
 	    for (s7_pointer p1 = if_true; is_pair(cdr(p1)); p1 = cdr(p1))
 	      fx_call(sc, p1);
@@ -92393,7 +92406,7 @@ static s7_pointer op_tc_let_when_l2a(s7_scheme *sc, s7_pointer code)
       s7_pointer l2a_slot = next_slot(la_slot);
       while (true)
 	{
-	  s7_pointer p2 = fx_call(sc, if_test);
+	  const s7_pointer p2 = fx_call(sc, if_test);
 	  if (when) {if (p2 == sc->F) break;} else {if (p2 != sc->F) break;}
 	  for (s7_pointer p1 = if_true; is_pair(cdr(p1)); p1 = cdr(p1))
 	    fx_call(sc, p1);
@@ -94225,7 +94238,7 @@ static void op_cl_sas(s7_scheme *sc)
 
 static inline void op_safe_c_pp(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
   push_stack_no_args_direct(sc, OP_SAFE_C_PP_1); /* first arg = p, if mv -> op_safe_c_pp_3 */
   sc->code = car(args);
@@ -95764,7 +95777,7 @@ static goto_t op_read_dot(s7_scheme *sc)
     {
       if (c == Token_Sharp_Const) /* #; as comment that disappears probably, see r7rs tests */
 	{
-	  s7_pointer val = cons(sc, car(sc->args), sc->value);
+	  const s7_pointer val = cons(sc, car(sc->args), sc->value);
 	  if (read_sharp_const(sc))
 	    {
 	      sc->value = val;
@@ -99149,7 +99162,7 @@ static s7_pointer g_show_stack(s7_scheme *sc, s7_pointer args)
   #define Q_show_stack s7_make_signature(sc, 2, sc->not_symbol, sc->is_integer_symbol)
   if ((!is_null(args)) && (s7_is_integer(car(args))))
     {
-      s7_int old_limit = sc->max_show_stack_frames;
+      const s7_int old_limit = sc->max_show_stack_frames;
       sc->max_show_stack_frames = s7_integer(car(args));
       s7_show_stack(sc);
       sc->max_show_stack_frames = old_limit;
@@ -99967,13 +99980,11 @@ static s7_pointer sl_set_history_size(s7_scheme *sc, s7_pointer sym, s7_pointer 
 static s7_pointer set_bignum_precision(s7_scheme *sc, int32_t precision)
 {
   const mp_prec_t bits = (mp_prec_t)precision;
-  s7_pointer bpi;
   if (precision <= 1)                   /* (set! (*s7* 'bignum-precision) 1) causes mpfr to segfault! (also 0 and -1) */
     sole_arg_out_of_range_error_nr(sc, wrap_string(sc, "set! (*s7* 'bignum-precision)", 29), wrap_integer(sc, precision), wrap_string(sc, "has to be greater than 1", 24));
   mpfr_set_default_prec(bits);
   mpc_set_default_precision(bits);
-  bpi = big_pi(sc);
-  global_slot(sc->pi_symbol)->object.slt.val = bpi; /* don't check immutable flag here (if debugging) -- i.e. don't use slot_set_value! */
+  global_slot(sc->pi_symbol)->object.slt.val = big_pi(sc); /* don't check immutable flag here (if debugging) -- i.e. don't use slot_set_value! */
   return(sc->F);
 }
 #endif
@@ -100015,7 +100026,7 @@ static s7_pointer sl_set_stacktrace_defaults(s7_scheme *sc, s7_pointer sym, s7_p
   if (!s7_is_integer(caddr(val)))        /* total_cols, default 80 */
     sl_stacktrace_wrong_type_error_nr(sc, 3, caddr(val), wrap_string(sc, "an integer (total columns)", 26), val);
   {
-    s7_int i = s7_integer_clamped_if_gmp(sc, caddr(val));
+    const s7_int i = s7_integer_clamped_if_gmp(sc, caddr(val));
     if ((i <= code_cols) || (i > s7_Int32_Max))
       {
 	int bytes = snprintf(sc->strbuf, sc->strbuf_size, "should be %" ld64 " < total-columns <= 2^32", code_cols);
@@ -100025,7 +100036,7 @@ static s7_pointer sl_set_stacktrace_defaults(s7_scheme *sc, s7_pointer sym, s7_p
   if (!s7_is_integer(cadddr(val)))       /* notes_start_col, default max(45, code_cols) */
     sl_stacktrace_wrong_type_error_nr(sc, 4, cadddr(val), wrap_string(sc, "an integer (comment position)", 29), val);
   {
-    s7_int i = s7_integer_clamped_if_gmp(sc, cadddr(val));
+    const s7_int i = s7_integer_clamped_if_gmp(sc, cadddr(val));
     if ((i <= 0) || (i > s7_Int32_Max))
       sl_stacktrace_out_of_range_error_nr(sc, sc->cadddr_symbol, val, cadddr(val), wrap_string(sc, "should be 0 < comment-position <= 2^32", 38));
   }
@@ -104118,6 +104129,7 @@ int main(int argc, char **argv)
  * maybe add wrap_complex|int?  It would be nice to have a way to piggy-back on choosers like multiply in FFI code (for wrapped values etc)
  *   FFI choosers as hooks? s7_set_chooser->s7_add_chooser+function list? this means every s7.c chooser has to check a hook list (passing its current choice?)
  * 171 #define set_ that ought to be set_is|has probably
+ * new_cell returning _X_ so we can have const pointers?
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
