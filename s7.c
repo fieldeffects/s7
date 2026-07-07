@@ -12764,16 +12764,16 @@ static s7_pointer copy_any_list(s7_scheme *sc, s7_pointer a)
   wrap_return(sc->w);
 }
 
-static s7_pointer copy_counter(s7_scheme *sc, s7_pointer obj)
+static s7_pointer copy_counter(s7_scheme *sc, s7_pointer old_ctr)
 {
-  s7_pointer nobj;
-  new_cell(sc, nobj, T_COUNTER);
-  counter_set_result(nobj, counter_result(obj));
-  counter_set_list(nobj, counter_list(obj));
-  counter_set_capture(nobj, counter_capture(obj));
-  counter_set_let(nobj, counter_let(obj));
-  counter_set_slots(nobj, counter_slots(obj));
-  return(nobj);
+  s7_pointer new_ctr;
+  new_cell(sc, new_ctr, T_COUNTER);
+  counter_set_result(new_ctr, counter_result(old_ctr));
+  counter_set_list(new_ctr, counter_list(old_ctr));
+  counter_set_capture(new_ctr, counter_capture(old_ctr));
+  counter_set_let(new_ctr, counter_let(old_ctr));
+  counter_set_slots(new_ctr, counter_slots(old_ctr));
+  return(new_ctr);
 }
 
 static void stack_list_set_immutable(s7_pointer pold, s7_pointer pnew)
@@ -14757,11 +14757,11 @@ static s7_pointer make_ratio(s7_scheme *sc, s7_int a, s7_int b)
   if (b == 1)
     return(make_integer(sc, a));
   {
-    s7_pointer x;
-    new_cell(sc, x, T_RATIO);
-    set_numerator(x, a);
-    set_denominator(x, b);
-    return(x);
+    s7_pointer new_rat;
+    new_cell(sc, new_rat, T_RATIO);
+    set_numerator(new_rat, a);
+    set_denominator(new_rat, b);
+    return(new_rat);
   }
 }
 
@@ -19821,7 +19821,7 @@ static s7_pointer g_lcm(s7_scheme *sc, s7_pointer args)
 	default:
 	  return(method_or_bust(sc, x, sc->lcm_symbol,
 				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) :
-				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->lcm_symbol, n, d), nums),
+				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio(sc, n, d), nums),
 				A_Rational_String, position_of(nums, args)));
 	}}
   return((d <= 1) ? make_integer(sc, n) : make_simple_ratio(sc, n, d));
@@ -19946,7 +19946,7 @@ static s7_pointer g_gcd(s7_scheme *sc, s7_pointer args)
 	default:
 	  return(method_or_bust(sc, x, sc->gcd_symbol,
 				(nums == args) ? set_ulist_1(sc, x, cdr(nums)) :
-				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio_with_div_check(sc, sc->gcd_symbol, n, d), nums),
+				                 set_ulist_1(sc, (d <= 1) ? make_integer(sc, n) : make_ratio(sc, n, d), nums),
 				A_Rational_String, position_of(nums, args)));
 	}}
   return((d <= 1) ? make_integer(sc, n) : make_simple_ratio(sc, n, d));
@@ -67014,6 +67014,11 @@ static s7_pointer opt_p_ii_ff_divide(opt_info *o)
   return(make_ratio_with_div_check(o->sc, o->sc->divide_symbol, q_i_func1_call(o), q_i_func2_call(o)));
 }
 
+static s7_pointer opt_p_ii_sc_divide(opt_info *o)
+{
+  return(make_ratio_with_div_check(o->sc, o->sc->divide_symbol, integer(slot_value(q_arg1(o).p)), q_arg2(o).i));
+}
+
 static s7_pointer opt_p_ii_ss_cmplx(opt_info *o)
 {
   s7_int x = integer(slot_value(q_arg1(o).p));
@@ -67063,6 +67068,17 @@ static bool p_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	sc->pc = pstart;
 	return_false(sc, expr);
       }}
+  if ((ifunc == divide_p_ii) && (is_t_integer(caddr(expr))))
+    {
+      const s7_pointer arg1_slot = opt_integer_symbol(sc, cadr(expr));
+      if (arg1_slot)
+	{
+	  q_arg1(opc).p = arg1_slot;
+	  q_arg2(opc).i = integer(caddr(expr));
+	  q_func(opc).p_ii_f = ifunc;
+	  q_call(opc).fp = opt_p_ii_sc_divide;
+	    return_true(sc, expr);
+	}}
   q_func1_arg(opc).o1 = sc->opts[sc->pc];
   if (int_optimize(sc, cdr(expr)))
     {
@@ -104113,7 +104129,7 @@ int main(int argc, char **argv)
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
- * thash              11.7   9479   9283   9191   9052
+ * thash              11.7   9479   9283   9191   9052  9010
  * cb          12.9   11.0   9564   9657   9551   9390
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
