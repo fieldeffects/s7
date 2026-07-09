@@ -75561,18 +75561,6 @@ static opt_t optimize_c_function_one_arg(s7_scheme *sc, s7_pointer expr, s7_poin
 	      fx_annotate_arg(sc, cdr(expr), let_or_list);
 	    }
 	  choose_c_function(sc, expr, func, 1);
-#if 0
-	  /* works, not much impact? see check_c_aa, optimize_func_one|two|three_args for safe_c_functions */
-	  /*   also, need wrapped field c_proc_t so this doesn't need to check each case by hand */
-	  /*   and check for min/max case (as caller) where we can't wrap internals */
-	  if (has_fn(arg1))
-	    {
-	      if (fn_proc(arg1) == g_multiply_2) set_fn_direct(arg1, g_multiply_2_wrapped);
-	      if (fn_proc(arg1) == g_subtract_2) set_fn_direct(arg1, g_subtract_2_wrapped);
-	      if (fn_proc(arg1) == g_add_2) set_fn_direct(arg1, g_add_2_wrapped);
-	      if (fn_proc(arg1) == g_add_ii) set_fn_direct(arg1, g_add_ii_wrapped);
-	    }
-#endif
 	  return(Opt_Ok);
 	}
       if (is_fxable(sc, arg1))
@@ -104146,6 +104134,7 @@ int main(int argc, char **argv)
  *   FFI choosers as hooks? s7_set_chooser->s7_add_chooser+function list? this means every s7.c chooser has to check a hook list (passing its current choice?)
  * 171 #define set_ that ought to be set_is|has probably
  * new_cell returning _X_ so we can have const pointers?
+ * why not add|subtract_wrapped for multiply? and cvref_p_pi_wrapped, debugging c_name for functions (list "g_add")
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
