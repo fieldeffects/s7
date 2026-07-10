@@ -41247,6 +41247,12 @@ in s7:
 ;; from r7rs discussions I think
 (test (let () (define (broken) (let loop ((x 0)) (if (zero? x) (loop (+ x 1) 10) x))) (broken)) 'error) ; loop: too many arguments: ((lambda (x) ...) 1 10)
 
+(let ((L (inlet))
+      (L1 (inlet 'a 1)))
+  (let ((i 0)) (copy  L1 L 0))
+  (test L (inlet 'a 1))
+  (test (let ((i 0)) (copy  L1 L 0)) 'error)) ; was ignoring the repeated symbol -> (inlet 'a 1 'a 1)
+
 ;(test (equivalent? (let () (define x 1) (define x (+ x 1)) (curlet)) (inlet 'x 2)) #t) ; ok but confuses t101 cases where first checks outlets, but second outlet is rootlet
 
 (let ((err (catch #t (lambda () (let ((x 1) (x 3)) x)) (lambda (type info) (apply format #f info)))))

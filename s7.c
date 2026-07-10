@@ -52356,7 +52356,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
       if (dest == sc->starlet)
 	wrong_type_error_nr(sc, caller, 2, dest, wrap_string(sc, "a sequence other than *s7*", 26));
       set = let_setter;
-      dest_len = source_len;          /* grows via set, so dest_len isn't relevant */
+      dest_len = source_len;
       set_cadr(sc->elist_3, caller);  /* for possible error handling in let_setter */
       break;
 
@@ -52479,18 +52479,25 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 	  else
 	    if (is_let(dest)) /* this ignores slot setters */
 	      {
+		update_let(sc, dest);
 		if ((has_let_fallback(source)) &&
 		    (has_let_fallback(dest)))
 		  {
 		    for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
 		      if ((slot_symbol(slot) != sc->let_ref_fallback_symbol) &&
 			  (slot_symbol(slot) != sc->let_set_fallback_symbol))
-			add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
-		  }
+			{
+			  if (let_id(dest) == symbol_id(slot_symbol(slot)))
+			    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+			  add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+			}}
 		else
 		  for (s7_int i = start; i < end; i++, slot = next_slot(slot))
-		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
-	      }
+		    {
+		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		    }}
 	    else
 	      if (is_hash_table(dest))
 		for (s7_int i = start; i < end; i++, slot = next_slot(slot))
