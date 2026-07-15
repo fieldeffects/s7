@@ -2115,7 +2115,7 @@ static void init_types(void)
   static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
   #define type_unchecked(P) ((P)->tf.type_field)
 #if WITH_GCC
-  #define type(P) ({uint8_t _t_; _t_ = (P)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= Num_Types))) print_gc_info(cur_sc, P, __func__, __LINE__); _t_;})
+  #define type(P) ({uint8_t _t_ = (P)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= Num_Types))) print_gc_info(cur_sc, P, __func__, __LINE__); _t_;})
 #else
   #define type(P) (P)->tf.type_field
 #endif
@@ -3222,20 +3222,20 @@ static void init_types(void)
 #define fx_proc(F)                     ((s7_function)(opt2(F, Opt2_Fx)))
 #define fn_proc_unchecked(F)           ((s7_function)(T_Pair(F)->object.cons.o2.opt2))
 
-#define set_fx(F, _X_)                 do {s7_pointer X; X = (s7_pointer)(_X_); set_opt2(F, X, Opt2_Fx); if (X) set_has_fx(F); else clear_has_fx(F);} while (0)
+#define set_fx(F, _X_)                 do {s7_pointer X = (s7_pointer)(_X_); set_opt2(F, X, Opt2_Fx); if (X) set_has_fx(F); else clear_has_fx(F);} while (0)
 #define set_fx_direct(F, X)            do {clear_has_fn(F); set_opt2(F, (s7_pointer)(X), Opt2_Fx); set_has_fx(F);} while (0)
-#define set_fn(F, _X_)                 do {s7_pointer X; X = (s7_pointer)(_X_); set_opt2(F, X, Opt2_Fn); if (X) set_has_fn(F); else clear_has_fn(F);} while (0)
+#define set_fn(F, _X_)                 do {s7_pointer X = (s7_pointer)(_X_); set_opt2(F, X, Opt2_Fn); if (X) set_has_fn(F); else clear_has_fn(F);} while (0)
 #define set_fn_direct(F, X)            do {set_opt2(F, (s7_pointer)(X), Opt2_Fn); set_has_fn(F);} while (0)
 #define set_class_and_fn_proc(X, F)    do {set_opt1_cfunc(X, F); set_fn_direct(X, c_function_call(F));} while (0)
 
 #if WITH_GCC
 #if s7_Debugging
   /* make sure sc->code and sc->args are not changed by fx_call or fn_call (sc->value is changed by fx_tc_* via tc_z) */
-  #define fx_call(Sc, F)               ({s7_pointer _P_, _C_ = Sc->code, _V_, _A_ = Sc->args; _P_ = F; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
-  #define fn_call(Sc, F)               ({s7_pointer _P_, _C_ = Sc->code, _V_, _A_ = Sc->args; _P_ = F; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
+  #define fx_call(Sc, F)               ({s7_pointer _P_ = F, _C_ = Sc->code, _V_, _A_ = Sc->args; _V_ = fx_proc(_P_)(Sc, car(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
+  #define fn_call(Sc, F)               ({s7_pointer _P_ = F, _C_ = Sc->code, _V_, _A_ = Sc->args; _V_ = fn_proc(_P_)(Sc, cdr(_P_)); if (Sc->code != _C_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->code%s\n", Bold_Text, __func__, __LINE__, display(_C_), Unbold_Text); if (Sc->args != _A_) fprintf(stderr, "%s%s[%d]: %s clobbered sc->args%s\n", Bold_Text, __func__, __LINE__, display(_A_), Unbold_Text); _V_;})
 #else
-  #define fx_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
-  #define fn_call(Sc, F)               ({s7_pointer _P_; _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
+  #define fx_call(Sc, F)               ({s7_pointer _P_ = F; fx_proc(_P_)(Sc, car(_P_));})
+  #define fn_call(Sc, F)               ({s7_pointer _P_ = F; fn_proc(_P_)(Sc, cdr(_P_));})
 #endif
 #else
   #define fx_call(Sc, F)               fx_proc(F)(Sc, car(F))
@@ -3298,7 +3298,7 @@ static void init_types(void)
 
 #if WITH_GCC
   /* slightly tricky because cons can be called recursively, macro here is faster than inline function */
-  #define cons(Sc, A, B)   ({s7_pointer _X_, _A_, _B_; _A_ = A; _B_ = B; new_cell(Sc, _X_, T_PAIR | T_Safe_Procedure); set_car(_X_, _A_); set_cdr(_X_, _B_); _X_;})
+  #define cons(Sc, A, B)   ({s7_pointer _X_, _A_ = A, _B_; _B_ = B; new_cell(Sc, _X_, T_PAIR | T_Safe_Procedure); set_car(_X_, _A_); set_cdr(_X_, _B_); _X_;})
 #else
   #define cons(Sc, A, B)               s7_cons(Sc, A, B)
 #endif
@@ -4230,29 +4230,29 @@ static void init_small_ints(void)
 
 #if WITH_GCC
 #define make_integer(Sc, N) \
-  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
+  ({ s7_int _N_ = N; (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
 #define make_integer_unchecked(Sc, N) \
-  ({ s7_int _N_; _N_ = (N); (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell_unchecked(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
+  ({ s7_int _N_ = N; (is_small_int(_N_) ? small_int(_N_) : ({ s7_pointer _I_; new_cell_unchecked(Sc, _I_, T_INTEGER); set_integer(_I_, _N_); _I_;}) ); })
 
 #define make_real(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
 #define make_real_unchecked(Sc, X) ({ s7_pointer _R_; s7_double _N_ = (X); new_cell_unchecked(Sc, _R_, T_REAL); set_real(_R_, _N_); _R_;})
 
 #if s7_Debugging
 #define make_complex_not_0i(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); if (_im_ == 0.0) fprintf(stderr, "%s[%d]: make_complex i: %f\n", __func__, __LINE__, _im_); \
+  ({ s7_double _im_ = I; if (_im_ == 0.0) fprintf(stderr, "%s[%d]: make_complex i: %f\n", __func__, __LINE__, _im_); \
      ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}); })
 #else
 #define make_complex_not_0i(Sc, R, I) ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, I); _C_;})
 #endif
 #define make_complex(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); ((_im_ == 0.0) ? make_real(Sc, R) : \
-				  ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
+  ({ s7_double _im_ = I; ((_im_ == 0.0) ? make_real(Sc, R) : \
+			  ({ s7_pointer _C_; new_cell(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
 #define make_complex_unchecked(Sc, R, I) \
-  ({ s7_double _im_; _im_ = (I); ((_im_ == 0.0) ? make_real_unchecked(Sc, R) : \
-				  ({ s7_pointer _C_; new_cell_unchecked(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
+  ({ s7_double _im_ = I; ((_im_ == 0.0) ? make_real_unchecked(Sc, R) : \
+			  ({ s7_pointer _C_; new_cell_unchecked(Sc, _C_, T_COMPLEX); set_real_part(_C_, R); set_imag_part(_C_, _im_); _C_;}) ); })
 
-#define real_to_double(Sc, X, Caller) ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_REAL) ? real(_x_) : s7_number_to_real_with_caller(Sc, _x_, Caller)); })
-#define rational_to_double(Sc, X)     ({ s7_pointer _x_; _x_ = (X); ((type(_x_) == T_INTEGER) ? (s7_double)integer(_x_) : (s7_double)fraction(_x_)); })
+#define real_to_double(Sc, X, Caller) ({ s7_pointer _x_ = X; ((type(_x_) == T_REAL) ? real(_x_) : s7_number_to_real_with_caller(Sc, _x_, Caller)); })
+#define rational_to_double(Sc, X)     ({ s7_pointer _x_ = X; ((type(_x_) == T_INTEGER) ? (s7_double)integer(_x_) : (s7_double)fraction(_x_)); })
 
 #else
 
@@ -4424,11 +4424,11 @@ static char *pos_int_to_str_direct_1(s7_scheme *sc, s7_int num)
     #define lookup(Sc, Sym) check_null_sym(Sc, lookup_1(Sc, T_Sym(Sym)), Sym, __LINE__, __func__)
     static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, int32_t line, const char *func);
     #define lookup_unexamined(Sc, Sym) lookup_1(Sc, T_Sym(Sym))
-    #define lookup_checked(Sc, Sym) ({s7_pointer _x_; _x_ = lookup_1(Sc, T_Sym(Sym)); ((_x_) ? _x_ : unbound_variable(Sc, T_Sym(Sym)));})
+    #define lookup_checked(Sc, Sym) ({s7_pointer _x_ = lookup_1(Sc, T_Sym(Sym)); ((_x_) ? _x_ : unbound_variable(Sc, T_Sym(Sym)));})
   #else
     static inline s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol);
     #define lookup_unexamined(Sc, Sym) lookup(Sc, Sym)
-    #define lookup_checked(Sc, Sym) ({s7_pointer _x_; _x_ = lookup(Sc, Sym); ((_x_) ? _x_ : unbound_variable(Sc, Sym));})
+    #define lookup_checked(Sc, Sym) ({s7_pointer _x_ = lookup(Sc, Sym); ((_x_) ? _x_ : unbound_variable(Sc, Sym));})
   #endif
 #else
   static inline s7_pointer lookup(s7_scheme *sc, const s7_pointer symbol);
@@ -8783,7 +8783,7 @@ static void push_stack_1(s7_scheme *sc, opcode_t op, s7_pointer args, s7_pointer
 }
 
 #define push_stack(Sc, Op, Args, Code)	\
-  do {s7_pointer *_end_; _end_ = Sc->stack_end; push_stack_1(Sc, Op, Args, Code, _end_, __func__, __LINE__);} while (0)
+  do {s7_pointer *_end_ = Sc->stack_end; push_stack_1(Sc, Op, Args, Code, _end_, __func__, __LINE__);} while (0)
 
 #define push_stack_no_code(Sc, Op, Args)        push_stack(Sc, Op, Args, Sc->unused)
 #define push_stack_no_let_no_code(Sc, Op, Args) push_stack(Sc, Op, Args, Sc->unused)
@@ -12098,7 +12098,7 @@ static s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree)
    * Before getting here, we have checked that there is room for the entire tree (in copy_body), or 8192 cells (in list_values) in the free heap.
    */
 #if WITH_GCC
-  #define Copy_Tree_With_Type(P) ({s7_pointer _p; _p = P; \
+  #define Copy_Tree_With_Type(P) ({s7_pointer _p = P; \
                                    cons_unchecked_with_type(sc, _p, (is_unquoted_pair(sc, car(_p))) ? copy_tree_with_type(sc, car(_p)) : car(_p), \
                                                                     (is_unquoted_pair(sc, cdr(_p))) ? copy_tree_with_type(sc, cdr(_p)) : cdr(_p));})
 #else
@@ -12112,7 +12112,7 @@ static s7_pointer copy_tree_with_type(s7_scheme *sc, s7_pointer tree)
 static inline s7_pointer copy_tree(s7_scheme *sc, s7_pointer tree)
 {
 #if WITH_GCC
-  #define Copy_Tree(P) ({s7_pointer _p; _p = P; \
+  #define Copy_Tree(P) ({s7_pointer _p = P; \
                          cons_unchecked(sc, (is_unquoted_pair(sc, car(_p))) ? copy_tree(sc, car(_p)) : car(_p), \
                                             (is_pair(cdr(_p))) ? copy_tree(sc, cdr(_p)) : cdr(_p));})
 #else
@@ -14310,7 +14310,7 @@ static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
 #endif
 
 #if WITH_GCC
-#define s7_int_abs(X) ({s7_int _X_; _X_ = X; _X_ >= 0 ? _X_ : -_X_;})
+#define s7_int_abs(X) ({s7_int _X_ = X; _X_ >= 0 ? _X_ : -_X_;})
 #else
 #define s7_int_abs(X) ((X) >= 0 ? (X) : -(X))
 #endif
@@ -53074,7 +53074,7 @@ static s7_pointer int_vector_reverse_in_place(s7_scheme *sc, s7_pointer vec)
 	    s7_int c;
 	    Loop_8(c = *ints1; *ints1++ = *ints2; *ints2-- = c);
 	  }
-      else while (ints1 < ints2) {s7_int c; c = *ints1; *ints1++ = *ints2; *ints2-- = c;}
+      else while (ints1 < ints2) {s7_int c = *ints1; *ints1++ = *ints2; *ints2-- = c;}
   }
   return(vec);
 }
@@ -53104,7 +53104,7 @@ static s7_pointer float_vector_reverse_in_place(s7_scheme *sc, s7_pointer fv)
 	    s7_double x;
 	    Loop_8(x = *flts1; *flts1++ = *flts2; *flts2-- = x);
 	  }
-      else while (flts1 < flts2) {s7_double x; x = *flts1; *flts1++ = *flts2; *flts2-- = x;}
+      else while (flts1 < flts2) {s7_double x = *flts1; *flts1++ = *flts2; *flts2-- = x;}
   }
   return(fv);
 }
@@ -53117,7 +53117,7 @@ static s7_pointer complex_vector_reverse_in_place(s7_scheme *sc, s7_pointer cv)
   if (is_immutable_vector(cv))
     immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->reverseb_symbol, cv));
   cmplx2 = (s7_complex *)(cmplx1 + len - 1);
-  while (cmplx1 < cmplx2) {s7_complex z; z = *cmplx1; *cmplx1++ = *cmplx2; *cmplx2-- = z;}
+  while (cmplx1 < cmplx2) {s7_complex z = *cmplx1; *cmplx1++ = *cmplx2; *cmplx2-- = z;}
   return(cv);
 }
 
@@ -53146,7 +53146,7 @@ static s7_pointer vector_reverse_in_place(s7_scheme *sc, s7_pointer vec)
 	    s7_pointer c;
 	    Loop_8(c = *vect1; *vect1++ = *vect2; *vect2-- = c);
 	  }
-      else while (vect1 < vect2) {s7_pointer c; c = *vect1; *vect1++ = *vect2; *vect2-- = c;}
+      else while (vect1 < vect2) {s7_pointer c = *vect1; *vect1++ = *vect2; *vect2-- = c;}
   }
   return(vec);
 }
@@ -96737,7 +96737,7 @@ static bool unknown_any(s7_scheme *sc, s7_pointer func, s7_pointer code)
 /* ---------------- eval type checkers ---------------- */
 
 #if WITH_GCC
-#define h_c_function_is_ok(Sc, P) ({s7_pointer _P_; _P_ = P; ((op_has_hop(_P_)) || (c_function_is_ok(Sc, _P_)));})
+#define h_c_function_is_ok(Sc, P) ({s7_pointer _P_ = P; ((op_has_hop(_P_)) || (c_function_is_ok(Sc, _P_)));})
 #else
 #define h_c_function_is_ok(Sc, P) ((op_has_hop(P)) || (c_function_is_ok(Sc, P)))
 #endif
@@ -104140,8 +104140,10 @@ int main(int argc, char **argv)
  * maybe add wrap_complex|int?  It would be nice to have a way to piggy-back on choosers like multiply in FFI code (for wrapped values etc)
  *   FFI choosers as hooks? s7_set_chooser->s7_add_chooser+function list? this means every s7.c chooser has to check a hook list (passing its current choice?)
  * 171 #define set_ that ought to be set_is|has probably
- * new_cell returning _X_ so we can have const pointers?
+ * new_cell returning _X_ so we can have const pointers? (ca 150 uses)
  * why not add|subtract_wrapped for multiply? and cvref_p_pi_wrapped, debugging c_name for functions (list "g_add")
+ * #<do-unspecified> extended? close-*-port load? if/when/unless/cond/case/for-each/values
+ * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
@@ -104163,7 +104165,6 @@ int main(int argc, char **argv)
  *   tree_set_memq et al with #_*? also begin_set* [search is done by hand -- can c_funcs have a tag? what about big_symbol tag]
  *     there's room for int32_t in s7_cell func (ends with int32_t arity)
  *   immutable! + circular list + readable:
- *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))))) (set-cdr! (list-tail <L1> 3) <L1>)
- *       (display (object->string <L1> :readable)) (newline))
+ *     (let ((<L1> (cons 1 (cons 2 (immutable! (cons 3 (cons 4 ()))))))) (set-cdr! (list-tail <L1> 3) <L1>) (display (object->string <L1> :readable)) (newline))
  *     "(let ((<1> (list 1 2 3 4))) (set-cdr! (list-tail <1> 3) <1>) <1>)" ; missing immutable!
  */

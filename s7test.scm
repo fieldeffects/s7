@@ -4967,7 +4967,7 @@ void block_init(s7_scheme *sc)
 (test (char=? #\x0e #\xe) #t) ; Guile thinks both of these names are bogus
 (test (char=? #\x00e #\xe) #t)
 (test (char=? #\x0000e #\xe) #t)
-(test (char=? #\x00000000e #\xe) #t) ; hmmm -- surely this is a bug
+(test (char=? #\x00000000e #\xe) #t)
 (test (char? #\xff) #t)
 ;; any larger number is a reader error
 
