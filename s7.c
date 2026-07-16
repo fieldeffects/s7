@@ -89545,7 +89545,7 @@ static void op_lambda_star(s7_scheme *sc)
 
 static void op_lambda_star_unchecked(s7_scheme *sc)
 {
-  s7_pointer code = cdr(sc->code);
+  const s7_pointer code = cdr(sc->code);
   if (!is_pair(car(code)))
     sc->value = make_closure(sc, car(code), cdr(code),
 			     (is_symbol(car(code))) ? (T_CLOSURE | T_Copy_Args) : T_CLOSURE,
@@ -90031,7 +90031,7 @@ static bool op_safe_closure_star_3a(s7_scheme *sc, s7_pointer code)
   arg3 = fx_call(sc, cdddr(code));
   if ((is_symbol_and_keyword(arg1)) || (is_symbol_and_keyword(arg2)) || (is_symbol_and_keyword(arg3)))
     {
-      s7_pointer arglist = make_safe_list(sc, 3);
+      const s7_pointer arglist = make_safe_list(sc, 3);
       sc->args = arglist;
       set_car(arglist, arg1);
       set_cadr(arglist, arg2);
@@ -90055,7 +90055,7 @@ static bool op_safe_closure_star_na_0(s7_scheme *sc, s7_pointer code)
 
 static bool op_safe_closure_star_na_1(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer arglist = safe_list_1(sc);
+  const s7_pointer arglist = safe_list_1(sc);
   sc->args = arglist;
   set_car(arglist, fx_call(sc, cdr(code)));
   return(call_lambda_star(sc, code, arglist));  /* clears safe_list_in_use */
@@ -90063,7 +90063,7 @@ static bool op_safe_closure_star_na_1(s7_scheme *sc, s7_pointer code)
 
 static bool op_safe_closure_star_na_2(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer arglist = safe_list_2(sc);
+  const s7_pointer arglist = safe_list_2(sc);
   sc->args = arglist;
   set_car(arglist, fx_call(sc, cdr(code)));
   set_cadr(arglist, fx_call(sc, cddr(code)));
@@ -90072,7 +90072,7 @@ static bool op_safe_closure_star_na_2(s7_scheme *sc, s7_pointer code)
 
 static inline bool op_safe_closure_star_na(s7_scheme *sc, s7_pointer code) /* called once in eval, clo */
 {
-  s7_pointer arglist = safe_list_if_possible(sc, opt3_arglen(cdr(code)));
+  const s7_pointer arglist = safe_list_if_possible(sc, opt3_arglen(cdr(code)));
   sc->args = arglist;
   for (s7_pointer p = arglist, old_args = cdr(code); is_pair(p); p = cdr(p), old_args = cdr(old_args))
     set_car(p, fx_call(sc, old_args));
@@ -90090,15 +90090,16 @@ static void op_closure_star_ka(s7_scheme *sc, s7_pointer code)
 
 static void op_closure_star_a(s7_scheme *sc, s7_pointer code)
 {
-  s7_pointer par1;
   const s7_pointer func = opt1_lambda(code);
   sc->value = fx_call(sc, cdr(code));
   if ((is_symbol_and_keyword(sc->value)) &&
       (!sc->accept_all_keyword_arguments))
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_4(sc, Keyword_Value_Missing_String, closure_name(sc, opt1_lambda(code)), sc->value, code));
-  par1 = car(closure_pars(func));
-  set_curlet(sc, make_let_with_slot(sc, closure_let(func), (is_pair(par1)) ? car(par1) : par1, sc->value));
+  {
+    const s7_pointer par1 = car(closure_pars(func));
+    set_curlet(sc, make_let_with_slot(sc, closure_let(func), (is_pair(par1)) ? car(par1) : par1, sc->value));
+  }
   if (closure_star_arity_to_int(sc, func) > 1)
     {
       s7_pointer last_slot = let_slots(sc->curlet);
@@ -91298,7 +91299,7 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int pars)
 		endp = case_clause_result(clauses);
 	      else
 		{
-		  s7_pointer p = cdr(clauses);
+		  const s7_pointer p = cdr(clauses);
 		  endp = (selector == case_clause_key(p)) ? case_clause_result(p) : case_clause_result(cdr(p)); /* there's always an else */
 		}
 	      if (has_tc(endp))
@@ -91313,7 +91314,7 @@ static bool op_tc_case_la(s7_scheme *sc, s7_pointer code, int pars)
 	      endp = case_clause_result(clauses);
 	    else
 	      {
-		s7_pointer p = cdr(clauses);
+		const s7_pointer p = cdr(clauses);
 		endp = (selector == case_clause_key(p)) ? case_clause_result(p) : case_clause_result(cdr(p)); /* there's always an else */
 	      }
 	    if (has_tc(endp))
@@ -91466,7 +91467,7 @@ static bool op_tc_if_a_z_la(s7_scheme *sc, s7_pointer code)
 	  opt_info *o = sc->opts[0], *o1 = sc->opts[sc->pc];
 	  if (int_optimize(sc, la))
 	    {
-	      s7_pointer val = make_mutable_integer(sc, integer(slot_value(la_slot)));
+	      const s7_pointer val = make_mutable_integer(sc, integer(slot_value(la_slot)));
 	      slot_set_value(la_slot, val);
 	      while (q_call(o).fb(o) != true_quits) {set_integer(val, q_call(o1).fi(o1));}
 	      return(tc_z(sc, if_done));
@@ -91527,11 +91528,13 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			  ((fb == opt_b_ii_sc_lt) || (fb == opt_b_ii_sc_lt_0)) &&
 			  (fi1 == opt_i_ii_sc_sub))
 			{ /* trclo: (if (< i 0) sum (loop (- i 1) (+ i sum))) */
-			  s7_int lim = q_arg2(o).i, m = q_arg2(o1).i;
-			  s7_pointer slot1 = q_arg1(o).p, slot2 = q_arg1(o1).p;
+			  const s7_int lim = q_arg2(o).i;
+			  const s7_int m = q_arg2(o1).i;
+			  const s7_pointer slot1 = q_arg1(o).p;
+			  const s7_pointer slot2 = q_arg1(o1).p;
 			  while (integer(slot_value(slot1)) >= lim)
 			    {
-			      s7_int i1 = integer(slot_value(slot2)) - m;
+			      const s7_int i1 = integer(slot_value(slot2)) - m;
 			      set_integer(val2, fi2(o2));
 			      set_integer(val1, i1);
 			    }}
@@ -91539,7 +91542,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			   /* trec:   (define (add n acc) (if (< n 1) acc (add (- n 1) (+ acc 1)))) */
 			while (fb(o) != true_quits)
 			  {
-			    s7_int i1 = fi1(o1);
+			    const s7_int i1 = fi1(o1);
 			    set_integer(val2, fi2(o2));
 			    set_integer(val1, i1);
 			  }
@@ -91566,20 +91569,20 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 			  (fb == opt_b_dd_sc_lt) &&
 			  (fd1 == opt_d_dd_sc_sub))
 			{ /* trclo: (if (< i 0.0) sum (loop (- i 1.0) (+ i sum))) */
-			  s7_double lim = q_arg2(o).x;
-			  s7_double m = q_arg2(o1).x;
-			  s7_pointer slot1 = q_arg1(o).p;
-			  s7_pointer slot2 = q_arg1(o1).p;
+			  const s7_double lim = q_arg2(o).x;
+			  const s7_double m = q_arg2(o1).x;
+			  const s7_pointer slot1 = q_arg1(o).p;
+			  const s7_pointer slot2 = q_arg1(o1).p;
 			  while (real(slot_value(slot1)) >= lim)
 			    {
-			      s7_double x1 = real(slot_value(slot2)) - m;
+			      const s7_double x1 = real(slot_value(slot2)) - m;
 			      set_real(val2, fd2(o2));
 			      set_real(val1, x1);
 			    }}
 		      else /* trclo: (if (>= i 0.0) (loop (- i 1.0) (+ i sum)) sum) */
 			while (fb(o) != true_quits)
 			  {
-			    s7_double x1 = fd1(o1);
+			    const s7_double x1 = fd1(o1);
 			    set_real(val2, fd2(o2));
 			    set_real(val1, x1);
 			  }
@@ -91634,7 +91637,7 @@ static bool op_tc_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 	  if ((fx_proc(l2a) == fx_add_u_car_t) && (cadar(la) == opt1_sym(l2a)))
 	    set_opt2(l2a, fx_add_u_car_t_direct, Opt2_Fx);
 	  do {
-	    s7_pointer p = cdr(slot_value(la_slot));
+	    const s7_pointer p = cdr(slot_value(la_slot));
 	    slot_set_value(l2a_slot, fx_call(sc, l2a));
 	    slot_set_value(la_slot, p);
 	  } while (is_pair(slot_value(la_slot)));
@@ -91951,8 +91954,8 @@ static s7_pointer op_tc_or_a_and_a_a_l3a(s7_scheme *sc, s7_pointer code)
 static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
 {
   s7_pointer if1_test, if1_true, if1_false, if2_test, if2_z, la, endp, la_slot = let_slots(sc->curlet);
-  bool tc_and = (car(code) == sc->and_symbol);
-  bool tc_cond = (car(code) == sc->cond_symbol);
+  const bool tc_and = (car(code) == sc->and_symbol);
+  const bool tc_cond = (car(code) == sc->cond_symbol);
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_Z_LA);
   if (!tc_cond)                 /* code: (if a1 z1 (if a2 z2 la) or (and a1 (if a2 z la))? */
     {
@@ -92047,17 +92050,17 @@ static s7_pointer fx_tc_and_a_if_a_la_z(s7_scheme *sc, s7_pointer arg)
 static bool op_tc_if_a_z_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 {
   const bool cond = (car(code) == sc->cond_symbol);
-  s7_pointer if2_test, if2_true, la, l2a, l2a_slot, endp, slot1;
   const s7_pointer la_slot = let_slots(sc->curlet);
   const s7_pointer if1_test = (cond) ? cadr(code) : cdr(code);
   const s7_pointer if1_true = cdr(if1_test);
+  const s7_pointer if2_test = (cond) ? caddr(code) : cdadr(if1_true);
+  const s7_pointer if2_true = cdr(if2_test);
+  const s7_pointer la = (cond) ? opt3_pair(code) : cdadr(if2_true);  /* cdadr(cadddr(code)) */
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  const s7_pointer slot1 = (fx_proc(if1_test) == fx_is_null_t) ? la_slot : ((fx_proc(if1_test) == fx_is_null_u) ? l2a_slot : NULL);
+  s7_pointer endp;
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_Z_L2A);
-  if2_test = (cond) ? caddr(code) : cdadr(if1_true);
-  if2_true = cdr(if2_test);
-  la = (cond) ? opt3_pair(code) : cdadr(if2_true);  /* cdadr(cadddr(code)) */
-  l2a = cdr(la);
-  l2a_slot = next_slot(la_slot);
-  slot1 = (fx_proc(if1_test) == fx_is_null_t) ? la_slot : ((fx_proc(if1_test) == fx_is_null_u) ? l2a_slot : NULL);
   if (slot1)
     {
       if ((slot1 == l2a_slot) && (fx_proc(if2_test) == fx_is_null_t) && (fx_proc(la) == fx_cdr_t) && (fx_proc(l2a) == fx_cdr_u) &&
@@ -92103,17 +92106,17 @@ static s7_pointer fx_tc_if_a_z_if_a_z_l2a(s7_scheme *sc, s7_pointer arg)
 
 static bool op_tc_if_a_z_if_a_l2a_z(s7_scheme *sc, s7_pointer code)
 {
-  bool cond = car(code) == sc->cond_symbol;
-  s7_pointer if2_test, if2_true, if2_false, la, l2a, l2a_slot, endp;
+  const bool cond = car(code) == sc->cond_symbol;
   const s7_pointer la_slot = let_slots(sc->curlet);
   const s7_pointer if1_test = (cond) ? cadr(code) : cdr(code);
   const s7_pointer if1_true = cdr(if1_test);
-  if2_test = (cond) ? caddr(code) : cdadr(if1_true);
-  if2_true = cdr(if2_test);
-  if2_false = (cond) ? cdr(cadddr(code)) : cdr(if2_true);
-  la = (cond) ? opt3_pair(code) : cdar(if2_true); /* cdadr(caddr(code)) */
-  l2a = cdr(la);
-  l2a_slot = next_slot(la_slot);
+  const s7_pointer if2_test = (cond) ? caddr(code) : cdadr(if1_true);
+  const s7_pointer if2_true = cdr(if2_test);
+  const s7_pointer if2_false = (cond) ? cdr(cadddr(code)) : cdr(if2_true);
+  const s7_pointer la = (cond) ? opt3_pair(code) : cdar(if2_true); /* cdadr(caddr(code)) */
+  const s7_pointer l2a = cdr(la);
+  const s7_pointer l2a_slot = next_slot(la_slot);
+  s7_pointer endp;
   while (true)
     {
       if (fx_call(sc, if1_test) != sc->F) {endp = if1_true; break;}
@@ -92311,9 +92314,9 @@ static bool op_tc_let_if_a_z_l2a(s7_scheme *sc, s7_pointer code)
 		      set_curlet(sc, outer_let);
 		      if (int_optimize(sc, let_var))
 			{
-			  s7_pointer val1 = make_mutable_integer(sc, integer(slot_value(la_slot)));
-			  s7_pointer val2 = make_mutable_integer(sc, integer(slot_value(l2a_slot)));
-			  s7_pointer val3 = make_mutable_integer(sc, integer(slot_value(let_slot)));
+			  const s7_pointer val1 = make_mutable_integer(sc, integer(slot_value(la_slot)));
+			  const s7_pointer val2 = make_mutable_integer(sc, integer(slot_value(l2a_slot)));
+			  const s7_pointer val3 = make_mutable_integer(sc, integer(slot_value(let_slot)));
 			  set_curlet(sc, inner_let);
 			  slot_set_value(la_slot, val1);
 			  slot_set_value(l2a_slot, val2);
@@ -92377,16 +92380,18 @@ static s7_pointer op_tc_let_when_l2a(s7_scheme *sc, s7_pointer code)
     {
       if ((cdr(if_true) == p) && (!when))
 	{
-	  s7_pointer a1 = slot_value(let_slots(outer_let));
-	  s7_pointer a2 = slot_value(next_slot(let_slots(outer_let)));
-	  if ((is_input_port(a1)) && (is_output_port(a2)) && (is_string_port(a1)) && (is_file_port(a2)) &&
-	      (!port_is_closed(a1)) && (!port_is_closed(a2)) && (fx_proc(if_true) == fx_c_tU_direct) &&
+	  const s7_pointer a1 = slot_value(let_slots(outer_let));                /* par1 of proc */
+	  const s7_pointer a2 = slot_value(next_slot(let_slots(outer_let)));     /* par2 */
+	  /* (let ((x (vector-ref fv 0))) (unless (>= x z) (vector-set! fv 0 (+ x 1)) (unless2 fv z))) (trclo: unless2) */
+	  if ((is_input_port(a1)) && (is_output_port(a2)) &&
+	      (is_string_port(a1)) && (is_file_port(a2)) &&
+	      (!port_is_closed(a1)) && (!port_is_closed(a2)) &&
+	      (fx_proc(if_true) == fx_c_tU_direct) &&
 	      (fx_proc(let_var) == fx_c_t_direct) && (((s7_p_pp_t)opt3_direct(cdar(if_true))) == write_char_p_pp) &&
 	      (((s7_p_p_t)opt2_direct(cdar(let_var))) == read_char_p_p) && (fx_proc(if_test) == fx_is_eof_t))
 	    {
 	      int32_t c = (int32_t)s7_character(slot_value(let_slots(inner_let)));
-	      a1 = slot_value(let_slots(outer_let));
-	      a2 = slot_value(next_slot(let_slots(outer_let)));
+	      /* (let ((x (read-char in))) (unless (eof-object? x) (write-char x out) (catport in out))) -- b[orig]: cat */
 	      while (c != EOF)
 		{
 		  inline_file_write_char(sc, (uint8_t)c, a2);
@@ -92413,8 +92418,8 @@ static s7_pointer op_tc_let_when_l2a(s7_scheme *sc, s7_pointer code)
 	  }}
   else
     {
-      s7_pointer la_slot = let_slots(outer_let);
-      s7_pointer l2a_slot = next_slot(la_slot);
+      const s7_pointer la_slot = let_slots(outer_let);
+      const s7_pointer l2a_slot = next_slot(la_slot);
       while (true)
 	{
 	  const s7_pointer p2 = fx_call(sc, if_test);
@@ -92515,7 +92520,7 @@ static bool op_tc_let_cond(s7_scheme *sc, s7_pointer code)
 	  }
   let_set_has_pending_value(outer_let);
   {
-    bool read_case = ((letf == read_char_p_p) && (is_input_port(let_var)) && (is_string_port(let_var)) && (!port_is_closed(let_var)));
+    const bool read_case = ((letf == read_char_p_p) && (is_input_port(let_var)) && (is_string_port(let_var)) && (!port_is_closed(let_var)));
     while (true)
       for (s7_pointer p = cond_body; is_pair(p); p = cdr(p))
 	if (fx_call(sc, car(p)) != sc->F)
@@ -92660,7 +92665,6 @@ static s7_pointer fx_tc_cond_n(s7_scheme *sc, s7_pointer arg)
 static void recur_resize(s7_scheme *sc)
 {
   const s7_pointer stack = sc->rec_stack;
-  block_t *old_b, *new_b;
   if ((sc->rec_len / 2) > sc->max_stack_size) /* /2 not *2 because the stack size refers to the 4-frame main stack */
 #if s7_Debugging
     {
@@ -92673,11 +92677,13 @@ static void recur_resize(s7_scheme *sc)
 	     set_elist_1(sc, wrap_string(sc, "rec stack has grown past (*s7* 'max-stack-size)", 47)));
 #endif
   vector_length(stack) = sc->rec_len * 2;
-  old_b = vector_block(stack);
-  new_b = reallocate(sc, old_b, vector_length(stack) * sizeof(s7_pointer));
-  block_info(new_b) = NULL;
-  vector_block(stack) = new_b;
-  vector_elements(stack) = (s7_pointer *)block_data(new_b); /* GC looks only at elements within sc->rec_loc */
+  {
+    block_t *old_b = vector_block(stack);
+    block_t *new_b = reallocate(sc, old_b, vector_length(stack) * sizeof(s7_pointer));
+    block_info(new_b) = NULL;
+    vector_block(stack) = new_b;
+    vector_elements(stack) = (s7_pointer *)block_data(new_b); /* GC looks only at elements within sc->rec_loc */
+  }
   sc->rec_len = vector_length(stack);
   sc->rec_els = vector_elements(stack);
 }
@@ -93087,17 +93093,21 @@ static s7_pointer op_recur_if_a_a_if_a_a_opla_laq(s7_scheme *sc, s7_pointer code
 static void opinit_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p = cdadr(caller);
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opL2A_L2Aq);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, cdr(rec_test_clause(code)));
-  rec_set_f3(sc, p);
-  rec_set_f4(sc, cdr(p));
-  p = rec_call_clause(caller);
-  rec_set_f5(sc, p);
-  rec_set_f6(sc, cdr(p));
+  {
+    const s7_pointer p = cdadr(caller);
+    rec_set_f3(sc, p);
+    rec_set_f4(sc, cdr(p));
+  }
+  {
+    const s7_pointer p = rec_call_clause(caller);
+    rec_set_f5(sc, p);
+    rec_set_f6(sc, cdr(p));
+  }
   sc->rec_slot1 = let_slots(sc->curlet);
   sc->rec_slot2 = next_slot(sc->rec_slot1);
   sc->rec_fn = fn_proc(caller);
@@ -93133,19 +93143,23 @@ static s7_pointer op_recur_if_a_a_if_a_a_opl2a_l2aq(s7_scheme *sc, s7_pointer co
 static void opinit_if_a_a_if_a_a_opl3a_l3aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p = cdadr(caller);
   rec_set_f1(sc, rec_done_clause(code));
   rec_set_f2(sc, cdr(rec_done_clause(code)));
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, cdr(rec_test_clause(code)));
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_A_opL3A_L3Aq);
-  rec_set_f3(sc, p);
-  rec_set_f4(sc, cdr(p));
-  rec_set_f5(sc, cddr(p));
-  p = rec_call_clause(caller);
-  rec_set_f6(sc, p);
-  rec_set_f7(sc, cdr(p));
-  rec_set_f8(sc, cddr(p));
+  {
+    const s7_pointer p = cdadr(caller);
+    rec_set_f3(sc, p);
+    rec_set_f4(sc, cdr(p));
+    rec_set_f5(sc, cddr(p));
+  }
+  {
+    const s7_pointer p = rec_call_clause(caller);
+    rec_set_f6(sc, p);
+    rec_set_f7(sc, cdr(p));
+    rec_set_f8(sc, cddr(p));
+  }
   sc->rec_slot1 = let_slots(sc->curlet);
   sc->rec_slot2 = next_slot(sc->rec_slot1);
   sc->rec_slot3 = next_slot(sc->rec_slot2);
@@ -93559,13 +93573,14 @@ static s7_pointer op_recur_if_a_a_and_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 static void opinit_cond_a_a_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);
-  s7_pointer p;
   tick_tc(sc, OP_RECUR_COND_A_A_A_A_opA_L2Aq);
   rec_set_test(sc, cadr(code));
   rec_set_res(sc, cdadr(code));
-  p = caddr(code);
-  rec_set_f1(sc, p);
-  rec_set_f2(sc, cdr(p));
+  {
+    const s7_pointer p = caddr(code);
+    rec_set_f1(sc, p);
+    rec_set_f2(sc, cdr(p));
+  }
   rec_set_f3(sc, cdr(caller));
   rec_set_f4(sc, rec_call_clause(caller));
   rec_set_f5(sc, cdr(rec_call_clause(caller)));
@@ -93883,13 +93898,14 @@ static void op_safe_c_aap_1(s7_scheme *sc)
 
 static void op_safe_c_aap_2(s7_scheme *sc)
 {
-  s7_pointer mv;
   sc->args = fx_call(sc, cdr(sc->code));
   sc->z = fx_call(sc, cddr(sc->code));
-  mv = lookup_checked(sc, cadr(opt3_pair(sc->code)));
-  if (!s7_is_proper_list(sc, mv))
-    sole_arg_wrong_type_error_nr(sc, sc->apply_values_symbol, mv, A_Proper_List_String);
-  sc->args = cons_unchecked(sc, sc->args, cons(sc, sc->z, mv));
+  {
+    const s7_pointer mv = lookup_checked(sc, cadr(opt3_pair(sc->code)));
+    if (!s7_is_proper_list(sc, mv))
+      sole_arg_wrong_type_error_nr(sc, sc->apply_values_symbol, mv, A_Proper_List_String);
+    sc->args = cons_unchecked(sc, sc->args, cons(sc, sc->z, mv));
+  }
   sc->code = initial_value(sc->list_values_symbol);
   sc->value = apply_c_function_unopt(sc, sc->code, sc->args);
 }
@@ -94104,7 +94120,7 @@ static void op_safe_c_ps_1(s7_scheme *sc)
 
 static void op_safe_c_sp(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   check_stack_size(sc);
   push_stack(sc, (opcode_t)T_Op(opt1_any(args)), lookup(sc, car(args)), sc->code);
   sc->code = cadr(args);
@@ -94132,7 +94148,7 @@ static void op_safe_multiply_sp_1(s7_scheme *sc)
 
 static void op_safe_c_pc(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   check_stack_size(sc); /* b dyn */
   push_stack(sc, OP_SAFE_C_PC_1, opt3_con(args), sc->code);
   sc->code = car(args);
@@ -94142,7 +94158,7 @@ static void op_safe_c_pc_1(s7_scheme *sc) {sc->value = fn_proc(sc->code)(sc, wit
 
 static void op_safe_c_cp(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   /* it's possible in a case like this to overflow the stack -- s7test has a deeply
    *   nested expression involving (+ c (+ c (+ ... ))) all opt'd as safe_c_cp -- if we're close
    *   to the stack end at the start, it runs off the end.  Normally the stack increase in
@@ -104137,7 +104153,7 @@ int main(int argc, char **argv)
  *
  * get rid of nrepl-bits.h -- insert nrepl.scm into nrepl.c as r7rs.scm above, line 99767, then also remove make-nrepl-bits.scm
  *   [first try failed]
- * maybe add wrap_complex|int?  It would be nice to have a way to piggy-back on choosers like multiply in FFI code (for wrapped values etc)
+ * maybe add s7_wrap_complex|int?  It would be nice to have a way to piggy-back on choosers like multiply in FFI code (for wrapped values etc)
  *   FFI choosers as hooks? s7_set_chooser->s7_add_chooser+function list? this means every s7.c chooser has to check a hook list (passing its current choice?)
  * 171 #define set_ that ought to be set_is|has probably
  * new_cell returning _X_ so we can have const pointers? (ca 150 uses)
