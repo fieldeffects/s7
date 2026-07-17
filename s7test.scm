@@ -7065,6 +7065,8 @@ i" (lambda (p) (eval (read p)))) pi)
       (test s "asdf")
       (test (symbol->string 'asdf) "asdf"))))
 
+(test (let () (define (func) (file-exists? (substring  (substring-uncopied "abcdefg" 0 2)))) (func)) #f) ; assuming "ab" doesn't exist but "absdefg" does
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; string-append

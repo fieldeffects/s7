@@ -28811,7 +28811,10 @@ static void check_for_substring_temp(s7_scheme *sc, s7_pointer expr)
 	  (is_safely_optimized(arg)) &&
 	  (has_fn(arg)))
 	{
-	  if (fn_proc(arg) == g_substring)
+	  if ((fn_proc(arg) == g_substring) &&
+	      ((!is_pair(cadr(arg))) || (caadr(arg) != sc->substring_uncopied_symbol)))
+	    /* string_value of an unncopied substring is the original -- need string_length: (file-exists? (substring (substring-uncopied "abcdefg" 0 2))) */
+	    /*   maybe just remove the file-exists? chooser */
 	    {
 	      if (substrs < Num_String_Wrappers)
 		set_class_and_fn_proc(arg, sc->substring_uncopied);
@@ -28955,9 +28958,9 @@ static s7_pointer g_string_cmp(s7_scheme *sc, s7_pointer args, int32_t val, s7_p
 	return(method_or_bust(sc, car(strs), sym, set_ulist_1(sc, str, strs), sc->type_names[T_STRING], position_of(strs, args)));
       if (scheme_strcmp(str, car(strs)) != val)
 	{
-	  for (str = cdr(strs); is_pair(str); str = cdr(str))
-	    if (!is_string_via_method(sc, car(str)))
-	      wrong_type_error_nr(sc, sym, position_of(str, args), car(str), sc->type_names[T_STRING]);
+	  for (s7_pointer strp = cdr(strs); is_pair(strp); strp = cdr(strp))
+	    if (!is_string_via_method(sc, car(strp)))
+	      wrong_type_error_nr(sc, sym, position_of(strp, args), car(strp), sc->type_names[T_STRING]);
 	  return(sc->F);
 	}}
   return(sc->T);
@@ -28974,9 +28977,9 @@ static s7_pointer g_string_cmp_not(s7_scheme *sc, s7_pointer args, int32_t val, 
 	return(method_or_bust(sc, car(strs), sym, set_ulist_1(sc, str, strs), sc->type_names[T_STRING], position_of(strs, args)));
       if (scheme_strcmp(str, car(strs)) == val)
 	{
-	  for (str = cdr(strs); is_pair(str); str = cdr(str))
-	    if (!is_string_via_method(sc, car(str)))
-	      wrong_type_error_nr(sc, sym, position_of(str, args), car(str), sc->type_names[T_STRING]);
+	  for (s7_pointer strp = cdr(strs); is_pair(strp); strp = cdr(strp))
+	    if (!is_string_via_method(sc, car(strp)))
+	      wrong_type_error_nr(sc, sym, position_of(strp, args), car(strp), sc->type_names[T_STRING]);
 	  return(sc->F);
 	}}
   return(sc->T);
@@ -28997,7 +29000,6 @@ static s7_pointer g_strings_are_equal(s7_scheme *sc, s7_pointer args)
    *   (let ((s1 "1234") (s2 "1245")) (string-set! s1 1 #\null) (string-set! s2 1 #\null) (string=? s1 s2))
    */
   s7_pointer str = car(args);
-
   if (!is_string(str))
     return(method_or_bust(sc, str, sc->string_eq_symbol, args, sc->type_names[T_STRING], 1));
   for (s7_pointer arglist = cdr(args); is_pair(arglist); arglist = cdr(arglist))
@@ -29007,9 +29009,9 @@ static s7_pointer g_strings_are_equal(s7_scheme *sc, s7_pointer args)
 	return(method_or_bust(sc, p, sc->string_eq_symbol, set_ulist_1(sc, str, arglist), sc->type_names[T_STRING], position_of(arglist, args)));
       if (!scheme_strings_are_equal(p, str))
 	{
-	  for (str = cdr(arglist); is_pair(str); str = cdr(str))
-	    if (!is_string_via_method(sc, car(str)))
-	      wrong_type_error_nr(sc, sc->string_eq_symbol, position_of(str, args), car(str), sc->type_names[T_STRING]);
+	  for (s7_pointer strp = cdr(arglist); is_pair(strp); strp = cdr(strp))
+	    if (!is_string_via_method(sc, car(strp)))
+	      wrong_type_error_nr(sc, sc->string_eq_symbol, position_of(strp, args), car(strp), sc->type_names[T_STRING]);
 	  return(sc->F);
 	}}
   return(sc->T);
@@ -29380,14 +29382,15 @@ static s7_pointer g_string_1(s7_scheme *sc, s7_pointer args, s7_pointer sym)
 	      const s7_pointer func = find_method_with_let(sc, c, sym);
 	      if (func != sc->undefined)
 		{
-		  s7_pointer ok_chrs;
 		  if (len == 0)
 		    return(s7_apply_function(sc, func, args));
 		  newstr = make_empty_string(sc, len, '\0');
 		  str = string_value(newstr);
-		  ok_chrs = args;
-		  for (int32_t i = 0; ok_chrs != chrs; i++, ok_chrs = cdr(ok_chrs))
-		    str[i] = character(car(ok_chrs));
+		  {
+		    s7_pointer ok_chrs = args;
+		    for (int32_t i = 0; ok_chrs != chrs; i++, ok_chrs = cdr(ok_chrs))
+		      str[i] = character(car(ok_chrs));
+		  }
 		  return(string_append_1(sc, set_plist_2(sc, newstr, s7_apply_function(sc, func, chrs)), sym));
 		}}
 	  wrong_type_error_nr(sc, sym, len + 1, c, sc->type_names[T_CHARACTER]);
@@ -29444,7 +29447,7 @@ static s7_pointer g_list_to_string(s7_scheme *sc, s7_pointer args)
   #define H_list_to_string "(list->string lst) appends all the list's characters into one string; (apply string lst)"
   #define Q_list_to_string s7_make_signature(sc, 2, sc->is_string_symbol, sc->is_proper_list_symbol)
 
-  s7_pointer lst = car(args);
+  const s7_pointer lst = car(args);
   if (is_null(lst))
     return(nil_string);
   if (!s7_is_proper_list(sc, lst))
@@ -29480,7 +29483,7 @@ static s7_pointer g_string_to_list(s7_scheme *sc, s7_pointer args)
   end = string_length(str);
   if (!is_null(cdr(args)))
     {
-      s7_pointer p = start_and_end(sc, sc->string_to_list_symbol, args, 2, cdr(args), &start, &end);
+      const s7_pointer p = start_and_end(sc, sc->string_to_list_symbol, args, 2, cdr(args), &start, &end);
       if (p != sc->unused) return(p);
       if (start == end) return(sc->nil);
     }
@@ -29527,7 +29530,7 @@ static s7_pointer g_is_port_closed(s7_scheme *sc, s7_pointer args)
   #define H_is_port_closed "(port-closed? p) returns #t if the port p is closed."
   #define Q_is_port_closed s7_make_signature(sc, 2, sc->is_boolean_symbol, \
                               s7_make_signature(sc, 3, sc->is_input_port_symbol, sc->is_output_port_symbol, sc->not_symbol))
-  s7_pointer port = car(args);
+  const s7_pointer port = car(args);
   if (is_any_port(port))
     return(make_boolean(sc, port_is_closed(port)));
   if ((port == current_output_port(sc)) && (port == sc->F))
@@ -29584,15 +29587,16 @@ static void resize_string_port_data(s7_scheme *sc, s7_pointer port, s7_int new_s
 
 static s7_pointer set_input_port_string(s7_scheme *sc, s7_pointer port, s7_pointer str)
 { /*assume port is an input string port */
-  s7_int str_len;
   if ((s7_Debugging) && ((!is_input_port(port)) || (!is_string_port(port))))
     fprintf(stderr, "%s[%d]: %s should be an input string port\n", __func__, __LINE__, display(port));
   if (port_is_closed(port))
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-string", 16), 1, port, wrap_string(sc, "an open port", 12));
-  str_len = string_length(str);
-  port_data(port) = (uint8_t *)string_value(str);
-  port_data(port)[str_len] = '\0';
-  port_data_size(port) = str_len;
+  {
+    const s7_int str_len = string_length(str);
+    port_data(port) = (uint8_t *)string_value(str);
+    port_data(port)[str_len] = '\0';
+    port_data_size(port) = str_len;
+  }
   port_position(port) = 0;
   port_set_string_or_function(port, str);
   return(str);
@@ -29656,8 +29660,8 @@ in the port's data where the next read will take place."
 static s7_pointer g_set_port_position(s7_scheme *sc, s7_pointer args)
 {
   const s7_pointer port = car(args);
-  s7_pointer pos;
   s7_int position;
+  s7_pointer pos;
 
   if (!is_input_port(port))
     wrong_type_error_nr(sc, wrap_string(sc, "set! port-position", 18), 1, port, An_Input_Port_String);
@@ -29962,7 +29966,7 @@ static s7_pointer g_is_char_ready(s7_scheme *sc, s7_pointer args)
   if (!is_function_port(port))
     return(make_boolean(sc, is_string_port(port)));
   {
-    s7_pointer result = (*(port_input_function(port)))(sc, S7_IS_CHAR_READY, port);
+    const s7_pointer result = (*(port_input_function(port)))(sc, S7_IS_CHAR_READY, port);
     if (is_multiple_value(result))
       {
 	clear_multiple_value(result);
@@ -30229,7 +30233,7 @@ static s7_pointer closed_port_read_line(s7_scheme *sc, s7_pointer port, bool unu
 
 static s7_pointer function_read_line(s7_scheme *sc, s7_pointer port, bool unused_with_eol)
 {
-  s7_pointer result = (*(port_input_function(port)))(sc, S7_READ_LINE, port);
+  const s7_pointer result = (*(port_input_function(port)))(sc, S7_READ_LINE, port);
   if (is_multiple_value(result))
     {
       clear_multiple_value(result);
@@ -93614,19 +93618,22 @@ static s7_pointer op_recur_cond_a_a_a_a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 static void opinit_cond_a_a_a_l2a_opa_l2aq(s7_scheme *sc, s7_pointer code)
 {
   const s7_pointer caller = rec_call_clause(code);           /* opA_L2A */
-  s7_pointer p;
   tick_tc(sc, OP_RECUR_IF_A_A_IF_A_L2A_opA_L2Aq);
   rec_set_test(sc, rec_test_clause(code));
   rec_set_res(sc, rec_done_clause(code));
-  p = rec_done_clause(cdr(code)); /* (cond) ? caddr(code) : cdr(cadddr(code)); */
-  rec_set_f1(sc, p);
-  p = cdadr(p);
-  rec_set_f2(sc, p);
-  rec_set_f3(sc, cdr(p));
+  {
+    s7_pointer p = rec_done_clause(cdr(code)); /* (cond) ? caddr(code) : cdr(cadddr(code)); */
+    rec_set_f1(sc, p);
+    p = cdadr(p);
+    rec_set_f2(sc, p);
+    rec_set_f3(sc, cdr(p));
+  }
   rec_set_f4(sc, cdr(caller));
-  p = cdr(rec_call_clause(caller));  /* (L)AA */
-  rec_set_f5(sc, p);
-  rec_set_f6(sc, cdr(p));
+  {
+    s7_pointer p = cdr(rec_call_clause(caller));  /* (L)AA */
+    rec_set_f5(sc, p);
+    rec_set_f6(sc, cdr(p));
+  }
   sc->rec_fn = fn_proc(caller);
   sc->rec_slot1 = let_slots(sc->curlet);
   sc->rec_slot2 = next_slot(sc->rec_slot1);
@@ -93742,8 +93749,10 @@ static opt_pid_t opinit_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc, s7_pointer code)
     p = cdadr(p);      /* not sc->rec_f1p = car(caddr(code)) */
     rec_set_f2(sc, p);
     rec_set_f3(sc, cdr(p));
-    rec_set_f4(sc, cdr(caller));
-    p = rec_call_clause(caller);
+  }
+  rec_set_f4(sc, cdr(caller));
+  {
+    s7_pointer p = rec_call_clause(caller);
     rec_set_f5(sc, p);
     rec_set_f6(sc, cdr(p));
   }
@@ -93773,21 +93782,22 @@ static s7_int oprec_i_cond_a_a_a_l2a_lopa_l2aq(s7_scheme *sc)
 
 static s7_int oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(s7_scheme *sc)
 {
-  s7_int i1, i2;
   if (sc->rec_fb1(sc->rec_test_o)) return(sc->rec_fi1(sc->rec_result_o));
   if (sc->rec_fb2(sc->rec_a1_o))
     {
-      i1 = sc->rec_fi2(sc->rec_a2_o);
+      const s7_int i1 = sc->rec_fi2(sc->rec_a2_o);
       set_integer(sc->rec_val2, sc->rec_fi3(sc->rec_a3_o));
       set_integer(sc->rec_val1, i1);
       return(oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(sc));
     }
-  i1 = sc->rec_fi4(sc->rec_a4_o);
-  i2 = sc->rec_fi5(sc->rec_a5_o);
-  set_integer(sc->rec_val2, sc->rec_fi6(sc->rec_a6_o));
-  set_integer(sc->rec_val1, i2);
-  set_integer(sc->rec_val2, oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(sc));
-  set_integer(sc->rec_val1, i1);
+  {
+    const s7_int i1 = sc->rec_fi4(sc->rec_a4_o);
+    const s7_int i2 = sc->rec_fi5(sc->rec_a5_o);
+    set_integer(sc->rec_val2, sc->rec_fi6(sc->rec_a6_o));
+    set_integer(sc->rec_val1, i2);
+    set_integer(sc->rec_val2, oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(sc));
+    set_integer(sc->rec_val1, i1);
+  }
   return(oprec_i_cond_a_a_a_l2a_lopa_l2aq_0(sc));
 }
 
@@ -93837,21 +93847,23 @@ static void opinit_and_a_or_a_l2a_l2a(s7_scheme *sc, s7_pointer code)
 
 static s7_pointer oprec_and_a_or_a_l2a_l2a(s7_scheme *sc)
 {
-  s7_pointer result;
   if (sc->rec_testf(sc, sc->rec_testp) == sc->F) return(sc->F);
-  result = sc->rec_resf(sc, sc->rec_resp);
-  if (result != sc->F) return(result);
+  {
+    const s7_pointer result = sc->rec_resf(sc, sc->rec_resp);
+    if (result != sc->F) return(result);
+  }
   recur_push(sc, slot_value(sc->rec_slot1));
   recur_push(sc, slot_value(sc->rec_slot2));
   recur_push(sc, sc->rec_f1f(sc, sc->rec_f1p));
   slot_set_value(sc->rec_slot2, sc->rec_f2f(sc, sc->rec_f2p));
   slot_set_value(sc->rec_slot1, recur_pop(sc));
-  result = oprec_and_a_or_a_l2a_l2a(sc);
-  if (result != sc->F)
-    {
-      sc->rec_loc -= 2;
-      return(result);
-    }
+  {
+    const s7_pointer result = oprec_and_a_or_a_l2a_l2a(sc);
+    if (result != sc->F)
+      {
+	sc->rec_loc -= 2;
+	return(result);
+      }}
   slot_set_value(sc->rec_slot2, recur_pop(sc));
   slot_set_value(sc->rec_slot1, recur_pop(sc));
   recur_push_unchecked(sc, sc->rec_f3f(sc, sc->rec_f3p));
@@ -94293,7 +94305,7 @@ static void op_safe_c_pp_5(s7_scheme *sc)
     {
       s7_pointer p;
       for (p = sc->args; is_pair(cdr(p)); p = cdr(p));
-      set_cdr(p, list_1(sc, sc->value));
+      set_cdr(p, list_1(sc, sc->value)); /* i.e. append sc->value to sc->args */
     }
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
@@ -94353,16 +94365,18 @@ static void op_safe_c_3p_3(s7_scheme *sc)
 
 static void op_safe_c_3p_3_mv(s7_scheme *sc)
 {
-  s7_pointer p;
   const s7_pointer p1 = ((is_pair(sc->args)) && (car(sc->args) == sc->unused)) ? cdr(sc->args) : list_1(sc, sc->args);
   const s7_pointer ps1 = gc_protected1(sc);
   const s7_pointer p2 = ((is_pair(ps1)) && (car(ps1) == sc->unused)) ? cdr(ps1) : list_1(sc, ps1);
   const s7_pointer p3 = ((is_pair(sc->value)) && (car(sc->value) == sc->unused)) ? cdr(sc->value) : list_1(sc, sc->value);
   unstack_gc_protect(sc);
-  for (p = p1; is_pair(cdr(p)); p = cdr(p));
-  set_cdr(p, p2);
-  for (p = cdr(p); is_pair(cdr(p)); p = cdr(p));
-  set_cdr(p, p3);
+  {
+    s7_pointer p;
+    for (p = p1; is_pair(cdr(p)); p = cdr(p));
+    set_cdr(p, p2);
+    for (p = cdr(p); is_pair(cdr(p)); p = cdr(p));
+    set_cdr(p, p3);
+  }
   sc->args = p1;
   sc->code = c_function_base(opt1_cfunc(sc->code));
   if (type(sc->code) == T_C_FUNCTION)
@@ -94458,50 +94472,52 @@ static void op_any_closure_np(s7_scheme *sc)
 
 static void op_any_closure_np_end(s7_scheme *sc)
 {
-  s7_pointer args, func;
   sc->args = proper_list_reverse_in_place(sc, sc->args); /* needed in either case -- closure_pars(func) is not reversed */
   sc->code = pop_op_stack(sc);
-  func = opt1_lambda(sc->code);
-  if (is_safe_closure(func))
-    {
-      s7_pointer slot;
-      const s7_int id = ++sc->let_number;
-      set_curlet(sc, closure_let(func));
-      let_set_id(sc->curlet, id);
-      for (slot = let_slots(sc->curlet), args = sc->args; is_slot_checked(slot); slot = next_slot(slot), args = cdr(args))
-	{
-	  slot_set_value(slot, car(args));
-	  symbol_set_local_slot(slot_symbol(slot), id, slot);
-	  /* don't free sc->args -- it might be needed in the error below */
-	}
-      if (is_slot_checked(slot))
-	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Not_Enough_Arguments_String, sc->code, sc->args));
-    }
-  else
-    {
-      s7_pointer pars = closure_pars(func), last_slot;
-      const s7_pointer let = inline_make_let(sc, closure_let(func));
-      const s7_int id = let_id(let);
-
-      begin_temp(sc->y, let);
-      last_slot = make_slot(sc, car(pars), car(sc->args));
-      slot_set_next(last_slot, Slot_End);
-      let_set_slots(let, last_slot);
-      symbol_set_local_slot(car(pars), id, last_slot);
-      for (pars = cdr(pars), args = cdr(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args))
-	last_slot = add_slot_at_end(sc, id, last_slot, car(pars), car(args)); /* sets last_slot, don't free sc->args -- used below */
-      set_curlet(sc, let);
-      end_temp(sc->y);
+  {
+    const s7_pointer func = opt1_lambda(sc->code);
+    s7_pointer args;
+    if (is_safe_closure(func))
+      {
+	s7_pointer slot;
+	const s7_int id = ++sc->let_number;
+	set_curlet(sc, closure_let(func));
+	let_set_id(sc->curlet, id);
+	for (slot = let_slots(sc->curlet), args = sc->args; is_slot_checked(slot); slot = next_slot(slot), args = cdr(args))
+	  {
+	    slot_set_value(slot, car(args));
+	    symbol_set_local_slot(slot_symbol(slot), id, slot);
+	    /* don't free sc->args -- it might be needed in the error below */
+	  }
+	if (is_slot_checked(slot))
+	  error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Not_Enough_Arguments_String, sc->code, sc->args));
+      }
+    else
+      {
+	s7_pointer pars = closure_pars(func), last_slot;
+	const s7_pointer let = inline_make_let(sc, closure_let(func));
+	const s7_int id = let_id(let);
+	
+	begin_temp(sc->y, let);
+	last_slot = make_slot(sc, car(pars), car(sc->args));
+	slot_set_next(last_slot, Slot_End);
+	let_set_slots(let, last_slot);
+	symbol_set_local_slot(car(pars), id, last_slot);
+	for (pars = cdr(pars), args = cdr(sc->args); is_pair(pars); pars = cdr(pars), args = cdr(args))
+	  last_slot = add_slot_at_end(sc, id, last_slot, car(pars), car(args)); /* sets last_slot, don't free sc->args -- used below */
+	set_curlet(sc, let);
+	end_temp(sc->y);
 #if s7_Debugging
-      if ((is_pair(pars)) || (is_pair(args)))
-	fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(pars), display(args));
-      if (is_pair(pars))
-	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Not_Enough_Arguments_String, sc->code, sc->args));
+	if ((is_pair(pars)) || (is_pair(args)))
+	  fprintf(stderr, "%s[%d]: p: %s, args: %s\n", __func__, __LINE__, display(pars), display(args));
+	if (is_pair(pars))
+	  error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Not_Enough_Arguments_String, sc->code, sc->args));
 #endif
-    }
-  if (is_pair(args))  /* these checks are needed because multiple-values might evade earlier arg num checks */
-    error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Too_Many_Arguments_String, sc->code, sc->args));
-  sc->code = closure_body(func);
+      }
+    if (is_pair(args))  /* these checks are needed because multiple-values might evade earlier arg num checks */
+      error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, Too_Many_Arguments_String, sc->code, sc->args));
+    sc->code = closure_body(func);
+  }
   if_pair_set_up_begin(sc);
 }
 
@@ -94630,7 +94646,7 @@ static void op_apply_sa(s7_scheme *sc)
 
 static void op_apply_sl(s7_scheme *sc)
 {
-  s7_pointer args = cdr(sc->code);
+  const s7_pointer args = cdr(sc->code);
   sc->args = fx_call(sc, cdr(args));
   sc->code = lookup_global(sc, car(args));
 }
@@ -95369,7 +95385,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
 	{
 	  if (*s == '"')                         /* switch here no faster */
 	    {
-	      s7_int len = s - start;
+	      const s7_int len = s - start;
 	      port_position(port) += (len + 1);
 	      return(make_string_with_length(sc, start, len));
 	    }
@@ -95435,7 +95451,7 @@ static s7_pointer read_string_constant(s7_scheme *sc, s7_pointer port)
             default:	      /* if (!is_white_space(c)) */ /* changed 8-Apr-12 */
 	      if ((c != '\n') && (c != '\r')) /* i.e. line continuation via #\\ at end of line */
 		{
-		  s7_pointer result = unknown_string_constant(sc, c);
+		  const s7_pointer result = unknown_string_constant(sc, c);
 		  if (!is_character(result)) return(result);
 		  sc->strbuf[i++] = character(result);
 		}
@@ -101112,7 +101128,7 @@ const char *s7_decode_bt(s7_scheme *sc)
 				    if ((is_pair(vp)) &&
 					(has_location(vp)))
 				      {
-					uint32_t line = pair_line_number(vp), file = pair_file_number(vp);
+					const uint32_t line = pair_line_number(vp), file = pair_file_number(vp);
 					if (line > 0)
 					  fprintf(stdout, " %s(%s[%u])%s", Bold_Text, string_value(sc->file_names[file]), line, Unbold_Text);
 				      }}}}}}}}
@@ -102104,22 +102120,22 @@ static s7_pointer syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointe
 
 static s7_pointer definer_syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointer min_args, s7_pointer max_args, const char *doc)
 {
-  s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
+  const s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
   set_syntax_is_definer(symbol);
   return(symbol);
 }
 
 static s7_pointer binder_syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointer min_args, s7_pointer max_args, const char *doc)
 {
-  s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
+  const s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
   set_syntax_is_binder(symbol);
   return(symbol);
 }
 
 static s7_pointer copy_args_syntax(s7_scheme *sc, const char *name, opcode_t op, s7_pointer min_args, s7_pointer max_args, const char *doc)
 {
-  s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
-  s7_pointer syn = global_value(symbol);
+  const s7_pointer symbol = syntax(sc, name, op, min_args, max_args, doc);
+  const s7_pointer syn = global_value(symbol);
   full_type(syn) |= T_Copy_Args;
   return(symbol);
 }
@@ -102156,22 +102172,21 @@ static s7_pointer symbol_set_1(s7_scheme *sc, s7_pointer sym, s7_pointer val)
 
 static s7_pointer g_symbol_set(s7_scheme *sc, s7_pointer args) /* (set! (symbol <lst>) <val>) */
 {
-  s7_int len;
-  s7_pointer lst;
   if (is_null(cddr(args)))
     return(symbol_set_1(sc, g_symbol(sc, set_plist_1(sc, car(args))), cadr(args)));
-  len = proper_list_length(args) - 1;
-  lst = safe_list_if_possible(sc, len);
-  if (in_heap(lst)) gc_protect_via_stack(sc, lst);
   {
-    s7_int i = 0;
-    for (s7_pointer ap = args, lp = lst; i < len; ap = cdr(ap), lp = cdr(lp), i++) set_car(lp, car(ap));
-  }
-  {
-    s7_pointer val = symbol_set_1(sc, g_symbol(sc, lst), s7_list_ref(sc, args, len));
-    if (in_heap(lst)) unstack_gc_protect(sc); else clear_safe_list_in_use(sc, lst);
-    return(val);
-  }
+    const s7_int len = proper_list_length(args) - 1;
+    const s7_pointer lst = safe_list_if_possible(sc, len);
+    if (in_heap(lst)) gc_protect_via_stack(sc, lst);
+    {
+      s7_int i = 0;
+      for (s7_pointer ap = args, lp = lst; i < len; ap = cdr(ap), lp = cdr(lp), i++) set_car(lp, car(ap));
+    }
+    {
+      const s7_pointer val = symbol_set_1(sc, g_symbol(sc, lst), s7_list_ref(sc, args, len));
+      if (in_heap(lst)) unstack_gc_protect(sc); else clear_safe_list_in_use(sc, lst);
+      return(val);
+    }}
 }
 
 static void init_setters(s7_scheme *sc)
