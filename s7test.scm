@@ -22297,7 +22297,7 @@ i" (lambda (p) (eval (read p)))) pi)
 (test (with-output-to-string (lambda () (display '[))) "[") ; emacs ) matcher breaks down here
 
 (when with-system-extras
-  ;; directory?
+  ;;; directory?
   (test (directory? tmp-output-file) #f)
   (test (directory? ".") #t)
   (test (directory?) 'error)
@@ -22311,19 +22311,20 @@ i" (lambda (p) (eval (read p)))) pi)
    (list -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
 	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
-  ;; file-exists?
+  ;;; file-exists?
   (test (file-exists? tmp-output-file) #t)
   (test (file-exists? "not-a-file-I-hope") #f)
   (test (file-exists? (string-append home "/" cl-directory "/s7.c")) #t)
   (test (file-exists?) 'error)
   (test (file-exists? tmp-output-file 0) 'error)
+  (test (file-exists? (substring-uncopied "absdefg" 0 2)) #f)
   (for-each
    (lambda (arg)
      (test (file-exists? arg) 'error))
    (list -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
 	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
-  ;; delete-file
+  ;;; delete-file
   (test (delete-file tmp-output-file) 0)
   (test (file-exists? tmp-output-file) #f)
   (test (catch #t (lambda () (delete-file "not-a-file-I-hope")) (lambda args 'error)) (if scheme-version-is-s7 -1 'error))
@@ -22340,7 +22341,7 @@ i" (lambda (p) (eval (read p)))) pi)
    (list -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
 	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
-  ;; getenv
+  ;;; getenv
   (test (getenv "NO-ENV") #f) ; was ""
   (test (getenv) 'error)
   (test (getenv "HOME" #t) 'error)
@@ -22350,7 +22351,7 @@ i" (lambda (p) (eval (read p)))) pi)
    (list -1 #\a 1 'a-symbol #(0 1 2) abs _ht_ _goto_ _cc_ _cv_ _undef_ _null_ _c_obj_ quasiquote macroexpand 1/0 (log 0)
 	 3.14 3/4 1.0+1.0i #f #t :hi #<unspecified> (lambda (a) (+ a 1)) (macro (a) `(+ ,a 1))))
 
-  ;; directory->list
+  ;;; directory->list
   (test (directory->list) 'error)
   (test (directory->list "." 0) 'error)
   (for-each
@@ -22361,7 +22362,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (pair? (directory->list "tools")) #t)
   (test (pair? (directory->list (string-append home "/" cl-directory "/tools"))) #t)
 
-  ;; file-mtime
+  ;;; file-mtime
   (test (integer? (file-mtime "s7test.scm")) #t)
   (test (integer? (file-mtime (string-append home "/" cl-directory "/s7test.scm"))) #t)
   (test (file-mtime "asdf.data") 'error)
@@ -22369,7 +22370,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (file-mtime) 'error)
   (test (file-mtime "asdf" "a") 'error)
 
-  ;; system
+  ;;; system
   (test (system "test -f s7test.scm") 0)
   (test (system) 'error)
   (test (let ((str (system "man grep" #t)))

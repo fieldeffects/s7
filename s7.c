@@ -18245,10 +18245,8 @@ static s7_pointer sin_p_p(s7_scheme *sc, s7_pointer x)
       return(method_or_bust_p(sc, x, sc->sin_symbol, A_Number_String));
     }
   /* sin is inaccurate over about 1e30.  There's a way to get true results, but it involves fancy "range reduction" techniques.
-   * (sin 1e32): 0.5852334864823946
-   *   but it should be 3.901970254333630491697613212893425767786E-1
-   * (remainder 1e22 (* 2 pi)) -> 1.0057952155665e+22 !! (it's now a range error)
-   *   it should be 5.263007914620499494429139986095833592117E0
+   * (sin 1e32): 0.5852334864823946, but it should be 0.3902035466193536
+   *   (remainder 1e32 (* 2 pi)) -> range error, but in gmp-s7: 2.740746974945068359375E0
    * before comparing imag-part to 0, we need to look for NaN and inf, else:
    *    (sinh 0+0/0i) -> 0.0 and (sinh (log 0.0)) -> inf.0
    */
@@ -28780,7 +28778,7 @@ end: (substring-uncopied \"01234\" 1 2) -> \"1\".  substring-uncopied does not G
   if (!is_null(cdr(args)))
     {
       s7_pointer p = start_and_end(sc, sc->substring_uncopied_symbol, args, 2, cdr(args), &start, &end);
-      if (p != sc->unused) return(p);
+      if (p != sc->unused) return(p); /* perhaps start_and_end triggered a method call */
     }
   len = end - start;
   if (len == 0) return(nil_string);
@@ -30962,7 +30960,7 @@ static bool is_directory(const char *filename)
   return(false);
 }
 
-static block_t *expand_filename(s7_scheme *sc, const char *name)
+static block_t *old_expand_filename(s7_scheme *sc, const char *name)
 {
 #if WITH_GCC
   if ((name[0] == '~') && (name[1] == '/'))    /* catch one special case, "~/..." */
@@ -30975,6 +30973,33 @@ static block_t *expand_filename(s7_scheme *sc, const char *name)
 	  char *filename = (char *)block_data(b);
 	  filename[0] = '\0';
 	  catstrs(filename, len, home, (const char *)(name + 1), (char *)NULL);
+	  return(b);
+	}}
+#endif
+  return(NULL);
+}
+
+/* to replace code above */
+static block_t *expand_filename(s7_scheme *sc, s7_pointer name)
+{
+#if WITH_GCC
+  const char *str = (const char *)string_value(name);
+  if ((str[0] == '~') && (str[1] == '/'))    /* catch one special case, "~/..." */
+    {
+      char *home = getenv("HOME");
+      if (home)
+	{
+	  s7_int len = string_length(name) + safe_strlen(home) + 1;
+	  block_t *b = mallocate(sc, len);
+	  char *filename = (char *)block_data(b);
+	  filename[0] = '\0';
+	  if (is_wrapper(name)) /* (file-exists? (substring-uncopied "abcdefg" 0 2)) */
+	    {
+	      char *true_name = copy_string_with_length(string_value(name), string_length(name));
+	      catstrs(filename, len, home, (const char *)(true_name + 1), (char *)NULL);
+	      free(true_name);
+	    }
+	  else catstrs(filename, len, home, (const char *)(str + 1), (char *)NULL);
 	  return(b);
 	}}
 #endif
@@ -31001,7 +31026,7 @@ static s7_pointer open_input_file_1(s7_scheme *sc, const char *name, const char 
 #if WITH_GCC
   if ((!name) || (!*name))
     file_error_nr(sc, caller, strerror(errno), name);
-  b = expand_filename(sc, name);
+  b = old_expand_filename(sc, name);
   if (b)
     {
       char *new_name = (char *)block_data(b);
@@ -32350,7 +32375,7 @@ static s7_pointer load_file_1(s7_scheme *sc, const char *filename)
 #if WITH_GCC
   if (!fp) /* catch one special case, "~/..." since it causes 99.9% of the "can't load ..." errors */
     {
-      block_t *b = expand_filename(sc, filename);
+      block_t *b = old_expand_filename(sc, filename);
       if (b)
 	{
 	  fp = fopen((char *)block_data(b), "r");
@@ -38850,7 +38875,7 @@ static bool is_directory_b_7p(s7_scheme *sc, s7_pointer p)
     return(sole_arg_method_or_bust(sc, p, sc->is_directory_symbol, set_mlist_1(sc, p), sc->type_names[T_STRING]));
   if (string_length(p) >= 2)
     {
-      block_t *b = expand_filename(sc, string_value(p));
+      block_t *b = expand_filename(sc, p);
       if (b)
 	{
 	  bool result = is_directory((char *)block_data(b));
@@ -38886,13 +38911,21 @@ static bool file_exists_b_7p(s7_scheme *sc, s7_pointer filename)
     return(sole_arg_method_or_bust(sc, filename, sc->file_exists_symbol, set_mlist_1(sc, filename), sc->type_names[T_STRING]));
   if (string_length(filename) >= 2)
     {
-      block_t *b = expand_filename(sc, string_value(filename));
+      block_t *b = expand_filename(sc, filename);
       if (b)
 	{
 	  bool result = file_probe((char *)block_data(b));
 	  liberate(sc, b);
 	  return(result);
 	}}
+  if (is_wrapper(filename))
+    {
+      bool result;
+      char *true_name = copy_string_with_length(string_value(filename), string_length(filename));
+      result = file_probe(true_name); /* expansion if any would have happened above */
+      free(true_name);
+      return(result);
+    }
   return(file_probe(string_value(filename)));
 }
 
@@ -38914,7 +38947,7 @@ static s7_pointer g_delete_file(s7_scheme *sc, s7_pointer args)
     return(sole_arg_method_or_bust(sc, name, sc->delete_file_symbol, args, sc->type_names[T_STRING]));
   if (string_length(name) > 2)
     {
-      block_t *b = expand_filename(sc, string_value(name));
+      block_t *b = expand_filename(sc, name);
       if (b)
 	{
 	  s7_int result = unlink((char *)block_data(b));
@@ -39013,7 +39046,7 @@ static s7_pointer g_directory_to_list(s7_scheme *sc, s7_pointer args)
     return(method_or_bust_p(sc, name, sc->directory_to_list_symbol, sc->type_names[T_STRING]));
   if (string_length(name) >= 2)
     {
-      block_t *b = expand_filename(sc, string_value(name));
+      block_t *b = expand_filename(sc, name);
       if (b)
 	{
 	  s7_pointer result = directory_to_list_1(sc, (char *)block_data(b));
@@ -39037,7 +39070,7 @@ static s7_pointer g_file_mtime(s7_scheme *sc, s7_pointer args)
     return(sole_arg_method_or_bust(sc, name, sc->file_mtime_symbol, args, sc->type_names[T_STRING]));
   if (string_length(name) >= 2)
     {
-      block_t *b = expand_filename(sc, string_value(name));
+      block_t *b = expand_filename(sc, name);
       if (b)
 	{
 	  err = stat((char *)block_data(b), &statbuf);
@@ -104175,6 +104208,9 @@ int main(int argc, char **argv)
  * why not add|subtract_wrapped for multiply? and cvref_p_pi_wrapped, debugging c_name for functions (list "g_add")
  * #<do-unspecified> extended? close-*-port load? if/when/unless/cond/case/for-each/values
  * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)
+ * need a more flexible port_to_string: #<input-file-port abcdefg> or default to use_write
+ * expand_filename take pointer, check is_wrapper, and get name+len as string, freeing later, same for all other such cases
+ *   get rid of old_expand_filename, add s7test cases for rest of new expand_filename cases
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
