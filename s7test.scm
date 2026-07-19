@@ -7065,7 +7065,7 @@ i" (lambda (p) (eval (read p)))) pi)
       (test s "asdf")
       (test (symbol->string 'asdf) "asdf"))))
 
-(test (let () (define (func) (file-exists? (substring  (substring-uncopied "abcdefg" 0 2)))) (func)) #f) ; assuming "ab" doesn't exist but "absdefg" does
+(test (let () (define (func) (file-exists? (substring (substring-uncopied "abcdefg" 0 2)))) (func)) #f) ; assuming "ab" doesn't exist but "abcdefg" does
 
 
 ;;; --------------------------------------------------------------------------------
@@ -22317,7 +22317,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (file-exists? (string-append home "/" cl-directory "/s7.c")) #t)
   (test (file-exists?) 'error)
   (test (file-exists? tmp-output-file 0) 'error)
-  (test (file-exists? (substring-uncopied "absdefg" 0 2)) #f)
+  (test (file-exists? (substring-uncopied "abcdefg" 0 2)) #f) ; assume "ab" does not exist, but "abcdefg" does 
   (for-each
    (lambda (arg)
      (test (file-exists? arg) 'error))

@@ -30435,7 +30435,7 @@ static void stderr_write_string(s7_scheme *unused_sc, const char *str, s7_int le
 
 static void string_write_string_resized(s7_scheme *sc, const char *str, s7_int len, s7_pointer port)
 {
-  s7_int new_len = port_position(port) + len;      /* len is known to be non-zero, str might not be 0-terminated */
+  const s7_int new_len = port_position(port) + len;      /* len is known to be non-zero, str might not be 0-terminated */
   resize_port_data(sc, port, new_len * 2);
   memcpy((void *)(port_data(port) + port_position(port)), (const void *)str, len);
   port_position(port) = new_len;
@@ -30960,26 +30960,6 @@ static bool is_directory(const char *filename)
   return(false);
 }
 
-static block_t *old_expand_filename(s7_scheme *sc, const char *name)
-{
-#if WITH_GCC
-  if ((name[0] == '~') && (name[1] == '/'))    /* catch one special case, "~/..." */
-    {
-      char *home = getenv("HOME");
-      if (home)
-	{
-	  s7_int len = safe_strlen(name) + safe_strlen(home) + 1;
-	  block_t *b = mallocate(sc, len);
-	  char *filename = (char *)block_data(b);
-	  filename[0] = '\0';
-	  catstrs(filename, len, home, (const char *)(name + 1), (char *)NULL);
-	  return(b);
-	}}
-#endif
-  return(NULL);
-}
-
-/* to replace code above */
 static block_t *expand_filename(s7_scheme *sc, s7_pointer name)
 {
 #if WITH_GCC
@@ -31006,12 +30986,13 @@ static block_t *expand_filename(s7_scheme *sc, s7_pointer name)
   return(NULL);
 }
 
-static s7_pointer open_input_file_1(s7_scheme *sc, const char *name, const char *mode, const char *caller)
+static s7_pointer open_input_file_1(s7_scheme *sc, s7_pointer pname, const char *mode, const char *caller)
 {
   FILE *fp;
 #if WITH_GCC
   block_t *b;
 #endif
+  const char *name = string_value(pname);
   /* see if we can open this file before allocating a port */
   if (is_directory(name))
     file_error_nr(sc, caller, "file is a directory:", name);
@@ -31026,7 +31007,7 @@ static s7_pointer open_input_file_1(s7_scheme *sc, const char *name, const char 
 #if WITH_GCC
   if ((!name) || (!*name))
     file_error_nr(sc, caller, strerror(errno), name);
-  b = old_expand_filename(sc, name);
+  b = expand_filename(sc, pname);
   if (b)
     {
       char *new_name = (char *)block_data(b);
@@ -31043,7 +31024,7 @@ static s7_pointer open_input_file_1(s7_scheme *sc, const char *name, const char 
 
 s7_pointer s7_open_input_file(s7_scheme *sc, const char *name, const char *mode)
 {
-  return(open_input_file_1(sc, name, mode, "open-input-file"));
+  return(open_input_file_1(sc, s7_make_string(sc, name), mode, "open-input-file"));
 }
 
 static s7_pointer g_open_input_file(s7_scheme *sc, s7_pointer args)
@@ -31056,13 +31037,19 @@ static s7_pointer g_open_input_file(s7_scheme *sc, s7_pointer args)
   if (!is_string(name))
     return(method_or_bust(sc, name, sc->open_input_file_symbol, args, sc->type_names[T_STRING], 1));
   if (!is_pair(cdr(args)))
-    return(open_input_file_1(sc, string_value(name), "r", "open-input-file"));
+    {
+      if (is_wrapper(name))
+	return(open_input_file_1(sc, s7_make_string_with_length(sc, string_value(name), string_length(name)), "r", "open-input-file"));
+      return(open_input_file_1(sc, name, "r", "open-input-file"));
+    }
   {
     s7_pointer mode = cadr(args);
     if (!is_string(mode))
       return(method_or_bust(sc, mode, sc->open_input_file_symbol, args, wrap_string(sc, "a string (a mode such as \"r\")", 29), 2)); /* 29 checked in s7test.scm */
     /* since scheme allows embedded nulls, dumb stuff is accepted here: (open-input-file file "a\x00b") -- should this be an error? */
-    return(open_input_file_1(sc, string_value(name), string_value(mode), "open-input-file"));
+    if (is_wrapper(name))
+      return(open_input_file_1(sc, s7_make_string_with_length(sc, string_value(name), string_length(name)), string_value(mode), "open-input-file"));
+    return(open_input_file_1(sc, name, string_value(mode), "open-input-file"));
   }
 }
 
@@ -31762,7 +31749,6 @@ static s7_pointer g_read_byte(s7_scheme *sc, s7_pointer args)
   #define Q_read_byte s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_byte_symbol, sc->is_eof_object_symbol), sc->is_input_port_symbol)
 
   s7_pointer port;
-  int32_t c;
   if (is_pair(args))
     port = car(args);
   else
@@ -31774,8 +31760,10 @@ static s7_pointer g_read_byte(s7_scheme *sc, s7_pointer args)
     return(method_or_bust_p(sc, port, sc->read_byte_symbol, An_Input_Port_String));
   if (port_is_closed(port))          /* avoid reporting caller here as read-char */
     sole_arg_wrong_type_error_nr(sc, sc->read_byte_symbol, port, An_Open_Input_Port_String);
-  c = port_read_character(port)(sc, port);
-  return((c == EOF) ? eof_object : small_int(c));
+  {
+    const int32_t c = port_read_character(port)(sc, port);
+    return((c == EOF) ? eof_object : small_int(c));
+  }
 }
 
 
@@ -31787,7 +31775,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
  destination-vector can be any numeric vector"
   #define Q_read_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_input_port_symbol, sc->is_integer_symbol, sc->is_vector_symbol)
 
-  s7_pointer port = car(args);
+  const s7_pointer port = car(args);
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_bytes_symbol, An_Input_Port_String));
   if (port_is_closed(port))
@@ -31796,7 +31784,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->read_bytes_symbol, 1, port, wrap_string(sc, "read-bytes currently does not work with a function port", 55));
   /* since a vector is involved one way or another, I don't think max size error checks are needed here */
   {
-    s7_pointer bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+    const s7_pointer bytes = cadr(args), dest = (is_pair(cddr(args))) ? caddr(args) : sc->F;
     s7_int n;
 
     if (!s7_is_integer(bytes))
@@ -31813,7 +31801,7 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
 	bv = make_simple_byte_vector(sc, n);
       else
 	{
-	  s7_int lim = vector_length(dest);
+	  const s7_int lim = vector_length(dest);
 	  if (!is_byte_vector(dest)) size = (is_complex_vector(dest)) ? 16 : 8;
 	  if (n > lim) n = lim;
 	  bv = dest;
@@ -31821,13 +31809,13 @@ static s7_pointer g_read_bytes(s7_scheme *sc, s7_pointer args)
       if (n == 0) return(bv);
       if (is_file_port(port)) /* so it has file_port(port), port_data/position are ignored(?) */
 	{
-	  s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, n, port_file(port));
+	  const s7_int bytes_read = (s7_int)fread((void *)vector_bytes_unchecked(bv), size, n, port_file(port));
 	  if ((bytes_read != (n * size)) && (dest == sc->F))
 	    byte_vector_length(bv) = bytes_read;
 	}
       else
 	{ /* must be an input string port */
-	  s7_int bytes_available = (port_data_size(port) - port_position(port));
+	  const s7_int bytes_available = (port_data_size(port) - port_position(port));
 	  n *= size;
 	  if (n > bytes_available)
 	    {
@@ -31882,7 +31870,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
   #define Q_write_bytes s7_make_signature(sc, 4, sc->is_vector_symbol, sc->is_output_port_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
   /* signature entries 'vector? are incorrect -- they should be 'numeric-vector? */
 
-  s7_pointer port = car(args), bv = cadr(args);
+  const s7_pointer port = car(args), bv = cadr(args);
   if (!is_output_port(port))
     return(method_or_bust_p(sc, port, sc->write_bytes_symbol, An_Output_Port_String));
   if (port_is_closed(port))
@@ -31893,7 +31881,7 @@ static s7_pointer g_write_bytes(s7_scheme *sc, s7_pointer args)
     wrong_type_error_nr(sc, sc->write_bytes_symbol, 1, port, wrap_string(sc, "write-bytes: the second argument should be a numeric vector", 59));
   {
     s7_int lim;
-    s7_pointer bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
+    const s7_pointer bytes = (is_pair(cddr(args))) ? caddr(args) : sc->F;
     if (!s7_is_integer(bytes))
       {
 	if (bytes == sc->F)
@@ -32133,7 +32121,7 @@ static s7_pointer g_read(s7_scheme *sc, s7_pointer args)
 
   if (is_function_port(port))
     {
-      s7_pointer result = (*(port_input_function(port)))(sc, S7_READ, port);
+      const s7_pointer result = (*(port_input_function(port)))(sc, S7_READ, port);
       if (is_multiple_value(result))
 	{
 	  clear_multiple_value(result);
@@ -32161,7 +32149,7 @@ typedef struct {
 
 static lock_scope_t enter_lock_scope(s7_scheme *sc)
 {
-  int32_t result = pthread_mutex_trylock(&sc->lock);
+  const int32_t result = pthread_mutex_trylock(&sc->lock);
   if (result != 0)
     {fprintf(stderr, "pthread_mutex_trylock failed: %d (EBUSY: %d)", result, EBUSY); abort();}
   sc->lock_count++;
@@ -32375,7 +32363,7 @@ static s7_pointer load_file_1(s7_scheme *sc, const char *filename)
 #if WITH_GCC
   if (!fp) /* catch one special case, "~/..." since it causes 99.9% of the "can't load ..." errors */
     {
-      block_t *b = old_expand_filename(sc, filename);
+      block_t *b = expand_filename(sc, s7_make_string(sc, filename));
       if (b)
 	{
 	  fp = fopen((char *)block_data(b), "r");
@@ -32506,7 +32494,6 @@ defaults to the rootlet.  To load into the current environment instead, pass (cu
 
   if (!is_string(name))
     return(method_or_bust(sc, name, sc->load_symbol, args, sc->type_names[T_STRING], 1));
-
   if (is_pair(cdr(args)))
     {
       s7_pointer let = cadr(args);
@@ -32523,12 +32510,10 @@ defaults to the rootlet.  To load into the current environment instead, pass (cu
       set_curlet(sc, let);
     }
   else set_curlet(sc, sc->rootlet);
-
   fname = string_value(name);
   if ((!fname) || (!*fname))   /* fopen("", "r") returns a file pointer?? */
     error_nr(sc, sc->out_of_range_symbol,
 	     set_elist_2(sc, wrap_string(sc, "load's first argument, ~S, should be a filename", 47), name));
-
   if (is_directory(fname))
     error_nr(sc, sc->io_error_symbol,
 	     set_elist_2(sc, wrap_string(sc, "load: ~S is a directory", 23), wrap_string(sc, fname, safe_strlen(fname))));
@@ -32635,7 +32620,7 @@ void s7_autoload_set_names(s7_scheme *sc, const char **names, s7_int size)
 
 static const char *find_autoload_name(s7_scheme *sc, s7_pointer symbol, bool *already_loaded, bool loading)
 {
-  s7_int libs = sc->autoload_names_loc;
+  const s7_int libs = sc->autoload_names_loc;
   const char *name = symbol_name(symbol);
   for (s7_int lib = 0, l = 0; lib < libs; lib++)
     {
@@ -33050,7 +33035,7 @@ static s7_pointer g_call_with_input_file(s7_scheme *sc, s7_pointer args)
 			wrap_string(sc, "a procedure of one argument (the port)", 38));
   if ((is_continuation(proc)) || (is_goto(proc)))
     wrong_type_error_nr(sc, sc->call_with_input_file_symbol, 2, proc, A_Normal_Procedure_String);
-  return(call_with_input(sc, open_input_file_1(sc, string_value(str), "r", "call-with-input-file"), args));
+  return(call_with_input(sc, open_input_file_1(sc, str, "r", "call-with-input-file"), args));
 }
 
 
@@ -33140,7 +33125,7 @@ static s7_pointer g_with_input_from_file(s7_scheme *sc, s7_pointer args)
 	}
       else return(method_or_bust(sc, proc, sc->with_input_from_file_symbol, args, A_Thunk_String, 2));
     }
-  return(with_input(sc, open_input_file_1(sc, string_value(str), "r", "with-input-from-file"), args));
+  return(with_input(sc, open_input_file_1(sc, str, "r", "with-input-from-file"), args));
 }
 
 static s7_pointer with_string_in(s7_scheme *sc, s7_pointer unused_args)
@@ -33155,7 +33140,7 @@ static s7_pointer with_string_in(s7_scheme *sc, s7_pointer unused_args)
 static s7_pointer with_file_in(s7_scheme *sc, s7_pointer unused_args)
 {
   const s7_pointer old_port = current_input_port(sc);
-  set_current_input_port(sc, open_input_file_1(sc, string_value(sc->value), "r", "with-input-from-file"));
+  set_current_input_port(sc, open_input_file_1(sc, sc->value, "r", "with-input-from-file"));
   push_stack(sc, OP_UNWIND_INPUT, old_port, current_input_port(sc));
   set_curlet(sc, inline_make_let(sc, sc->curlet));
   return(opt2_pair(sc->code));
@@ -33180,7 +33165,7 @@ static s7_pointer call_string_in(s7_scheme *sc, s7_pointer unused_args)
 
 static s7_pointer call_file_in(s7_scheme *sc, s7_pointer unused_args)
 {
-  const s7_pointer port = open_input_file_1(sc, string_value(sc->value), "r", "with-input-from-file");
+  const s7_pointer port = open_input_file_1(sc, sc->value, "r", "with-input-from-file");
   push_stack(sc, OP_UNWIND_INPUT, sc->unused, port);
   set_curlet(sc, inline_make_let_with_slot(sc, sc->curlet, opt3_sym(sc->code), port));
   return(opt2_pair(sc->code));
@@ -34547,7 +34532,9 @@ static void input_port_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, u
 	if (port_filename(obj))
 	  {
 	    port_write_character(port)(sc, ' ', port);
+	    if (use_write != p_Display) port_write_character(port)(sc, '"', port);
 	    port_write_string(port)(sc, port_filename(obj), port_filename_length(obj), port);
+	    if (use_write != p_Display) port_write_character(port)(sc, '"', port);
 	  }
 	if (port_is_closed(obj))
 	  port_write_string(port)(sc, " :closed>", 9, port);
@@ -67121,7 +67108,7 @@ static bool p_ii_ok(s7_scheme *sc, opt_info *opc, const s7_pointer s_func, const
 	  q_arg2(opc).i = integer(caddr(expr));
 	  q_func(opc).p_ii_f = ifunc;
 	  q_call(opc).fp = opt_p_ii_sc_divide;
-	    return_true(sc, expr);
+	  return_true(sc, expr);
 	}}
   q_func1_arg(opc).o1 = sc->opts[sc->pc];
   if (int_optimize(sc, cdr(expr)))
@@ -104153,7 +104140,7 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
- * dup                3788   2239   2012   1994   2057
+ * dup                3788   2239   2012   1994   2057  2085
  * tread              2421   2408   2241   2255   2249
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
@@ -104164,8 +104151,8 @@ int main(int argc, char **argv)
  * titer       4910   3639   3252   3111          3062
  * tbit        3836   3305   3261   3181   3184   3095
  * tio                3752   3620   3127   3141   3098
- * teq                4045   3486   3556   3552   3446
  * tobj               3970   3577   3434   3459   3436
+ * teq                4045   3486   3556   3552   3446
  * tmac               4373   4193   4024   3825   3709
  * tgc                4042   3666   3801          3712
  * tcomplex           3869   3844   4215   4194   3807
@@ -104181,15 +104168,15 @@ int main(int argc, char **argv)
  * tari        14.3   12.5   6662   6292   6032   5788
  * tleft       12.2   9753   7331   6393   6326   5823
  * trec        19.6   6980   6656   6015   5864   5846
- * tgsl               7802   6282   6208   6218   6222
+ * tgsl               7802   6282   6208   6218   6222  6238 [p_p_ok p_ii_ok]
  * tset                      6260   6278   6302   6225
  * tmap-hash                        9765          6400
  * tmisc                     7614   7130   7007   6945
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
- * thash              11.7   9479   9283   9191   9052  9010
- * cb          12.9   11.0   9564   9657   9551   9390
+ * thash              11.7   9479   9283   9191   9010
+ * cb          12.9   11.0   9564   9657   9551   9390  9405 [p_ii_ok]
  * tgen               11.4   12.1   12.4   12.7   12.7
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
@@ -104208,9 +104195,7 @@ int main(int argc, char **argv)
  * why not add|subtract_wrapped for multiply? and cvref_p_pi_wrapped, debugging c_name for functions (list "g_add")
  * #<do-unspecified> extended? close-*-port load? if/when/unless/cond/case/for-each/values
  * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)
- * need a more flexible port_to_string: #<input-file-port abcdefg> or default to use_write
- * expand_filename take pointer, check is_wrapper, and get name+len as string, freeing later, same for all other such cases
- *   get rid of old_expand_filename, add s7test cases for rest of new expand_filename cases
+ * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
