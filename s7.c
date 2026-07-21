@@ -37065,7 +37065,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
     {
       const char *str = ((*(c_object_print(sc, obj)))(sc, c_object_value(obj)));
       port_display(port)(sc, str, port);
-      free(str);
+      free((void *)str);
       return;
     }
 #endif
