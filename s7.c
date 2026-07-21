@@ -34233,7 +34233,7 @@ static shared_info_t *load_shared_info(s7_scheme *sc, s7_pointer top, bool stop_
 	if (is_hash_table(top))
 	  {
 	    hash_entry_t **entries = hash_table_elements(top);
-	    bool keys_safe = hash_keys_not_cyclic(sc, top);
+	    const bool keys_safe = hash_keys_not_cyclic(sc, top);
 	    if (hash_table_entries(top) == 0) return(NULL);
 	    for (s7_int len = (s7_int)hash_table_size(top), i = 0; i < len; i++)
 	      for (hash_entry_t *entry = entries[i]; entry; entry = hash_entry_next(entry))
@@ -34546,15 +34546,13 @@ static bool symbol_needs_slashification(s7_scheme *sc, s7_pointer obj)
 {
   uint8_t *pend;
   char *str = symbol_name(obj); /* not const for make_atom */
-  s7_int len;
 
   if ((str[0] == '#') || (str[0] == '\'') || (str[0] == ','))
     return(true);
   if (is_number(make_atom(sc, str, 10, No_Symbols, Without_Overflow_Error)))
     return(true);
 
-  len = symbol_name_length(obj);
-  pend = (uint8_t *)(str + len);
+  pend = (uint8_t *)(str + symbol_name_length(obj));
   for (uint8_t *p = (uint8_t *)str; p < pend; p++)
     if (symbol_slashify_table[*p])
       return(true);
@@ -34602,7 +34600,7 @@ static /* inline */ void symbol_to_port(s7_scheme *sc, s7_pointer obj, s7_pointe
       else if ((use_write == p_Key) && (!is_keyword(obj))) c = ':';
       if (is_string_port(port))
 	{
-	  s7_int new_len = port_position(port) + symbol_name_length(obj) + ((c) ? 1 : 0);
+	  const s7_int new_len = port_position(port) + symbol_name_length(obj) + ((c) ? 1 : 0);
 	  if (new_len >= port_data_size(port))
 	    resize_port_data(sc, port, new_len * 2);
 	  if (c) port_data(port)[port_position(port)++] = c;
@@ -34684,11 +34682,7 @@ static int32_t multivector_to_port(s7_scheme *sc, s7_pointer vec, s7_pointer por
 
 static void make_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port)
 {
-  const s7_int vlen = vector_length(vect);
-  int32_t plen;
-  char buf[Out_Bufsize];
   const char *vtyp = "";
-
   if (is_float_vector(vect))
     vtyp = "float-";
   else
@@ -34703,13 +34697,16 @@ static void make_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port)
 
   if (vector_rank(vect) == 1)
     {
-      plen = (int32_t)catstrs_direct(buf, "(make-", vtyp, "vector ", integer_to_string_no_length(sc, vlen), " ", (const char *)NULL);
+      const s7_int vlen = vector_length(vect);
+      char buf[Out_Bufsize];
+      const int32_t plen = (int32_t)catstrs_direct(buf, "(make-", vtyp, "vector ", integer_to_string_no_length(sc, vlen), " ", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
     }
   else
     {
+      char buf[Out_Bufsize];
       s7_int dim;
-      plen = (int32_t)catstrs_direct(buf, "(make-", vtyp, "vector '(", (const char *)NULL);
+      int32_t plen = (int32_t)catstrs_direct(buf, "(make-", vtyp, "vector '(", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
       for (dim = 0; dim < vector_ndims(vect) - 1; dim++)
 	{
@@ -35218,7 +35215,7 @@ static void complex_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer po
   else
     {
       char buf[Cv_Bufsize];
-      s7_int plen = catstrs_direct(buf, "#c", pos_int_to_str_direct(sc, vector_ndims(vect)), "d", (const char *)NULL);
+      const s7_int plen = catstrs_direct(buf, "#c", pos_int_to_str_direct(sc, vector_ndims(vect)), "d", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
       gc_protect_via_stack(sc, vect);
       multivector_to_port(sc, vect, port, len, 0, 0, vector_ndims(vect), p_Display, NULL);
@@ -35283,7 +35280,7 @@ static void byte_vector_to_port(s7_scheme *sc, s7_pointer vect, s7_pointer port,
   else
     {
       char buf[Out_Bufsize];
-      s7_int plen = catstrs_direct(buf, "#u", pos_int_to_str_direct(sc, vector_ndims(vect)), "d", (const char *)NULL);
+      const s7_int plen = catstrs_direct(buf, "#u", pos_int_to_str_direct(sc, vector_ndims(vect)), "d", (const char *)NULL);
       port_write_string(port)(sc, buf, plen, port);
       multivector_to_port(sc, vect, port, len, 0, 0, vector_ndims(vect), p_Display, NULL);
     }
@@ -35838,7 +35835,7 @@ static void hash_table_to_port(s7_scheme *sc, s7_pointer hash, s7_pointer port, 
 
   if (use_write != p_Readable)
     {
-      s7_int plen = sc->print_length;
+      const s7_int plen = sc->print_length;
       if (plen <= 0)
 	{
 	  port_write_string(port)(sc, "(hash-table ...)", 16, port);
@@ -36362,8 +36359,8 @@ static s7_pointer find_closure(s7_scheme *sc, s7_pointer closure, s7_pointer cur
     {
       if ((is_funclet(let)) || (is_maclet(let)))
 	{
-	  s7_pointer sym = funclet_function(let);
-	  s7_pointer func = s7_symbol_local_value(sc, sym, let);
+	  const s7_pointer sym = funclet_function(let);
+	  const s7_pointer func = s7_symbol_local_value(sc, sym, let);
 	  if (func == closure)
 	    return(sym);
 	}
@@ -36379,13 +36376,12 @@ static s7_pointer find_closure(s7_scheme *sc, s7_pointer closure, s7_pointer cur
 
 static void write_closure_name(s7_scheme *sc, s7_pointer closure, s7_pointer port)
 {
-  {
-    s7_pointer sym = find_closure(sc, closure, closure_let(closure));
-    if (is_symbol(sym))
-      {
-	port_write_string(port)(sc, symbol_name(sym), symbol_name_length(sym), port);
-	return;
-      }}
+  const s7_pointer sym = find_closure(sc, closure, closure_let(closure));
+  if (is_symbol(sym))
+    {
+      port_write_string(port)(sc, symbol_name(sym), symbol_name_length(sym), port);
+      return;
+    }
   switch (type(closure))
     {
     case T_CLOSURE:      port_write_string(port)(sc, "#<lambda ", 9, port);   break;
@@ -36456,7 +36452,7 @@ static void write_closure_name(s7_scheme *sc, s7_pointer closure, s7_pointer por
 static s7_pointer closure_name(s7_scheme *sc, s7_pointer closure)
 {
   /* this is used by the error handlers to get the current function name */
-  s7_pointer sym = find_closure(sc, closure, sc->curlet);
+  const s7_pointer sym = find_closure(sc, closure, sc->curlet);
   if (is_symbol(sym))
     return(sym);
   if (is_pair(current_code(sc)))
@@ -36965,7 +36961,7 @@ static void macro_to_port(s7_scheme *sc, s7_pointer func, s7_pointer port, use_w
       const s7_pointer print_func = find_method(sc, closure_let(func), sc->object_to_string_symbol);
       if (print_func != sc->undefined)
 	{
-	  s7_pointer str = s7_apply_function(sc, print_func, set_plist_1(sc, func));
+	  const s7_pointer str = s7_apply_function(sc, print_func, set_plist_1(sc, func));
 	  if (string_length(str) > 0)
 	    port_write_string(port)(sc, string_value(str), string_length(str), port);
 	  return;
@@ -37067,7 +37063,7 @@ static void c_object_to_port(s7_scheme *sc, s7_pointer obj, s7_pointer port, use
 #if !Disable_Deprecated
   if (c_object_print(sc, obj))
     {
-      char *str = ((*(c_object_print(sc, obj)))(sc, c_object_value(obj)));
+      const char *str = ((*(c_object_print(sc, obj)))(sc, c_object_value(obj)));
       port_display(port)(sc, str, port);
       free(str);
       return;
@@ -37264,16 +37260,15 @@ static void object_to_port_with_circle_check_1(s7_scheme *sc, s7_pointer obj, s7
 
 static s7_pointer cyclic_out(s7_scheme *sc, s7_pointer obj, s7_pointer port, shared_info_t *ci)
 {
-  int32_t ref, len;
-  char buf[Out_Bufsize];
-
   ci->cycle_port = s7_open_output_string(sc);
   ci->cycle_loc = gc_protect_1(sc, ci->cycle_port);
 
   port_write_string(port)(sc, "(let (", 6, port);
   for (int32_t i = 0; i < ci->top; i++)
     {
-      ref = peek_shared_ref(ci, ci->objs[i]); /* refs may be in any order */
+      int32_t len;
+      char buf[Out_Bufsize];
+      int32_t ref = peek_shared_ref(ci, ci->objs[i]); /* refs may be in any order */
       if (ref < 0) {ref = -ref; flip_ref(ci, ci->objs[i]);}
       len = (int32_t)catstrs_direct(buf, (i == 0) ? "(<" : "\n      (<", pos_int_to_str_direct(sc, ref), "> ", (const char *)NULL);
       port_write_string(port)(sc, buf, len, port);
@@ -37302,15 +37297,16 @@ static s7_pointer cyclic_out(s7_scheme *sc, s7_pointer obj, s7_pointer port, sha
   if ((is_immutable(obj)) && (!is_let(obj)))
     port_write_string(port)(sc, "  (immutable! ", 14, port);
   else port_write_string(port)(sc, "  ", 2, port);
-
-  ref = peek_shared_ref(ci, obj);
-  if (ref == 0)
-    object_to_port_with_circle_check(sc, obj, port, p_Readable, ci);
-  else
-    {
-      len = (int32_t)catstrs_direct(buf, "<", pos_int_to_str_direct(sc, (ref < 0) ? -ref : ref), ">", (const char *)NULL);
-      port_write_string(port)(sc, buf, len, port);
-    }
+  {
+    const int32_t ref = peek_shared_ref(ci, obj);
+    if (ref == 0)
+      object_to_port_with_circle_check(sc, obj, port, p_Readable, ci);
+    else
+      {
+	char buf[Out_Bufsize];
+	const int32_t len = (int32_t)catstrs_direct(buf, "<", pos_int_to_str_direct(sc, (ref < 0) ? -ref : ref), ">", (const char *)NULL);
+	port_write_string(port)(sc, buf, len, port);
+      }}
 
   if ((is_immutable(obj)) && (!is_let(obj)))
     port_write_string(port)(sc, "))\n", 3, port);
