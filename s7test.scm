@@ -69,6 +69,9 @@ end
 ;;; repl.c can randomize *s7* parameters before calling s7_load
 |#
 
+(if with-system-extras (delete-file "ab"))
+
+
 ;;; ---------------- pure-s7 ----------------
 (define pure-s7 (provided? 'pure-s7))
 (when pure-s7

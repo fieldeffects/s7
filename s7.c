@@ -5250,7 +5250,7 @@ static char *describe_type_bits(s7_scheme *sc, s7_pointer obj)
 void s7_decode_type(s7_pointer p, s7_uint new_type);
 void s7_decode_type(s7_pointer p, s7_uint new_type) /* just pass any valid s7_pointer! This is for GC debugging (in gdb primarily). */
 {
-  s7_uint old_type = p->tf.u64_type;
+  const s7_uint old_type = p->tf.u64_type;
   char *str;
   p->tf.u64_type = new_type;
   str = describe_type_bits(cur_sc, p);
@@ -6165,27 +6165,27 @@ static void set_opt3_len_1(s7_pointer p, s7_uint x)
 static void print_debugging_state(s7_scheme *sc, s7_pointer obj, s7_pointer port)
 {
   /* show current state, current allocated state */
-  char *allocated_bits, *str;
+  char *allocated_bits;
   const s7_int save_full_type = full_type(obj);
-  s7_int len, nlen;
-  const char *excl_name = (is_free(obj)) ? "free cell!" : "unknown object!";
-  block_t *b;
-  char *current_bits = describe_type_bits(sc, obj);
-
   set_full_type(obj, obj->alloc_type);
   allocated_bits = describe_type_bits(sc, obj);
   set_full_type(obj, save_full_type);
+  {
+    const char *excl_name = (is_free(obj)) ? "free cell!" : "unknown object!";
+    char *current_bits = describe_type_bits(sc, obj);
+    const s7_int len = safe_strlen(excl_name) + safe_strlen(current_bits) + safe_strlen(allocated_bits) + safe_strlen(obj->alloc_func) + 512;
+    s7_int nlen;
+    block_t *b = mallocate(sc, len);
+    char *str = (char *)block_data(b);
 
-  len = safe_strlen(excl_name) + safe_strlen(current_bits) + safe_strlen(allocated_bits) + safe_strlen(obj->alloc_func) + 512;
-  b = mallocate(sc, len);
-  str = (char *)block_data(b);
-  nlen = snprintf(str, len, "\n<%s %s,\n  alloc: %s[%d] %s, uses: %d>", excl_name, current_bits, obj->alloc_func, obj->alloc_line, allocated_bits, obj->uses);
-  free(current_bits);
-  free(allocated_bits);
-  if (is_null(port))
-    fprintf(stderr, "%s[%d]: %p: %s\n", __func__, __LINE__, obj, str);
-  else port_write_string(port)(sc, str, clamp_length(nlen, len), port);
-  liberate(sc, b);
+    nlen = snprintf(str, len, "\n<%s %s,\n  alloc: %s[%d] %s, uses: %d>", excl_name, current_bits, obj->alloc_func, obj->alloc_line, allocated_bits, obj->uses);
+    free(current_bits);
+    free(allocated_bits);
+    if (is_null(port))
+      fprintf(stderr, "%s[%d]: %p: %s\n", __func__, __LINE__, obj, str);
+    else port_write_string(port)(sc, str, clamp_length(nlen, len), port);
+    liberate(sc, b);
+  }
 }
 
 static s7_pointer check_null_sym(s7_scheme *sc, s7_pointer p, s7_pointer sym, int32_t line, const char *func)
@@ -6230,7 +6230,7 @@ static s7_pointer wrap_integer(s7_scheme *sc, s7_int x)
 
 static s7_pointer wrap_real(s7_scheme *sc, s7_double x)
 {
-  s7_pointer wrapped_real = car(sc->real_wrappers);
+  const s7_pointer wrapped_real = car(sc->real_wrappers);
 #if s7_Debugging
   if ((full_type(wrapped_real) & (~T_Gc_Mark)) != (T_REAL | T_Unheap))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_real));
@@ -6243,7 +6243,7 @@ static s7_pointer wrap_real(s7_scheme *sc, s7_double x)
 
 s7_pointer s7_wrap_real(s7_scheme *sc, s7_double x)
 {
-  s7_pointer wrapped_real = car(sc->real_wrappers);
+  const s7_pointer wrapped_real = car(sc->real_wrappers);
   set_real(wrapped_real, x);
   sc->real_wrappers = cdr(sc->real_wrappers);
   return(wrapped_real);
@@ -6252,7 +6252,7 @@ s7_pointer s7_wrap_real(s7_scheme *sc, s7_double x)
 #if !With_Gmp
 static s7_pointer wrap_complex(s7_scheme *sc, s7_double rl, s7_double im)
 {
-  s7_pointer wrapped_complex = car(sc->complex_wrappers);
+  const s7_pointer wrapped_complex = car(sc->complex_wrappers);
 #if s7_Debugging
   if ((full_type(wrapped_complex) & (~T_Gc_Mark)) != (T_COMPLEX | T_Unheap))
     fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, wrapped_complex));
@@ -6276,7 +6276,7 @@ static s7_pointer wrap_real_or_complex(s7_scheme *sc, s7_double rl, s7_double im
 
 static s7_pointer wrap_let(s7_scheme *sc, s7_pointer old_let)
 {
-  s7_pointer wrapped_let = car(sc->let_wrappers);
+  const s7_pointer wrapped_let = car(sc->let_wrappers);
 #if s7_Debugging
   sc->let_wrapper_allocs++;
 #endif
@@ -6289,7 +6289,7 @@ static s7_pointer wrap_let(s7_scheme *sc, s7_pointer old_let)
 
 static s7_pointer wrap_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 {
-  s7_pointer wrapped_slot = car(sc->slot_wrappers);
+  const s7_pointer wrapped_slot = car(sc->slot_wrappers);
 #if s7_Debugging
   sc->slot_wrapper_allocs++;
 #endif
@@ -6484,11 +6484,13 @@ static const char *type_name_from_type(int32_t typ, article_t article)
      "a c-macro", "a c-function*", "a c-function", "a c-function"};
 
   static const char *unarticled[] =
-    {"free-cell", "pair", "nil", "#<unused>", "#<undefined>", "#<unspecified>", "#<eof>", "boolean", "character", "syntax", "symbol",
-     "integer", "ratio", "real", "complex-number", "big-integer", "big-ratio", "big-real", "big-complex-number", "string", "c-object",
-     "vector", "int-vector", "float-vector", "byte-vector", "complex-vector", "catch", "dynamic-wind", "hash-table", "let", "iterator",
-     "stack", "internal-counter", "slot", "c-pointer", "output-port", "input-port", "random-state", "continuation", "goto",
-     "function", "function*", "macro", "macro*", "bacro", "bacro*", "c-macro", "c-function*", "c-function", "c-function"};
+    {"free-cell", "pair", "nil", "#<unused>", "#<undefined>", "#<unspecified>", "#<eof>",
+     "boolean", "character", "syntax", "symbol", "integer", "ratio", "real", "complex-number", "big-integer",
+     "big-ratio", "big-real", "big-complex-number", "string", "c-object", "vector", "int-vector", "float-vector",
+     "byte-vector", "complex-vector", "catch", "dynamic-wind", "hash-table", "let", "iterator", "stack",
+     "internal-counter", "slot", "c-pointer", "output-port", "input-port", "random-state",
+     "continuation", "goto", "function", "function*", "macro", "macro*", "bacro", "bacro*",
+     "c-macro", "c-function*", "c-function", "c-function"};
 
   if (typ >= Num_Types) return(NULL);
   return((article == No_Article) ? unarticled[typ] : articled[typ]);
@@ -6561,7 +6563,6 @@ static const char *type_name(s7_scheme *sc, s7_pointer arg, article_t article)
 
 static s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only by the error handlers */
 {
-  uint8_t typ;
   if (has_active_methods(sc, obj))
     {
       s7_pointer func = find_method_with_let(sc, obj, sc->class_name_symbol);
@@ -6570,12 +6571,13 @@ static s7_pointer object_type_name(s7_scheme *sc, s7_pointer obj) /* used only b
       if (func != sc->undefined)
 	return(s7_apply_function(sc, func, set_plist_1(sc, obj)));
     }
-  typ = type(obj);
-  if (typ < Num_Types)
-    {
-      if (typ == T_C_OBJECT) return(c_object_scheme_name(sc, obj));
-      return(sc->type_names[typ]);
-    }
+  {
+    const uint8_t typ = type(obj);
+    if (typ < Num_Types)
+      {
+	if (typ == T_C_OBJECT) return(c_object_scheme_name(sc, obj));
+	return(sc->type_names[typ]);
+      }}
   return(wrap_string(sc, "unknown type!", 13));
 }
 
@@ -6752,7 +6754,7 @@ static s7_pointer apply_method_closure(s7_scheme *sc, s7_pointer func, s7_pointe
 
 static s7_pointer find_and_apply_method(s7_scheme *sc, s7_pointer obj, s7_pointer sym, s7_pointer args) /* slower if inline */
 {
-  s7_pointer func = find_method_with_let(sc, obj, sym); /* perhaps find_and_apply_c_object_method for g_c_object_let */
+  const s7_pointer func = find_method_with_let(sc, obj, sym); /* perhaps find_and_apply_c_object_method for g_c_object_let */
   if (is_closure(func)) return(apply_method_closure(sc, func, args));
   if (func == sc->undefined) missing_method_error_nr(sc, sym, obj);
   if ((s7_Debugging) && (func == global_value(sym))) {fprintf(stderr, "loop in %s?\n", __func__); abort();}
@@ -6812,7 +6814,7 @@ static s7_pointer method_or_bust_ppp(s7_scheme *sc, s7_pointer obj, s7_pointer m
 static s7_pointer method_or_bust_with_type_and_loc_pp(s7_scheme *sc, s7_pointer obj, s7_pointer method,
 						      s7_pointer x1, s7_pointer x2, s7_pointer typ, int32_t num)
 {
-  int32_t loc = sc->error_argnum + num;
+  const int32_t loc = sc->error_argnum + num;
   sc->error_argnum = 0;
   if (!has_active_methods(sc, obj)) wrong_type_error_nr(sc, method, loc, obj, typ);
   return(find_and_apply_method(sc, obj, method, set_mlist_2(sc, x1, x2)));
@@ -6925,7 +6927,8 @@ static s7_pointer g_is_constant(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_constant "(constant? obj) returns #t if obj either evaluates to itself, or is a symbol whose binding is constant"
   #define Q_is_constant sc->pl_bt
-  s7_pointer obj = car(args), func;
+  const s7_pointer obj = car(args);
+  s7_pointer func;
   if (!has_active_methods(sc, obj))
     return(make_boolean(sc, is_constant(sc, obj)));
   func = find_method_with_let(sc, obj, sc->is_constant_symbol);
@@ -7062,7 +7065,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
     }
   if (is_pair(cdr(args)))
     {
-      s7_pointer let_int = cadr(args);
+      const s7_pointer let_int = cadr(args);
       if ((is_let(let_int)) || (!is_pair(obj)))
 	error_nr(sc, sc->error_symbol, set_elist_2(sc, wrap_string(sc, "in (immutable! ~{~S~^ ~}), the second argument is pointless", 59), args));
       if (!s7_is_integer(let_int))
@@ -7073,7 +7076,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 
   if (is_pair(obj)) /* the second arg saying how many pairs to set immutable makes object->string :readable of a circular patchwork list workable */
     {
-      s7_int end = (is_pair(cdr(args))) ? s7_integer(cadr(args)) : sc->max_list_length;
+      const s7_int end = (is_pair(cdr(args))) ? s7_integer(cadr(args)) : sc->max_list_length;
       s7_int i = 1;
       if (end < 0)
 	wrong_type_error_nr(sc, sc->immutable_symbol, 2, cadr(args), A_Non_Negative_Integer_String);
@@ -7116,7 +7119,7 @@ static s7_pointer g_immutable(s7_scheme *sc, s7_pointer args)
 static s7_int gc_protect_2(s7_scheme *sc, s7_pointer x, int32_t line)
 {
   static bool already_warned = false;
-  s7_int loc = s7_gc_protect(sc, x);
+  const s7_int loc = s7_gc_protect(sc, x);
   if ((sc->safety > No_Safety) && (!already_warned) && (loc > 8192))
     {
       already_warned = true;
@@ -7410,7 +7413,7 @@ static void sweep(s7_scheme *sc)
     {
       for (i = 0, j = 0; i < gp->loc; i++)
 	{
-	  s7_pointer gc_obj = gp->list[i];
+	  const s7_pointer gc_obj = gp->list[i];
 	  if (is_free_and_clear(gc_obj))
 	    free_hash_table(sc, gc_obj);
 	  else
@@ -7456,7 +7459,7 @@ static void sweep(s7_scheme *sc)
     {
       for (i = 0, j = 0; i < gp->loc; i++)
 	{
-	  s7_pointer gc_obj = gp->list[i];
+	  const s7_pointer gc_obj = gp->list[i];
 	  if (!is_free_and_clear(gc_obj))
 	    {
 	      if (is_free_and_clear(c_pointer_weak1(gc_obj)))
@@ -7591,7 +7594,7 @@ static void add_setter(s7_scheme *sc, s7_pointer func, s7_pointer setter)
    */
   for (s7_int i = 0; i < sc->setters_loc; i++)
     {
-      s7_pointer x = sc->setters[i];
+      const s7_pointer x = sc->setters[i];
       if (car(x) == func)
 	{
 	  set_cdr_unchecked(x, T_Clo(setter)); /* T_Clo else no GC protection needed */
@@ -7675,7 +7678,7 @@ static void mark_let(s7_pointer let)
 static void mark_wrappers(s7_scheme *sc)
 {
   s7_pointer p = sc->let_wrappers;
-  s7_pointer end_p = p;
+  const s7_pointer end_p = p;
   do {
     for (s7_pointer slot = let_slots(car(p)); is_slot_checked(slot); slot = next_slot(slot))
       if (!is_marked(slot)) mark_slot(slot);
@@ -7688,7 +7691,7 @@ static void mark_wrappers(s7_scheme *sc)
 static void unmark_wrappers(s7_scheme *sc)
 {
   s7_pointer p = sc->let_wrappers;
-  s7_pointer end_p = p;
+  const s7_pointer end_p = p;
   do {
     for (s7_pointer slot = let_slots(car(p)); is_slot_checked(slot); slot = next_slot(slot))
       clear_mark(slot);
@@ -8488,7 +8491,7 @@ static void check_free_heap_size_1(s7_scheme *sc, s7_int size, const char *func,
 static void check_free_heap_size(s7_scheme *sc, s7_int size)
 #endif
 {
-  s7_int free_cells = sc->free_heap_top - sc->free_heap;
+  const s7_int free_cells = sc->free_heap_top - sc->free_heap;
   if (free_cells < size)
     {
 #if s7_Debugging
@@ -9109,7 +9112,7 @@ static uint8_t *alloc_symbol(s7_scheme *sc)
 
 static s7_pointer make_semipermanent_slot(s7_scheme *sc, s7_pointer symbol, s7_pointer value)
 {
-  s7_pointer slot = alloc_pointer(sc);
+  const s7_pointer slot = alloc_pointer(sc);
   set_full_type(slot, T_SLOT | T_Unheap);
   slot_set_symbol_and_value(slot, symbol, value);
   return(slot);
@@ -9148,7 +9151,7 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
   if ((len > 1) &&                                    /* not 0, otherwise : is a keyword */
       ((name[0] == ':') || (name[len - 1] == ':')))   /* see s7test under keyword? for troubles if both colons are present */
     {
-      s7_pointer slot, ksym;
+      s7_pointer ksym;
       set_type_bit(new_sym, T_Immutable | T_Keyword);
       set_optimize_op(str, OP_CONSTANT);
       ksym = make_symbol(sc, (name[0] == ':') ? (const char *)(name + 1) : name, len - 1);
@@ -9158,12 +9161,13 @@ static /* inline */ s7_pointer new_symbol(s7_scheme *sc, const char *name, s7_in
       if ((is_gensym(ksym)) &&
 	  (in_heap(ksym)))
 	remove_gensym_from_heap(sc, ksym);
-      slot = make_semipermanent_slot(sc, new_sym, new_sym);
-      set_global_slot(new_sym, slot);
-      set_local_slot(new_sym, slot);
-      set_immutable_slot(slot);
+      {
+	s7_pointer slot = make_semipermanent_slot(sc, new_sym, new_sym);
+	set_global_slot(new_sym, slot);
+	set_local_slot(new_sym, slot);
+	set_immutable_slot(slot);
       /* we need to include this keyword in the symbol-table */
-    }
+      }}
   full_type(p) = T_PAIR | T_Immutable | T_Unheap;  /* add x to the symbol table */
   set_car(p, new_sym);
   set_cdr_unchecked(p, vector_element(sc->symbol_table, location));
@@ -9313,10 +9317,10 @@ s7_pointer s7_gensym(s7_scheme *sc, const char *prefix)
   /* there's no point in heroic efforts here to avoid name collisions -- the user can screw up no matter what we do */
   name[0] = '\0';
   {
-    s7_int slen = catstrs(name, len, "{", (prefix) ? prefix : "", "}-", pos_int_to_str_direct(sc, sc->gensym_counter++), (char *)NULL);
-    s7_uint hash = raw_string_hash((const uint8_t *)name, slen);
-    int32_t location = hash % Symbol_Table_Size;
-    s7_pointer x = new_symbol(sc, name, slen, hash, location);  /* not T_Gensym -- might be called from outside so should not be GC'd(?) */
+    const s7_int slen = catstrs(name, len, "{", (prefix) ? prefix : "", "}-", pos_int_to_str_direct(sc, sc->gensym_counter++), (char *)NULL);
+    const s7_uint hash = raw_string_hash((const uint8_t *)name, slen);
+    const int32_t location = hash % Symbol_Table_Size;
+    const s7_pointer x = new_symbol(sc, name, slen, hash, location);  /* not T_Gensym -- might be called from outside so should not be GC'd(?) */
     liberate(sc, b);
     return(x);
   }
@@ -9800,8 +9804,8 @@ static Inline s7_pointer inline_make_let_with_slot(s7_scheme *sc, s7_pointer old
 
 static s7_pointer wrap_let_with_slot(s7_scheme *sc, s7_pointer old_let, s7_pointer symbol, s7_pointer value)
 {
-  s7_pointer let = wrap_let(sc, old_let); /* increments let_number */
-  s7_pointer slot = wrap_slot(sc, symbol, value);
+  const s7_pointer let = wrap_let(sc, old_let); /* increments let_number */
+  const s7_pointer slot = wrap_slot(sc, symbol, value);
   symbol_set_local_slot(symbol, sc->let_number, slot);
   slot_set_next(slot, Slot_End);
   let_set_slots(let, slot);
@@ -9981,7 +9985,7 @@ static inline void make_let_with_five_slots(s7_scheme *sc, s7_pointer func, s7_p
 
 static s7_pointer update_let(s7_scheme *sc, s7_pointer let)
 {
-  s7_int id = ++sc->let_number;
+  const s7_int id = ++sc->let_number;
   let_set_id(let, id);
   for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
     symbol_set_local_slot_unincremented(slot_symbol(slot), id, slot);
@@ -9990,8 +9994,8 @@ static s7_pointer update_let(s7_scheme *sc, s7_pointer let)
 
 static s7_pointer update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointer val)
 {
-  s7_pointer slot = let_slots(let);
-  s7_int id = ++sc->let_number;
+  const s7_pointer slot = let_slots(let);
+  const s7_int id = ++sc->let_number;
   if ((s7_Debugging) && (slot == Slot_End)) fprintf(stderr, "%s[%d]: no slot!\n", __func__, __LINE__);
   let_set_id(let, id);
   update_slot(slot, val, id);
@@ -10001,7 +10005,7 @@ static s7_pointer update_let_with_slot(s7_scheme *sc, s7_pointer let, s7_pointer
 static s7_pointer update_let_with_two_slots(s7_scheme *sc, s7_pointer let, s7_pointer val1, s7_pointer val2)
 {
   s7_pointer slot = let_slots(let);
-  s7_int id = ++sc->let_number;
+  const s7_int id = ++sc->let_number;
   let_set_id(let, id);
   update_slot(slot, val1, id); slot = next_slot(slot);
   update_slot(slot, val2, id);
@@ -10075,7 +10079,6 @@ static inline s7_pointer checked_slot_set_value(s7_scheme *sc, s7_pointer slot, 
 static s7_pointer let_fill(s7_scheme *sc, s7_pointer args)
 {
   const s7_pointer let = car(args);
-  s7_pointer val;
   if (let == sc->rootlet)
     out_of_range_error_nr(sc, sc->fill_symbol, Int_One, let, wrap_string(sc, "can't fill! rootlet", 19));
   if (let == sc->starlet)
@@ -10083,10 +10086,12 @@ static s7_pointer let_fill(s7_scheme *sc, s7_pointer args)
   /* (owlet) copies sc->owlet, so let can't be sc->owlet */
   if (is_funclet(let))
     out_of_range_error_nr(sc, sc->fill_symbol, Int_One, let, wrap_string(sc, "can't fill! a funclet", 21));
-  val = cadr(args);
-  for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
-    checked_slot_set_value(sc, slot, val);
-  return(val);
+  {
+    s7_pointer val = cadr(args);
+    for (s7_pointer slot = let_slots(let); is_slot_checked(slot); slot = next_slot(slot))
+      checked_slot_set_value(sc, slot, val);
+    return(val);
+  }
 }
 
 static s7_int starlet_length(void);
@@ -10128,7 +10133,7 @@ static void slot_set_setter(s7_pointer slot, s7_pointer val)
 static void slot_set_value_with_hook_1(s7_scheme *sc, s7_pointer slot, s7_pointer value)
 {
   /* (set! (hook-functions *rootlet-redefinition-hook*) (list (lambda (hook) (format *stderr* "~A ~A~%" (hook 'name) (hook 'value))))) */
-  s7_pointer symbol = slot_symbol(slot);
+  const s7_pointer symbol = slot_symbol(slot);
   if ((global_slot(symbol) == slot) &&
       (value != slot_value(slot)))
     s7_call(sc, sc->rootlet_redefinition_hook, set_plist_2(sc, symbol, value));
@@ -10267,7 +10272,8 @@ static s7_pointer g_is_let(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_let "(let? obj) returns #t if obj is a let."
   #define Q_is_let sc->pl_bt
-  s7_pointer let = car(args), func;
+  const s7_pointer let = car(args);
+  s7_pointer func;
   if (!has_active_methods(sc, let))
     return(make_boolean(sc, is_let(let)));
   func = find_method_with_let(sc, let, sc->is_let_symbol);
@@ -10283,7 +10289,7 @@ static s7_pointer g_is_funclet(s7_scheme *sc, s7_pointer args)
   #define H_is_funclet "(funclet? obj) returns #t if obj is a funclet (a function's environment)."
   #define Q_is_funclet sc->pl_bt
 
-  s7_pointer let = car(args);
+  const s7_pointer let = car(args);
   if (let == sc->rootlet) return(sc->F);
   if ((is_let(let)) && ((is_funclet(let)) || (is_maclet(let))))
     return(sc->T);
