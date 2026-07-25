@@ -19214,7 +19214,8 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
       mpc_sqrt(sc->mpc_1, sc->mpc_1, MPC_RNDNN);
       return(mpc_to_number(sc, sc->mpc_1));
 
-    case T_BIG_RATIO: /* if big ratio, check both num and den for squares */
+    case T_BIG_RATIO:
+      /* if big ratio, check both num and den for squares */
       if (mpq_cmp_ui(big_ratio(num), 0, 1) < 0)
 	{
 	  mpc_set_q(sc->mpc_1, big_ratio(num), MPC_RNDNN);
@@ -19677,9 +19678,9 @@ static s7_pointer big_lcm(s7_scheme *sc, s7_int num, s7_int den, s7_pointer args
   mpz_set_si(sc->mpz_3, num);
   mpz_set_si(sc->mpz_4, den);
 
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
-      const s7_pointer rat = car(x);
+      const s7_pointer rat = car(p);
       switch (type(rat))
 	{
 	case T_INTEGER:
@@ -19702,11 +19703,11 @@ static s7_pointer big_lcm(s7_scheme *sc, s7_int num, s7_int den, s7_pointer args
 	  mpz_gcd(sc->mpz_4, sc->mpz_4, mpq_denref(big_ratio(rat)));
 	  break;
 	case T_REAL: case T_BIG_REAL: case T_COMPLEX: case T_BIG_COMPLEX:
-	  wrong_type_error_nr(sc, sc->lcm_symbol, position_of(x, args), rat, A_Rational_String);
+	  wrong_type_error_nr(sc, sc->lcm_symbol, position_of(p, args), rat, A_Rational_String);
 	default:
 	  return(method_or_bust(sc, rat, sc->lcm_symbol,
-				set_ulist_1(sc, mpz_to_rational(sc, sc->mpz_3, sc->mpz_4), x),
-				A_Rational_String, position_of(x, args)));
+				set_ulist_1(sc, mpz_to_rational(sc, sc->mpz_3, sc->mpz_4), p),
+				A_Rational_String, position_of(p, args)));
 	}}
   return(mpz_to_rational(sc, sc->mpz_3, sc->mpz_4));
 }
@@ -19840,9 +19841,9 @@ static s7_pointer big_gcd(s7_scheme *sc, s7_int num, s7_int den, s7_pointer args
   mpz_set_si(sc->mpz_3, num);
   mpz_set_si(sc->mpz_4, den);
 
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
-      const s7_pointer rat = car(x);
+      const s7_pointer rat = car(p);
       switch (type(rat))
 	{
 	case T_INTEGER:
@@ -19863,11 +19864,11 @@ static s7_pointer big_gcd(s7_scheme *sc, s7_int num, s7_int den, s7_pointer args
 	  mpz_lcm(sc->mpz_4, sc->mpz_4, mpq_denref(big_ratio(rat)));
 	  break;
 	case T_REAL: case T_BIG_REAL: case T_COMPLEX: case T_BIG_COMPLEX:
-	  wrong_type_error_nr(sc, sc->gcd_symbol, position_of(x, args), rat, A_Rational_String);
+	  wrong_type_error_nr(sc, sc->gcd_symbol, position_of(p, args), rat, A_Rational_String);
 	default:
 	  return(method_or_bust(sc, rat, sc->gcd_symbol,
-				set_ulist_1(sc, mpz_to_rational(sc, sc->mpz_3, sc->mpz_4), x),
-				A_Rational_String, position_of(x, args)));
+				set_ulist_1(sc, mpz_to_rational(sc, sc->mpz_3, sc->mpz_4), p),
+				A_Rational_String, position_of(p, args)));
 	}}
   return(mpz_to_rational(sc, sc->mpz_3, sc->mpz_4));
 }
@@ -20666,7 +20667,6 @@ static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, A_Number_String, 2));
 	}
-
     case T_BIG_RATIO:
       switch (type(y))
 	{
@@ -20705,7 +20705,6 @@ static s7_pointer add_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->add_symbol, x, y, A_Number_String, 2));
 	}
-
     case T_BIG_REAL:
       switch (type(y))
 	{
@@ -20970,7 +20969,7 @@ static s7_pointer g_add_x1(s7_scheme *sc, s7_pointer args) {return(g_add_x1_1(sc
 #else
 static s7_pointer g_add_x1(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer x = car(args);
+  const s7_pointer x = car(args);
   if (is_t_integer(x)) return(add_if_overflow_to_real_or_big_integer(sc, integer(x), 1)); /* return(make_integer(sc, integer(x) + 1)); */
   if (is_t_real(x)) return(make_real(sc, real(x) + 1.0));
   if (is_t_complex(x)) return(make_complex_not_0i(sc, real_part(x) + 1.0, imag_part(x)));
@@ -21490,7 +21489,6 @@ static s7_pointer subtract_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->subtract_symbol, x, y, A_Number_String, 2));
 	}
-
     case T_BIG_REAL:
       switch (type(y))
 	{
@@ -21680,7 +21678,7 @@ static s7_pointer minus_c1(s7_scheme *sc, s7_pointer x)
 
 static s7_pointer g_subtract_x1(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer num = car(args);
+  const s7_pointer num = car(args);
 #if With_Gmp
   return(subtract_p_pp(sc, num, Int_One));
 #endif
@@ -21768,7 +21766,7 @@ static s7_pointer subtract_chooser(s7_scheme *sc, s7_pointer func, int32_t args,
   if (args == 1) return(sc->subtract_1);
   if (args == 2)
     {
-      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       /* sub_random_i (parallels add_i_random) only occurs in tmap.scm */
       if (arg2 == Int_One) return(sc->subtract_x1);
       if (is_t_real(arg1)) return(sc->subtract_f2);
@@ -22073,7 +22071,6 @@ static s7_pointer multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->multiply_symbol, x, y, A_Number_String, 2));
 	}
-
     case T_BIG_RATIO:
       switch (type(y))
 	{
@@ -22112,7 +22109,6 @@ static s7_pointer multiply_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(method_or_bust_with_type_and_loc_pp(sc, y, sc->multiply_symbol, x, y, A_Number_String, 2));
 	}
-
     case T_BIG_REAL:
       switch (type(y))
 	{
@@ -22767,7 +22763,8 @@ static s7_pointer divide_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  }
 	case T_COMPLEX:
 	  {
-	    s7_double r1 = real_part(x), r2, i1, i2, den;
+	    const s7_double r1 = real_part(x);
+	    s7_double r2, i1, i2, den;
 	    if (is_NaN(r1)) return(x);
 	    i1 = imag_part(x);
 	    if (is_NaN(i1)) return(x);
@@ -23118,7 +23115,7 @@ static s7_pointer g_invert_x(s7_scheme *sc, s7_pointer args)
   const s7_pointer x = cadr(args);
   if (is_t_real(x))
     {
-      s7_double rl = real(x);
+      const s7_double rl = real(x);
       if (rl == 0.0)
 	division_by_zero_error_2_nr(sc, sc->divide_symbol, car(args), x);
       return((is_NaN(rl)) ? x : make_real(sc, 1.0 / rl));
@@ -23553,7 +23550,7 @@ static s7_pointer remainder_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  if (s7_int_abs(numerator(y)) > Quotient_Int_Limit)
 	    return(subtract_p_pp(sc, x, multiply_p_pp_wrapped(sc, y, quotient_p_pp(sc, x, y))));
 	  {
-	    s7_double frac = (s7_double)fraction(y);
+	    const s7_double frac = (s7_double)fraction(y);
 	    pre_quo = real(x) / frac;
 	    if (fabs(pre_quo) > Remainder_Float_Limit)
 	      sole_arg_out_of_range_error_nr(sc, sc->remainder_symbol, set_elist_2(sc, x, y), It_Is_Too_Large_String);
@@ -23590,7 +23587,7 @@ static s7_pointer g_remainder(s7_scheme *sc, s7_pointer args)
   #define Q_remainder sc->pcl_r
   /* (define (rem x y) (- x (* y (quo x y)))) ; slib, if y is an integer (- x (truncate x y)), fractional part: (remainder x 1) */
 
-  s7_pointer x = car(args), y = cadr(args);
+  const s7_pointer x = car(args), y = cadr(args);
   if ((is_t_integer(x)) && (is_t_integer(y)))
     return(make_integer(sc, remainder_i_7ii(sc, integer(x), integer(y))));
   return(remainder_p_pp(sc, x, y));
@@ -23728,8 +23725,8 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 #else
 	  {
 	    s7_int fl;
-	    s7_int n1d2 = n1 * d2;
-	    s7_int n2d1 = n2 * d1;
+	    const s7_int n1d2 = n1 * d2;
+	    const s7_int n2d1 = n2 * d1;
 	    if ((n2d1 == 1) || (n2d1 == -1)) /* (modulo 100 -1/2) as above) */
 	      return(Int_Zero);
 	    /* can't use "floor" here (float->int ruins everything) */
@@ -23784,7 +23781,7 @@ static s7_pointer modulo_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  if (is_inf(b)) return(make_nan_with_payload(sc, __LINE__));
 	Real_Mod:
 	  {
-	    s7_double c = a / b;
+	    const s7_double c = a / b;
 	    if (fabs(c) > 1e19)
 	      sole_arg_out_of_range_error_nr(sc, sc->modulo_symbol, set_elist_3(sc, sc->divide_symbol, x, y), Intermediate_Too_Large_String);
 	    return(make_real(sc, a - b * (s7_int)floor(c)));
@@ -23818,7 +23815,7 @@ static s7_pointer g_modulo(s7_scheme *sc, s7_pointer args)
 /* ---------------------------------------- max ---------------------------------------- */
 static bool is_real_via_method_1(s7_scheme *sc, s7_pointer p)
 {
-  s7_pointer func = find_method_with_let(sc, p, sc->is_real_symbol);
+  const s7_pointer func = find_method_with_let(sc, p, sc->is_real_symbol);
   if (func != sc->undefined)
     return(is_true(sc, s7_apply_function(sc, func, set_plist_1(sc, p))));
   return(false);
@@ -24151,7 +24148,6 @@ static s7_pointer min_p_pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	default:
 	  return(min_out_y(sc, x, y));
 	}
-
     case T_BIG_REAL:
       switch (type(y))
 	{
@@ -24389,7 +24385,6 @@ static bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return((!mpfr_nan_p(big_real(y))) && (mpfr_cmp_q(big_real(y), big_ratio(x)) == 0));
 	default: return(eq_out_y(sc, x, y));
 	}
-
     case T_BIG_REAL:
       if ((is_number(y)) && (mpfr_nan_p(big_real(x)))) return(false);
       switch (type(y))
@@ -24409,7 +24404,6 @@ static bool num_eq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return(false);
 	default: return(eq_out_y(sc, x, y));
 	}
-
     case T_BIG_COMPLEX:
       switch (type(y))
 	{
@@ -25549,7 +25543,6 @@ static bool geq_b_7pp(s7_scheme *sc, s7_pointer x, s7_pointer y)
 	  return((!mpfr_nan_p(big_real(y))) && (mpfr_cmp_q(big_real(y), big_ratio(x)) <= 0));
 	default: return(geq_out_y(sc, x, y));
 	}
-
     case T_BIG_REAL:
       if ((is_real(y)) && (mpfr_nan_p(big_real(x)))) return(false);
       switch (type(y))
@@ -26228,7 +26221,7 @@ static s7_pointer inexact_to_exact_p_p(s7_scheme *sc, s7_pointer x)
     case T_REAL:
       {
 	s7_int numer = 0, denom = 1;
-	s7_double val = real(x);
+	const s7_double val = real(x);
 	if ((is_inf(val)) || (is_NaN(val)))
 	  sole_arg_wrong_type_error_nr(sc, sc->inexact_to_exact_symbol, x, A_Normal_Real_String);
 
@@ -26392,24 +26385,24 @@ sign of 'x' (1 = positive, -1 = negative).  (integer-decode-float 0.0): (0 0 1)"
 static s7_pointer big_logior(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
-      s7_pointer i = car(x);
-      switch (type(i))
+      const s7_pointer n = car(p);
+      switch (type(n))
 	{
 	case T_BIG_INTEGER:
-	  mpz_ior(sc->mpz_1, sc->mpz_1, big_integer(i));
+	  mpz_ior(sc->mpz_1, sc->mpz_1, big_integer(n));
 	  break;
 	case T_INTEGER:
-	  mpz_set_si(sc->mpz_2, integer(i));
+	  mpz_set_si(sc->mpz_2, integer(n));
 	  mpz_ior(sc->mpz_1, sc->mpz_1, sc->mpz_2);
 	  break;
 	default:
-	  if (!is_integer_via_method(sc, i))
-	    wrong_type_error_nr(sc, sc->logior_symbol, position_of(x, args), i, sc->type_names[T_INTEGER]);
-	  return(method_or_bust(sc, i, sc->logior_symbol,
-				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), x),
-				sc->type_names[T_INTEGER], position_of(x, args)));
+	  if (!is_integer_via_method(sc, n))
+	    wrong_type_error_nr(sc, sc->logior_symbol, position_of(p, args), n, sc->type_names[T_INTEGER]);
+	  return(method_or_bust(sc, n, sc->logior_symbol,
+				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), p),
+				sc->type_names[T_INTEGER], position_of(p, args)));
 	}}
   return(mpz_to_integer(sc, sc->mpz_1));
 }
@@ -26421,17 +26414,17 @@ static s7_pointer g_logior(s7_scheme *sc, s7_pointer args)
   #define Q_logior sc->pcl_i
 
   s7_int result = 0;
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
 #if With_Gmp
-      if (is_t_big_integer(car(x)))
-	return(big_logior(sc, result, x));
+      if (is_t_big_integer(car(p)))
+	return(big_logior(sc, result, p));
 #endif
-      if (!is_t_integer(car(x)))
-	return(method_or_bust(sc, car(x), sc->logior_symbol,
-			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x),
-			      sc->type_names[T_INTEGER], position_of(x, args)));
-      result |= integer(car(x));
+      if (!is_t_integer(car(p)))
+	return(method_or_bust(sc, car(p), sc->logior_symbol,
+			      (p == args) ? p : set_ulist_1(sc, make_integer(sc, result), p),
+			      sc->type_names[T_INTEGER], position_of(p, args)));
+      result |= integer(car(p));
     }
   return(make_integer(sc, result));
 }
@@ -26443,7 +26436,7 @@ static s7_pointer g_logior_ii(s7_scheme *sc, s7_pointer args) {return(make_integ
 
 static s7_pointer g_logior_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  const s7_pointer arg1 = car(args), arg2 = cadr(args);
   if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
     return(make_integer(sc, integer(arg1) | integer(arg2)));
   return(g_logior(sc, args));
@@ -26451,7 +26444,7 @@ static s7_pointer g_logior_2(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_logior_2_wrapped(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  const s7_pointer arg1 = car(args), arg2 = cadr(args);
   if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
     return(wrap_integer(sc, integer(arg1) | integer(arg2)));
   return(g_logior(sc, args));
@@ -26473,24 +26466,24 @@ static s7_pointer logior_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 static s7_pointer big_logxor(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
-      const s7_pointer i = car(x);
-      switch (type(i))
+      const s7_pointer n = car(p);
+      switch (type(n))
 	{
 	case T_BIG_INTEGER:
-	  mpz_xor(sc->mpz_1, sc->mpz_1, big_integer(i));
+	  mpz_xor(sc->mpz_1, sc->mpz_1, big_integer(n));
 	  break;
 	case T_INTEGER:
-	  mpz_set_si(sc->mpz_2, integer(i));
+	  mpz_set_si(sc->mpz_2, integer(n));
 	  mpz_xor(sc->mpz_1, sc->mpz_1, sc->mpz_2);
 	  break;
 	default:
-	  if (!is_integer_via_method(sc, i))
-	    wrong_type_error_nr(sc, sc->logxor_symbol, position_of(x, args), i, sc->type_names[T_INTEGER]);
-	  return(method_or_bust(sc, i, sc->logxor_symbol,
-				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), x),
-				sc->type_names[T_INTEGER], position_of(x, args)));
+	  if (!is_integer_via_method(sc, n))
+	    wrong_type_error_nr(sc, sc->logxor_symbol, position_of(p, args), n, sc->type_names[T_INTEGER]);
+	  return(method_or_bust(sc, n, sc->logxor_symbol,
+				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), p),
+				sc->type_names[T_INTEGER], position_of(p, args)));
 	}}
   return(mpz_to_integer(sc, sc->mpz_1));
 }
@@ -26502,17 +26495,17 @@ static s7_pointer g_logxor(s7_scheme *sc, s7_pointer args)
   #define Q_logxor sc->pcl_i
 
   s7_int result = 0;
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
 #if With_Gmp
-      if (is_t_big_integer(car(x)))
-	return(big_logxor(sc, result, x));
+      if (is_t_big_integer(car(p)))
+	return(big_logxor(sc, result, p));
 #endif
-      if (!is_t_integer(car(x)))
-	return(method_or_bust(sc, car(x), sc->logxor_symbol,
-			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x), /* not (result == 0), (logxor 1 1) is 0 */
-			      sc->type_names[T_INTEGER], position_of(x, args)));
-      result ^= integer(car(x));
+      if (!is_t_integer(car(p)))
+	return(method_or_bust(sc, car(p), sc->logxor_symbol,
+			      (p == args) ? p : set_ulist_1(sc, make_integer(sc, result), p), /* not (result == 0), (logxor 1 1) is 0 */
+			      sc->type_names[T_INTEGER], position_of(p, args)));
+      result ^= integer(car(p));
     }
   return(make_integer(sc, result));
 }
@@ -26522,7 +26515,7 @@ static s7_int logxor_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 ^ i2 ^ i3
 
 static s7_pointer g_logxor_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  const s7_pointer arg1 = car(args), arg2 = cadr(args);
   if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
     return(make_integer(sc, integer(arg1) ^ integer(arg2)));
   return(g_logxor(sc, args));
@@ -26536,24 +26529,24 @@ static s7_pointer logxor_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s
 static s7_pointer big_logand(s7_scheme *sc, s7_int start, s7_pointer args)
 {
   mpz_set_si(sc->mpz_1, start);
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
-      const s7_pointer i = car(x);
-      switch (type(i))
+      const s7_pointer n = car(p);
+      switch (type(n))
 	{
 	case T_BIG_INTEGER:
-	  mpz_and(sc->mpz_1, sc->mpz_1, big_integer(i));
+	  mpz_and(sc->mpz_1, sc->mpz_1, big_integer(n));
 	  break;
 	case T_INTEGER:
-	  mpz_set_si(sc->mpz_2, integer(i));
+	  mpz_set_si(sc->mpz_2, integer(n));
 	  mpz_and(sc->mpz_1, sc->mpz_1, sc->mpz_2);
 	  break;
 	default:
-	  if (!is_integer_via_method(sc, i))
-	    wrong_type_error_nr(sc, sc->logand_symbol, position_of(x, args), i, sc->type_names[T_INTEGER]);
-	  return(method_or_bust(sc, i, sc->logand_symbol,
-				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), x),
-				sc->type_names[T_INTEGER], position_of(x, args)));
+	  if (!is_integer_via_method(sc, n))
+	    wrong_type_error_nr(sc, sc->logand_symbol, position_of(p, args), n, sc->type_names[T_INTEGER]);
+	  return(method_or_bust(sc, n, sc->logand_symbol,
+				set_ulist_1(sc, mpz_to_integer(sc, sc->mpz_1), p),
+				sc->type_names[T_INTEGER], position_of(p, args)));
 	}}
   return(mpz_to_integer(sc, sc->mpz_1));
 }
@@ -26565,17 +26558,17 @@ static s7_pointer g_logand(s7_scheme *sc, s7_pointer args)
   #define Q_logand sc->pcl_i
 
   s7_int result = -1;
-  for (s7_pointer x = args; is_pair(x); x = cdr(x))
+  for (s7_pointer p = args; is_pair(p); p = cdr(p))
     {
 #if With_Gmp
-      if (is_t_big_integer(car(x)))
-	return(big_logand(sc, result, x));
+      if (is_t_big_integer(car(p)))
+	return(big_logand(sc, result, p));
 #endif
-      if (!is_t_integer(car(x)))
-	return(method_or_bust(sc, car(x), sc->logand_symbol,
-			      (x == args) ? x : set_ulist_1(sc, make_integer(sc, result), x),
-			      sc->type_names[T_INTEGER], position_of(x, args)));
-      result &= integer(car(x));
+      if (!is_t_integer(car(p)))
+	return(method_or_bust(sc, car(p), sc->logand_symbol,
+			      (p == args) ? p : set_ulist_1(sc, make_integer(sc, result), p),
+			      sc->type_names[T_INTEGER], position_of(p, args)));
+      result &= integer(car(p));
     }
   return(make_integer(sc, result));
 }
@@ -26586,7 +26579,7 @@ static s7_int logand_i_iii(s7_int i1, s7_int i2, s7_int i3) {return(i1 & i2 & i3
 static s7_pointer g_logand_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(sc, integer(car(args)) & integer(cadr(args))));}
 static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  const s7_pointer arg1 = car(args), arg2 = cadr(args);
   if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
     return(make_integer(sc, integer(arg1) & integer(arg2)));
   return(g_logand(sc, args));
@@ -26594,7 +26587,7 @@ static s7_pointer g_logand_2(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_logand_2_wrapped(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer arg1 = car(args), arg2 = cadr(args);
+  const s7_pointer arg1 = car(args), arg2 = cadr(args);
   if ((is_t_integer(arg1)) && (is_t_integer(arg2)))
     return(wrap_integer(sc, integer(arg1) & integer(arg2)));
   return(g_logand(sc, args));
@@ -26743,7 +26736,7 @@ static s7_pointer g_ash(s7_scheme *sc, s7_pointer args)
       (s7_is_integer(i2)))
     {
       s7_int shift;
-      bool i1_is_big = is_big_number(i1);
+      const bool i1_is_big = is_big_number(i1);
       int32_t i1_compared_to_zero = 0;
 
       if (i1_is_big)
@@ -26811,8 +26804,8 @@ static s7_pointer g_ash_ii(s7_scheme *sc, s7_pointer args) {return(make_integer(
 
 static s7_pointer g_ash_ic(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer x = car(args);
-  s7_int y = integer(cadr(args));
+  const s7_pointer x = car(args);
+  const s7_int y = integer(cadr(args));
   if (!s7_is_integer(x))
     return(method_or_bust(sc, x, sc->ash_symbol, args, sc->type_names[T_INTEGER], 1));
   return(make_integer(sc, c_ash(sc, integer(x), y)));
@@ -26822,7 +26815,7 @@ static s7_pointer ash_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_p
 {
   if (args == 2)
     {
-      s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
+      const s7_pointer arg1 = cadr(expr), arg2 = caddr(expr);
       if ((is_pair(arg1)) && (has_fn(arg1)))
 	{
 	  if (fn_proc(arg1) == g_logand_2) set_fn_direct(arg1, g_logand_2_wrapped);
@@ -26849,7 +26842,8 @@ static s7_pointer random_state_copy(s7_scheme *sc, s7_pointer args)
 #if With_Gmp
   return(sc->F); /* I can't find a way to copy a gmp random generator */
 #else
-  s7_pointer new_r, obj = car(args);
+  s7_pointer new_r;
+  const s7_pointer obj = car(args);
   if (!is_random_state(obj)) return(sc->F);
   new_cell(sc, new_r, T_RANDOM_STATE);
   random_seed(new_r) = random_seed(obj);
@@ -26971,7 +26965,7 @@ You can later apply random-state to this list to continue a random number sequen
     return(method_or_bust(sc, car(args), sc->random_state_to_list_symbol, args, A_Random_State_Object_String, 1));
   return(sc->nil);
 #else
-  s7_pointer r = (is_null(args)) ? sc->default_random_state : car(args);
+  const s7_pointer r = (is_null(args)) ? sc->default_random_state : car(args);
   if (!is_random_state(r))
     return(method_or_bust(sc, r, sc->random_state_to_list_symbol, args, A_Random_State_Object_String, 1));
   return(list_2(sc, make_integer(sc, random_seed(r)), make_integer_unchecked(sc, random_carry(r))));
@@ -27031,7 +27025,7 @@ static s7_double next_random(s7_pointer r)
    */
   #define Ran_Mult 2131995753UL
   double result;
-  s7_uint temp = random_seed(r) * Ran_Mult + random_carry(r);
+  const s7_uint temp = random_seed(r) * Ran_Mult + random_carry(r);
   random_seed(r) = (temp & 0xffffffffUL);
   random_carry(r) = (temp >> 32);
   result = (double)((uint32_t)(random_seed(r))) / 4294967295.5;
@@ -27045,7 +27039,7 @@ static s7_double next_random(s7_pointer r)
   #define MWC_A1 0xffebb71d94fcdaf9
   /* The state must be initialized so that 0 < c < MWC_A1 - 1. For simplicity, we suggest to set c = 1 and x to a 64-bit seed. */
 
-  s7_uint x = random_seed(r), c = random_carry(r);
+  const s7_uint x = random_seed(r), c = random_carry(r);
   s7_uint u_result = x;                  /* Or, result = x ^ (x << 32) (see above) */ /* s7_uint == uint64_t */
   const __uint128_t t = MWC_A1 * (__uint128_t)x + c;
   random_seed(r) = t;
@@ -27113,7 +27107,7 @@ static s7_pointer g_random(s7_scheme *sc, s7_pointer args)
 		numer = (s7_int)floor(numerator(num) * next_random(r));
 	      else
 		{
-		  s7_int diff = s7_Int64_Max - denominator(num);
+		  const s7_int diff = s7_Int64_Max - denominator(num);
 		  numer = numerator(num);
 		  if (diff < 100)
 		    return(make_ratio(sc, numer, denominator(num)));
@@ -27231,7 +27225,7 @@ static s7_pointer g_random_f(s7_scheme *sc, s7_pointer args)
 static s7_pointer g_random_1(s7_scheme *sc, s7_pointer args)
 {
 #if !With_Gmp
-  s7_pointer num = car(args), r = sc->default_random_state;
+  const s7_pointer num = car(args), r = sc->default_random_state;
   if (is_t_integer(num))
     return(make_integer(sc, (s7_int)(integer(num) * next_random(r))));
   if (is_t_real(num))
@@ -27363,8 +27357,8 @@ static void init_chars(void)
 
   for (int32_t i = 0; i < Num_Chars; i++)
     {
-      s7_pointer cp = &cells[i];
-      uint8_t c = (uint8_t)i;
+      const s7_pointer cp = &cells[i];
+      const uint8_t c = (uint8_t)i;
 
       set_type_bit(cp, T_Immutable | T_CHARACTER | T_Unheap);
       set_optimize_op(cp, OP_CONSTANT);
@@ -27457,7 +27451,7 @@ static s7_pointer g_is_char_numeric(s7_scheme *sc, s7_pointer args)
   #define H_is_char_numeric "(char-numeric? c) returns #t if the character c is a digit"
   #define Q_is_char_numeric sc->pl_bc
 
-  s7_pointer c = car(args);
+  const s7_pointer c = car(args);
   if (!is_character(c))
     return(sole_arg_method_or_bust(sc, c, sc->is_char_numeric_symbol, args, sc->type_names[T_CHARACTER]));
   return(make_boolean(sc, is_char_numeric(c)));
@@ -27484,7 +27478,7 @@ static s7_pointer g_is_char_whitespace(s7_scheme *sc, s7_pointer args)
   #define H_is_char_whitespace "(char-whitespace? c) returns #t if the character c is non-printing character"
   #define Q_is_char_whitespace sc->pl_bc
 
-  s7_pointer c = car(args);
+  const s7_pointer c = car(args);
   if (!is_character(c))
     return(sole_arg_method_or_bust(sc, c, sc->is_char_whitespace_symbol, args, sc->type_names[T_CHARACTER]));
   return(make_boolean(sc, is_char_whitespace(c)));
@@ -27513,7 +27507,7 @@ static s7_pointer g_is_char_upper_case(s7_scheme *sc, s7_pointer args)
   #define H_is_char_upper_case "(char-upper-case? c) returns #t if the character c is in upper case"
   #define Q_is_char_upper_case sc->pl_bc
 
-  s7_pointer c = car(args);
+  const s7_pointer c = car(args);
   if (!is_character(c))
     return(sole_arg_method_or_bust(sc, c, sc->is_char_upper_case_symbol, args, sc->type_names[T_CHARACTER]));
   return(make_boolean(sc, is_char_uppercase(c)));
@@ -27531,7 +27525,7 @@ static s7_pointer g_is_char_lower_case(s7_scheme *sc, s7_pointer args)
   #define H_is_char_lower_case "(char-lower-case? c) returns #t if the character c is in lower case"
   #define Q_is_char_lower_case sc->pl_bc
 
-  s7_pointer c = car(args);
+  const s7_pointer c = car(args);
   if (!is_character(c))
     return(sole_arg_method_or_bust(sc, c, sc->is_char_lower_case_symbol, args, sc->type_names[T_CHARACTER]));
   return(make_boolean(sc, is_char_lowercase(c)));
@@ -34323,11 +34317,11 @@ static s7_pointer g_cyclic_sequences(s7_scheme *sc, s7_pointer args)
 static int32_t circular_list_entries(s7_pointer lst)
 {
   int32_t i = 1;
-  for (s7_pointer x = cdr(lst); ; i++, x = cdr(x))
+  for (s7_pointer p = cdr(lst); ; i++, p = cdr(p))
     {
       int32_t j = 0;
       for (s7_pointer y = lst; j < i; y = cdr(y), j++)
-	if (x == y)
+	if (p == y)
 	  return(i);
     }
 }
