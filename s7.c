@@ -42952,12 +42952,12 @@ static s7_pointer g_complex_vector(s7_scheme *sc, s7_pointer args)
 	     set_elist_3(sc, wrap_string(sc, "complex-vector has too many arguments: '~S, but (*s7* 'max-vector-length) is ~D", 79),
 			 args, wrap_integer(sc, sc->max_vector_length)));
   {
-    s7_pointer vec = make_simple_complex_vector(sc, len);
+    const s7_pointer vec = make_simple_complex_vector(sc, len);
     s7_int i = 0;
     if (len == 0) return(vec);
     for (s7_pointer arglist = args; is_pair(arglist); arglist = cdr(arglist), i++)
       {
-	s7_pointer num = car(arglist);
+	const s7_pointer num = car(arglist);
 	if (is_number(num))
 	  complex_vector(vec, i) = s7_to_c_complex(num);
 	else return(method_or_bust(sc, num, sc->complex_vector_symbol, args, sc->type_names[T_COMPLEX], i + 1));
@@ -42974,7 +42974,7 @@ static s7_pointer g_list_to_vector(s7_scheme *sc, s7_pointer args)
   #define H_list_to_vector "(list->vector lst) returns a vector containing the elements of lst; (apply vector lst)"
   #define Q_list_to_vector s7_make_signature(sc, 2, sc->is_vector_symbol, sc->is_proper_list_symbol)
 
-  s7_pointer lst = car(args);
+  const s7_pointer lst = car(args);
   if (is_null(lst))
     return(make_simple_vector(sc, 0)); /* was s7_make_vector */
   sc->temp3 = lst;
@@ -42993,7 +42993,7 @@ static s7_pointer g_vector_length(s7_scheme *sc, s7_pointer args)
   #define H_vector_length "(vector-length v) returns the length of vector v"
   #define Q_vector_length s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_vector_symbol)
 
-  s7_pointer vec = car(args);
+  const s7_pointer vec = car(args);
   if (!is_any_vector(vec))
     return(sole_arg_method_or_bust(sc, vec, sc->vector_length_symbol, args, sc->type_names[T_VECTOR]));
   return(make_integer(sc, vector_length(vec)));
@@ -43048,7 +43048,7 @@ static s7_pointer g_subvector_vector(s7_scheme *sc, s7_pointer args)
   #define H_subvector_vector "(subvector-vector obj) returns the vector underlying the subvector obj"
   #define Q_subvector_vector s7_make_signature(sc, 2, sc->is_vector_symbol, sc->is_subvector_symbol)
 
-  s7_pointer obj = car(args);
+  const s7_pointer obj = car(args);
   if (s7_is_subvector(obj))
     return(subvector_vector(obj));
   return(sole_arg_method_or_bust(sc, obj, sc->subvector_vector_symbol, args, sc->type_names[T_VECTOR]));
@@ -43295,7 +43295,7 @@ static s7_pointer g_vector_ref(s7_scheme *sc, s7_pointer args)
   #define H_vector_ref "(vector-ref v ... i) returns the i-th element of vector v."
   #define Q_vector_ref s7_make_circular_signature(sc, 2, 3, sc->T, sc->is_vector_symbol, sc->is_integer_symbol)
 
-  s7_pointer vec = car(args);
+  const s7_pointer vec = car(args);
   if (!is_any_vector(vec))
     return(method_or_bust(sc, vec, sc->vector_ref_symbol, args, sc->type_names[T_VECTOR], 1));
   return(vector_ref_1(sc, vec, cdr(args))); /* 19-Jan-19 */
@@ -43537,7 +43537,6 @@ static s7_pointer g_vector_set_3(s7_scheme *sc, s7_pointer args)
 {
   /* (vector-set! vector index value) */
   const s7_pointer vec = car(args);
-  s7_pointer ind;
   s7_int index;
 
   if (!is_any_vector(vec))
@@ -43546,15 +43545,16 @@ static s7_pointer g_vector_set_3(s7_scheme *sc, s7_pointer args)
     immutable_object_error_nr(sc, set_elist_3(sc, Immutable_Error_String, sc->vector_set_symbol, vec));
   if (vector_rank(vec) > 1)
     return(g_vector_set(sc, args));
-
-  ind = cadr(args);
-  if (!s7_is_integer(ind))
-    return(g_vector_set(sc, args));
-  index = s7_integer_clamped_if_gmp(sc, ind);
+  {
+    const s7_pointer ind = cadr(args);
+    if (!s7_is_integer(ind))
+      return(g_vector_set(sc, args));
+    index = s7_integer_clamped_if_gmp(sc, ind);
+  }
   if ((index < 0) || (index >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->vector_set_symbol, Int_Two, wrap_integer(sc, index), (index < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   {
-    s7_pointer val = caddr(args);
+    const s7_pointer val = caddr(args);
     if (is_typed_t_vector(vec))
       return(typed_vector_setter(sc, vec, index, val));
     if (is_t_vector(vec))
@@ -43589,7 +43589,6 @@ static s7_pointer vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer ind
 static s7_pointer g_vector_set_4(s7_scheme *sc, s7_pointer args)
 {
   const s7_pointer vec = car(args), ip1 = cadr(args), ip2 = caddr(args);
-  s7_pointer val;
   s7_int i1, i2;
   if ((!is_any_vector(vec)) ||
       (vector_rank(vec) != 2) || (is_immutable_vector(vec)) ||
@@ -43600,13 +43599,15 @@ static s7_pointer g_vector_set_4(s7_scheme *sc, s7_pointer args)
   if ((i1 < 0) || (i2 < 0) ||
       (i1 >= vector_dimension(vec, 0)) || (i2 >= vector_dimension(vec, 1)))
     return(g_vector_set(sc, args));
-  val = cadddr(args);
-  if (is_typed_t_vector(vec))
-    return(typed_vector_setter(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val));
-  if (is_t_vector(vec))
-    vector_element(vec, i2 + (i1 * vector_offset(vec, 0))) = val;
-  else vector_setter(vec)(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val);
-  return(val);
+  {
+    const s7_pointer val = cadddr(args);
+    if (is_typed_t_vector(vec))
+      return(typed_vector_setter(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val));
+    if (is_t_vector(vec))
+      vector_element(vec, i2 + (i1 * vector_offset(vec, 0))) = val;
+    else vector_setter(vec)(sc, vec, i2 + (i1 * vector_offset(vec, 0)), val);
+    return(val);
+  }
 }
 
 static s7_pointer vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_t args, s7_pointer unused_expr)
@@ -43754,7 +43755,7 @@ static s7_pointer g_make_vector_1(s7_scheme *sc, s7_pointer args, s7_pointer cal
       wrong_type_error_nr(sc, sc->make_vector_symbol, 2, fill, wrap_string(sc, tstr, safe_strlen(tstr)));
     }
   {
-    s7_pointer vec = make_vector_1(sc, len, Vector_Not_Filled, result_type);
+    const s7_pointer vec = make_vector_1(sc, len, Vector_Not_Filled, result_type);
     if ((result_type == T_VECTOR) &&
 	(typf != sc->T))  /* default value */
       {
@@ -43794,7 +43795,7 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_float_vector "(make-float-vector len (init 0.0)) returns a float-vector."
   #define Q_make_float_vector s7_make_signature(sc, 3, \
                                 sc->is_float_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_real_symbol)
-  s7_pointer size = car(args); /* can be a pair if multiple dimensions */
+  const s7_pointer size = car(args); /* can be a pair if multiple dimensions */
   s7_int len;
 
   if ((is_pair(cdr(args))) || (!s7_is_integer(size)))
@@ -43822,7 +43823,7 @@ static s7_pointer g_make_float_vector(s7_scheme *sc, s7_pointer args)
 	  len = multivector_length(sc, size, sc->make_float_vector_symbol);
 	}
       {
-	s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_FLOAT_VECTOR);
+	const s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_FLOAT_VECTOR);
 	float_vector_fill(vect, s7_real(init));
 	if (!s7_is_integer(size))
 	  return(make_multivector(sc, vect, size));
@@ -43876,7 +43877,7 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_complex_vector "(make-complex-vector len (init 0.0)) returns a complex-vector."
   #define Q_make_complex_vector s7_make_signature(sc, 3, \
                                 sc->is_complex_vector_symbol, s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_complex_symbol)
-  s7_pointer size = car(args);
+  const s7_pointer size = car(args);
   s7_int len;
 
   if ((is_pair(cdr(args))) || (!s7_is_integer(size)))
@@ -43904,7 +43905,7 @@ static s7_pointer g_make_complex_vector(s7_scheme *sc, s7_pointer args)
 	  len = multivector_length(sc, size, sc->make_complex_vector_symbol);
 	}
       {
-	s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_COMPLEX_VECTOR);
+	const s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_COMPLEX_VECTOR);
 	complex_vector_fill(vect, s7_to_c_complex(init));
 	if (!s7_is_integer(size))
 	  return(make_multivector(sc, vect, size));
@@ -43946,7 +43947,7 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
   #define H_make_int_vector "(make-int-vector len (init 0)) returns an int-vector."
   #define Q_make_int_vector s7_make_signature(sc, 3, sc->is_int_vector_symbol, \
                                s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_integer_symbol)
-  s7_pointer size = car(args);
+  const s7_pointer size = car(args);
   s7_int len;
 
   if ((is_pair(cdr(args))) ||
@@ -43969,7 +43970,7 @@ static s7_pointer g_make_int_vector(s7_scheme *sc, s7_pointer args)
 	  len = multivector_length(sc, size, sc->make_int_vector_symbol);
 	}
       {
-	s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_INT_VECTOR);
+	const s7_pointer vect = make_vector_1(sc, len, Vector_Not_Filled, T_INT_VECTOR);
 	int_vector_fill(vect, s7_integer_clamped_if_gmp(sc, init));
 	if (!s7_is_integer(size))
 	  return(make_multivector(sc, vect, size));
@@ -44020,7 +44021,8 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
   #define Q_make_byte_vector s7_make_signature(sc, 3, sc->is_byte_vector_symbol, \
                                s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_pair_symbol), sc->is_byte_symbol)
   s7_int len = 0, ib = 0;
-  s7_pointer size = car(args), init;
+  const s7_pointer size = car(args);
+  s7_pointer init;
 
   if (!is_pair(size))
     {
@@ -44048,7 +44050,7 @@ static s7_pointer g_make_byte_vector(s7_scheme *sc, s7_pointer args)
  if (!s7_is_integer(size))
    return(g_make_vector_1(sc, set_plist_2(sc, size, init), sc->make_byte_vector_symbol));
  {
-   s7_pointer result = make_simple_byte_vector(sc, len);
+   const s7_pointer result = make_simple_byte_vector(sc, len);
    if (len > 0) /* make-byte-vector 2) should return #u(0 0) so we always need to fill */
      local_memset((void *)(byte_vector_bytes(result)), ib, len);
    return(result);
@@ -44066,7 +44068,7 @@ static s7_pointer make_byte_vector_p_ii(s7_scheme *sc, s7_int len, s7_int init)
   if ((init < 0) || (init > 255))
     wrong_type_error_nr(sc, sc->make_byte_vector_symbol, 2, wrap_integer(sc, init), An_Unsigned_Byte_String);
   {
-    s7_pointer bvect = make_simple_byte_vector(sc, len);
+    const s7_pointer bvect = make_simple_byte_vector(sc, len);
     if (len > 0)
       local_memset((void *)(byte_vector_bytes(bvect)), init, len);
     return(bvect);
@@ -44102,8 +44104,8 @@ static s7_pointer g_vector_dimension(s7_scheme *sc, s7_pointer args)
 {
   #define H_vector_dimension "(vector-dimension vect n) returns the size of the n-th dimension (n is 0-based)"
   #define Q_vector_dimension s7_make_signature(sc, 3, sc->is_integer_symbol, sc->is_vector_symbol, sc->is_integer_symbol)
-  s7_pointer vec = car(args);
-  s7_pointer dim = cadr(args);
+  const s7_pointer vec = car(args);
+  const s7_pointer dim = cadr(args);
   s7_int n;
   if (!is_any_vector(vec))
     return(method_or_bust(sc, vec, sc->vector_dimension_symbol, args, sc->type_names[T_VECTOR], 1));
@@ -44129,7 +44131,7 @@ static s7_pointer g_vector_dimensions(s7_scheme *sc, s7_pointer args)
   #define H_vector_dimensions "(vector-dimensions vect) returns a list of vect's dimensions"
   #define Q_vector_dimensions s7_make_signature(sc, 2, sc->is_pair_symbol, sc->is_vector_symbol)
 
-  s7_pointer vec = car(args);
+  const s7_pointer vec = car(args);
   if (!is_any_vector(vec))
     return(sole_arg_method_or_bust(sc, vec, sc->vector_dimensions_symbol, args, sc->type_names[T_VECTOR]));
   if (vector_rank(vec) == 1)
@@ -44147,7 +44149,7 @@ static s7_pointer g_vector_typer(s7_scheme *sc, s7_pointer args)
   #define H_vector_typer "(vector-typer vect) returns the vector's element type checking function"
   #define Q_vector_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_vector_symbol)
 
-  s7_pointer vec = car(args);
+  const s7_pointer vec = car(args);
   if (!is_any_vector(vec))
     return(sole_arg_method_or_bust(sc, vec, sc->vector_typer_symbol, args, sc->type_names[T_VECTOR]));
   if (is_typed_t_vector(vec)) return(typed_vector_typer(vec));
@@ -44160,7 +44162,7 @@ static s7_pointer g_vector_typer(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_set_vector_typer(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer vec = car(args), typer = cadr(args);
+  const s7_pointer vec = car(args), typer = cadr(args);
 
   if (!is_any_vector(vec))
     wrong_type_error_nr(sc, wrap_string(sc, "set! vector-typer", 17), 1, vec, sc->type_names[T_VECTOR]);
@@ -44296,8 +44298,8 @@ static s7_pointer multivector(s7_scheme *sc, s7_int dims, s7_pointer data)
 	  multivector_error_nr(sc, "we need a list that fully specifies the vector's elements", data);
 	}}
   {
-    s7_pointer vec = g_make_vector(sc, set_plist_1(sc, sc->w = proper_list_reverse_in_place(sc, sc->w)));
-    s7_int vec_loc = gc_protect_1(sc, vec);
+    const s7_pointer vec = g_make_vector(sc, set_plist_1(sc, sc->w = proper_list_reverse_in_place(sc, sc->w)));
+    const s7_int vec_loc = gc_protect_1(sc, vec);
     s7_int err;
     sc->w = sc->unused;
     /* now fill the vector checking that all the lists match */
@@ -44527,7 +44529,7 @@ static s7_pointer univect_set(s7_scheme *sc, s7_pointer args, s7_pointer caller,
     }
   else
     {
-      s7_pointer indices = cdr(args);
+      const s7_pointer indices = cdr(args);
       if (is_null(indices))
 	error_nr(sc, sc->wrong_number_of_args_symbol, set_elist_3(sc, wrap_string(sc, "not enough arguments for ~A: ~S", 31), caller, args));
       /* from (set! (v) val) after optimization into op_set_opsq_a which is completely confused -- set! gets v's setter (float-vector-set!) */
@@ -44592,7 +44594,7 @@ static s7_pointer complex_vector_ref_p_pp(s7_scheme *sc, s7_pointer vec, s7_poin
   if (!s7_is_integer(index))
     return(method_or_bust_pp(sc, index, sc->complex_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   {
-    s7_int ind = s7_integer_clamped_if_gmp(sc, index);
+    const s7_int ind = s7_integer_clamped_if_gmp(sc, index);
     if ((ind < 0) || (ind >= vector_length(vec)))
       out_of_range_error_nr(sc, sc->complex_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     return(c_complex_to_s7(sc, complex_vector(vec, ind)));
@@ -44706,7 +44708,7 @@ static /* inline */ s7_pointer float_vector_ref_p_pp(s7_scheme *sc, s7_pointer v
   if (!s7_is_integer(index))
     return(method_or_bust_pp(sc, index, sc->float_vector_ref_symbol, vec, index, sc->type_names[T_INTEGER], 2));
   {
-    s7_int ind = s7_integer_clamped_if_gmp(sc, index);
+    const s7_int ind = s7_integer_clamped_if_gmp(sc, index);
     if ((ind < 0) || (ind >= vector_length(vec)))
       out_of_range_error_nr(sc, sc->float_vector_ref_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     return(make_real(sc, float_vector(vec, ind)));
@@ -44810,8 +44812,8 @@ static s7_pointer g_fv_set_3(s7_scheme *sc, s7_pointer args)
   if (!s7_is_integer(index))
     return(method_or_bust(sc, index, sc->float_vector_set_symbol, args, sc->type_names[T_INTEGER], 2));
   {
-    s7_int ind = s7_integer_clamped_if_gmp(sc, index);
-    s7_pointer value = caddr(args);
+    const s7_int ind = s7_integer_clamped_if_gmp(sc, index);
+    const s7_pointer value = caddr(args);
     if ((ind < 0) || (ind >= vector_length(fv)))
       out_of_range_error_nr(sc, sc->float_vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
     if (!is_real(value))
@@ -45080,7 +45082,7 @@ static s7_pointer int_vector_set_p_ppp(s7_scheme *sc, s7_pointer vec, s7_pointer
 	return(method_or_bust_ppp(sc, value, sc->int_vector_set_symbol, vec, index, value, sc->type_names[T_INTEGER], 3));
 #if With_Gmp
       {
-	s7_int i = s7_integer_clamped_if_gmp(sc, index);
+	const s7_int i = s7_integer_clamped_if_gmp(sc, index);
 	if ((i < 0) || (i >= vector_length(vec)))
 	  out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, index, (i < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
 	int_vector(vec, i) = s7_integer_clamped_if_gmp(sc, value);
@@ -45110,7 +45112,7 @@ static s7_pointer g_iv_set_3(s7_scheme *sc, s7_pointer args)
   if ((ind < 0) || (ind >= vector_length(vec)))
     out_of_range_error_nr(sc, sc->int_vector_set_symbol, Int_Two, index, (ind < 0) ? It_Is_Negative_String : It_Is_Too_Large_String);
   {
-    s7_pointer value = caddr(args);
+    const s7_pointer value = caddr(args);
     if (!s7_is_integer(value))
       return(method_or_bust(sc, value, sc->int_vector_set_symbol, args, sc->type_names[T_INTEGER], 3));
     int_vector(vec, ind) = s7_integer_clamped_if_gmp(sc, value);
@@ -45280,7 +45282,7 @@ static s7_pointer g_bv_set_3(s7_scheme *sc, s7_pointer args)
   if (!s7_is_integer(value))
     return(method_or_bust(sc, value, sc->byte_vector_set_symbol, args, sc->type_names[T_INTEGER], 3));
   {
-    s7_int byte = s7_integer_clamped_if_gmp(sc, value);
+    const s7_int byte = s7_integer_clamped_if_gmp(sc, value);
     if ((byte < 0) || (byte > 255))
       wrong_type_error_nr(sc, sc->byte_vector_set_symbol, 3, value, An_Unsigned_Byte_String);
     byte_vector(vec, ind) = (uint8_t)byte;
@@ -45297,7 +45299,7 @@ static s7_pointer byte_vector_set_chooser(s7_scheme *sc, s7_pointer func, int32_
 /* -------------------------------------------------------------------------------- */
 static bool c_function_is_ok(s7_scheme *sc, s7_pointer x)
 {
-  s7_pointer func = lookup_unexamined(sc, car(x)); /* lookup_global is usually slower (faster in Snd) */
+  const s7_pointer func = lookup_unexamined(sc, car(x)); /* lookup_global is usually slower (faster in Snd) */
   if ((func == opt1_cfunc(x)) ||
       ((func) && (is_any_c_function(func)) && (c_function_class(func) == c_function_class(opt1_cfunc(x))) && (set_opt1_cfunc(x, func))))
     return(true);
@@ -45426,7 +45428,7 @@ static void local_qsort_r(void *base, size_t nmemb, size_t size, int32_t (*compa
       for (t = 1; nmemb != 0; nmemb /= 4)
 	t *= 2;
       do {
-	size_t bytes = h * size;
+	const size_t bytes = h * size;
 	uint8_t *i = (uint8_t *)(array + bytes);
 	uint8_t *k;
 	do {
@@ -45768,7 +45770,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 	if (sort_func)
 	  {
 	    s7_int i = 0;
-	    s7_pointer vec = g_vector(sc, data);
+	    const s7_pointer vec = g_vector(sc, data);
 	    s7_pointer *elements = s7_vector_elements(vec);
 	    gc_protect_2_via_stack(sc, vec, data);
 	    local_qsort_r((void *)elements, len, sizeof(s7_pointer), sort_func, (void *)sc);
@@ -45814,7 +45816,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
 		  return(data);
 		}}
 	  {
-	    s7_pointer vec = make_simple_vector(sc, len);
+	    const s7_pointer vec = make_simple_vector(sc, len);
 	    s7_pointer *elements = s7_vector_elements(vec);
 	    gc_protect_2_via_stack(sc, vec, data);
 	    if (is_byte_vector(data))
@@ -45945,7 +45947,7 @@ static s7_pointer g_sort(s7_scheme *sc, s7_pointer args)
     {
       s7_int n = len - 1;
       s7_int k = (n / 2) + 1;
-      s7_pointer lx = make_simple_vector(sc, (sc->safety <= No_Safety) ? 4 : 6);
+      const s7_pointer lx = make_simple_vector(sc, (sc->safety <= No_Safety) ? 4 : 6);
       t_vector_fill(lx, sc->unused); /* make_mutable_integer below can trigger GC, so all elements of lx must be legit */
       begin_temp(sc->y, lx);
       vector_element(lx, 0) = make_mutable_integer(sc, n);
@@ -46026,7 +46028,8 @@ static s7_pointer vector_into_string(s7_pointer vect, s7_pointer dest)
 
 static s7_pointer op_heapsort(s7_scheme *sc)
 {
-  s7_int n = sort_n(sc), j, k = sort_k1(sc);
+  const s7_int n = sort_n(sc), k = sort_k1(sc);
+  s7_int j;
   if ((n == k) || (k > ((s7_int)(n / 2)))) /* k == n == 0 is the first case */
     return(sc->code);
   if (sc->safety > No_Safety)
@@ -46054,7 +46057,7 @@ static s7_pointer op_heapsort(s7_scheme *sc)
 static void op_sort1(s7_scheme *sc)
 {
   s7_int j = sort_j(sc), k = sort_k1(sc);
-  s7_pointer lx = sort_lessp(sc);
+  const s7_pointer lx = sort_lessp(sc);
   if (is_true(sc, sc->value))
     {
       j = j + 1;
@@ -46069,11 +46072,11 @@ static void op_sort1(s7_scheme *sc)
 
 static bool op_sort2(s7_scheme *sc)
 {
-  s7_int j = sort_j(sc), k = sort_k1(sc);
+  const s7_int j = sort_j(sc), k = sort_k1(sc);
   if (j == k) return(true);
   if (is_true(sc, sc->value))
     {
-      s7_pointer lx = sort_data(sc, j);
+      const s7_pointer lx = sort_data(sc, j);
       sort_data(sc, j) = sort_data(sc, k);
       sort_data(sc, k) = lx;
     }
@@ -46087,7 +46090,7 @@ static bool op_sort(s7_scheme *sc)
   /* coming in sc->args is sort args (data less?), sc->code = #(n k 0 ...)
    * here we call the inner loop until k <= 0 [the local k! -- this is tricky because scheme passes args by value]
    */
-  s7_int k = sort_k(sc);
+  const s7_int k = sort_k(sc);
   if (k > 0)
     {
       sort_k(sc) = k - 1;
@@ -46100,7 +46103,7 @@ static bool op_sort(s7_scheme *sc)
 
 static bool op_sort3(s7_scheme *sc)
 {
-  s7_int n = sort_n(sc);
+  const s7_int n = sort_n(sc);
   s7_pointer lx;
   if (n <= 0)
     {
@@ -46171,7 +46174,7 @@ static s7_pointer g_hash_table_entries(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_entries "(hash-table-entries obj) returns the number of entries in the hash-table obj"
   #define Q_hash_table_entries s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_hash_table_symbol)
 
-  s7_pointer obj = car(args);
+  const s7_pointer obj = car(args);
   if (!is_hash_table(obj))
     return(sole_arg_method_or_bust(sc, obj, sc->hash_table_entries_symbol, args, sc->type_names[T_HASH_TABLE]));
   return(make_integer(sc, hash_table_entries(obj)));
@@ -46191,7 +46194,7 @@ static s7_pointer g_hash_table_key_typer(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_key_typer "(hash-table-key-typer hash) returns the hash-table's key type checking function"
   #define Q_hash_table_key_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_hash_table_symbol)
 
-  s7_pointer table = car(args);
+  const s7_pointer table = car(args);
   if (!is_hash_table(table)) return(sole_arg_method_or_bust(sc, table, sc->hash_table_key_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
   if (is_typed_hash_table(table)) return(hash_table_key_typer(table));
   return(sc->F);
@@ -46202,7 +46205,7 @@ static s7_pointer g_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_value_typer "(hash-table-value-typer hash) returns the hash-table's value type checking function"
   #define Q_hash_table_value_typer s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->not_symbol, sc->is_procedure_symbol), sc->is_hash_table_symbol)
 
-  s7_pointer table = car(args);
+  const s7_pointer table = car(args);
   if (!is_hash_table(table)) return(sole_arg_method_or_bust(sc, table, sc->hash_table_value_typer_symbol, args, sc->type_names[T_HASH_TABLE]));
   if (is_typed_hash_table(table)) return(hash_table_value_typer(table));
   return(sc->F);
@@ -46210,7 +46213,7 @@ static s7_pointer g_hash_table_value_typer(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer make_hash_table_procedures(s7_scheme *sc)
 {
-  s7_pointer p = cons(sc, sc->T, sc->T); /* checker, mapped */
+  const s7_pointer p = cons(sc, sc->T, sc->T); /* checker, mapped */
   set_opt1_any(p, sc->T);                /* key */
   set_opt2_any(p, sc->T);                /* value */
   return(p);
@@ -46220,7 +46223,7 @@ static s7_pointer copy_hash_table_procedures(s7_scheme *sc, s7_pointer table)
 {
   if (is_pair(hash_table_procedures(table)))
     {
-      s7_pointer p = cons(sc, hash_table_procedures_checker(table), hash_table_procedures_mapper(table));
+      const s7_pointer p = cons(sc, hash_table_procedures_checker(table), hash_table_procedures_mapper(table));
       set_opt1_any(p, hash_table_key_typer(table));
       set_opt2_any(p, hash_table_value_typer(table));
       return(p);
@@ -46342,7 +46345,7 @@ static hash_map_t char_ci_eq_hash_map[Num_Types];
 
 static s7_pointer make_dummy_hash_table(s7_scheme *sc) /* make the absolute minimal hash-table that can support hash-code */
 {
-  s7_pointer table = alloc_pointer(sc);
+  const s7_pointer table = alloc_pointer(sc);
   set_type_bit(table, T_Immutable | T_HASH_TABLE | T_Unheap);
   hash_table_mapper(table) = default_hash_map;
   hash_table_mask(table) = 1; /* we're lying... */
@@ -46389,7 +46392,7 @@ static s7_uint hash_map_syntax(s7_scheme *unused_sc, s7_pointer unused_table, s7
 
 static hash_entry_t *hash_equal_syntax(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+  const s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if ((is_syntax(hash_entry_key(entry))) &&
 	(syntax_symbol(hash_entry_key(entry)) == syntax_symbol(key))) /* the opcodes might differ, but the symbols should not */
@@ -46402,7 +46405,7 @@ static s7_uint hash_map_symbol(s7_scheme *unused_sc, s7_pointer unused_table, s7
 
 static hash_entry_t *hash_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc = pointer_map(key) % hash_table_mask(table);
+  const s7_uint loc = pointer_map(key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (key == hash_entry_key(entry))
       return(entry);
@@ -46413,7 +46416,7 @@ static hash_entry_t *hash_symbol(s7_scheme *sc, s7_pointer table, s7_pointer key
 /* ---------------- hash numbers ---------------- */
 static s7_uint hash_map_int(s7_scheme *unused_sc, s7_pointer unused_table, s7_pointer key)
 {
-  s7_int k = integer(key);
+  const s7_int k = integer(key);
   return((k >= 0) ? k : ((k == s7_Int64_Min) ? s7_Int64_Max : -k)); /* ignoring s7_Int64_Min makes no difference in s7test/tmap-hash timings */
   /* return((k >= 0) ? k : -k); */
 }
@@ -46514,9 +46517,11 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
    */
   const s7_uint hash_mask = hash_table_mask(table);
   const s7_uint loc = hash_loc(sc, table, key);
-  s7_uint hash_loc = loc % hash_mask;
-  hash_entry_t *i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
-  if (i1) return(i1);
+  {
+    const s7_uint hash_loc = loc % hash_mask;
+    hash_entry_t *i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
+    if (i1) return(i1);
+  }
 
   if (is_real(key))
     {
@@ -46536,6 +46541,8 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
     s7_uint loc1 = mpz_get_si(sc->mpz_1);
     if (loc1 != loc)
       {
+	s7_uint hash_loc;
+	hash_entry_t *i1;
 	if (loc1 == hash_table_mask(table)) loc1 = 0;
 	hash_loc = loc1 % hash_mask;
 	i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
@@ -46546,6 +46553,8 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
     loc1 = mpz_get_si(sc->mpz_1);
     if (loc1 != loc)
       {
+	s7_uint hash_loc;
+	hash_entry_t *i1;
 	if (loc1 < 0) loc1 = hash_table_mask(table);
 	hash_loc = loc1 % hash_mask;
 	i1 = find_number_in_bin(sc, hash_table_element(table, hash_loc), key);
@@ -46654,7 +46663,7 @@ static hash_entry_t *hash_float(s7_scheme *sc, s7_pointer table, s7_pointer key)
 #if With_Gmp
 static hash_entry_t *hash_num_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+  const s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (num_eq_b_7pp(sc, key, hash_entry_key(entry)))
       return(entry);
@@ -46684,15 +46693,15 @@ static hash_entry_t *hash_number_num_eq(s7_scheme *sc, s7_pointer table, s7_poin
       const hash_map_t map = hash_table_mapper(table)[type(key)];
       if (hash_table_checker(table) == hash_int)    /* surely by far the most common case? only ints */
 	{
-	  s7_int keyi = integer(key);
-	  s7_uint loc = map(sc, table, key) % hash_table_mask(table);
+	  const s7_int keyi = integer(key);
+	  const s7_uint loc = map(sc, table, key) % hash_table_mask(table);
 	  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	    if (keyi == integer(hash_entry_key(entry))) /* not in gmp, hash_int as eq_func, what else can key be but t_integer? */
 	      return(entry);
 	}
       else
 	{
-	  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+	  const s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
 	  for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	    if (num_eq_b_7pp(sc, key, hash_entry_key(entry)))
 	      return(entry);
@@ -46715,7 +46724,7 @@ static hash_entry_t *hash_char(s7_scheme *sc, s7_pointer table, s7_pointer key)
       /* return(hash_eq(sc, table, key));
        *   but I think if we get here at all, we have to be using default_hash_checks|maps -- see hash_symbol above.
        */
-      s7_uint loc = character(key) % hash_table_mask(table);
+      const s7_uint loc = character(key) % hash_table_mask(table);
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if (key == hash_entry_key(entry))
 	  return(entry);
@@ -46730,7 +46739,7 @@ static hash_entry_t *hash_ci_char(s7_scheme *sc, s7_pointer table, s7_pointer ke
 {
   if (is_character(key))
     {
-      s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+      const s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if (upper_character(key) == upper_character(hash_entry_key(entry)))
 	  return(entry);
@@ -46789,8 +46798,8 @@ static hash_entry_t *hash_ci_string(s7_scheme *sc, s7_pointer table, s7_pointer 
 {
   if (is_string(key))
     {
-      s7_uint hash_mask = hash_table_mask(table);
-      s7_uint hash = hash_map_ci_string(sc, table, key);
+      const s7_uint hash_mask = hash_table_mask(table);
+      const s7_uint hash = hash_map_ci_string(sc, table, key);
       for (hash_entry_t *entry = hash_table_element(table, hash % hash_mask); entry; entry = hash_entry_next(entry))
 	if (scheme_strequal_ci(key, hash_entry_key(entry)))
 	  return(entry);
@@ -46808,7 +46817,7 @@ static s7_uint hash_map_eq(s7_scheme *unused_sc, s7_pointer unused_table, s7_poi
 static hash_entry_t *hash_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* explicit eq? as hash equality func for (for example) symbols as keys */
-  s7_uint loc = pointer_map(key) % hash_table_mask(table); /* hash_map_eq */
+  const s7_uint loc = pointer_map(key) % hash_table_mask(table); /* hash_map_eq */
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (key == hash_entry_key(entry))
       return(entry);
@@ -46826,7 +46835,7 @@ static hash_entry_t *hash_eqv(s7_scheme *sc, s7_pointer table, s7_pointer key)
 	if (numbers_are_eqv(sc, key, hash_entry_key(entry)))
 	  return(entry);
 #else
-      uint8_t key_type = type(key);
+      const uint8_t key_type = type(key);
       for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
 	if ((key_type == type(hash_entry_key(entry))) &&
 	    (numbers_are_eqv(sc, key, hash_entry_key(entry))))
@@ -46974,7 +46983,7 @@ static s7_uint hash_map_let(s7_scheme *sc, s7_pointer table, s7_pointer key)
 
 static hash_entry_t *hash_equal_eq(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
+  const s7_uint loc = hash_loc(sc, table, key) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     if (hash_entry_key(entry) == key)
       return(entry);
@@ -47025,10 +47034,9 @@ static hash_entry_t *hash_equal_ratio(s7_scheme *sc, s7_pointer table, s7_pointe
 
 static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc;
   const s7_double keydbl = real(key);
+  s7_uint loc = hash_float_location(keydbl) % hash_table_mask(table);
   /* if (is_NaN(keydbl)) return(sc->unentry); */
-  loc = hash_float_location(keydbl) % hash_table_mask(table);
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
       if ((is_t_real(hash_entry_key(entry))) && /* can real(key) == keydbl by accident? maybe complex key with the same real part? */
@@ -47046,14 +47054,16 @@ static hash_entry_t *hash_equal_real(s7_scheme *sc, s7_pointer table, s7_pointer
 
 static hash_entry_t *hash_equal_complex(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
-  s7_uint loc;
   const s7_double keyrl = real_part(key);
   const s7_double keyim = imag_part(key);
-
 #if With_Gmp
+  s7_uint loc;
   if ((is_NaN(keyrl)) || (is_NaN(keyim))) return(sc->unentry);
-#endif
   loc = hash_map_complex(sc, table, key) % hash_table_mask(table);
+#else
+  const s7_uint loc = hash_map_complex(sc, table, key) % hash_table_mask(table);
+#endif
+
   for (hash_entry_t *entry = hash_table_element(table, loc); entry; entry = hash_entry_next(entry))
     {
       if ((is_t_complex(hash_entry_key(entry))) &&
@@ -47661,7 +47671,7 @@ static void resize_hash_table(s7_scheme *sc, s7_pointer table)
   const s7_uint hash_mask = new_size - 1;
   block_t *new_block = (block_t *)callocate(sc, new_size * sizeof(hash_entry_t *));
   hash_entry_t **new_els = (hash_entry_t **)(block_data(new_block));
-  hash_table_mask(table) = hash_mask; /* was new_size - 1 14-Jun-21 */
+  hash_table_mask(table) = hash_mask;    /* was new_size - 1 14-Jun-21 */
   for (s7_uint i = 0; i < old_size; i++)
     {
       hash_entry_t *next;
@@ -47705,7 +47715,7 @@ static s7_pointer g_hash_table_ref(s7_scheme *sc, s7_pointer args)
 
 static s7_pointer g_hash_table_ref_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer table = car(args);
+  const s7_pointer table = car(args);
   if (!is_hash_table(table))
     return(method_or_bust(sc, table, sc->hash_table_ref_symbol, args, sc->type_names[T_HASH_TABLE], 1));
   return(hash_entry_value((*hash_table_checker(table))(sc, table, cadr(args))));
@@ -47720,7 +47730,7 @@ static s7_pointer hash_table_ref_p_pp(s7_scheme *sc, s7_pointer table, s7_pointe
 
 static bool op_implicit_hash_table_ref_a(s7_scheme *sc)
 {
-  s7_pointer table = lookup_checked(sc, car(sc->code));
+  const s7_pointer table = lookup_checked(sc, car(sc->code));
   if (!is_hash_table(table)) {sc->last_function = table; return(false);}
   sc->value = s7_hash_table_ref(sc, table, fx_call(sc, cdr(sc->code)));
   return(true);
@@ -47728,7 +47738,7 @@ static bool op_implicit_hash_table_ref_a(s7_scheme *sc)
 
 static s7_pointer fx_implicit_hash_table_ref_a(s7_scheme *sc, s7_pointer arg)
 {
-  s7_pointer table = lookup_checked(sc, car(arg));
+  const s7_pointer table = lookup_checked(sc, car(arg));
   if (!is_hash_table(table))
     return(s7_apply_function(sc, table, set_mlist_1(sc, fx_call(sc, cdr(arg)))));
   return(s7_hash_table_ref(sc, table, fx_call(sc, cdr(arg))));
@@ -47752,7 +47762,7 @@ static s7_pointer hash_table_ref_chooser(s7_scheme *sc, s7_pointer func, int32_t
 {
   if (args == 2)
     {
-      s7_pointer key = caddr(expr);
+      const s7_pointer key = caddr(expr);
       if ((is_pair(key)) && (car(key) == sc->substring_symbol) && (is_global(sc->substring_symbol)))
 	set_class_and_fn_proc(key, sc->substring_uncopied);
       return(sc->hash_table_ref_2);
@@ -47989,7 +47999,7 @@ static s7_pointer g_hash_table_set(s7_scheme *sc, s7_pointer args)
   #define H_hash_table_set "(hash-table-set! table key value) sets the value associated with key in the hash table to value"
   #define Q_hash_table_set s7_make_signature(sc, 4, sc->T, sc->is_hash_table_symbol, sc->T, sc->T)
 
-  s7_pointer table = car(args);
+  const s7_pointer table = car(args);
   if (!is_mutable_hash_table(table))
     return(mutable_method_or_bust(sc, table, sc->hash_table_set_symbol, args, sc->type_names[T_HASH_TABLE], 1));
   return(s7_hash_table_set(sc, table, cadr(args), caddr(args)));
@@ -48067,7 +48077,7 @@ static s7_pointer g_hash_table_1(s7_scheme *sc, s7_pointer args, s7_pointer call
 	     set_elist_4(sc, wrap_string(sc, "~S passed too many entries (> ~D ~D) (*s7* 'max-vector-length)", 62),
 			 caller, wrap_integer(sc, len), wrap_integer(sc, sc->max_vector_length)));
   {
-    s7_pointer table = s7_make_hash_table(sc, (len > sc->default_hash_table_length) ? len : sc->default_hash_table_length);
+    const s7_pointer table = s7_make_hash_table(sc, (len > sc->default_hash_table_length) ? len : sc->default_hash_table_length);
     if (len > 0)
       for (s7_pointer x = args, y = cdr(args); is_pair(x); x = cddr(x), y = cdr_unchecked(cdr(y)))
 	if (car(y) != missing_key_value(sc))
@@ -48086,7 +48096,7 @@ That is, (hash-table 'a 1 'b 2) returns a new hash-table with the two key/value 
 
 static s7_pointer g_hash_table_2(s7_scheme *sc, s7_pointer args)
 {
-  s7_pointer table = s7_make_hash_table(sc, sc->default_hash_table_length);
+  const s7_pointer table = s7_make_hash_table(sc, sc->default_hash_table_length);
   if (cadr(args) != missing_key_value(sc)) /* #f default */
     hash_table_add(sc, table, car(args), cadr(args));
   return(table);
@@ -48100,7 +48110,7 @@ static s7_pointer g_weak_hash_table(s7_scheme *sc, s7_pointer args)
 That is, (weak-hash-table 'a 1 'b 2) returns a new weak-hash-table with the two key/value pairs preinstalled."
   #define Q_weak_hash_table Q_hash_table
 
-  s7_pointer table = g_hash_table_1(sc, args, sc->weak_hash_table_symbol);
+  const s7_pointer table = g_hash_table_1(sc, args, sc->weak_hash_table_symbol);
   set_weak_hash_table(table);
   weak_hash_iters(table) = 0;
   return(table);
@@ -48338,7 +48348,7 @@ static s7_pointer g_procedure_arglist(s7_scheme *sc, s7_pointer args)
   #define Q_procedure_arglist s7_make_signature(sc, 2, \
                                s7_make_signature(sc, 2, sc->is_list_symbol, sc->is_symbol_symbol), \
                                s7_make_signature(sc, 2, sc->is_procedure_symbol, sc->is_macro_symbol))
-  s7_pointer func = car(args);
+  const s7_pointer func = car(args);
   if (has_closure_let(func)) return(s7_copy(sc, set_plist_1(sc, closure_pars(func))));  /* closure_pars can be a symbol: (define (f1 . a) a) */
   if_method_exists_return_value(sc, func, sc->procedure_arglist_symbol, set_plist_1(sc, func));
   error_nr(sc, sc->wrong_type_arg_symbol,
@@ -48379,7 +48389,7 @@ static s7_pointer g_procedure_source(s7_scheme *sc, s7_pointer args)
   if_method_exists_return_value(sc, func, sc->procedure_source_symbol, set_plist_1(sc, func));
   if (has_closure_let(func))
     {
-      s7_pointer body = closure_body(func);
+      const s7_pointer body = closure_body(func);
       /* perhaps if this function has been removed from the heap, it would be better to use copy_body (as in s7_copy)? */
       if (is_safe_closure_body(body))
 	clear_safe_closure_body(body);
@@ -48435,7 +48445,7 @@ and 'arglist. (define (func x y) (*function* (curlet) 'arglist)) (func 1 2): '(x
     }
   if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, let); /* ?? not sure this makes sense */
+      const s7_pointer new_let = find_let(sc, let); /* ?? not sure this makes sense */
       if (!is_let(new_let))
 	find_let_error_nr(sc, sc->_function__symbol, let, new_let, 1, args);
       let = new_let;
@@ -49279,7 +49289,7 @@ static s7_pointer g_is_c_object(s7_scheme *sc, s7_pointer args)
 {
   #define H_is_c_object "(c-object? obj) returns #t is obj is a c-object."
   #define Q_is_c_object sc->pl_bt
-  s7_pointer obj = car(args);
+  const s7_pointer obj = car(args);
   if (is_c_object(obj)) return(sc->T);
   if (!has_active_methods(sc, obj)) return(sc->F);
   return(apply_boolean_method(sc, obj, sc->is_c_object_symbol));
@@ -49310,7 +49320,7 @@ static s7_pointer g_c_object_type(s7_scheme *sc, s7_pointer args)
   #define H_c_object_type "(c-object-type obj) returns the c_object's type tag."
   #define Q_c_object_type s7_make_signature(sc, 2, sc->is_integer_symbol, sc->is_c_object_symbol)
 
-  s7_pointer cobj = car(args);
+  const s7_pointer cobj = car(args);
   if (!is_c_object(cobj))
     {
       if (!has_active_methods(sc, cobj))
@@ -49449,7 +49459,7 @@ static s7_pointer g_c_object_set_let(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- c-object-set -------------------------------- */
 static s7_pointer g_c_object_set(s7_scheme *sc, s7_pointer args) /* called in sc->c_object_set_function */
 {
-  s7_pointer obj = car(args);
+  const s7_pointer obj = car(args);
   if (!is_c_object(obj))        /* (call/cc (setter (block))) will call c-object-set! with the continuation as the argument! */
     wrong_type_error_nr(sc, make_symbol(sc, "c-object-set!", 13), 1, obj, sc->type_names[T_C_OBJECT]);
   return((*(c_object_set(sc, obj)))(sc, args));
@@ -49507,7 +49517,7 @@ static s7_pointer c_object_length(s7_scheme *sc, s7_pointer obj)
 
 static s7_int c_object_length_to_int(s7_scheme *sc, s7_pointer obj)
 {
-  s7_pointer result = (*(c_object_len(sc, obj)))(sc, set_clist_1(sc, obj));
+  const s7_pointer result = (*(c_object_len(sc, obj)))(sc, set_clist_1(sc, obj));
   if (s7_is_integer(result))
     return(s7_integer_clamped_if_gmp(sc, result));
   return(-1);
@@ -49602,8 +49612,8 @@ s7_pointer s7_typed_dilambda(s7_scheme *sc,
 			     const char *documentation,
 			     s7_pointer get_sig, s7_pointer set_sig)
 {
-  s7_pointer get_func = s7_dilambda(sc, name, getter, get_req_args, get_opt_args, setter, set_req_args, set_opt_args, documentation);
-  s7_pointer set_func = c_function_setter(get_func);
+  const s7_pointer get_func = s7_dilambda(sc, name, getter, get_req_args, get_opt_args, setter, set_req_args, set_opt_args, documentation);
+  const s7_pointer set_func = c_function_setter(get_func);
   if (get_sig) c_function_set_signature(get_func, get_sig);
   if (set_sig) c_function_set_signature(set_func, set_sig);
   return(get_func);
@@ -49872,7 +49882,8 @@ static s7_pointer g_is_sequence(s7_scheme *sc, s7_pointer args)
   #define H_is_sequence "(sequence? obj) returns #t if obj is a sequence (vector, string, pair, etc)"
   #define Q_is_sequence sc->pl_bt
   /* is_simple_sequence includes T_LET, so check_boolean_method will never call a method */
-  s7_pointer seq = car(args), func;
+  const s7_pointer seq = car(args);
+  s7_pointer func;
   if (!has_active_methods(sc, seq))
     return(make_boolean(sc, is_simple_sequence(seq)));
   func = find_method_with_let(sc, seq, sc->is_sequence_symbol);
@@ -49993,7 +50004,7 @@ static s7_pointer symbol_to_slot_setter(s7_scheme *sc, s7_pointer sym, s7_pointe
     slot = global_slot(sym);
   else
     {
-      s7_pointer old_let = sc->curlet;
+      const s7_pointer old_let = sc->curlet;
       set_curlet(sc, let);
       slot = s7_slot(sc, sym);
       set_curlet(sc, old_let);
@@ -50018,7 +50029,7 @@ static s7_pointer setter_p_pp(s7_scheme *sc, s7_pointer obj, s7_pointer let)
 {
   if (!is_let(let))
     {
-      s7_pointer new_let = find_let(sc, let);
+      const s7_pointer new_let = find_let(sc, let);
       if ((!is_let(new_let)) || (new_let == sc->rootlet))
 	find_let_error_nr(sc, sc->setter_symbol, let, new_let, 2, set_mlist_2(sc, obj, let));
       let = new_let;
@@ -50504,10 +50515,10 @@ static void add_shared_ref(shared_info_t *ci, s7_pointer x, int32_t ref_x)
 static Inline bool inline_equal_ref(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shared_info_t *ci) /* pair_equal:lg/list/io, [read] */
 {
   /* here we know x and y are pointers to the same type of structure */
-  int32_t ref_y = (is_collected(y)) ? peek_shared_ref_1(ci, y) : 0;
+  const int32_t ref_y = (is_collected(y)) ? peek_shared_ref_1(ci, y) : 0;
   if (is_collected(x))
     {
-      int32_t ref_x = peek_shared_ref_1(ci, x);
+      const int32_t ref_x = peek_shared_ref_1(ci, x);
       if (ref_y != 0)
 	return(ref_x == ref_y);	/* this is a change from the macro version 16-Jan-20 -- only true returns from the caller */
       /* try to harmonize the new guy -- there can be more than one structure equal to the current one */
@@ -50810,7 +50821,7 @@ static bool closure_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info
       (has_active_methods(sc, x)) &&
       (has_active_methods(sc, y)))
     {
-      s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equal_symbol);
+      const s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equal_symbol);
       if (equal_func != sc->undefined)
 	return(s7_boolean(sc, s7_apply_function(sc, equal_func, set_plist_2(sc, x, y))));
     }
@@ -50827,7 +50838,7 @@ static bool closure_equivalent(s7_scheme *sc, s7_pointer x, s7_pointer y, shared
       (has_active_methods(sc, x)) &&
       (has_active_methods(sc, y)))
     {
-      s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equivalent_symbol);
+      const s7_pointer equal_func = find_method(sc, closure_let(x), sc->is_equivalent_symbol);
       if (equal_func != sc->undefined)
 	return(s7_boolean(sc, s7_apply_function(sc, equal_func, set_plist_2(sc, x, y))));
     }
@@ -50906,7 +50917,8 @@ static bool vector_rank_match(s7_scheme *unused_sc, s7_pointer x, s7_pointer y)
 
 static bool iv_equivalent(const s7_int *ex, const s7_int *ey, s7_int len)
 {
-  s7_int i = 0, left = len - 8;
+  s7_int i = 0;
+  const s7_int left = len - 8;
   while (i <= left)
     Loop_8(if (ex[i] != ey[i]) return(false); i++);
   for (; i < len; i++)
@@ -51800,7 +51812,7 @@ static s7_pointer ip_length(s7_scheme *sc, s7_pointer port)
   if (is_file_port(port))
     {
       long len;
-      long cur_pos = ftell(port_file(port));
+      const long cur_pos = ftell(port_file(port));
       fseek(port_file(port), 0, SEEK_END);
       len = ftell(port_file(port));
       rewind(port_file(port));
@@ -52041,8 +52053,8 @@ static s7_pointer copy_c_object_to_same_type(s7_scheme *sc, s7_pointer dest, s7_
   if ((is_safe_c_function(c_object_getf(sc, source))) &&
       (is_safe_c_function(c_object_setf(sc, dest)))) /* maybe not worth the extra code */
     {
-      s7_pointer mi = wrap_mutable_integer(sc, 0);
-      s7_pointer mj = wrap_mutable_integer(sc, 0);
+      const s7_pointer mi = wrap_mutable_integer(sc, 0);
+      const s7_pointer mj = wrap_mutable_integer(sc, 0);
       set_car(sc->t3_1, dest);
       set_car(sc->t3_2, mj);
       for (s7_int i = source_start, j = dest_start; i < dest_end; i++, j++)
@@ -52054,9 +52066,9 @@ static s7_pointer copy_c_object_to_same_type(s7_scheme *sc, s7_pointer dest, s7_
 	}}
   else
     {
-      s7_pointer mi = make_mutable_integer(sc, 0);
+      const s7_pointer mi = make_mutable_integer(sc, 0);
       const s7_int gc_loc1 = gc_protect_1(sc, mi);
-      s7_pointer mj = make_mutable_integer(sc, 0);
+      const s7_pointer mj = make_mutable_integer(sc, 0);
       const s7_int gc_loc2 = gc_protect_1(sc, mj);
       for (s7_int i = source_start, j = dest_start; i < dest_end; i++, j++)
 	{
@@ -53007,7 +53019,7 @@ static s7_pointer any_list_reverse_in_place(s7_scheme *sc, s7_pointer term, s7_p
   result = term;
   while (true)
     {
-      s7_pointer q = cdr(p);
+      const s7_pointer q = cdr(p);
       if (is_null(q))
 	{
 	  set_cdr(p, result);
@@ -54130,7 +54142,7 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
       (port_data(port)) &&
       (port_data_size(port) > 0))
     {
-      s7_int pos = port_position(port), size = port_data_size(port);
+      const s7_int pos = port_position(port), size = port_data_size(port);
       s7_varlet(sc, let, sc->size_symbol, make_integer(sc, size));
       s7_varlet(sc, let, sc->position_symbol, make_integer(sc, pos));
       /* I think port_data need not be null-terminated, but s7_make_string assumes it is:
@@ -54168,7 +54180,7 @@ static s7_pointer closure_to_let(s7_scheme *sc, s7_pointer func)
     s7_varlet(sc, let, sc->local_documentation_symbol, s7_make_string(sc, doc));
   if (is_let(closure_let(func)))
     {
-      s7_pointer flet = closure_let(func);
+      const s7_pointer flet = closure_let(func);
       if ((has_let_file(flet)) &&
 	  (let_file(flet) <= (s7_int)sc->file_names_top) &&
 	  (let_line(flet) > 0))
@@ -54238,7 +54250,7 @@ static s7_pointer goto_to_let(s7_scheme *sc, s7_pointer go)
 
 static s7_pointer continuation_to_let(s7_scheme *sc, s7_pointer cont)
 {
-  s7_pointer let = internal_inlet(sc, 4, sc->value_symbol, cont, sc->type_symbol, sc->is_continuation_symbol);
+  const s7_pointer let = internal_inlet(sc, 4, sc->value_symbol, cont, sc->type_symbol, sc->is_continuation_symbol);
   gc_protect_via_stack(sc, let);
   if (is_symbol(continuation_name(cont)))
     s7_varlet(sc, let, sc->name_symbol, continuation_name(cont));
@@ -54357,7 +54369,7 @@ static bool stacktrace_error_hook_function(s7_scheme *sc, s7_pointer sym)
 {
   if (is_symbol(sym))
     {
-      s7_pointer func = s7_symbol_value(sc, sym);
+      const s7_pointer func = s7_symbol_value(sc, sym);
       return((is_procedure(func)) &&
 	     (hook_has_functions(sc->error_hook)) &&
 	     (direct_memq(func, s7_hook_functions(sc, sc->error_hook))));
@@ -54723,7 +54735,7 @@ bool s7_set_history_enabled(s7_scheme *sc, bool enabled)
 #if With_History
 static s7_pointer history_cons(s7_scheme *sc, s7_pointer code, s7_pointer args)
 {
-  s7_pointer p = car(sc->history_pairs);
+  const s7_pointer p = car(sc->history_pairs);
   sc->history_pairs = cdr(sc->history_pairs);
   set_car(p, code);
   set_cdr_unchecked(p, args);
@@ -54877,7 +54889,7 @@ static s7_pointer profile_info_out(s7_scheme *sc)
   set_cadr(new_list, vi = make_simple_int_vector(sc, pd->top * Pd_Block_Size));
   set_caddr(new_list, make_integer(sc, ticks_per_second()));
   {
-    s7_pointer mid_list = cdddr(new_list);
+    const s7_pointer mid_list = cdddr(new_list);
     set_car(mid_list, vn = make_simple_vector(sc, pd->top));
     set_cadr(mid_list, vf = make_simple_vector(sc, pd->top));
     set_caddr(mid_list, vl = make_simple_int_vector(sc, pd->top));
@@ -55619,7 +55631,7 @@ It looks for an existing catch with a matching tag, and jumps to it if found.  O
 
   for (s7_int op_loc = stack_top(sc) - 5; op_loc >= 3; op_loc -= 4) /* look for a catcher */
     {
-      catch_function_t catcher = catchers[stack_op(sc->stack, op_loc)];
+      const catch_function_t catcher = catchers[stack_op(sc->stack, op_loc)];
       if ((catcher) &&
 	  (catcher(sc, op_loc, type, info)))
 	{
@@ -55663,7 +55675,7 @@ static void s7_warn(s7_scheme *sc, s7_int len, const char *ctrl, ...) /* len = m
 /* -------------------------------- error -------------------------------- */
 static void fill_error_location(s7_scheme *sc)
 {
-  s7_pointer port = current_input_port(sc);
+  const s7_pointer port = current_input_port(sc);
   if (((is_input_port(port)) && (is_loader_port(port))) ||
       (((sc->cur_op >= OP_READ_LIST) && (sc->cur_op <= OP_READ_DONE))))
     {
@@ -56078,7 +56090,7 @@ static s7_pointer object_to_string_truncated(s7_scheme *sc, s7_pointer obj)
   const s7_int old_max_len = sc->objstr_max_len;
   sc->objstr_max_len = len + 2;
   {
-    s7_pointer result = s7_object_to_string(sc, obj, false);
+    const s7_pointer result = s7_object_to_string(sc, obj, false);
     sc->objstr_max_len = old_max_len;
     if (string_length(result) > len)
       truncate_string(string_value(result), len, p_Display); /* only use of truncate_string */
@@ -56092,7 +56104,7 @@ static s7_pointer tree_descend(s7_scheme *sc, s7_pointer tree, uint32_t line)
   if (!is_pair(tree)) return(NULL);
   if (has_location(tree))
     {
-      uint32_t cur_line = (uint32_t)pair_line_number(tree);
+      const uint32_t cur_line = (uint32_t)pair_line_number(tree);
       if (cur_line > 0)
 	{
 	  if (line == 0) /* first line number we encounter will be the current reader location (i.e. the end of the form) */
@@ -56194,7 +56206,7 @@ static no_return void improper_arglist_error_nr(s7_scheme *sc)
   /* sc->code is the last (dotted) arg, sc->args is the arglist reversed not including sc->code
    *   the original was `(func ,@(reverse args) . ,code) essentially where func is sc->value or pop_op_stack(sc)
    */
-  s7_pointer func = pop_op_stack(sc);
+  const s7_pointer func = pop_op_stack(sc);
   if (sc->args == sc->nil)               /* (abs . 1) */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_3(sc, wrap_string(sc, "attempt to evaluate (~S . ~S)?", 30), func, sc->code));
@@ -56222,10 +56234,7 @@ static void op_error_hook_quit(s7_scheme *sc)
 
 
 /* -------------------------------- hooks -------------------------------- */
-s7_pointer s7_hook_functions(s7_scheme *sc, s7_pointer hook)
-{
-  return(s7_symbol_local_value(sc, sc->body_symbol, closure_let(hook)));
-}
+s7_pointer s7_hook_functions(s7_scheme *sc, s7_pointer hook) {return(s7_symbol_local_value(sc, sc->body_symbol, closure_let(hook)));}
 
 s7_pointer s7_hook_set_functions(s7_scheme *sc, s7_pointer hook, s7_pointer functions)
 {
@@ -56238,7 +56247,8 @@ static s7_pointer g_hook_functions(s7_scheme *sc, s7_pointer args)
 {
   #define H_hook_functions "(hook-functions hook) gets or sets the list of functions associated with the hook"
   #define Q_hook_functions s7_make_signature(sc, 2, sc->is_list_symbol, sc->is_procedure_symbol)
-  s7_pointer hook = car(args), slot;
+  const s7_pointer hook = car(args);
+  s7_pointer slot;
   if (!is_any_closure(hook)) /* closure* -> closure if no args */
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_2(sc, wrap_string(sc, "hook-functions hook must be a procedure created by make-hook: ~S", 64), hook));
@@ -57004,7 +57014,8 @@ static s7_pointer g_type_of(s7_scheme *sc, s7_pointer args)
   #define H_type_of "(type-of obj) returns a symbol describing obj's type: (type-of 1): 'integer?"
   #define Q_type_of s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->not_symbol), sc->T)
 
-  s7_pointer obj = car(args), func;
+  const s7_pointer obj = car(args);
+  s7_pointer func;
   if (!has_active_methods(sc, obj))
     return(sc->type_to_typers[type(obj)]);
   func = find_method_with_let(sc, obj, sc->type_of_symbol);
@@ -57080,7 +57091,7 @@ static gc_list_t *call_c_object_frees(s7_scheme *sc)
   gc_list_t *gp = sc->c_objects;
   for (s7_int i = 0; i < gp->loc; i++)
     {
-      s7_pointer cobj = gp->list[i];
+      const s7_pointer cobj = gp->list[i];
       if (c_object_gc_free(sc, cobj))
 	(*(c_object_gc_free(sc, cobj)))(sc, cobj);
       else (*(c_object_free(sc, cobj)))(c_object_value(cobj));
@@ -57102,7 +57113,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
   for (s7_int op_loc = stack_top(sc) - 1; op_loc > 0; op_loc -= 4)
     if (stack_op(sc->stack, op_loc) == OP_DYNAMIC_WIND)
       {
-	s7_pointer dwind = T_Dyn(stack_code(sc->stack, op_loc));
+	const s7_pointer dwind = T_Dyn(stack_code(sc->stack, op_loc));
 	if (dynamic_wind_state(dwind) == Dwind_Body) /* otherwise init func never ran? */
 	  {
 	    dynamic_wind_state(dwind) = Dwind_Finish;
@@ -57114,7 +57125,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
    */
   if ((is_pair(args)) && (is_pair(cdr(args))))
     {
-      s7_pointer cobj = cadr(args);
+      const s7_pointer cobj = cadr(args);
       if (!is_boolean(cobj))
 	wrong_type_error_nr(sc, sc->exit_symbol, 2, cobj, A_Boolean_String);
       if (cobj == sc->T)
@@ -57126,7 +57137,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
 
   if (is_null(args)) exit(EXIT_SUCCESS); /* allow atexit functions etc */
   {
-    s7_pointer obj = car(args);
+    const s7_pointer obj = car(args);
     if (obj == sc->F) exit(EXIT_FAILURE);
     if ((obj == sc->T) || (!s7_is_integer(obj))) exit(EXIT_SUCCESS);
     exit((int)s7_integer_clamped_if_gmp(sc, obj));
@@ -57223,7 +57234,7 @@ static s7_pointer V_lookup_1(s7_scheme *sc, s7_pointer symbol, const char *func,
 
 static void check_o_1(s7_scheme *sc, s7_pointer let, const char *func, s7_pointer expr, s7_pointer var)
 {
-  s7_pointer slot = s7_t_slot(sc, var);
+  const s7_pointer slot = s7_t_slot(sc, var);
   if (lookup_slot_with_let(sc, var, let) != slot)
     {
       fprintf(stderr, "%s%s %s is out of date (%s in %s -> %s)%s\n", Bold_Text, func, display(expr), display(var), display(let),
@@ -57365,9 +57376,9 @@ static s7_pointer fx_num_eq_s0f(s7_scheme *sc, s7_pointer expr)
 #define fx_num_eq_si_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer args = cdr(expr); \
-    s7_pointer val = Lookup(sc, car(args), expr); \
-    s7_int y = integer(cadr(args)); \
+    const s7_pointer args = cdr(expr); \
+    const s7_pointer val = Lookup(sc, car(args), expr); \
+    const s7_int y = integer(cadr(args)); \
     return((is_t_integer(val)) ? make_boolean(sc, integer(val) == y) : \
            ((is_t_real(val)) ? make_boolean(sc, real(val) == y) : fx_num_eq_xi_1(sc, args, val, y))); \
 }
@@ -57522,7 +57533,7 @@ fx_subtract_si_any(fx_subtract_ui, u_lookup)
 #define fx_subtract_sf_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer x = Lookup(sc, cadr(expr), expr); \
+    const s7_pointer x = Lookup(sc, cadr(expr), expr); \
     if (is_t_real(x)) \
       return(make_real(sc, real(x) - real(opt1_con(cdr(expr)))));       /* caddr(expr) */ \
     return(g_subtract_2f(sc, set_plist_2(sc, x, opt1_con(cdr(expr))))); /* caddr(expr) */ \
@@ -57733,7 +57744,7 @@ fx_imag_part_s_any(fx_imag_part_t, t_lookup) /* not used in current timing tests
 #define fx_iterate_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer iter = Lookup(sc, cadr(expr), expr); \
+    const s7_pointer iter = Lookup(sc, cadr(expr), expr); \
     if (is_iterator(iter)) \
       return((iterator_next(iter))(sc, iter)); \
     return(method_or_bust_p(sc, iter, sc->iterate_symbol, sc->type_names[T_ITERATOR])); \
@@ -57745,7 +57756,7 @@ fx_iterate_s_any(fx_iterate_T, T_lookup)
 
 static s7_pointer fx_read_char_0(s7_scheme *sc, s7_pointer unused_expr)
 {
-  s7_pointer port = input_port_if_not_loading(sc);
+  const s7_pointer port = input_port_if_not_loading(sc);
   if (!port) return(eof_object);
   if (!is_input_port(port))
     return(method_or_bust_p(sc, port, sc->read_char_symbol, An_Input_Port_String));
@@ -57915,7 +57926,7 @@ static s7_pointer fx_list_sc(s7_scheme *sc, s7_pointer expr)   {return(list_2(sc
 #define fx_char_eq_sc_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer c = Lookup(sc, cadr(expr), expr); \
+    const s7_pointer c = Lookup(sc, cadr(expr), expr); \
     if (c == opt1_con(cdr(expr))) return(sc->T); \
     if (is_character(c)) return(sc->F); \
     return(method_or_bust(sc, cadr(expr), sc->char_eq_symbol, cdr(expr), sc->type_names[T_CHARACTER], 1)); \
@@ -58119,7 +58130,7 @@ static s7_pointer fx_gt_tT(s7_scheme *sc, s7_pointer expr)
 #define fx_gt_si_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer x = Lookup(sc, cadr(expr), expr); \
+    const s7_pointer x = Lookup(sc, cadr(expr), expr); \
     if (is_t_integer(x)) return(make_boolean(sc, integer(x) > integer(opt1_con(cdr(expr))))); \
     if (is_t_real(x)) return(make_boolean(sc, real(x) > integer(opt1_con(cdr(expr))))); \
     return(g_greater_xi(sc, set_plist_2(sc, x, opt1_con(cdr(expr))))); /* caddr(expr) */ \
@@ -58136,7 +58147,7 @@ static s7_pointer fx_leq_tu(s7_scheme *sc, s7_pointer expr) {return(leq_p_pp(sc,
 #define fx_leq_si_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer x = Lookup(sc, cadr(expr), expr); \
+    const s7_pointer x = Lookup(sc, cadr(expr), expr); \
     if (is_t_integer(x)) return(make_boolean(sc, integer(x) <= integer(opt1_con(cdr(expr))))); \
     return(g_leq_xi(sc, set_plist_2(sc, x, opt1_con(cdr(expr))))); /* caddr(expr) */ \
   }
@@ -58293,8 +58304,8 @@ static s7_pointer fx_hash_table_ref_TV(s7_scheme *sc, s7_pointer expr) {return(x
 
 static s7_pointer fx_hash_table_ref_car(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer table = lookup(sc, cadr(expr));
-  s7_pointer lst = lookup(sc, opt2_sym(cdr(expr)));
+  const s7_pointer table = lookup(sc, cadr(expr));
+  const s7_pointer lst = lookup(sc, opt2_sym(cdr(expr)));
   if (!is_pair(lst))
     sole_arg_wrong_type_error_nr(sc, sc->car_symbol, lst, sc->type_names[T_PAIR]);
   return((is_hash_table(table)) ? hash_entry_value((*hash_table_checker(table))(sc, table, car(lst))) : g_hash_table_ref(sc, set_plist_2(sc, table, car(lst))));
@@ -58588,7 +58599,7 @@ fx_c_opssq_direct_any(fx_c_optuq_direct, t_lookup, u_lookup)
 #define fx_not_opssq_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer larg = cadr(expr); \
+    const s7_pointer larg = cadr(expr); \
     set_car(sc->t2_1, Lookup1(sc, cadr(larg), larg)); \
     set_car(sc->t2_2, Lookup2(sc, opt1_sym(cdr(larg)), larg)); \
     return((fn_proc(larg)(sc, sc->t2_1) == sc->F) ? sc->T : sc->F); \
@@ -58607,7 +58618,7 @@ static s7_pointer fx_not_lt_ut(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_is_zero_remainder_car(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer t = t_lookup(sc, opt1_sym(cdr(expr)), expr);
+  const s7_pointer t = t_lookup(sc, opt1_sym(cdr(expr)), expr);
   s7_pointer u = u_lookup(sc, opt3_sym(expr), expr);
   u = (is_pair(u)) ? car(u) : g_car(sc, set_plist_1(sc, u)); /* g_car much less overhead than car_p_p or simple_error(?) */
   if ((is_t_integer(u)) && (is_t_integer(t)))
@@ -58617,8 +58628,8 @@ static s7_pointer fx_is_zero_remainder_car(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_is_zero_remainder_o(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer x = o_lookup(sc, opt3_sym(expr), expr);
-  s7_pointer y = s_lookup(sc, opt1_sym(cdr(expr)), expr);
+  const s7_pointer x = o_lookup(sc, opt3_sym(expr), expr);
+  const s7_pointer y = s_lookup(sc, opt1_sym(cdr(expr)), expr);
   if ((is_t_integer(x)) && (is_t_integer(y)))
     return(make_boolean(sc, remainder_i_7ii(sc, integer(x), integer(y)) == 0));
   return(make_boolean(sc, is_zero_b_7p(sc, remainder_p_pp(sc, x, y))));
@@ -58639,8 +58650,8 @@ fx_c_opscq_any(fx_c_optcq, t_lookup)
 static s7_pointer fx_is_zero_remainder_ti(s7_scheme *sc, s7_pointer expr)
 {
   const s7_pointer larg = cdadr(expr);
-  s7_pointer t = t_lookup(sc, car(larg), expr);
-  s7_int u = integer(cadr(larg));
+  const s7_pointer t = t_lookup(sc, car(larg), expr);
+  const s7_int u = integer(cadr(larg));
   if (is_t_integer(t)) return(make_boolean(sc, (integer(t) % u) == 0));
   return(make_boolean(sc, is_zero_b_7p(sc, remainder_p_pi(sc, t, u))));
 }
@@ -58693,7 +58704,7 @@ static s7_pointer fx_c_opssq_s(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_opssq_s_direct(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
+  const s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
   return(((s7_p_pp_t)opt2_direct(cdr(expr)))(sc,
 	   ((s7_p_pp_t)opt3_direct(cdr(expr)))(sc, s_lookup(sc, car(arg1_p), expr), s_lookup(sc, opt1_sym(arg1_p), expr)),
 	   s_lookup(sc, caddr(expr), expr)));
@@ -58701,7 +58712,7 @@ static s7_pointer fx_c_opssq_s_direct(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_opsuq_s_direct(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
+  const s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
   return(((s7_p_pp_t)opt2_direct(cdr(expr)))(sc,
 	   ((s7_p_pp_t)opt3_direct(cdr(expr)))(sc, s_lookup(sc, car(arg1_p), expr), u_lookup(sc, opt1_sym(arg1_p), expr)),
 	   s_lookup(sc, caddr(expr), expr)));
@@ -58741,8 +58752,8 @@ static s7_pointer fx_cons_cons_s(s7_scheme *sc, s7_pointer expr)
 #define fx_add_sqr_s_any(Name, Lookup) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer num1 = Lookup(sc, car(opt3_pair(expr)), expr); \
-    s7_pointer num2 = s_lookup(sc, caddr(expr), expr); \
+    const s7_pointer num1 = Lookup(sc, car(opt3_pair(expr)), expr); \
+    const s7_pointer num2 = s_lookup(sc, caddr(expr), expr); \
     if ((is_t_complex(num1)) && (is_t_complex(num2))) \
       { \
         s7_double r = real_part(num1), i = imag_part(num1); \
@@ -58756,38 +58767,38 @@ fx_add_sqr_s_any(fx_add_sqr_T, T_lookup)
 
 static s7_pointer fx_add_sub_s(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
-  s7_pointer num1 = lookup(sc, car(arg1_p));
-  s7_pointer num2 = lookup(sc, opt1_sym(arg1_p));
-  s7_pointer num3 = lookup(sc, caddr(expr));
+  const s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
+  const s7_pointer num1 = lookup(sc, car(arg1_p));
+  const s7_pointer num2 = lookup(sc, opt1_sym(arg1_p));
+  const s7_pointer num3 = lookup(sc, caddr(expr));
   if ((is_t_real(num1)) && (is_t_real(num2)) && (is_t_real(num3))) return(make_real(sc, real(num3) + real(num1) - real(num2)));
   return(add_p_pp(sc, subtract_p_pp_wrapped(sc, num1, num2), num3));
 }
 
 static s7_pointer fx_add_sub_tu_s(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer num1 = t_lookup(sc, car(cdadr(expr)), expr);
-  s7_pointer num2 = u_lookup(sc, cadr(cdadr(expr)), expr);
-  s7_pointer num3 = lookup(sc, caddr(expr));
+  const s7_pointer num1 = t_lookup(sc, car(cdadr(expr)), expr);
+  const s7_pointer num2 = u_lookup(sc, cadr(cdadr(expr)), expr);
+  const s7_pointer num3 = lookup(sc, caddr(expr));
   if ((is_t_real(num1)) && (is_t_real(num2)) && (is_t_real(num3))) return(make_real(sc, real(num3) + real(num1) - real(num2)));
   return(add_p_pp(sc, subtract_p_pp_wrapped(sc, num1, num2), num3));
 }
 
 static s7_pointer fx_gt_add_s(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
-  s7_pointer x1 = lookup(sc, car(arg1_p));
-  s7_pointer x2 = lookup(sc, opt1_sym(arg1_p));
-  s7_pointer x3 = lookup(sc, caddr(expr));
+  const s7_pointer arg1_p = opt3_pair(expr); /* cdadr(expr) */
+  const s7_pointer x1 = lookup(sc, car(arg1_p));
+  const s7_pointer x2 = lookup(sc, opt1_sym(arg1_p));
+  const s7_pointer x3 = lookup(sc, caddr(expr));
   if ((is_t_real(x1)) && (is_t_real(x2)) && (is_t_real(x3))) return(make_boolean(sc, (real(x1) + real(x2)) > real(x3)));
   return(gt_p_pp(sc, add_p_pp_wrapped(sc, x1, x2), x3));
 }
 
 static s7_pointer fx_gt_add_tu_s(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer x1 = t_lookup(sc, car(cdadr(expr)), expr);
-  s7_pointer x2 = u_lookup(sc, cadr(cdadr(expr)), expr);
-  s7_pointer x3 = lookup(sc, caddr(expr));
+  const s7_pointer x1 = t_lookup(sc, car(cdadr(expr)), expr);
+  const s7_pointer x2 = u_lookup(sc, cadr(cdadr(expr)), expr);
+  const s7_pointer x3 = lookup(sc, caddr(expr));
   if ((is_t_real(x1)) && (is_t_real(x2)) && (is_t_real(x3))) return(make_boolean(sc, (real(x1) + real(x2)) > real(x3)));
   return(gt_p_pp(sc, add_p_pp_wrapped(sc, x1, x2), x3));
 }
@@ -58904,7 +58915,7 @@ static s7_pointer fx_c_opstq_c_direct(s7_scheme *sc, s7_pointer expr)
 #define fx_c_opsq_s_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer arg1 = cadr(expr); \
+    const s7_pointer arg1 = cadr(expr); \
     set_car(sc->t2_1, fn_proc(arg1)(sc, with_list_t1(sc, Lookup1(sc, cadr(arg1), expr)))); /* also opt1_sym(cdr(expr)) */ \
     set_car(sc->t2_2, Lookup2(sc, opt3_sym(expr), expr)); /* caddr(expr) */ \
     return(fn_proc(expr)(sc, sc->t2_1)); \
@@ -58985,22 +58996,22 @@ static s7_pointer fx_c_optq_i_direct(s7_scheme *sc, s7_pointer expr)
 static s7_pointer fx_memq_car_s(s7_scheme *sc, s7_pointer expr)
 {
   s7_pointer lst = opt2_con(cdr(expr));
-  s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
+  const s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
   while (true) Loop_4(if (obj == car(lst)) return(lst); lst = cdr(lst); if (!is_pair(lst)) return(sc->F));
   return(sc->F);
 }
 
 static s7_pointer fx_memq_car_s_2(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer lst = opt2_con(cdr(expr));
-  s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
+  const s7_pointer lst = opt2_con(cdr(expr));
+  const s7_pointer obj = car_p_p(sc, lookup(sc, opt1_sym(cdr(expr))));
   if (obj == car(lst)) return(lst);
   return((obj == cadr(lst)) ? cdr(lst) : sc->F);
 }
 
 static s7_pointer fx_c_s_opssq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg2 = caddr(expr);
+  const s7_pointer arg2 = caddr(expr);
   set_car(sc->t2_2, fn_proc(arg2)(sc, with_list_t2(sc, s_lookup(sc, cadr(arg2), expr), s_lookup(sc, opt1_sym(cdr(arg2)), expr))));
   set_car(sc->t2_1, s_lookup(sc, cadr(expr), expr));
   return(fn_proc(expr)(sc, sc->t2_1));
@@ -59034,7 +59045,7 @@ static s7_pointer fx_vref_g_vref_gt(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_c_opssq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg2 = caddr(expr);
+  const s7_pointer arg2 = caddr(expr);
   set_car(sc->t2_2, fn_proc(arg2)(sc, with_list_t2(sc, s_lookup(sc, cadr(arg2), expr), s_lookup(sc, opt1_sym(cdr(arg2)), expr))));
   set_car(sc->t2_1, cadr(expr));      /* currently (<safe-f> 'a <opssq>) goes to safe_c_ca so this works by inadvertence */
   return(fn_proc(expr)(sc, sc->t2_1));
@@ -59054,8 +59065,8 @@ static s7_pointer fx_c_nc_opssq_direct(s7_scheme *sc, s7_pointer expr) /* clm2xe
 
 static s7_pointer fx_multiply_c_opssq(s7_scheme *sc, s7_pointer expr) /* (* c=float (* x1 x2))! */
 {
-  s7_pointer x1 = s_lookup(sc, opt3_sym(expr), expr);
-  s7_pointer x2 = s_lookup(sc, opt1_sym(cdr(expr)), expr);
+  const s7_pointer x1 = s_lookup(sc, opt3_sym(expr), expr);
+  const s7_pointer x2 = s_lookup(sc, opt1_sym(cdr(expr)), expr);
   if ((is_t_real(x1)) && (is_t_real(x2))) return(make_real(sc, real(cadr(expr)) * real(x1) * real(x2)));
   return(multiply_p_pp(sc, cadr(expr), multiply_p_pp_wrapped(sc, x1, x2)));
 }
@@ -59101,8 +59112,8 @@ static s7_pointer fx_c_t_opoiq_direct(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_vref_p1(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer ind = lookup(sc, opt3_sym(expr));
-  s7_pointer vec = lookup(sc, cadr(expr));
+  const s7_pointer ind = lookup(sc, opt3_sym(expr));
+  const s7_pointer vec = lookup(sc, cadr(expr));
   if ((is_t_integer(ind)) && (is_t_vector(vec)) && (vector_rank(vec) == 1))
     {
       s7_int index = integer(ind) + 1;
@@ -59114,8 +59125,8 @@ static s7_pointer fx_vref_p1(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_num_eq_add_s_si(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer i1 = lookup(sc, cadr(expr));
-  s7_pointer i2 = lookup(sc, opt3_sym(expr));
+  const s7_pointer i1 = lookup(sc, cadr(expr));
+  const s7_pointer i2 = lookup(sc, opt3_sym(expr));
   if ((is_t_integer(i1)) && (is_t_integer(i2)))
     return(make_boolean(sc, integer(i1) == (integer(i2) + integer(opt1_con(cdr(expr))))));
   return(make_boolean(sc, num_eq_b_7pp(sc, i1, g_add_xi(sc, i2, integer(opt1_con(cdr(expr))), 2))));
@@ -59123,8 +59134,8 @@ static s7_pointer fx_num_eq_add_s_si(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_num_eq_subtract_s_si(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer i1 = lookup(sc, cadr(expr));
-  s7_pointer i2 = lookup(sc, opt3_sym(expr));
+  const s7_pointer i1 = lookup(sc, cadr(expr));
+  const s7_pointer i2 = lookup(sc, opt3_sym(expr));
   if ((is_t_integer(i1)) && (is_t_integer(i2)))
     return(make_boolean(sc, integer(i1) == (integer(i2) - integer(opt1_con(cdr(expr))))));
   return(make_boolean(sc, num_eq_b_7pp(sc, i1, g_sub_xi(sc, i2, integer(opt1_con(cdr(expr)))))));
@@ -59143,7 +59154,7 @@ fx_c_t_opscq_direct_any(fx_c_t_opucq_direct, u_lookup)
 
 static s7_pointer fx_c_s_opsq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg2 = caddr(expr);
+  const s7_pointer arg2 = caddr(expr);
   set_car(sc->t2_2, fn_proc(arg2)(sc, with_list_t1(sc, s_lookup(sc, cadr(arg2), expr))));
   set_car(sc->t2_1, s_lookup(sc, cadr(expr), expr));
   return(fn_proc(expr)(sc, sc->t2_1));
@@ -59165,7 +59176,7 @@ fx_c_s_opsq_direct_any(fx_c_o_opoq_direct, o_lookup, o_lookup)
 #define fx_c_s_car_s_any(Name, Lookup1, Lookup2) \
   static s7_pointer Name(s7_scheme *sc, s7_pointer expr) \
   { \
-    s7_pointer val = Lookup2(sc, opt2_sym(cdr(expr)), expr); \
+    const s7_pointer val = Lookup2(sc, opt2_sym(cdr(expr)), expr); \
     set_car(sc->t2_2, car_p_p(sc, val)); \
     set_car(sc->t2_1, Lookup1(sc, cadr(expr), expr)); \
     return(fn_proc(expr)(sc, sc->t2_1)); \
@@ -59203,8 +59214,8 @@ static s7_pointer fx_cons_s_cdr_s(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_op_s_opsqq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer outer = cadr(expr);
-  s7_pointer args = caddr(outer);
+  const s7_pointer outer = cadr(expr);
+  const s7_pointer args = caddr(outer);
   set_car(sc->t2_2, fn_proc(args)(sc, with_list_t1(sc, s_lookup(sc, cadr(args), expr))));
   set_car(sc->t2_1, s_lookup(sc, cadr(outer), expr));
   return(fn_proc(expr)(sc, with_list_t1(sc, fn_proc(outer)(sc, sc->t2_1))));
@@ -59212,8 +59223,8 @@ static s7_pointer fx_c_op_s_opsqq(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_not_op_s_opsqq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer outer = cadr(expr);
-  s7_pointer args = caddr(outer);
+  const s7_pointer outer = cadr(expr);
+  const s7_pointer args = caddr(outer);
   set_car(sc->t2_2, fn_proc(args)(sc, with_list_t1(sc, s_lookup(sc, cadr(args), expr))));
   set_car(sc->t2_1, s_lookup(sc, cadr(outer), expr));
   return(((fn_proc(outer)(sc, sc->t2_1)) == sc->F) ? sc->T : sc->F);
@@ -59221,8 +59232,8 @@ static s7_pointer fx_not_op_s_opsqq(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_op_opsq_sq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer outer = cadr(expr);
-  s7_pointer args = cadr(outer);
+  const s7_pointer outer = cadr(expr);
+  const s7_pointer args = cadr(outer);
   set_car(sc->t2_1, fn_proc(args)(sc, with_list_t1(sc, s_lookup(sc, cadr(args), expr))));
   set_car(sc->t2_2, s_lookup(sc, caddr(outer), expr));
   return(fn_proc(expr)(sc, with_list_t1(sc, fn_proc(outer)(sc, sc->t2_1))));
@@ -59230,8 +59241,8 @@ static s7_pointer fx_c_op_opsq_sq(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_not_op_optq_sq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer outer = cadr(expr);
-  s7_pointer args = cadr(outer);
+  const s7_pointer outer = cadr(expr);
+  const s7_pointer args = cadr(outer);
   set_car(sc->t2_1, fn_proc(args)(sc, with_list_t1(sc, t_lookup(sc, cadr(args), expr))));
   set_car(sc->t2_2, s_lookup(sc, caddr(outer), expr));
   return((fn_proc(outer)(sc, sc->t2_1) == sc->F) ? sc->T : sc->F);
@@ -59239,7 +59250,7 @@ static s7_pointer fx_not_op_optq_sq(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_c_c_opsq(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer arg2 = opt3_pair(expr); /* caddr(expr) */
+  const s7_pointer arg2 = opt3_pair(expr); /* caddr(expr) */
   set_car(sc->t2_2, fn_proc(arg2)(sc, with_list_t1(sc, s_lookup(sc, cadr(arg2), expr))));
   set_car(sc->t2_1, cadr(expr));
   return(fn_proc(expr)(sc, sc->t2_1));
@@ -59324,9 +59335,9 @@ static s7_pointer fx_c_opsq_optuq_direct(s7_scheme *sc, s7_pointer expr)
 
 static s7_pointer fx_num_eq_car_v_add_tu(s7_scheme *sc, s7_pointer expr) /* b, also subtract */
 {
-  s7_pointer num1 = car_p_p(sc, v_lookup(sc, cadadr(expr), expr));
-  s7_pointer num2 = t_lookup(sc, opt2_sym(cddr(expr)), expr);
-  s7_pointer num3 = u_lookup(sc, opt1_sym(cdr(expr)), expr);
+  const s7_pointer num1 = car_p_p(sc, v_lookup(sc, cadadr(expr), expr));
+  const s7_pointer num2 = t_lookup(sc, opt2_sym(cddr(expr)), expr);
+  const s7_pointer num3 = u_lookup(sc, opt1_sym(cdr(expr)), expr);
   if ((is_t_integer(num1)) && (is_t_integer(num2)) && (is_t_integer(num3)))
     return(make_boolean(sc, integer(num1) == (integer(num2) + integer(num3))));
   return(make_boolean(sc, num_eq_b_7pp(sc, num1, add_p_pp_wrapped(sc, num2, num3))));
@@ -59334,9 +59345,9 @@ static s7_pointer fx_num_eq_car_v_add_tu(s7_scheme *sc, s7_pointer expr) /* b, a
 
 static s7_pointer fx_num_eq_car_v_subtract_tu(s7_scheme *sc, s7_pointer expr)
 {
-  s7_pointer num1 = car_p_p(sc, v_lookup(sc, cadadr(expr), expr));
-  s7_pointer num2 = t_lookup(sc, opt2_sym(cddr(expr)), expr);
-  s7_pointer num3 = u_lookup(sc, opt1_sym(cdr(expr)), expr);
+  const s7_pointer num1 = car_p_p(sc, v_lookup(sc, cadadr(expr), expr));
+  const s7_pointer num2 = t_lookup(sc, opt2_sym(cddr(expr)), expr);
+  const s7_pointer num3 = u_lookup(sc, opt1_sym(cdr(expr)), expr);
   if ((is_t_integer(num1)) && (is_t_integer(num2)) && (is_t_integer(num3)))
     return(make_boolean(sc, integer(num1) == (integer(num2) - integer(num3))));
   return(make_boolean(sc, num_eq_b_7pp(sc, num1, subtract_p_pp_wrapped(sc, num2, num3))));
