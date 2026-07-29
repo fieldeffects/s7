@@ -4118,7 +4118,7 @@ void block_init(s7_scheme *sc)
 ;;; try a bunch of combinations
 
 (define-expansion (format-with-line port str . args)
-  `(format ,port ,str ,(port-line-number) ,@args))
+`(format ,port ,str ,(port-line-number) ,@args))
 
 (let ((lst1 ())
       (lst2 ()))
@@ -17184,6 +17184,8 @@ i" (lambda (p) (eval (read p)))) pi)
       "make-hash-table's mapping function, equal?, (cdr of the second argument) should be a function of one argument")
 (test (copy (inlet 'a 1) (make-hash-table 8 #f (cons symbol? cons))) 'error)
 (test (copy (inlet 'a 1) (make-hash-table 8 #f (cons cons symbol?))) 'error)
+
+(test (hash-table 'a 1 'b #f 'c 3) (hash-table 'a 1 'c 3))
 
 (unless (provided? 'tcc)
   (let ((h (hash-table)))
@@ -77265,6 +77267,7 @@ hi6: (string-app...
 (test (rationalize -.0999 .1) 0)
 (test (rationalize 1.0999 .1) 1)
 (test (rationalize -1.0999 .1) -1)
+(test (rationalize 0.111111111111) 1/9)
 
 (test (rationalize .239 .0005) 11/46) ;baseball of course... the average .001 is the hardest to get: 1/667
 (test (rationalize .001 .0005) 1/667)
