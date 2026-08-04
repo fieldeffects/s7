@@ -2,6 +2,7 @@
  *
  *   derived from TinyScheme 1.39, but not a single byte of that code remains
  *   SPDX-License-Identifier: 0BSD
+ *   SPDX-FileCopyrightText: 2008 Bill Schottstaedt, bil@ccrma.stanford.edu (and others)
  *
  * Bill Schottstaedt, bil@ccrma.stanford.edu
  *
@@ -16034,6 +16035,8 @@ static s7_pointer *chars;
 static s7_pointer unknown_sharp_constant(s7_scheme *sc, const char *name, s7_pointer port)
 {
   /* if name[len - 1] != '>' there's no > delimiter at the end */
+  if (Eval_Print) fprintf(stderr, "  %s[%d]: %s\n", __func__, __LINE__, name); /* #<lambda (x)> for example */
+
   if (hook_has_functions(sc->read_error_hook))  /* check *read-error-hook* */
     {
       const bool old_history_enabled = s7_set_history_enabled(sc, false); /* see sc->error_hook for a more robust way to handle this */
@@ -17351,6 +17354,9 @@ static s7_double magnitude_d_7p(s7_scheme *sc, s7_pointer x)
   if (is_t_integer(x)) return((integer(x) < 0) ? (s7_double)(-integer(x)) : (s7_double)(integer(x)));
   if (is_t_ratio(x)) return((numerator(x) < 0) ? -fraction(x) : fraction(x));
   sole_arg_wrong_type_error_nr(sc, sc->magnitude_symbol, x, A_Number_String);
+#ifdef __TINYC__
+  return(0.0);
+#endif
 }
 #endif
 
@@ -52298,7 +52304,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		      (slot_symbol(slot) != sc->let_set_fallback_symbol))
 		    {
 		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
 		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		    }}
 	    else
@@ -52309,7 +52315,7 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
 		  {
 		    if (let_id(dest) == symbol_id(slot_symbol(slot)))
-		      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+		      error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
 		    add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		  }}
 	  return(dest);
@@ -52529,14 +52535,14 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args)
 			  (slot_symbol(slot) != sc->let_set_fallback_symbol))
 			{
 			  if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+			    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
 			  add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 			}}
 		else
 		  for (s7_int i = start; i < end; i++, slot = next_slot(slot))
 		    {
 		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S: '~S", 31), caller, slot_symbol(slot)));
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
 		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
 		    }}
 	    else
@@ -57142,7 +57148,7 @@ static s7_pointer g_exit(s7_scheme *sc, s7_pointer args)
     if ((obj == sc->T) || (!s7_is_integer(obj))) exit(EXIT_SUCCESS);
     exit((int)s7_integer_clamped_if_gmp(sc, obj));
   }
-#if __TINYC__
+#ifdef __TINYC__
   return(sc->F); /* never reached, but tcc complains */
 #endif
 }
@@ -88555,6 +88561,9 @@ static bool opt_dotimes(s7_scheme *sc, s7_pointer code, s7_pointer form, bool lo
     opt_info *body[32];
     sc->pc = 0;
     if (body_len >= 32) return_false(sc, code);
+#if WITH_GMP
+    for (int32_t i = 0; i < 32; i++) body[i] = NULL; /* make the compiler happy */
+#endif
 
     if (!no_float_opt(code))
       {
@@ -96934,6 +96943,9 @@ static no_return void eval_apply_error_nr(s7_scheme *sc)
 		       ((is_symbol_and_keyword(sc->code)) ? wrap_string(sc, "a keyword", 9) : type_name_string(sc, sc->code)),
 		       sc->code,
 		       cons(sc, sc->code, sc->args)));
+  /* (inlet 'abs #<lambda (x)>) -> error:attempt to apply an integer 0 in (0)?
+   *   sc->cur_code here is '(x)  from eval_args4 '(#<lambda (x) >) -> unopt_trailers '(x) from unknown_sharp_constant
+   */
 }
 
 
@@ -97843,7 +97855,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	Apply:
 	case OP_APPLY:
 	  if (Eval_Print) safe_print(fprintf(stderr, "  %s[%d]: %sop_apply%s %s (%s) to %s\n", __func__, __LINE__, Bold_Text, Unbold_Text,
-						display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
+					     display_truncated(sc->code), s7_type_names[type(sc->code)], display_truncated(sc->args)));
 	  /* pulling out T_C_FUNCTION (to avoid the switch) does not gain anything in the timing tests */
 	  switch (type(sc->code))
 	    {
@@ -104204,8 +104216,6 @@ int main(int argc, char **argv)
  *   [first try failed]
  * maybe add s7_wrap_complex|int?  It would be nice to have a way to piggy-back on choosers like multiply in FFI code (for wrapped values etc)
  *   FFI choosers as hooks? s7_set_chooser->s7_add_chooser+function list? this means every s7.c chooser has to check a hook list (passing its current choice?)
- * 171 #define set_ that ought to be set_is|has probably
- * new_cell returning _X_ so we can have const pointers? (ca 150 uses)
  * why not add|subtract_wrapped for multiply? and cvref_p_pi_wrapped
  * #<do-unspecified> extended? close-*-port load? if/when/unless/cond/case/for-each/values
  * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)

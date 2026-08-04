@@ -264,15 +264,6 @@ gcc -o nrepl s7.c -O2 -I. -Wl,-export-dynamic -lm -ldl -DWITH_MAIN -DWITH_NOTCUR
 # see t101.scm
 
 echo ' '
-echo '-------- tcc --------'
-echo ' '
-tcc -o repl s7.c -I. -g3 -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER -DS7_DEBUGGING
-rm libm_s7.so
-rm libm_s7.c
-repl s7test.scm
-rm libm_s7.so
-
-echo ' '
 echo '-------- fortify flags --------'
 echo ' '
 gcc -o repl s7.c -O2 -I. -g -DWITH_MAIN -Wl,-export-dynamic -lm -ldl -DWITH_C_LOADER -Wall -Wformat=2 -Wtrampolines -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fstack-protector-strong -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now -fcf-protection=full
@@ -321,3 +312,11 @@ echo '-------- pointer-32 (compile only) --------'
 echo ' '
 gcc s7.c -c -I. -Wall -O2 -DPOINTER_32=1 -ldl -lm -Wl,-export-dynamic
 
+echo ' '
+echo '-------- tcc --------'
+echo ' '
+tcc -o repl s7.c -I. -g3 -lm -DWITH_MAIN -ldl -rdynamic -DWITH_C_LOADER -DS7_DEBUGGING
+rm libm_s7.so
+rm libm_s7.c
+repl s7test.scm
+rm libm_s7.so
