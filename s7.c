@@ -2113,7 +2113,7 @@ static void init_types(void)
   static s7_pointer check_nref(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_opcode(s7_pointer p, const char *func, int32_t line);
   static s7_pointer check_let_ref(s7_pointer p, s7_uint role, const char *func, int32_t line);
-  static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for REPORT_ROOTLET_REDEF below */
+  static s7_pointer check_ref_two(s7_pointer p, uint8_t expected_type, int32_t other_type, const char *func, int32_t line, const char *func1, const char *func2); /* for Report_Rootlet_Redef below */
   #define type_unchecked(P) ((P)->tf.type_field)
 #if WITH_GCC
   #define type(P) ({uint8_t _t_ = (P)->tf.type_field; if ((!cur_sc->printing_gc_info) && ((_t_ == T_FREE) || (_t_ >= Num_Types))) print_gc_info(cur_sc, P, __func__, __LINE__); _t_;})
@@ -3392,8 +3392,8 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define symbol_category(P)             ((uint8_t)((block_size(symbol_info(P)) >> 16) & 0xff))
 #define symbol_set_category(P, Type)   block_size(symbol_info(P)) = ((block_size(symbol_info(P)) & ~0xff0000) | (((Type) & 0xff) << 16))
 
-#define REPORT_ROOTLET_REDEF 0
-#if REPORT_ROOTLET_REDEF
+#define Report_Rootlet_Redef 0  /* this is an internal debugging flag */
+#if Report_Rootlet_Redef
   /* to find who is stomping on our symbols: */
   static void set_local_1(s7_scheme *sc, s7_pointer symbol, const char *func, int32_t line);
   #define set_local(Symbol)            set_local_1(sc, T_Sym(Symbol), __func__, __LINE__)
@@ -5389,7 +5389,7 @@ static const char *checked_type_name(s7_scheme *sc, int32_t typ)
   return("unknown type!");
 }
 
-#if REPORT_ROOTLET_REDEF
+#if Report_Rootlet_Redef
 static void set_local_1(s7_scheme *sc, s7_pointer symbol, const char *func, int32_t line)
 {
   if (is_defined_global(symbol))
@@ -12473,6 +12473,7 @@ static s7_pointer g_keyword_to_symbol(s7_scheme *sc, s7_pointer args)
 {
   #define H_keyword_to_symbol "(keyword->symbol key) returns a symbol with the same name as key but no prepended or appended colon"
   #define Q_keyword_to_symbol s7_make_signature(sc, 2, sc->is_symbol_symbol, sc->is_keyword_symbol)
+
   s7_pointer sym = car(args);
   if (!is_symbol_and_keyword(sym))
     return(method_or_bust_p(sc, sym, sc->keyword_to_symbol_symbol, wrap_string(sc, "a keyword", 9)));
@@ -12490,6 +12491,7 @@ static s7_pointer g_symbol_to_keyword(s7_scheme *sc, s7_pointer args)
 {
   #define H_symbol_to_keyword "(symbol->keyword sym) returns a keyword with the same name as sym, but with a colon prepended"
   #define Q_symbol_to_keyword s7_make_signature(sc, 2, sc->is_keyword_symbol, sc->is_symbol_symbol)
+
   s7_pointer sym = car(args);
   if (!is_symbol(sym))
     return(sole_arg_method_or_bust(sc, sym, sc->symbol_to_keyword_symbol, args, sc->type_names[T_SYMBOL]));
@@ -12552,7 +12554,7 @@ s7_pointer s7_make_c_pointer(s7_scheme *sc, void *ptr) {return(s7_make_c_pointer
 
 s7_pointer s7_make_c_pointer_wrapper_with_type(s7_scheme *sc, void *ptr, s7_pointer type, s7_pointer info) /* for FFI, see libgsl_s7.c */
 {
-  s7_pointer new_cptr = car(sc->c_pointer_wrappers);
+  const s7_pointer new_cptr = car(sc->c_pointer_wrappers);
 #if s7_Debugging
   if ((full_type(new_cptr) & (~T_Gc_Mark)) != (T_C_POINTER | T_Unheap)) fprintf(stderr, "%s[%d]: %s\n", __func__, __LINE__, describe_type_bits(sc, new_cptr));
   sc->c_pointer_wrapper_allocs++;
@@ -12623,7 +12625,8 @@ static s7_pointer g_c_pointer_info(s7_scheme *sc, s7_pointer args)
 
 /* -------------------------------- c-pointer-type -------------------------------- */
 static s7_pointer method_or_bust_lp(s7_scheme *sc, s7_pointer obj, s7_pointer method, uint8_t typ)
-{ /* weird -- overhead goes berserk in callgrind if using the simpler method_or_bust_p! */
+{
+  /* weird -- overhead goes berserk in callgrind if using the simpler method_or_bust_p! */
   if (!has_active_methods(sc, obj))
     wrong_type_error_nr(sc, method, 1, obj, sc->type_names[typ]);
   return(find_and_apply_method(sc, obj, method, set_plist_1(sc, obj)));
@@ -12861,7 +12864,7 @@ static s7_pointer copy_stack(s7_scheme *sc, s7_pointer new_v, s7_pointer old_v, 
 
 static s7_pointer copy_op_stack(s7_scheme *sc)
 {
-  int32_t len = (int32_t)(sc->op_stack_now - sc->op_stack);
+  const int32_t len = (int32_t)(sc->op_stack_now - sc->op_stack);
   s7_pointer nv = make_simple_vector(sc, len); /* not sc->op_stack_size */
   if (len > 0)
     {
@@ -13100,7 +13103,7 @@ static s7_pointer splice_in_values(s7_scheme *sc, s7_pointer args);
 
 static void call_with_current_continuation(s7_scheme *sc)
 {
-  s7_pointer cont = sc->code;  /* sc->args are the returned values */
+  const s7_pointer cont = sc->code;  /* sc->args are the returned values */
 
   /* check for (baffle ...) blocking the current attempt to continue */
   if ((continuation_key(cont) != Not_Baffled) &&
@@ -13210,9 +13213,6 @@ static void call_with_exit(s7_scheme *sc)
 
   /* look for dynamic-wind in the stack section that we are jumping out of */
   op_loc = stack_top(sc) - 1;
-  /* op is entirely op_deactivate_goto tgc, for_each_2|3 tcase, dox_step_o texit, lots of ops s7test.scm */
-  /* if (stack_op(sc->stack, op_loc) == OP_DEACTIVATE_GOTO) {call_exit_active(stack_args(sc->stack, op_loc)) = false; goto Set_Value;} saves >54 in tgc */
-
   do {
     switch (stack_op(sc->stack, op_loc)) /* the hit rate here is good; exiters[op] slowed us down! (see tmp) tgc/texit slower, tcase faster */
       {
@@ -13339,10 +13339,9 @@ static s7_pointer g_call_with_exit(s7_scheme *sc, s7_pointer args)   /* (call-wi
   #define Q_call_with_exit s7_make_signature(sc, 2, sc->values_symbol, sc->is_procedure_symbol)
 
   const s7_pointer func = car(args);
-  s7_pointer new_goto;
   if (is_any_closure(func)) /* lambda or lambda* */
     {
-      new_goto = make_goto(sc, ((is_pair(closure_pars(func))) && (is_symbol(car(closure_pars(func))))) ? car(closure_pars(func)) : sc->F);
+      s7_pointer new_goto = make_goto(sc, ((is_pair(closure_pars(func))) && (is_symbol(car(closure_pars(func))))) ? car(closure_pars(func)) : sc->F);
       push_stack(sc, OP_DEACTIVATE_GOTO, new_goto, func); /* this means call-with-exit is not tail-recursive */
       push_stack(sc, OP_APPLY, cons_unchecked(sc, new_goto, sc->nil), func);
       return(sc->nil);
@@ -13356,9 +13355,11 @@ static s7_pointer g_call_with_exit(s7_scheme *sc, s7_pointer args)   /* (call-wi
   if (is_continuation(func)) /* (call/cc call-with-exit) ! */
     error_nr(sc, sc->wrong_type_arg_symbol,
 	     set_elist_2(sc, wrap_string(sc, "call-with-exit argument should be a normal function (not a continuation: ~S)", 76), func));
-  new_goto = make_goto(sc, sc->F);
-  call_exit_active(new_goto) = false;
-  return((is_c_function(func)) ? c_function_call(func)(sc, set_plist_1(sc, new_goto)) : s7_apply_function_star(sc, func, set_plist_1(sc, new_goto)));
+  {
+    s7_pointer new_goto = make_goto(sc, sc->F);
+    call_exit_active(new_goto) = false;
+    return((is_c_function(func)) ? c_function_call(func)(sc, set_plist_1(sc, new_goto)) : s7_apply_function_star(sc, func, set_plist_1(sc, new_goto)));
+  }
 }
 
 static inline void op_call_with_exit(s7_scheme *sc)
@@ -13458,15 +13459,13 @@ static /* inline */ s7_pointer make_simple_ratio(s7_scheme *sc, s7_int num, s7_i
       new_cell(sc, new_ratio, T_RATIO);
       set_numerator(new_ratio, -num);
       set_denominator(new_ratio, -den);
+      return(new_ratio);
     }
-  else
-    {
-      if (den == 1)
-	return(make_integer(sc, num));
-      new_cell(sc, new_ratio, T_RATIO);
-      set_numerator(new_ratio, num);
-      set_denominator(new_ratio, den);
-    }
+  if (den == 1)
+    return(make_integer(sc, num));
+  new_cell(sc, new_ratio, T_RATIO);
+  set_numerator(new_ratio, num);
+  set_denominator(new_ratio, den);
   return(new_ratio);
 }
 
@@ -13591,16 +13590,14 @@ static bigint *alloc_bigint(s7_scheme *sc)
     {
       p = sc->bigints;
       sc->bigints = p->nxt;
+      return(p);
     }
-  else
-    {
-      p = (bigint *)Malloc(sizeof(bigint));
-      /* not permalloc here: gmp must be playing tricky games with realloc or something.  permalloc can lead
-       *   to mpz_set_si overwriting adjacent memory (valgrind does not catch this), clobbering at least the
-       *   bigint nxt field.  Someday I need to look at the source.
-       */
-      mpz_init(p->n);
-    }
+  p = (bigint *)Malloc(sizeof(bigint));
+  /* not permalloc here: gmp must be playing tricky games with realloc or something.  permalloc can lead
+   *   to mpz_set_si overwriting adjacent memory (valgrind does not catch this), clobbering at least the
+   *   bigint nxt field.  Someday I need to look at the source.
+   */
+  mpz_init(p->n);
   return(p);
 }
 
@@ -13611,12 +13608,10 @@ static bigrat *alloc_bigrat(s7_scheme *sc)
     {
       p = sc->bigrats;
       sc->bigrats = p->nxt;
+      return(p);
     }
-  else
-    {
-      p = (bigrat *)Malloc(sizeof(bigrat));
-      mpq_init(p->q);
-    }
+  p = (bigrat *)Malloc(sizeof(bigrat));
+  mpq_init(p->q);
   return(p);
 }
 
@@ -13628,12 +13623,10 @@ static bigflt *alloc_bigflt(s7_scheme *sc)
       p = sc->bigflts;
       sc->bigflts = p->nxt;
       mpfr_set_prec(p->x, sc->bignum_precision);
+      return(p);
     }
-  else
-    {
-      p = (bigflt *)Malloc(sizeof(bigflt));
-      mpfr_init2(p->x, sc->bignum_precision);
-    }
+  p = (bigflt *)Malloc(sizeof(bigflt));
+  mpfr_init2(p->x, sc->bignum_precision);
   return(p);
 }
 
@@ -13645,12 +13638,10 @@ static bigcmp *alloc_bigcmp(s7_scheme *sc)
       p = sc->bigcmps;
       sc->bigcmps = p->nxt;
       mpc_set_prec(p->z, sc->bignum_precision);
+      return(p);
     }
-  else
-    {
-      p = (bigcmp *)Malloc(sizeof(bigcmp));
-      mpc_init(p->z);
-    }
+  p = (bigcmp *)Malloc(sizeof(bigcmp));
+  mpc_init(p->z);
   return(p);
 }
 
@@ -14015,8 +14006,9 @@ static block_t *mpfr_to_string(s7_scheme *sc, mpfr_t val, int32_t radix)
     mp_exp_t expptr;
     block_t *b = callocate(sc, sc->bignum_precision + 32);
     char *str = mpfr_get_str((char *)block_data(b), &expptr, radix, 0, val, Mpfr_Rndn);
-    int32_t ep = (int32_t)expptr;
-    s7_int i, len = safe_strlen(str);
+    const int32_t ep = (int32_t)expptr;
+    const s7_int len = safe_strlen(str);
+    s7_int i;
 
     /* remove trailing 0's */
     for (i = len - 1; i > 3; i--)
@@ -14188,7 +14180,8 @@ static s7_pointer string_to_either_complex_1(s7_scheme *sc, char *q, char *slash
     {
       if (slash1)
 	{
-	  s7_int d, n = string_to_integer(q, radix, &overflow);  /* q can include the slash and denominator */
+	  s7_int d;
+	  const s7_int n = string_to_integer(q, radix, &overflow);  /* q can include the slash and denominator */
 	  if (overflow) return(string_to_big_ratio(sc, q, radix));
 	  d = string_to_integer(slash1, radix, &overflow);
 	  if (overflow) return(string_to_big_ratio(sc, q, radix));
@@ -94969,6 +94962,16 @@ static bool eval_car_pair(s7_scheme *sc)
 			  set_optimize_op(code, OP_F_AA);              /* ((lambda (x y) ...) expr expr) */
 			  return(false);
 			}}
+		  /* code: ((lambda (recurse) (recurse)) (lambda () (if (pair? form) (f (car form)) form))) is trouble
+		   *   head (car(code)): (lambda (recurse) (recurse)), args (cadr(head)): (recurse) first case
+		   * TODO: why is this special case a problem? maybe: new function on each call (nominally) but symbol_ctr not incremented?
+		   *  other case here: ((lambda (x) x)) etc
+		   */
+		  if ((is_normal_symbol(car(args))) && (is_pair(caddr(head))) && (car(args) == caaddr(head)))
+		    {
+		      symbol_ctr(car(args)) = 2;
+		      if (s7_Debugging) fprintf(stderr, "%s[%d]: set OP_F_NP %s\n", __func__, __LINE__, display(code));
+		    }
 		  set_optimize_op(code, OP_F_NP);
 		}}
 	  set_no_int_opt(code);
