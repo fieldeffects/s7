@@ -15331,10 +15331,7 @@ static const char dignum[] = "0123456789abcdef";
 
 static size_t integer_to_string_any_base(char *p, s7_int n, int32_t radix)  /* called by number_to_string_with_radix */
 {
-  s7_int i, len, end;
   const bool sign = (n < 0);
-  s7_int pown;
-
   if ((radix < 2) || (radix > 16))
     return(0);
   if (sign)
@@ -15347,7 +15344,7 @@ static size_t integer_to_string_any_base(char *p, s7_int n, int32_t radix)  /* c
 					 "-22341010611245052052301", "-1000000000000000000000", "-67404283172107811828", "-9223372036854775808",
 					 "-1728002635214590698", "-41a792678515120368", "-10b269549075433c38", "-4340724c6c71dc7a8", "-160e2ad3246366808",
 					 "-8000000000000000"};
-	  len = safe_strlen(mnfs[radix]);
+	  s7_int len = safe_strlen(mnfs[radix]);
 	  memcpy((void *)p, (const void *)mnfs[radix], len);
 	  p[len] = '\0';
 	  return(len);
@@ -15355,33 +15352,33 @@ static size_t integer_to_string_any_base(char *p, s7_int n, int32_t radix)  /* c
       n = -n;
     }
   /* the previous version that counted up to n, rather than dividing down below n, as here, could be confused by large ints on 64 bit machines  */
-  pown = n;
-  for (i = 1; i < 100; i++)
-    {
-      if (pown < radix)
-	break;
-      pown /= (s7_int)radix;
-    }
-  len = i - 1;
-  if (sign) len++;
-  end = 0;
-  if (sign)
-    {
-      p[0] = '-';
-      end++;
-    }
-  for (i = len; i >= end; i--)
-    {
-      p[i] = dignum[n % radix];
-      n /= radix;
-    }
-  p[len + 1] = '\0';
-  return(len + 1);
+  {
+    s7_int i, len, end = 0, pown = n;
+    for (i = 1; i < 100; i++)
+      {
+	if (pown < radix)
+	  break;
+	pown /= (s7_int)radix;
+      }
+    len = i - 1;
+    if (sign) len++;
+    if (sign)
+      {
+	p[0] = '-';
+	end++;
+      }
+    for (s7_int k = len; k >= end; k--)
+      {
+	p[k] = dignum[n % radix];
+	n /= radix;
+      }
+    p[len + 1] = '\0';
+    return(len + 1);
+  }
 }
 
 static const char *integer_to_string(s7_scheme *sc, s7_int num, s7_int *nlen) /* do not free the returned string */
 {
-  char *p, *op;
   const bool sign = (num < 0);
   if (sign)
     {
@@ -15392,23 +15389,24 @@ static const char *integer_to_string(s7_scheme *sc, s7_int num, s7_int *nlen) /*
 	}
       num = -num;  /* we need a positive index below */
     }
-  p = (char *)(sc->int_to_str1 + Int_To_Str_Size - 1);
-  op = p;
-  *p-- = '\0';
-  do {*p-- = "0123456789"[num % 10]; num /= 10;} while (num);
-  if (sign)
-    {
-      *p = '-';
-      (*nlen) = op - p;
-      return(p);
-    }
-  (*nlen) = op - p - 1;
-  return(++p);
+  {
+    char *p = (char *)(sc->int_to_str1 + Int_To_Str_Size - 1);
+    char *op = p;
+    *p-- = '\0';
+    do {*p-- = "0123456789"[num % 10]; num /= 10;} while (num);
+    if (sign)
+      {
+	*p = '-';
+	(*nlen) = op - p;
+	return(p);
+      }
+    (*nlen) = op - p - 1;
+    return(++p);
+  }
 }
 
 static const char *integer_to_string_no_length(s7_scheme *sc, s7_int num) /* do not free the returned string */
 {
-  char *p;
   const bool sign = (num < 0);
   if (sign)
     {
@@ -15416,15 +15414,17 @@ static const char *integer_to_string_no_length(s7_scheme *sc, s7_int num) /* do 
 	return("-9223372036854775808");
       num = -num;
     }
-  p = (char *)(sc->int_to_str2 + Int_To_Str_Size - 1);
-  *p-- = '\0';
-  do {*p-- = "0123456789"[num % 10]; num /= 10;} while (num);
-  if (sign)
-    {
-      *p = '-';
-      return(p);
-    }
-  return(++p);
+  {
+    char *p = (char *)(sc->int_to_str2 + Int_To_Str_Size - 1);
+    *p-- = '\0';
+    do {*p-- = "0123456789"[num % 10]; num /= 10;} while (num);
+    if (sign)
+      {
+	*p = '-';
+	return(p);
+      }
+    return(++p);
+  }
 }
 
 static char *floatify(char *str, s7_int *nlen)
@@ -16633,7 +16633,7 @@ static s7_pointer nan1_or_bust(s7_scheme *sc, s7_double x, const char *p, const 
       if ((len > (offset + 1)) && (len < 1024)) /* make compiler happy */
 	{
 	  char *ip = copy_string_with_length((const char *)(p + offset), len - offset - 1);
-	  s7_pointer imag = make_atom(sc, ip, radix, No_Symbols, Without_Overflow_Error);
+	  const s7_pointer imag = make_atom(sc, ip, radix, No_Symbols, Without_Overflow_Error);
 	  free(ip);
 	  if (is_real(imag))
 	    return(make_complex(sc, x, real_to_double(sc, imag, __func__))); /* +nan.0+2/3i etc */
@@ -16647,7 +16647,7 @@ static s7_pointer nan2_or_bust(s7_scheme *sc, s7_double x, const char *q, int32_
   if ((len > rl_len) && (len < 1024)) /* make compiler happy */
     {
       char *ip = copy_string_with_length(q, rl_len);
-      s7_pointer rl = make_atom(sc, ip, radix, No_Symbols, Without_Overflow_Error);
+      const s7_pointer rl = make_atom(sc, ip, radix, No_Symbols, Without_Overflow_Error);
       free(ip);
       if (is_real(rl))
 	return(make_complex(sc, real_to_double(sc, rl, __func__), x));
@@ -17133,7 +17133,6 @@ static s7_pointer string_to_number_p_p(s7_scheme *sc, s7_pointer str1)
 static s7_pointer string_to_number_p_pp(s7_scheme *sc, s7_pointer str1, s7_pointer radix1)
 {
   s7_int radix;
-  char *str;
   if (!is_string(str1))
     wrong_type_error_nr(sc, sc->string_to_number_symbol, 1, str1, sc->type_names[T_STRING]);
   if (!is_t_integer(radix1))
@@ -17141,17 +17140,17 @@ static s7_pointer string_to_number_p_pp(s7_scheme *sc, s7_pointer str1, s7_point
   radix = integer(radix1);
   if ((radix < 2) || (radix > 16))
     out_of_range_error_nr(sc, sc->string_to_number_symbol, Int_Two, radix1, A_Valid_Radix_String);
-
-  str = (char *)string_value(str1);
-  if ((!str) || (!*str))
-    return(sc->F);
-  return(string_to_number(sc, str, radix));
+  {
+    char *str = (char *)string_value(str1);
+    if ((!str) || (!*str))
+      return(sc->F);
+    return(string_to_number(sc, str, radix));
+  }
 }
 
 static s7_pointer string_to_number_1(s7_scheme *sc, s7_pointer args, s7_pointer caller)
 {
   s7_int radix;
-  char *str;
   if (!is_string(car(args)))
     return(method_or_bust(sc, car(args), caller, args, sc->type_names[T_STRING], 1));
 
@@ -17165,10 +17164,12 @@ static s7_pointer string_to_number_1(s7_scheme *sc, s7_pointer args, s7_pointer 
 	out_of_range_error_nr(sc, caller, Int_Two, rad, A_Valid_Radix_String);
     }
   else radix = 10;
-  str = (char *)string_value(car(args));
-  if ((!str) || (!*str))
-    return(sc->F);
-  return(string_to_number(sc, str, radix));
+  {
+    char *str = (char *)string_value(car(args));
+    if ((!str) || (!*str))
+      return(sc->F);
+    return(string_to_number(sc, str, radix));
+  }
 }
 
 static s7_pointer g_string_to_number(s7_scheme *sc, s7_pointer args)
@@ -18033,7 +18034,7 @@ static s7_pointer big_log(s7_scheme *sc, s7_pointer args)
 	}}
   if (base)
     {
-      s7_pointer result = any_number_to_mpc(sc, base, sc->mpc_2);
+      const s7_pointer result = any_number_to_mpc(sc, base, sc->mpc_2);
       if (result)
 	return((result == Real_Infinity) ? Real_Zero : Complex_NaN);
       if (mpc_zero_p(sc->mpc_2))
@@ -18485,15 +18486,13 @@ static s7_double tan_d_d(s7_double x) {return(tan(x));}
 static s7_pointer c_asin(s7_scheme *sc, s7_double x)
 {
   const s7_double absx = fabs(x);
-  s7_double recip;
-  s7_complex result;
-
   if (absx <= 1.0) return(make_real(sc, asin(x)));
-
   /* otherwise use maxima code: */
-  recip = 1.0 / absx;
-  result = (M_PI / 2.0) - (s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip)))));
-  return((x < 0.0) ? c_complex_to_s7(sc, -result) : c_complex_to_s7(sc, result));
+  {
+    s7_double recip = 1.0 / absx;
+    s7_complex result = (M_PI / 2.0) - (s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip)))));
+    return((x < 0.0) ? c_complex_to_s7(sc, -result) : c_complex_to_s7(sc, result));
+  }
 }
 
 static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
@@ -18514,7 +18513,8 @@ static s7_pointer asin_p_p(s7_scheme *sc, s7_pointer x)
       if ((fabs(real_part(x)) > 1.0e7) ||
 	  (fabs(imag_part(x)) > 1.0e7))
 	{
-	  s7_complex sq1mz, sq1pz, z = to_c_complex(x);
+	  s7_complex sq1mz, sq1pz;
+	  const s7_complex z = to_c_complex(x);
 	  sq1mz = csqrt(1.0 - z);
 	  sq1pz = csqrt(1.0 + z);
 	  return(make_complex(sc, atan(real_part(x) / creal(sq1mz * sq1pz)), asinh(cimag(sq1pz * conj(sq1mz)))));
@@ -18570,16 +18570,17 @@ static s7_pointer g_asin(s7_scheme *sc, s7_pointer args)
 static s7_pointer c_acos(s7_scheme *sc, s7_double x)
 {
   const s7_double absx = fabs(x);
-  s7_double recip;
-  s7_complex result;
   if (absx <= 1.0)
     return(make_real(sc, acos(x)));
   /* else follow maxima again: */
-  recip = 1.0 / absx;
-  if (x > 0.0)
-    result = s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip))));
-  else result = M_PI - s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip))));
-  return(c_complex_to_s7(sc, result));
+  {
+    s7_complex result;
+    s7_double recip = 1.0 / absx;
+    if (x > 0.0)
+      result = s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip))));
+    else result = M_PI - s7_complex_i * clog(absx * (1.0 + (sqrt(1.0 + recip) * csqrt(1.0 - recip))));
+    return(c_complex_to_s7(sc, result));
+  }
 }
 
 static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
@@ -18599,7 +18600,8 @@ static s7_pointer acos_p_p(s7_scheme *sc, s7_pointer x)
       if ((fabs(real_part(x)) > 1.0e7) ||
 	  (fabs(imag_part(x)) > 1.0e7))
 	{
-	  s7_complex sq1mz, sq1pz, z = to_c_complex(x);
+	  s7_complex sq1mz, sq1pz;
+	  const s7_complex z = to_c_complex(x);
 	  sq1mz = csqrt(1.0 - z);
 	  sq1pz = csqrt(1.0 + z);	  /* creal(sq1pz) can be 0.0 */
 	  if (creal(sq1pz) == 0.0)        /* so the atan arg will be inf, so the real part will be pi/2(?) */
@@ -94970,7 +94972,7 @@ static bool eval_car_pair(s7_scheme *sc)
 		  if ((is_normal_symbol(car(args))) && (is_pair(caddr(head))) && (car(args) == caaddr(head)))
 		    {
 		      symbol_ctr(car(args)) = 2;
-		      if (s7_Debugging) fprintf(stderr, "%s[%d]: set OP_F_NP %s\n", __func__, __LINE__, display(code));
+		      /* if (s7_Debugging) fprintf(stderr, "%s[%d]: set OP_F_NP %s\n", __func__, __LINE__, display(code)); */
 		    }
 		  set_optimize_op(code, OP_F_NP);
 		}}

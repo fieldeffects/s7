@@ -4118,7 +4118,7 @@ void block_init(s7_scheme *sc)
 ;;; try a bunch of combinations
 
 (define-expansion (format-with-line port str . args)
-`(format ,port ,str ,(port-line-number) ,@args))
+ `(format ,port ,str ,(port-line-number) ,@args))
 
 (let ((lst1 ())
       (lst2 ()))
@@ -36565,6 +36565,61 @@ in s7:
 	(apply format #f info))))
   (test (func) "lambda parameter a is a constant: (lambda (a) ...)")      ; check_lambda_args
   (test (func) "lambda parameter a is a constant: ((lambda (a) ...) 2)")) ; op_f_np
+
+;; op_f_np bug
+(let ()
+  (define (f0 form)
+    ((lambda (recurse) (recurse))
+     (lambda () (if (pair? form) (f0 (car form)) form))))
+  (test (f0 '(a)) 'a)
+
+  (define (f1 form)
+    ((lambda (recurse x) (recurse))
+     (lambda () (if (pair? form) (f1 (car form)) form))
+     1))
+  (test (f1 '(a)) 'a)
+
+  (define (f6 form)
+    ((lambda (recurse) (if #t (recurse) 123))
+     (lambda () (if (pair? form) (f6 (car form)) form))))
+  (test (f6 '(a)) 'a)
+
+  (define (f7 form)
+    ((lambda (recurse) (recurse))
+     (let ((x 0)) 
+       (lambda () (set! x (+ x 1)) (if (pair? form) (f7 (car form)) x)))))
+  (test (f7 '(a)) 1)
+  (test (f7 '((((((a) b) c) d) e) f)) 1)
+
+  (define f8 (let ((x 0))
+	       (lambda (form)
+		 ((lambda (recurse) (recurse))
+		  (lambda () (set! x (+ x 1)) (if (pair? form) (f8 (car form)) x))))))
+  (test (f8 '(a)) 2)
+  (test (f8 '(a b c d e f)) 4)
+  (test (f8 '((((((a) b) c) d) e) f)) 11)
+
+  (define (f10 form)
+    (letrec ((g (let ((x 0))
+	       (lambda (form)
+		 ((lambda (recurse) (recurse))
+		  (lambda () (set! x (+ x 1)) (if (pair? form) (g (car form)) x)))))))
+      (g form)))
+  (test (f10 '(a)) 2)
+  (test (f10 '(a b c d e f)) 2)
+  (test (f10 '((((((a) b) c) d) e) f)) 7)
+
+  (define (f11 form)
+    (letrec ((g (let ((x 0))
+	       (lambda (form)
+		 ((lambda (recurse) (recurse) x)
+		  (lambda () (set! x (+ x 1)) (if (pair? form) (g (car form)))))))))
+      (g form)))
+  (test (f11 '(a)) 2)
+  (test (f11 '(a b c d e f)) 2)
+  (test (f11 '((((((a) b) c) d) e) f)) 7)
+)
+
 
 ;;; --------------------------------------------------------------------------------
 ;;; a bunch of tc/recur tests for the optimizer
