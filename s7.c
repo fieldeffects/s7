@@ -19623,7 +19623,7 @@ static s7_pointer expt_p_pp(s7_scheme *sc, s7_pointer n, s7_pointer pw)
 	      ((s7_imag_part(n) == 1.0) ||
 	       (s7_imag_part(n) == -1.0)))
 	    {
-	      bool yp = (y > 0), np = (s7_imag_part(n) > 0.0);
+	      const bool yp = (y > 0), np = (s7_imag_part(n) > 0.0);
 	      switch (s7_int_abs(y) % 4)
 		{
 		case 0: return(Real_One);
@@ -69711,7 +69711,8 @@ static bool opt_cell_set(s7_scheme *sc, s7_pointer expr) /* len == 3 here (p_syn
 static s7_pointer opt_begin_p(opt_info *o)
 {
   opt_info *o1;
-  s7_int i, len = q_arg1(o).i;            /* len = 1 if 2 exprs, etc */
+  s7_int i;
+  const s7_int len = q_arg1(o).i;  /* len = 1 if 2 exprs, etc */
   for (i = 0; i < len; i++)
     {
       o1 = q_begin_arg(o, i).o1;
@@ -69804,7 +69805,8 @@ static s7_pointer opt_when_p(opt_info *o)
 {
   if (q_when_test_call(o))
     {
-      s7_int i, len = q_when_body_len(o).i - 1;
+      s7_int i;
+      const s7_int len = q_when_body_len(o).i - 1;
       opt_info *o1;
       for (i = 0; i < len; i++)
 	{
@@ -69853,7 +69855,6 @@ static s7_pointer opt_unless_p_1(opt_info *o)
 
 static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
 {
-  s7_pointer p;
   int32_t k;
   opt_info *opc;
   if (len > (Num_Vunions - 6))
@@ -69862,7 +69863,8 @@ static bool opt_cell_when(s7_scheme *sc, s7_pointer expr, int32_t len)
   q_when_test_arg(opc).o1 = sc->opts[sc->pc];
   if (!bool_optimize(sc, cdr(expr)))
     return_false(sc, expr);
-  for (k = 0, p = cddr(expr); is_pair(p); k++, p = cdr(p))
+  k = 0;
+  for (s7_pointer p = cddr(expr); is_pair(p); k++, p = cdr(p))
     {
       opt_info *start = sc->opts[sc->pc];
       if (!cell_optimize(sc, p))
@@ -69953,8 +69955,6 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
     {
       opt_info *opc;
       const s7_pointer clause = car(clauses);
-      s7_pointer cp;
-      int32_t blen;
       if ((branches >= (Num_Vunions - q_cond_o1)) ||
 	  (!is_pair(clause)) ||
 	  (!is_pair(cdr(clause))) || /* leave the test->result case for later */
@@ -69968,18 +69968,22 @@ static bool opt_cell_cond(s7_scheme *sc, s7_pointer expr)
       if (!bool_optimize(sc, clause))
 	return_false(sc, clause);
 
-      for (blen = 0, cp = cdr(clause); is_pair(cp); blen++, cp = cdr(cp))
-	{
-	  if (blen >= Num_Vunions - q_cond_clause_o1)
-	    return_false(sc, cp);
-	  q_cond_clause(opc, blen).o1 = sc->opts[sc->pc];
-	  if (!cell_optimize(sc, cp))
-	    return_false(sc, cp);
-	}
-      if (!is_null(cp))
-	return_false(sc, cp);
-      q_arg1(opc).i = blen;
-      if (max_blen < blen) max_blen = blen;
+      {
+	s7_pointer cp;
+	int32_t blen = 0;
+	for (cp = cdr(clause); is_pair(cp); blen++, cp = cdr(cp))
+	  {
+	    if (blen >= Num_Vunions - q_cond_clause_o1)
+	      return_false(sc, cp);
+	    q_cond_clause(opc, blen).o1 = sc->opts[sc->pc];
+	    if (!cell_optimize(sc, cp))
+	      return_false(sc, cp);
+	  }
+	if (!is_null(cp))
+	  return_false(sc, cp);
+	q_arg1(opc).i = blen;
+	if (max_blen < blen) max_blen = blen;
+      }
       q_call(opc).fp = opt_cond; /* a placeholder */
     }
   if (branches == 1)
@@ -70423,7 +70427,7 @@ static s7_pointer opt_let_temporarily(opt_info *o)
   gc_protect_via_stack(sc, q_let_temp_old_value(o).p);
   slot_set_value(q_arg1(o).p, q_call(new_o1).fp(new_o1)); /* set new value */
   {
-    s7_int len = q_arg2(o).i - 1;
+    const s7_int len = q_arg2(o).i - 1;
     s7_int i;
     opt_info *o1;
     for (i = 0; i < len; i++)
@@ -70449,21 +70453,20 @@ static bool opt_cell_let_temporarily(s7_scheme *sc, s7_pointer expr, int32_t len
       (!is_immutable_symbol(caar(vars))) &&
       (!is_syntactic_symbol(caar(vars))))
     {
-      s7_pointer p;
       opt_info *opc = alloc_opt_info(sc);
       q_arg1(opc).p = s7_t_slot(sc, caaadr(expr));
       if (!is_slot(q_arg1(opc).p)) return_false(sc, expr);
       q_let_temp_new_value(opc).o1 = sc->opts[sc->pc];
       if (!cell_optimize(sc, cdaadr(expr)))
 	return_false(sc, expr);
-
-      p = cddr(expr);
-      for (int32_t i = 0; is_pair(p); i++, p = cdr(p))
-	{
-	  q_let_temp(opc, i).o1 = sc->opts[sc->pc];
-	  if (!cell_optimize(sc, p))
-	    return_false(sc, expr);
-	}
+      {
+	s7_pointer p = cddr(expr);
+	for (int32_t i = 0; is_pair(p); i++, p = cdr(p))
+	  {
+	    q_let_temp(opc, i).o1 = sc->opts[sc->pc];
+	    if (!cell_optimize(sc, p))
+	      return_false(sc, expr);
+	  }}
       q_arg2(opc).i = len - 2;
       q_call(opc).fp = opt_let_temporarily;
       return_true(sc, expr);
@@ -70609,9 +70612,8 @@ static s7_pointer opt_do_step_i(opt_info *o)
   const opt_info *inits = do_any_inits(o);
   opt_info *body = do_any_body(o);
   s7_pointer (*fp)(opt_info *o) = q_call(body).fp;
-  s7_pointer slot, stepper = NULL, si;
+  s7_pointer slot, stepper = NULL;
   s7_scheme *sc = o->sc;
-  s7_int end, incr;
   const s7_pointer old_let = sc->curlet;
   gc_protect_via_stack(sc, old_let);
   set_curlet(sc, do_curlet(o));
@@ -70622,21 +70624,23 @@ static s7_pointer opt_do_step_i(opt_info *o)
       slot_set_value(slot, q_call(o1).fp(o1));
       if (has_stepper(slot)) stepper = slot;
     }
-  end = integer(slot_value(q_arg2(ostart).p));
-  incr = q_arg2(ostep).i;
-  si = make_mutable_integer(sc, integer(slot_value(q_arg1(ostart).p)));
-  if (stepper) slot_set_value(stepper, si);
-  if (fp == opt_set_p_d_f_sf_add) /* ok since used only if body has one expr */
-    {
-      fp = opt_set_p_d_fm_sf_add;
-      slot_set_value(q_arg1(body).p, make_mutable_real(sc, real(slot_value(q_arg1(body).p))));
-    }
-  while (integer(si) != end)
-    {
-      fp(body);
-      integer(si) += incr;
-    }
-  clear_mutable_integer(si);
+  {
+    const s7_int end = integer(slot_value(q_arg2(ostart).p));
+    const s7_int incr = q_arg2(ostep).i;
+    const s7_pointer si = make_mutable_integer(sc, integer(slot_value(q_arg1(ostart).p)));
+    if (stepper) slot_set_value(stepper, si);
+    if (fp == opt_set_p_d_f_sf_add) /* ok since used only if body has one expr */
+      {
+	fp = opt_set_p_d_fm_sf_add;
+	slot_set_value(q_arg1(body).p, make_mutable_real(sc, real(slot_value(q_arg1(body).p))));
+      }
+    while (integer(si) != end)
+      {
+	fp(body);
+	integer(si) += incr;
+      }
+    clear_mutable_integer(si);
+  }
   if (fp == opt_set_p_d_fm_sf_add)
     clear_mutable_number(slot_value(q_arg1(body).p));
   o1 = do_any_results(o);
@@ -71048,7 +71052,7 @@ static bool tree_has_setters(s7_scheme *sc, s7_pointer tree)
 {
   while (true)
     {
-      s7_pointer p = car(tree);
+      const s7_pointer p = car(tree);
       if (is_setter(p)) return(true);
       if ((is_unquoted_pair(sc, p)) &&
 	  (tree_has_setters(sc, p)))
@@ -72523,7 +72527,6 @@ static s7_pointer for_each_closure(s7_scheme *sc, s7_pointer clo, s7_pointer seq
       push_stack(sc, OP_FOR_EACH_2, c, clo);
       return(sc->unspecified);
     }
-
   if (!is_mappable(seq))
     wrong_type_error_nr(sc, sc->for_each_symbol, 2, seq, A_Sequence_String);
   begin_temp(sc->v, (is_iterator(seq)) ? seq : s7_make_iterator(sc, seq));
@@ -73303,7 +73306,6 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 	    sc->z = sc->unused;
 	    while (true)
 	      {
-		s7_pointer fval;
 		for (s7_pointer iters = iter_list, vals = cdr(val1); is_pair(iters); iters = cdr(iters), vals = cdr(vals))
 		  {
 		    set_car(vals, s7_iterate(sc, car(iters)));
@@ -73313,10 +73315,11 @@ a list of the results.  Its arguments can be lists, vectors, strings, hash-table
 			sc->args = T_Pos(old_args); /* can be #<unused> or #<counter> */
 			return(proper_list_reverse_in_place(sc, car(val)));
 		      }}
-		fval = func(sc, cdr(val1)); /* multiple-values? values is unsafe, but s7_values used externally and claims to be safe? */ /* func = c_function_call(f) */
-		if (fval != sc->no_value)
-		  set_car(val, cons(sc, fval, car(val)));
-	      }}}
+		{
+		  s7_pointer fval = func(sc, cdr(val1)); /* multiple-values? values is unsafe, but s7_values used externally and claims to be safe? */ /* func = c_function_call(f) */
+		  if (fval != sc->no_value)
+		    set_car(val, cons(sc, fval, car(val)));
+		}}}}
 
       else /* not safe procedure */
 	if ((clo == global_value(sc->values_symbol)) &&
@@ -74831,10 +74834,9 @@ static int32_t levenshtein(s7_scheme *sc, const char *s1, int32_t len1, const ch
   for (i = 1; i <= len2; i++)
     for (j = 1; j <= len1; j++)
       {
-	int32_t c1, c2, c3;
-	c1 = sc->current_distance[i][j - 1] + 1;
-	c2 = sc->current_distance[i - 1][j] + 1;
-	c3 = sc->current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
+	int32_t c1 = sc->current_distance[i][j - 1] + 1;
+	const int32_t c2 = sc->current_distance[i - 1][j] + 1;
+	const int32_t c3 = sc->current_distance[i - 1][j - 1] + ((s2[i - 1] == s1[j - 1]) ? 0 : 1);
 	if (c1 > c2) c1 = c2;
 	if (c1 > c3) c1 = c3;
 	sc->current_distance[i][j] = c1;
