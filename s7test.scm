@@ -27530,6 +27530,7 @@ c"
   (define (bad a) (if a 1 2 3))
   (test (bad #f) 'error)
   (test (bad #t) 'error))
+(test (list (if)) 'error) ; for (list (if), check_if 82926
 
 
 ;;; when
