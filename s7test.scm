@@ -22322,7 +22322,7 @@ i" (lambda (p) (eval (read p)))) pi)
   (test (file-exists? (string-append home "/" cl-directory "/s7.c")) #t)
   (test (file-exists?) 'error)
   (test (file-exists? tmp-output-file 0) 'error)
-  (test (file-exists? (substring-uncopied "abcdefg" 0 2)) #f) ; assume "ab" does not exist, but "abcdefg" does 
+  (test (file-exists? (substring-uncopied "abcdefg" 0 2)) #f) ; assume "ab" does not exist, but "abcdefg" does
   (for-each
    (lambda (arg)
      (test (file-exists? arg) 'error))
@@ -36587,7 +36587,7 @@ in s7:
 
   (define (f7 form)
     ((lambda (recurse) (recurse))
-     (let ((x 0)) 
+     (let ((x 0))
        (lambda () (set! x (+ x 1)) (if (pair? form) (f7 (car form)) x)))))
   (test (f7 '(a)) 1)
   (test (f7 '((((((a) b) c) d) e) f)) 1)
@@ -42148,7 +42148,7 @@ in s7:
 (let ()
   (define (make-f1)
     (let* ((x 0)
-	   (f1 (lambda (y) 
+	   (f1 (lambda (y)
 		 (let ((res (+ x y)))
 		   (set! x (+ x 1))
 		   res))))
@@ -54712,7 +54712,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
   (test (procedure-source f) '(lambda (z) (+ z 1))))
 
 (define conex1 (expansion (x . y) `(+ ,x ,@y 1)))
-(let () 
+(let ()
   (define (f1 z) (conex1 z 2 3))
   (test (procedure-source f1) '(lambda (z) (+ z 2 3 1)))
   (define (f2 z) (conex1 z))
@@ -56969,7 +56969,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     (test (coverlet f) f))
   )
 (test (with-let (openlet (sublet (curlet) 'let-set-fallback (lambda (obj key val) 32))) (set! basf (* 2 3))) 32)
-(test (let () 
+(test (let ()
         (define (f2)
           (do ((i 0 (+ i 1)))
               ((= i 2))
@@ -100263,10 +100263,10 @@ etc
   (let ()
     (nested-define f0 32)
     (test f0 32)
-  
+
     (nested-define (f1 a) (+ a 32))
     (test (f1 2) 34)
-  
+
     (nested-define ((f2 a b) c d) (+ a b c d))
     (test ((f2 1 2) 3 4) 10)
     (set! (setter f2) (lambda (a b c) c))
@@ -100275,15 +100275,15 @@ etc
     (test (procedure-source f2) '(lambda (a b) (lambda (c d) (+ a b c d))))
     (test (*function* (funclet f2) 'arglist) '(a b))
     (test (*function* (funclet f2) 'name) 'f2)
-  
+
     (nested-define (((f4 a b) c d) e f g) (+ a b c d e f g))
     ;; -> (define (f4 a b) (lambda (c d) (lambda (e f g) (+ a b c d e f g))))
     (test (((f4 1 2) 3 4) 5 6 7) 28)
-  
+
     (nested-define ((f5 a b) c d) (+ a 1) (+ a b c d))
     ;; -> (define (f5 a b) (lambda (c d) (+ a 1) (+ a b c d)))
     (test((f5 1 2) 3 4) 10)
-  
+
     (nested-define ((f6 . args) a . more-args) (apply + (apply * args) a more-args))
     ;; -> (define (f6 . args) (lambda (a . more-args) (apply + (apply * args) a more-args)))
     (test ((f6 2 3) 4 5 6 7) 28)
@@ -105875,7 +105875,7 @@ etc
   (test (equal? a a2) #t)
   (test (equivalent? a b) #f)
   (test (equivalent? a a2) #t))
-  
+
 (let () ; from chohag (Matthew)
   (define (foo LET) (format #f "test foo ~A..~A" LET 42))
   (define (bar LET) (format #f "test bar ~A..~A..~A" LET 'answer 42))

@@ -6489,7 +6489,7 @@ static const char *type_name_from_type(int32_t typ, article_t article)
      "a c-macro", "a c-function*", "a c-function", "a c-function"};
 
   static const char *unarticled[] =
-    {"free-cell", "pair", "nil", "#<unused>", "#<undefined>", "#<unspecified>", "#<eof>",
+    {"free-cell", "pair", "nil", "#<unused>", "undefined", "#<unspecified>", "#<eof>",  /* undefined occurs in many ways */
      "boolean", "character", "syntax", "symbol", "integer", "ratio", "real", "complex-number", "big-integer",
      "big-ratio", "big-real", "big-complex-number", "string", "c-object", "vector", "int-vector", "float-vector",
      "byte-vector", "complex-vector", "catch", "dynamic-wind", "hash-table", "let", "iterator", "stack",
@@ -62817,7 +62817,7 @@ static bool i_ii_fc_combinable(s7_scheme *sc, opt_info *opc, s7_i_ii_t func)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+     const opt_info *o1 = sc->opts[sc->pc - 1];
       if ((q_call(o1).fi == opt_i_7pi_ss) || (q_call(o1).fi == opt_i_pi_ss_ivref))
 	{
 	  q_arg3(opc).i = q_arg2(opc).i;
@@ -63638,7 +63638,7 @@ static bool set_i_i_f_combinable(s7_scheme *sc, opt_info *opc)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fi == opt_i_ii_sc_add)
 	{
 	  q_arg3(opc).p = q_arg1(o1).p;   /* i_iii, arg1(o) set earlier */
@@ -64204,7 +64204,7 @@ static bool d_id_sf_combinable(s7_scheme *sc, opt_info *opc)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fd == opt_d_vd_s)
 	{
 	  q_arg3(opc).gen = q_arg1(o1).gen;
@@ -64370,7 +64370,7 @@ static bool d_dd_sf_combinable(s7_scheme *sc, opt_info *opc, s7_d_dd_t func)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if ((q_call(o1).fd == opt_d_7pi_ss) || (q_call(o1).fd == opt_d_7pi_ss_fvref) || (q_call(o1).fd == opt_d_7pi_ss_fvref_direct))
 	{
 	  if (func)
@@ -64420,7 +64420,7 @@ static bool d_dd_fs_combinable(s7_scheme *sc, opt_info *opc, s7_d_dd_t func)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if ((q_call(o1).fd == opt_d_7pi_ss) || (q_call(o1).fd == opt_d_7pi_ss_fvref) || (q_call(o1).fd == opt_d_7pi_ss_fvref_direct))
 	{
 	  if (func)
@@ -64646,7 +64646,7 @@ static bool d_dd_call_combinable(s7_scheme *sc, opt_info *opc, s7_d_dd_t func)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fd == opt_d_v)
 	{
 	  q_arg2(opc).gen = q_arg1(o1).gen;
@@ -65161,7 +65161,7 @@ static bool d_7pid_ssf_combinable(s7_scheme *sc, opt_info *opc)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fd == opt_d_v)
 	{
 	  q_func1_arg(opc).gen = q_arg1(o1).gen;
@@ -65610,12 +65610,12 @@ static s7_double opt_d_vid_ssf(opt_info *o) {return(q_func(o).d_vid_f(q_arg1(o).
 
 static inline s7_double opt_fmv(opt_info *o)
 {
-  opt_info *o1 = q_arg3(o).o1; /* opt_d_dd_ff_mul1 */
-  opt_info *o2 = q_arg4(o).o1; /* opt_d_vd_o1 */
-  opt_info *o3 = q_arg5(o).o1; /* opt_d_dd_ff_o3 */
-  s7_double amp_env = q_func3(o1).d_v_f(q_arg1(o1).gen);
-  s7_double vib = real(slot_value(q_arg2(o2).p));
-  s7_double index_env = q_func3(o3).d_v_f(q_arg1(o3).gen);
+  const opt_info *o1 = q_arg3(o).o1; /* opt_d_dd_ff_mul1 */
+  const opt_info *o2 = q_arg4(o).o1; /* opt_d_vd_o1 */
+  const opt_info *o3 = q_arg5(o).o1; /* opt_d_dd_ff_o3 */
+  const s7_double amp_env = q_func3(o1).d_v_f(q_arg1(o1).gen);
+  const s7_double vib = real(slot_value(q_arg2(o2).p));
+  const s7_double index_env = q_func3(o3).d_v_f(q_arg1(o3).gen);
   return(q_func(o).d_vid_f(q_arg1(o).gen,
 			   integer(slot_value(q_arg2(o).p)),
 			   amp_env * q_func(o2).d_vd_f(q_arg1(o2).gen,
@@ -66058,7 +66058,7 @@ static bool b_idp_ok(s7_scheme *sc, const s7_pointer s_func, const s7_pointer fo
 	  q_func1_arg(opc).o1 = sc->opts[sc->pc];
 	  if (int_optimize(sc, cdr(expr)))
 	    {
-	      opt_info *o1 = sc->opts[sc->pc - 1];
+	      const opt_info *o1 = sc->opts[sc->pc - 1];
 	      if ((car(expr) == sc->is_zero_symbol) &&
 		  (q_call(o1).fi == opt_i_ii_sc) &&
 		  (q_func(o1).i_ii_f == modulo_i_ii_unchecked))
@@ -66291,7 +66291,7 @@ static bool b_pp_sf_combinable(s7_scheme *sc, opt_info *opc, bool bpf_case)
   if ((sc->pc > 1) &&
       (opc == sc->opts[sc->pc - 2]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 1];
       if (q_call(o1).fp == opt_p_p_s)
 	{
 	  q_arg2(opc).p = q_arg1(o1).p;
@@ -66343,7 +66343,7 @@ static bool b_pp_ff_combinable(s7_scheme *sc, opt_info *opc, bool bpf_case)
   if ((sc->pc > 2) &&
       (opc == sc->opts[sc->pc - 3]))
     {
-      opt_info *o1 = sc->opts[sc->pc - 2], *o2 = sc->opts[sc->pc - 1];
+      const opt_info *o1 = sc->opts[sc->pc - 2], *o2 = sc->opts[sc->pc - 1];
       if ((q_call(o1).fp == opt_p_p_s) && (q_call(o2).fp == opt_p_p_s))
 	{
 	  q_arg1(opc).p = q_arg1(o1).p;
@@ -82923,7 +82923,7 @@ static void set_if_opts(s7_scheme *sc, s7_pointer form, bool one_branch, bool re
 static s7_pointer check_if(s7_scheme *sc, s7_pointer form)
 {
   const s7_pointer code = cdr(form);
-  s7_pointer cdr_code;
+  s7_pointer cdr_code; /* not const! */
 
   if (!is_pair(code))                                /* (if) or (if . 1) */
     syntax_error_nr(sc, "(if): if needs at least 2 expressions: ~A", 41, form);
@@ -82941,7 +82941,7 @@ static s7_pointer check_if(s7_scheme *sc, s7_pointer form)
     }
   else
     if (is_not_null(cdr(cdr_code)))                  /* (if 1 2 . 3) */
-      syntax_error_nr(sc, "if: ~A has improper list?", 25, form);
+      syntax_error_nr(sc, "if: ~A is an improper list?", 27, form);
 
   pair_set_syntax_op(form, OP_IF_UNCHECKED);
   set_if_opts(sc, form, is_null(cdr(cdr_code)), false); /* false = not reversed */
@@ -92082,7 +92082,8 @@ static s7_pointer op_tc_or_a_and_a_a_l3a(s7_scheme *sc, s7_pointer code)
 
 static bool op_tc_if_a_z_if_a_z_la(s7_scheme *sc, s7_pointer code, bool z_first)
 {
-  s7_pointer if1_test, if1_true, if1_false, if2_test, if2_z, la, endp, la_slot = let_slots(sc->curlet);
+  s7_pointer if1_test, if1_true, if1_false, if2_test, if2_z, la, endp;
+  const s7_pointer la_slot = let_slots(sc->curlet);
   const bool tc_and = (car(code) == sc->and_symbol);
   const bool tc_cond = (car(code) == sc->cond_symbol);
   tick_tc(sc, OP_TC_IF_A_Z_IF_A_Z_LA);
