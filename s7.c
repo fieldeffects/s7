@@ -64984,7 +64984,7 @@ static bool d_ddd_fff_combinable(s7_scheme *sc, opt_info *opc, int32_t start)
   if ((q_call(sc->opts[start + 1]).fd == opt_d_v) &&
       (q_call(sc->opts[start + 2]).fd == opt_d_v))
     {
-      opt_info *o2 = sc->opts[start + 2];
+      const opt_info *o2 = sc->opts[start + 2];
       o1 = sc->opts[start + 1];
       q_call(opc).fd = opt_d_ddd_fff1;
       q_func1(opc).d_v_f = q_func2(opc).d_v_f;
@@ -69140,7 +69140,7 @@ static bool set_p_d_f_combinable(s7_scheme *sc, opt_info *opc)
       if ((q_call(o1).fd == opt_d_mm_fff) &&
 	  ((q_func(o1).d_dd_f == add_d_dd) || (q_func(o1).d_dd_f == subtract_d_dd)))
 	{
-	  opt_info *o2 = sc->opts[sc->pc - 2];
+	  const opt_info *o2 = sc->opts[sc->pc - 2];
 	  q_call(opc).fp = (q_func(o1).d_dd_f == add_d_dd) ? opt_set_p_d_f_mm_add : opt_set_p_d_f_mm_subtract;
 	  q_arg1(opc).p = q_arg1(o2).p;
 	  q_arg2(opc).p = q_arg2(o2).p;
@@ -70931,7 +70931,7 @@ static s7_pointer opt_do_very_simple(opt_info *o)
   f = q_call(o1).fp;
   if (f == opt_p_pip_ssf)                            /* tref.scm */
     {
-      opt_info *o2 = o1;
+      const opt_info *o2 = o1;
       o1 = q_func1_arg(o2).o1;
       if (q_func(o2).p_pip_f == t_vector_set_p_pip_direct)
 	{
@@ -88846,16 +88846,16 @@ static bool do_let(s7_scheme *sc, s7_pointer step_slot, s7_pointer form)
 	      (q_func(first).d_dd_f == add_d_dd) &&
 	      (slot_symbol(step_slot) == slot_symbol(q_arg2(o).p)))
 	    {
-	      opt_info *o1 = q_arg3(o).o1;         /* opt_d_dd_ff_mul1 */
-	      opt_info *o2 = q_arg4(o).o1;         /* opt_d_vd_o1 */
-	      opt_info *o3 = q_arg5(o).o1;         /* opt_d_dd_ff_o3 */
-	      s7_d_vid_t vf7 = q_func(o).d_vid_f;  /* locsig_d_vid */
-	      s7_d_v_t vf1 = q_func3(first).d_v_f; /* mus_triangle_wave_dv */
-	      s7_d_v_t vf2 = q_func1(first).d_v_f; /* mus_rand_interp_dv */
-	      s7_d_v_t vf3 = q_func3(o1).d_v_f;    /* mus_env_dv */
-	      s7_d_v_t vf4 = q_func3(o3).d_v_f;    /* mus_env_dv */
-	      s7_d_vd_t vf5 = q_func(o2).d_vd_f;   /* mus_oscil_dvd */
-	      s7_d_vd_t vf6 = q_func2(o3).d_vd_f;  /* mus_polywave_dvd */
+	      const opt_info *o1 = q_arg3(o).o1;         /* opt_d_dd_ff_mul1 */
+	      const opt_info *o2 = q_arg4(o).o1;         /* opt_d_vd_o1 */
+	      const opt_info *o3 = q_arg5(o).o1;         /* opt_d_dd_ff_o3 */
+	      const s7_d_vid_t vf7 = q_func(o).d_vid_f;  /* locsig_d_vid */
+	      const s7_d_v_t vf1 = q_func3(first).d_v_f; /* mus_triangle_wave_dv */
+	      const s7_d_v_t vf2 = q_func1(first).d_v_f; /* mus_rand_interp_dv */
+	      const s7_d_v_t vf3 = q_func3(o1).d_v_f;    /* mus_env_dv */
+	      const s7_d_v_t vf4 = q_func3(o3).d_v_f;    /* mus_env_dv */
+	      const s7_d_vd_t vf5 = q_func(o2).d_vd_f;   /* mus_oscil_dvd */
+	      const s7_d_vd_t vf6 = q_func2(o3).d_vd_f;  /* mus_polywave_dvd */
 	      void *obj1 = q_arg1(first).gen;
 	      void *obj2 = q_arg2(first).gen;
 	      void *obj3 = q_arg1(o1).gen;
