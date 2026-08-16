@@ -8,7 +8,7 @@
  *
  * Mike Scholz provided the FreeBSD support (complex trig funcs, etc)
  * Rick Taube, Andrew Burnson, Donny Ward, Greg Santucci, Satoru Matsusaki, and Christos Vagias provided the MS Visual C++ support
- * Kjetil Matheussen provided the mingw support
+ * Kjetil Matheussen and Daniel Hensel provided the mingw support
  *
  * Documentation is in s7.h, s7.html, s7-ffi.html, and s7-scm.html.
  * s7test.scm is a regression test.
@@ -39149,7 +39149,7 @@ static s7_pointer g_clock_gettime(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- time -------------------------------- */
 static s7_pointer g_time(s7_scheme *sc, s7_pointer args)
 {
-#if !MS_Windows
+#if !MS_Windows && !__MINGW32__
   s7_pointer arg = car(args);
   time_t* time_val = (time_t*)s7_c_pointer_with_type(sc, arg, make_symbol(sc, "time_t*", 7), "time", 0); /* 0 = argnum */
   return(make_integer(sc, (s7_int)time(time_val)));
