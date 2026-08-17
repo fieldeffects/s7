@@ -111,7 +111,7 @@
  * To get multiprecision arithmetic, set WITH_GMP to 1.
  *   You'll also need libgmp, libmpfr, and libmpc (version 0.8.0 or later)
  *
- * and we use these predefined macros: __cplusplus, _MSC_VER, __GNUC__, __clang__, __ANDROID__
+ * and we use these predefined macros: __cplusplus, _MSC_VER (and _WIN32), __GNUC__, __clang__, __ANDROID__
  *
  * if WITH_SYSTEM_EXTRAS is 1 (default is 1 unless _MSC_VER), various OS and file related functions are included.
  * if you want this file to compile into a stand-alone interpreter, define WITH_MAIN,
@@ -235,14 +235,8 @@
 /* if 1, s7 recognizes "d", "f", "l", and "s" as exponent markers, in addition to "e" (also "D", "F", "L", "S") */
 #define With_Extra_Exponent_Markers WITH_EXTRA_EXPONENT_MARKERS
 
-#ifdef _MSC_VER
-  #define MS_Windows 1
-#else
-  #define MS_Windows 0
-#endif
-
 #ifndef WITH_SYSTEM_EXTRAS
-  #define WITH_SYSTEM_EXTRAS (!MS_Windows)
+  #define WITH_SYSTEM_EXTRAS (!_MSC_VER)
   /* this adds several functions that access file info, directories, times, system, etc */
 #endif
 #define With_System_Extras WITH_SYSTEM_EXTRAS
@@ -296,7 +290,7 @@
 #define With_Number_Separator WITH_NUMBER_SEPARATOR
 
 /* in case mus-config.h forgets these */
-#if MS_Windows
+#if _MSC_VER
   #ifndef HAVE_COMPLEX_NUMBERS
     #define HAVE_COMPLEX_NUMBERS 0
     /* Da Shen adds that you'll need the compiler flag /fp:precise if you're using github actions */
@@ -373,7 +367,7 @@
   #define _GNU_SOURCE       /* for qsort_r, grumble... */
 #endif
 
-#if !MS_Windows
+#if !_MSC_VER
   #include <unistd.h>
   #include <sys/param.h>
   #include <strings.h>
@@ -398,7 +392,7 @@
 #if WITH_GCC && (!s7_Debugging)
   #define Inline inline __attribute__((__always_inline__))
 #else
-  #if MS_Windows
+  #if _MSC_VER
     #define Inline __forceinline
   #else
     #define Inline inline
@@ -422,7 +416,7 @@
   #define Sentinel
 #endif
 
-#if MS_Windows
+#if _MSC_VER
   #define no_return _Noreturn /* deprecated in C23 */
 #else
   #define no_return __attribute__((noreturn))
@@ -450,7 +444,7 @@
 #include <inttypes.h>
 #include <setjmp.h>
 
-#if MS_Windows || defined(__MINGW32__)
+#if _WIN32
   #define Jmp_Buf       jmp_buf
   #define SetJmp(A, B)  setjmp(A)
   #define LongJmp(A, B) longjmp(A, B)
@@ -464,7 +458,7 @@
    */
 #endif
 
-#if !MS_Windows
+#if !_MSC_VER
   #include <pthread.h>
 #endif
 
@@ -531,7 +525,7 @@
 #endif
 #define Nan NAN
 
-#if ((!__NetBSD__) && (MS_Windows || (!defined(__STC__)) || (defined(__STDC_VERSION__) && (__STDC_VERSION__ < 199901L))))
+#if ((!__NetBSD__) && (_MSC_VER || (!defined(__STC__)) || (defined(__STDC_VERSION__) && (__STDC_VERSION__ < 199901L))))
   #define __func__ __FUNCTION__
 #endif
 
@@ -3002,7 +2996,7 @@ static void init_types(void)
 #define is_true(Sc, P)                 ((T_Ext(P)) != Sc->F)
 #define is_false(Sc, P)                ((T_Ext(P)) == Sc->F)
 
-#if MS_Windows
+#if _MSC_VER
   static s7_pointer make_boolean(s7_scheme *sc, bool val) {if (val) return(sc->T); return(sc->F);}
 #else
   #define make_boolean(Sc, Val)        ((Val) ? Sc->T : Sc->F)
@@ -8080,7 +8074,7 @@ static void unmark_semipermanent_objects(s7_scheme *sc)
     clear_mark(g->p);
 }
 
-#if !MS_Windows
+#if !_MSC_VER
   #include <time.h>
   #include <sys/time.h>
 #endif
@@ -8284,7 +8278,7 @@ static s7_int gc(s7_scheme *sc)
 
   if (show_gc_stats(sc))
     {
-#if !MS_Windows
+#if !_MSC_VER
       s7_warn(sc, s7_Warn_Bufsize, "gc freed %" ld64 "/%" ld64 " (free: %" p64 "), time: %f\n",
 	      sc->gc_freed, sc->heap_size, (intptr_t)(sc->free_heap_top - sc->free_heap), (double)(sc->gc_end - sc->gc_start) / ticks_per_second());
 #else
@@ -8322,7 +8316,7 @@ static void resize_heap_to(s7_scheme *sc, s7_int size)
   const s7_int old_size = sc->heap_size;
   const s7_int old_free = sc->free_heap_top - sc->free_heap;
 
-#if s7_Debugging && (!MS_Windows)
+#if s7_Debugging && (!_MSC_VER)
   if (show_gc_stats(sc))
     s7_warn(sc, 512, "%s from %s[%d]: old: %" ld64 " / %" ld64 ", new: %" ld64 ", fraction: %.3f -> %" ld64 "\n",
 	    __func__, func, line, old_free, old_size, size, sc->gc_resize_heap_fraction, (s7_int)(floor(sc->heap_size * sc->gc_resize_heap_fraction)));
@@ -13511,7 +13505,7 @@ static bool is_NaN(s7_double x) {return(x != x);}
 #if defined(__sun) && defined(__SVR4)
   static bool is_inf(s7_double x) {return((x == x) && (is_NaN(x - x)));} /* there's no isinf in Solaris */
 #else
-#if !MS_Windows
+#if !_MSC_VER
   #if __cplusplus
     #define is_inf(X) std::isinf(X)
   #else
@@ -13520,7 +13514,7 @@ static bool is_NaN(s7_double x) {return(x != x);}
 #else
   static bool is_inf(s7_double x) {return((x == x) && (is_NaN(x - x)));}  /* Another possibility: (x * 0) != 0 */
 
-#if (_MSC_VER < 1700)
+#if defined(_MSC_VER) && (_MSC_VER < 1700)
   /* in MS C, we need to provide inverse hyperbolic trig funcs and cbrt */
   static double asinh(double x) {return(log(x + sqrt(1.0 + x * x)));}
   static double acosh(double x) {return(log(x + sqrt(x * x - 1.0)));}
@@ -18108,7 +18102,7 @@ static s7_pointer g_log(s7_scheme *sc, s7_pointer args)
 	      if (ix > 0)
 		{
 		  s7_double fx;
-#if (__ANDROID__) || (MS_Windows)
+#if (__ANDROID__) || (_MSC_VER)
 		  /* just a guess -- log2 gets a warning in gcc 4.3.2, but not in 4.4.4 */
 		  fx = log((double)ix) * Log_2;
 #else
@@ -29667,7 +29661,7 @@ in the port's data where the next read will take place."
     sole_arg_wrong_type_error_nr(sc, sc->port_position_symbol, port, An_Open_Input_Port_String);
   if (is_string_port(port))
     return(make_integer(sc, port_position(port)));
-#if !MS_Windows
+#if !_MSC_VER
   if (is_file_port(port))
     return(make_integer(sc, ftell(port_file(port))));
 #endif
@@ -29693,7 +29687,7 @@ static s7_pointer g_set_port_position(s7_scheme *sc, s7_pointer args)
     out_of_range_error_nr(sc, sc->port_position_symbol, Int_Two, pos, It_Is_Negative_String);
   if (is_string_port(port))
     port_position(port) = (position > port_data_size(port)) ? port_data_size(port) : position;
-#if !MS_Windows
+#if !_MSC_VER
   else
     if (is_file_port(port))
       {
@@ -29716,7 +29710,7 @@ static s7_pointer g_port_file(s7_scheme *sc, s7_pointer args)
     return(method_or_bust_p(sc, port, sc->port_file_symbol, wrap_string(sc, "a port", 6)));
   if (port_is_closed(port))
     sole_arg_wrong_type_error_nr(sc, sc->port_file_symbol, port, wrap_string(sc, "an open port", 12));
-#if !MS_Windows
+#if !_MSC_VER
   if (is_file_port(port))
     return(s7_make_c_pointer_with_type(sc, (void *)(port_file(port)), sc->file__symbol, sc->F));
 #endif
@@ -30838,7 +30832,7 @@ static port_functions_t input_string_functions_1 =
 static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int max_size, const char *caller)
 {
   s7_pointer port;
-#if !MS_Windows
+#if !_MSC_VER
   s7_int size;
 #endif
   block_t *b = mallocate_port(sc);
@@ -30854,7 +30848,7 @@ static s7_pointer read_file(s7_scheme *sc, FILE *fp, const char *name, s7_int ma
   port_file_number(port) = 0;
   add_input_port(sc, port);
 
-#if !MS_Windows
+#if !_MSC_VER
   /* this doesn't work in MS C */
   fseek(fp, 0, SEEK_END);
   size = ftell(fp);
@@ -30964,13 +30958,13 @@ static s7_pointer make_input_file(s7_scheme *sc, const char *name, FILE *fp)
 }
 
 
-#if !MS_Windows
+#if !_MSC_VER
 #include <sys/stat.h>
 #endif
 
 static bool is_directory(const char *filename)
 {
-#if !MS_Windows
+#if !_MSC_VER
   #ifdef S_ISDIR
     struct stat statbuf;
     return((stat(filename, &statbuf) >= 0) &&
@@ -31021,7 +31015,7 @@ static s7_pointer open_input_file_1(s7_scheme *sc, s7_pointer pname, const char 
   if (fp)
     return(make_input_file(sc, name, fp));
 
-#if !MS_Windows
+#if !_MSC_VER
   if (errno == EINVAL)
     file_error_nr(sc, caller, "invalid mode", mode);
 #if WITH_GCC
@@ -31166,7 +31160,7 @@ s7_pointer s7_open_output_file(s7_scheme *sc, const char *name, const char *mode
   fp = fopen(name, mode);
   if (!fp)
     {
-#if !MS_Windows
+#if !_MSC_VER
       if (errno == EINVAL)
 	file_error_nr(sc, "open-output-file", "invalid mode", mode);
 #endif
@@ -32201,7 +32195,7 @@ static block_t *search_load_path(s7_scheme *sc, const char *name)
   const s7_pointer lst = s7_load_path(sc);
   if (is_pair(lst))
     {
-#if MS_Windows || defined(__linux__)
+#if _MSC_VER || defined(__linux__)
       #define s7_Filename_Max 4096 /* so we can handle 4095 chars (need trailing null) -- this limit could be added to *s7* */
 #else
       #define s7_Filename_Max 1024
@@ -32222,7 +32216,7 @@ static block_t *search_load_path(s7_scheme *sc, const char *name)
 	      if (new_dir[strlen(new_dir) - 1] == '/')
 		catstrs(filename, s7_Filename_Max, new_dir, name, (char *)NULL);
 	      else catstrs(filename, s7_Filename_Max, new_dir, "/", name, (char *)NULL);
-#if MS_Windows
+#if _MSC_VER
 	      if (_access(filename, 0) != -1)
 		return(b);
 #else
@@ -38905,7 +38899,7 @@ static s7_pointer g_is_directory(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- file-exists? -------------------------------- */
 static bool file_probe(const char *arg)
 {
-#if !MS_Windows
+#if !_MSC_VER
   return(access(arg, F_OK) == 0);
 #else
   int32_t fd = open(arg, O_RDONLY, 0);
@@ -39028,7 +39022,7 @@ system captures the output as a string and returns it."
 #endif
 }
 
-#if !MS_Windows
+#if !_MSC_VER
 #include <dirent.h>
 
 /* -------------------------------- directory->list -------------------------------- */
@@ -39094,7 +39088,7 @@ static s7_pointer g_file_mtime(s7_scheme *sc, s7_pointer args)
     file_error_nr(sc, "file-mtime", strerror(errno), string_value(name));
   return(make_integer(sc, (s7_int)(statbuf.st_mtime)));
 }
-#endif /* !MS_Windows */
+#endif /* !_MSC_VER */
 #endif /* With_System_Extras */
 
 
@@ -39149,7 +39143,7 @@ static s7_pointer g_clock_gettime(s7_scheme *sc, s7_pointer args)
 /* -------------------------------- time -------------------------------- */
 static s7_pointer g_time(s7_scheme *sc, s7_pointer args)
 {
-#if !MS_Windows && !__MINGW32__
+#if !_WIN32
   s7_pointer arg = car(args);
   time_t* time_val = (time_t*)s7_c_pointer_with_type(sc, arg, make_symbol(sc, "time_t*", 7), "time", 0); /* 0 = argnum */
   return(make_integer(sc, (s7_int)time(time_val)));
@@ -39159,7 +39153,7 @@ static s7_pointer g_time(s7_scheme *sc, s7_pointer args)
 }
 
 /* -------------------------------- uname -------------------------------- */
-#if !MS_Windows
+#if !_WIN32
 #include <sys/utsname.h>
 
 static s7_pointer g_uname(s7_scheme *sc, s7_pointer unused_args)
@@ -45411,7 +45405,7 @@ static int32_t chr_less_2(const void *p1, const void *p2)
 
 static int32_t chr_greater_2(const void *c1, const void *c2) {return(-chr_less_2(c1, c2));}
 
-#if MS_Windows || defined(__APPLE__) || defined(__FreeBSD__)
+#if _MSC_VER || defined(__APPLE__) || defined(__FreeBSD__)
 struct sort_r_data {void *arg; int32_t (*compar)(const void *a1, const void *a2, void *aarg);};
 
 static int32_t sort_r_arg_swap(void *s, const void *aa, const void *bb)
@@ -45439,7 +45433,7 @@ static void local_qsort_r(void *base, size_t nmemb, size_t size, int32_t (*compa
   struct sort_r_data tmp = {arg, compar};
   qsort_r(base, nmemb, size, &tmp, &sort_r_arg_swap);
 #else
-#if MS_Windows
+#if _MSC_VER
   struct sort_r_data tmp = {arg, compar};
   qsort_s(base, nmemb, size, sort_r_arg_swap, &tmp);
 #else
@@ -50515,7 +50509,7 @@ static bool port_equivalent(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, sh
       if (!is_file_port(y)) return(false);
       if (!local_strncmp((const char *)port_filename(x), (const char *)port_filename(y), port_filename_length(x))) return(false);
       if (is_input_port(x)) return(port_position(x) == port_position(y));
-#if MS_Windows
+#if _MSC_VER
       return(false);
 #else
       return(ftell(port_file(x)) == ftell(port_file(y)));
@@ -51834,7 +51828,7 @@ static s7_pointer ip_length(s7_scheme *sc, s7_pointer port)
     return(sc->F);             /* or 0? */
   if (is_string_port(port))
     return(make_integer(sc, port_data_size(port))); /* length of string we're reading */
-#if !MS_Windows
+#if !_MSC_VER
   if (is_file_port(port))
     {
       long len;
@@ -54142,7 +54136,7 @@ static s7_pointer port_to_let(s7_scheme *sc, s7_pointer port) /* note the underb
       s7_varlet(sc, let, sc->file_symbol, g_port_filename(sc, set_plist_1(sc, port)));
       if (is_input_port(port))
 	s7_varlet(sc, let, sc->line_symbol, g_port_line_number(sc, set_plist_1(sc, port)));
-#if !MS_Windows
+#if !_MSC_VER
       if ((!port_is_closed(port)) && (port != sc->standard_error) && (port != sc->standard_input) && (port != sc->standard_output))
 	{
 	  struct stat sb;
@@ -99512,7 +99506,7 @@ static void add_gc_list_sizes(s7_scheme *sc, s7_pointer mu_let)
  *   Since most of the fields need special setters, it's actually less code this way.  See old/s7-let-s7.c.
  */
 
-#if !_WIN32 /* (!MS_Windows) */
+#if !_WIN32 /* (!_MSC_VER) */
   #include <sys/resource.h>
 #endif
 
@@ -99522,7 +99516,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
   gc_list_t *gp;
   s7_int ts[Num_Types];
 
-#if !_WIN32 /* (!MS_Windows) */
+#if !_WIN32 /* (!_MSC_VER) */
   struct rusage info;
   struct timeval ut;
 #endif
@@ -99532,7 +99526,7 @@ static s7_pointer memory_usage(s7_scheme *sc)
 
   check_free_heap_size(sc, 2048);
 
-#if !_WIN32 /* (!MS_Windows) */
+#if !_WIN32 /* (!_MSC_VER) */
   getrusage(RUSAGE_SELF, &info);
 #ifdef __APPLE__
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "process-resident-size", 21), kmg(sc, info.ru_maxrss));
@@ -101130,7 +101124,7 @@ static void init_starlet_immutable_field(void)
 
 
 /* ---------------- gdbinit annotated stacktrace ---------------- */
-#if !MS_Windows
+#if !_MSC_VER
 /* s7bt, s7btfull: gdb stacktrace decoding */
 
 static const char *decoded_name(s7_scheme *sc, const s7_pointer p)
@@ -102089,7 +102083,7 @@ static void init_features(s7_scheme *sc)
 #ifdef __FreeBSD__
   s7_provide(sc, "freebsd");
 #endif
-#if MS_Windows
+#if _MSC_VER
   s7_provide(sc, "windows");
 #endif
 #ifdef __bfin__
@@ -102133,7 +102127,7 @@ static void init_features(s7_scheme *sc)
 #ifdef __EMSCRIPTEN__
   s7_provide(sc, "emscripten");
 #endif
-#if MS_Windows
+#if _MSC_VER
   s7_provide(sc, "msvc");
 #endif
 }
@@ -102820,7 +102814,7 @@ static void init_rootlet(s7_scheme *sc)
   sc->file_exists_symbol =           defun("file-exists?",	file_exists,		1, 0, false);
   sc->delete_file_symbol =           defun("delete-file",	delete_file,		1, 0, false);
   sc->system_symbol =                defun("system",		system,			1, 1, false);
-#if !MS_Windows
+#if !_MSC_VER
   sc->directory_to_list_symbol =     defun("directory->list",   directory_to_list,	1, 0, false);
   sc->file_mtime_symbol =            defun("file-mtime",	file_mtime,		1, 0, false);
 #endif
@@ -103299,7 +103293,7 @@ static void init_rootlet(s7_scheme *sc)
   init_setters(sc);
 }
 
-#if !MS_Windows
+#if !_MSC_VER
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
@@ -103308,7 +103302,7 @@ s7_scheme *s7_init(void)
   s7_scheme *sc;
   static bool already_inited = false;
 
-#if !MS_Windows
+#if !_MSC_VER
   setlocale(LC_NUMERIC, "C"); /* use decimal point in floats */
   pthread_mutex_lock(&init_lock);
 #endif
@@ -103338,7 +103332,7 @@ s7_scheme *s7_init(void)
 #if s7_Debugging
   init_never_unheaped();
 #endif
-#if !MS_Windows
+#if !_MSC_VER
   pthread_mutex_unlock(&init_lock);
 #endif
   sc = (s7_scheme *)Calloc(1, sizeof(s7_scheme)); /* not malloc! */
@@ -104166,7 +104160,7 @@ void s7_repl(s7_scheme *sc)
 
 #if WITH_MAIN && (!USE_SND)
 
-#if (!MS_Windows) && With_C_Loader
+#if (!_MSC_VER) && With_C_Loader
 static char *realdir(const char *filename) /* this code courtesy Lassi Kortela 4-Nov-19 */
 {
   char *path;
@@ -104210,7 +104204,7 @@ int main(int argc, char **argv)
 	}}
   else
     {
-#if MS_Windows || (!With_C_Loader) || ((defined(__linux__)) && (!defined(__GLIBC__))) /* musl? */
+#if _MSC_VER || (!With_C_Loader) || ((defined(__linux__)) && (!defined(__GLIBC__))) /* musl? */
       dumb_repl(sc);
 #else
   #ifdef S7_LOAD_PATH
