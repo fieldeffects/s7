@@ -40559,6 +40559,7 @@ in s7:
    (test (call-with-values arg arg) 'error))
  (list "hi" -1 #\a 1 'a-symbol 3.14 3/4 1.0+1.0i #t (list 1 2 3) '(1 . 2)))
 (test (call-with-values (lambda () (values -1 2)) abs) 'error)
+(test (let ((a (make-iterator #i()))) (call-with-values  a '(1 2))) 'error)
 
 (test (multiple-value-bind (a b) (values 1 2) (+ a b)) 3)
 (test (multiple-value-bind (a) 1 a) 1)
