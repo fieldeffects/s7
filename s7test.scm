@@ -56511,7 +56511,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (test (this-is-not-global 2) 'error)
 
 (test (let ((b 2)) (varlet (curlet) 'a 1) (+ a b)) 3)
-(test (varlet (inlet 'a 1) (inlet 'a 2)) 'error)
+(test (varlet (inlet 'a 1) (inlet 'a 2)) 'error) ; duplicate identifier in varlet: 'a
 (test (let () (define (sym2 . a) (copy a)) (varlet (inlet 'a 1) 'a (sym2))) 'error)
 
 (let ()
@@ -56527,27 +56527,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 			  (cdr binding)))
 		  (curlet)))))
   (test (library:lognor 1 2) -4))
-#|
-(let ()
-  (define (f1)
-    (let ((a 0)
-	  (v (make-vector 3)))
-      (do ((i 0 (+ i 1)))
-	  ((= i 3) v)
-	(vector-set! v i a)
-	(varlet (curlet) 'a i))))
 
-  (test (f1) #(0 0 1))
-
-  (define (f2)
-    (let ((v (make-vector 3)))
-      (do ((i 0 (+ i 1)))
-	  ((= i 3) v)
-	(varlet (curlet) 'a i)
-	(vector-set! v i a))))
-
-  (test (f2) #(0 1 2)))
-|#
 (let ()
   (varlet (curlet)
     ((lambda (a b)
