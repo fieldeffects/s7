@@ -52217,6 +52217,408 @@ static no_return void copy_element_error_with_type_nr(s7_scheme *sc, s7_pointer 
   error_nr(sc, sc->wrong_type_arg_symbol, sc->elist_6);
 }
 
+
+typedef s7_pointer (*s7_copy_set)(s7_scheme *sc, s7_pointer obj, s7_int loc, s7_pointer val);
+
+static s7_pointer copy_from_pair(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest, s7_pointer caller, s7_copy_set pset)
+{
+  s7_pointer p = source;
+  if (start > 0)
+    for (s7_int i = 0; i < start; i++)
+      p = cdr(p);
+  /* dest won't be a pair here if source != dest -- the pair->pair case was caught above */
+  if (source == dest)
+    {
+      s7_pointer dp = source;
+      for (s7_int i = start; i < end; i++, p = cdr(p), dp = cdr(dp))
+	set_car(dp, car(p));
+    }
+  else
+    if (is_string(dest))
+      {
+	char *dst = string_value(dest);
+	for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
+	  {
+	    if (!is_character(car(p)))
+	      copy_element_error_nr(sc, caller, i + 1, car(p), T_CHARACTER);
+	    dst[j] = character(car(p));
+	  }}
+    else
+      if ((is_t_vector(dest)) && (pset != typed_vector_setter))
+	{
+	  s7_pointer *els = vector_elements(dest);
+	  for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
+	    els[j] = car(p);
+	}
+      else
+	{
+	  gc_protect_via_stack(sc, source);
+	  for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
+	    pset(sc, dest, j, car(p));
+	  unstack_gc_protect(sc);
+	}
+  return(dest);
+}
+
+static s7_pointer copy_from_let(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest, s7_pointer caller, s7_copy_set pset)
+{
+  if (source == sc->starlet) /* *s7* */ /* this could be more direct via starlet_make_iterator, but it hardly matters */
+    {
+      const s7_pointer iter = s7_make_iterator(sc, sc->starlet);
+      const s7_int gc_loc = gc_protect_1(sc, iter);
+      for (s7_int i = 0; i < start; i++)
+	{
+	  s7_iterate(sc, iter);
+	  if (iterator_is_at_end(iter))
+	    {
+	      s7_gc_unprotect_at(sc, gc_loc);
+	      return(dest);
+	    }}
+      if (is_pair(dest)) /* (append '(1) *s7* ()) */
+	{
+	  s7_pointer p = dest;
+	  for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p)) /* i = start is redundant? also below */
+	    {
+	      s7_pointer val = s7_iterate(sc, iter);
+	      if (iterator_is_at_end(iter)) break;
+	      set_car(p, val);
+	    }}
+      else
+	for (s7_int i = start, j = 0; i < end; i++, j++)
+	  {
+	    s7_pointer val = s7_iterate(sc, iter);
+	    if (iterator_is_at_end(iter)) break;
+	    pset(sc, dest, j, val);
+	  }
+      s7_gc_unprotect_at(sc, gc_loc);
+    }
+  else
+    {
+      /* source and dest can't be rootlet (checked above), dest also can't be *s7* */
+      s7_pointer slot = let_slots(source);
+      for (s7_int i = 0; i < start; i++) slot = next_slot(slot);
+      if (is_pair(dest))
+	{
+	  s7_pointer p = dest;
+	  check_free_heap_size(sc, end - start);
+	  for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p), slot = next_slot(slot))
+	    set_car(p, cons_unchecked(sc, slot_symbol(slot), slot_value(slot)));
+	}
+      else
+	if (is_let(dest)) /* this ignores slot setters */
+	  {
+	    update_let(sc, dest);
+	    if ((has_let_fallback(source)) &&
+		(has_let_fallback(dest)))
+	      {
+		for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
+		  if ((slot_symbol(slot) != sc->let_ref_fallback_symbol) &&
+		      (slot_symbol(slot) != sc->let_set_fallback_symbol))
+		    {
+		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
+			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
+		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		    }}
+	    else
+	      for (s7_int i = start; i < end; i++, slot = next_slot(slot))
+		{
+		  if (let_id(dest) == symbol_id(slot_symbol(slot)))
+		    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
+		  add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
+		}}
+	else
+	  if (is_hash_table(dest))
+	    for (s7_int i = start; i < end; i++, slot = next_slot(slot))
+	      s7_hash_table_set(sc, dest, slot_symbol(slot), slot_value(slot)); /* if value=#f, dest will not contain symbol */
+	  else
+	    if ((is_t_vector(dest)) && (pset != typed_vector_setter))
+	      {
+		s7_pointer *els = vector_elements(dest);
+		check_free_heap_size(sc, end - start);
+		for (s7_int i = start, j = 0; i < end; i++, j++, slot = next_slot(slot))
+		  els[j] = cons_unchecked(sc, slot_symbol(slot), slot_value(slot));
+	      }
+	    else
+	      for (s7_int i = start, j = 0; i < end; i++, j++, slot = next_slot(slot))
+		pset(sc, dest, j, cons(sc, slot_symbol(slot), slot_value(slot)));
+    }
+  return(dest);
+}
+
+static s7_pointer copy_from_hash_table(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest, s7_pointer caller, s7_pointer args, s7_copy_set pset)
+{
+  s7_int loc = -1, skip = start;
+  hash_entry_t **elements = hash_table_elements(source);
+  hash_entry_t *entry = NULL;
+  
+  while (skip > 0)
+    {
+      while (!entry) entry = elements[++loc];
+      skip--;
+      entry = hash_entry_next(entry);
+    }
+  if (is_pair(dest))
+    {
+      s7_pointer p = dest;
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
+	{
+	  while (!entry) entry = elements[++loc];
+	  set_car(p, cons_unchecked(sc, hash_entry_key(entry), hash_entry_value(entry)));
+	  entry = hash_entry_next(entry);
+	}}
+  else
+    if (is_let(dest))
+      {
+	update_let(sc, dest);
+	for (s7_int i = start; i < end; i++)
+	  {
+	    s7_pointer symbol;
+	    while (!entry) entry = elements[++loc];
+	    symbol = hash_entry_key(entry);
+	    if (!is_symbol(symbol))
+	      copy_element_error_nr(sc, caller, i + 1, symbol, T_SYMBOL);
+	    if (is_constant_symbol(sc, symbol))
+	      error_nr(sc, sc->wrong_type_arg_symbol,
+		       set_elist_4(sc, wrap_string(sc, "~A into ~A: ~A is a constant", 28), caller, dest, symbol));
+	    if ((symbol != sc->let_ref_fallback_symbol) &&
+		(symbol != sc->let_set_fallback_symbol))
+	      {
+		if (let_id(dest) == symbol_id(symbol)) /* (copy (hash-table 'a 1) (inlet :a 2)) */
+		  error_nr(sc, sc->duplicate_identifier_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier '~S in ~S ~S", 33), symbol, caller, args));
+		add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
+	      }
+	    entry = hash_entry_next(entry);
+	  }}
+    else
+      {
+	check_free_heap_size(sc, end - start);
+	for (s7_int i = start, j = 0; i < end; i++, j++)
+	  {
+	    while (!entry) entry = elements[++loc];
+	    pset(sc, dest, j, cons_unchecked(sc, hash_entry_key(entry), hash_entry_value(entry)));
+	    entry = hash_entry_next(entry);
+	  }}
+  return(dest);
+}
+
+static s7_pointer copy_from_vector(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest, s7_pointer caller)
+{
+  s7_pointer *vals = vector_elements(source);
+  if (is_float_vector(dest))
+    {
+      s7_double *dst = float_vector_floats(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = real_to_double(sc, vals[i], symbol_name(caller));
+      return(dest);
+    }
+  if (is_int_vector(dest))
+    {
+      s7_int *dst = int_vector_ints(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  if (!s7_is_integer(vals[i]))
+	    copy_element_error_nr(sc, caller, i + 1, vals[i], T_INTEGER);
+	  dst[j] = s7_integer_clamped_if_gmp(sc, vals[i]);
+	}
+      return(dest);
+    }
+  if (is_complex_vector(dest))
+    {
+      s7_complex *dst = complex_vector_complexes(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  if (!s7_is_number(vals[i]))
+	    copy_element_error_nr(sc, caller, i + 1, vals[i], T_COMPLEX);
+	  dst[j] = s7_to_c_complex(vals[i]);
+	}
+      return(dest);
+    }
+  if (is_string(dest))
+    {
+      char *dst = string_value(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  if (!is_character(vals[i]))
+	    copy_element_error_nr(sc, caller, i + 1, vals[i], T_CHARACTER);
+	  dst[j] = character(vals[i]);
+	}
+      return(dest);
+    }
+  if (is_byte_vector(dest))
+    {
+      uint8_t *dst = (uint8_t *)byte_vector_bytes(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  s7_int byte;
+	  if (!s7_is_integer(vals[i]))
+	    copy_element_error_with_type_nr(sc, caller, i + 1, vals[i], An_Unsigned_Byte_String);
+	  byte = s7_integer_clamped_if_gmp(sc, vals[i]);
+	  if ((byte >= 0) && (byte < 256))
+	    dst[j] = (uint8_t)byte;
+	  else copy_element_error_with_type_nr(sc, caller, i + 1, vals[i], An_Unsigned_Byte_String);
+	}
+      return(dest);
+    }
+  if (is_pair(dest))
+    {
+      s7_pointer p = dest;
+      for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	set_car(p, vals[i]);
+      return(dest);
+    }
+  return(NULL);
+}
+
+static s7_pointer copy_from_complex_vector(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest)
+{
+  if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
+    {
+      const s7_complex *src = complex_vector_complexes(source);
+      s7_pointer *dst = vector_elements(dest);
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = c_complex_to_s7(sc, src[i]);
+      return(dest);
+    }
+  return(NULL);
+}
+
+static s7_pointer copy_from_float_vector(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest)
+{
+  /* int-vector destination can't normally work, fractional parts get rounded away */
+  if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
+    {
+      const s7_double *src = float_vector_floats(source);
+      s7_pointer *dst = vector_elements(dest);
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = make_real_unchecked(sc, src[i]);
+      return(dest);
+    }
+  if (is_pair(dest))
+    {
+      s7_pointer p = dest;
+      const s7_double *src = float_vector_floats(source);
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	set_car(p, make_real_unchecked(sc, src[i]));
+      return(dest);
+    }
+  return(NULL);
+}
+
+static s7_pointer copy_from_int_vector(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest, s7_pointer caller)
+{
+  const s7_int *src = int_vector_ints(source);
+  if (is_float_vector(dest))
+    {
+      s7_double *dst = float_vector_floats(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = (s7_double)(src[i]);
+      return(dest);
+    }
+  if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
+    {
+      s7_pointer *dst = vector_elements(dest);
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = make_integer_unchecked(sc, src[i]);
+      return(dest);
+    }
+  if (is_string(dest))
+    {
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  if ((src[i] < 0) || (src[i] > 255))
+	    copy_element_error_with_type_nr(sc, caller, i + 1, wrap_integer(sc, src[i]), An_Unsigned_Byte_String);
+	  string_value(dest)[j] = (uint8_t)(src[i]);
+	}
+      return(dest);
+    }
+  if (is_pair(dest))
+    {
+      s7_pointer p = dest;
+      /* const s7_int *src = int_vector_ints(source); */
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	set_car(p, make_integer_unchecked(sc, src[i]));
+      return(dest);
+    }
+  if (is_byte_vector(dest))
+    {
+      uint8_t *dst = byte_vector_bytes(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	{
+	  if ((src[i] < 0) || (src[i] > 255))
+	    copy_element_error_with_type_nr(sc, caller, i + 1, wrap_integer(sc, src[i]), An_Unsigned_Byte_String);
+	  dst[j] = (uint8_t)(src[i]);
+	}
+      return(dest);
+    }
+  return(NULL);
+}
+
+static s7_pointer copy_from_byte_vector(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest)
+{
+  if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
+    {
+      s7_pointer *dst = vector_elements(dest);
+      check_free_heap_size(sc, end - start);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = small_int(byte_vector(source, i));
+      return(dest);
+    }
+  if (is_int_vector(dest))
+    {
+      s7_int *els = int_vector_ints(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	els[j] = (s7_int)((uint8_t)(byte_vector(source, i)));
+      return(dest);
+    }
+  if (is_float_vector(dest))
+    {
+      s7_double *els = float_vector_floats(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	els[j] = (s7_double)((uint8_t)(byte_vector(source, i)));
+      return(dest);
+    }
+  return(NULL);
+}
+
+static s7_pointer copy_from_string(s7_scheme *sc, s7_pointer source, s7_int start, s7_int end, s7_pointer dest)
+{
+  if ((is_t_vector(dest))  && (!is_typed_vector(dest)))
+    {
+      s7_pointer *dst = vector_elements(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	dst[j] = chars[(uint8_t)string_value(source)[i]];
+      return(dest);
+    }
+  if (is_int_vector(dest))
+    {
+      s7_int *els = int_vector_ints(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	els[j] = (s7_int)((uint8_t)(string_value(source)[i]));
+      return(dest);
+    }
+  if (is_float_vector(dest))
+    {
+      s7_double *els = float_vector_floats(dest);
+      for (s7_int i = start, j = 0; i < end; i++, j++)
+	els[j] = (s7_double)((uint8_t)(string_value(source)[i]));
+      return(dest);
+    }
+  if (is_pair(dest))
+    {
+      s7_pointer p = dest;
+      for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
+	set_car(p, chars[(uint8_t)string_value(source)[i]]);
+      return(dest);
+    }
+  return(NULL);
+}
+
 static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args) /* PERHAPS: split this up (>630 lines) */
 {
   #define H_copy "(copy obj) returns a copy of obj, (copy src dest) copies src into dest, (copy src dest start end) copies src from start to end."
@@ -52454,392 +52856,15 @@ static s7_pointer s7_copy_1(s7_scheme *sc, s7_pointer caller, s7_pointer args) /
 
   switch (type(source))
     {
-    case T_PAIR:
-      {
-	s7_pointer p = source;
-	if (start > 0)
-	  for (s7_int i = 0; i < start; i++)
-	    p = cdr(p);
-	/* dest won't be a pair here if source != dest -- the pair->pair case was caught above */
-	if (source == dest)
-	  {
-	    s7_pointer dp = source;
-	    for (s7_int i = start; i < end; i++, p = cdr(p), dp = cdr(dp))
-	      set_car(dp, car(p));
-	  }
-	else
-	  if (is_string(dest))
-	    {
-	      char *dst = string_value(dest);
-	      for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
-		{
-		  if (!is_character(car(p)))
-		    copy_element_error_nr(sc, caller, i + 1, car(p), T_CHARACTER);
-		  dst[j] = character(car(p));
-		}}
-	  else
-	    if ((is_t_vector(dest)) && (set != typed_vector_setter))
-	      {
-		s7_pointer *els = vector_elements(dest);
-		for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
-		  els[j] = car(p);
-	      }
-	    else
-	      {
-		gc_protect_via_stack(sc, source);
-		for (s7_int i = start, j = 0; i < end; i++, j++, p = cdr(p))
-		  set(sc, dest, j, car(p));
-		unstack_gc_protect(sc);
-	      }
-	return(dest);
-      }
-
-    case T_LET:
-      if (source == sc->starlet) /* *s7* */ /* this could be more direct via starlet_make_iterator, but it hardly matters */
-	{
-	  const s7_pointer iter = s7_make_iterator(sc, sc->starlet);
-	  const s7_int gc_loc = gc_protect_1(sc, iter);
-	  for (s7_int i = 0; i < start; i++)
-	    {
-	      s7_iterate(sc, iter);
-	      if (iterator_is_at_end(iter))
-		{
-		  s7_gc_unprotect_at(sc, gc_loc);
-		  return(dest);
-		}}
-	  if (is_pair(dest)) /* (append '(1) *s7* ()) */
-	    {
-	      s7_pointer p = dest;
-	      for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p)) /* i = start is redundant? also below */
-		{
-		  s7_pointer val = s7_iterate(sc, iter);
-		  if (iterator_is_at_end(iter)) break;
-		  set_car(p, val);
-		}}
-	  else
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		s7_pointer val = s7_iterate(sc, iter);
-		if (iterator_is_at_end(iter)) break;
-		set(sc, dest, j, val);
-	      }
-	  s7_gc_unprotect_at(sc, gc_loc);
-	}
-      else
-	{
-	  /* source and dest can't be rootlet (checked above), dest also can't be *s7* */
-	  s7_pointer slot = let_slots(source);
-	  for (s7_int i = 0; i < start; i++) slot = next_slot(slot);
-	  if (is_pair(dest))
-	    {
-	      s7_pointer p = dest;
-	      check_free_heap_size(sc, end - start);
-	      for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p), slot = next_slot(slot))
-		set_car(p, cons_unchecked(sc, slot_symbol(slot), slot_value(slot)));
-	    }
-	  else
-	    if (is_let(dest)) /* this ignores slot setters */
-	      {
-		update_let(sc, dest);
-		if ((has_let_fallback(source)) &&
-		    (has_let_fallback(dest)))
-		  {
-		    for (slot = let_slots(source); is_slot_checked(slot); slot = next_slot(slot))
-		      if ((slot_symbol(slot) != sc->let_ref_fallback_symbol) &&
-			  (slot_symbol(slot) != sc->let_set_fallback_symbol))
-			{
-			  if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			    error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
-			  add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
-			}}
-		else
-		  for (s7_int i = start; i < end; i++, slot = next_slot(slot))
-		    {
-		      if (let_id(dest) == symbol_id(slot_symbol(slot)))
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_3(sc, wrap_string(sc, "duplicate identifier in ~S (of a let): '~S", 42), caller, slot_symbol(slot)));
-		      add_slot_no_local(sc, dest, slot_symbol(slot), slot_value(slot));
-		    }}
-	    else
-	      if (is_hash_table(dest))
-		for (s7_int i = start; i < end; i++, slot = next_slot(slot))
-		  s7_hash_table_set(sc, dest, slot_symbol(slot), slot_value(slot)); /* if value=#f, dest will not contain symbol */
-	      else
-		if ((is_t_vector(dest)) && (set != typed_vector_setter))
-		  {
-		    s7_pointer *els = vector_elements(dest);
-		    check_free_heap_size(sc, end - start);
-		    for (s7_int i = start, j = 0; i < end; i++, j++, slot = next_slot(slot))
-		      els[j] = cons_unchecked(sc, slot_symbol(slot), slot_value(slot));
-		  }
-		else
-		  for (s7_int i = start, j = 0; i < end; i++, j++, slot = next_slot(slot))
-		    set(sc, dest, j, cons(sc, slot_symbol(slot), slot_value(slot)));
-	}
-      return(dest);
-
-    case T_HASH_TABLE:
-      {
-	s7_int loc = -1, skip = start;
-	hash_entry_t **elements = hash_table_elements(source);
-	hash_entry_t *entry = NULL;
-
-	while (skip > 0)
-	  {
-	    while (!entry) entry = elements[++loc];
-	    skip--;
-	    entry = hash_entry_next(entry);
-	  }
-	if (is_pair(dest))
-	  {
-	    s7_pointer p = dest;
-	    check_free_heap_size(sc, end - start);
-	    for (s7_int i = start; (i < end) && (is_pair(p)); i++, p = cdr(p))
-	      {
-		while (!entry) entry = elements[++loc];
-		set_car(p, cons_unchecked(sc, hash_entry_key(entry), hash_entry_value(entry)));
-		entry = hash_entry_next(entry);
-	      }}
-	else
-	  if (is_let(dest))
-	    {
-	      update_let(sc, dest);
-	      for (s7_int i = start; i < end; i++)
-		{
-		  s7_pointer symbol;
-		  while (!entry) entry = elements[++loc];
-		  symbol = hash_entry_key(entry);
-		  if (!is_symbol(symbol))
-		    copy_element_error_nr(sc, caller, i + 1, symbol, T_SYMBOL);
-		  if (is_constant_symbol(sc, symbol))
-		    error_nr(sc, sc->wrong_type_arg_symbol,
-			     set_elist_4(sc, wrap_string(sc, "~A into ~A: ~A is a constant", 28), caller, dest, symbol));
-		  if ((symbol != sc->let_ref_fallback_symbol) &&
-		      (symbol != sc->let_set_fallback_symbol))
-		    {
-		      if (let_id(dest) == symbol_id(symbol)) /* (copy (hash-table 'a 1) (inlet :a 2)) */
-			error_nr(sc, sc->duplicate_identifier_symbol, set_elist_4(sc, wrap_string(sc, "duplicate identifier '~S in ~S ~S", 33), symbol, caller, args));
-		      add_slot_no_local(sc, dest, symbol, hash_entry_value(entry)); /* ...unchecked... if size ok */
-		    }
-		  entry = hash_entry_next(entry);
-		}}
-	  else
-	    {
-	      check_free_heap_size(sc, end - start);
-	      for (s7_int i = start, j = 0; i < end; i++, j++)
-		{
-		  while (!entry) entry = elements[++loc];
-		  set(sc, dest, j, cons_unchecked(sc, hash_entry_key(entry), hash_entry_value(entry)));
-		  entry = hash_entry_next(entry);
-		}}
-        return(dest);
-      }
-
-    case T_VECTOR:
-      {
-	s7_pointer *vals = vector_elements(source);
-	if (is_float_vector(dest))
-	  {
-	    s7_double *dst = float_vector_floats(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      dst[j] = real_to_double(sc, vals[i], symbol_name(caller));
-	    return(dest);
-	  }
-	if (is_int_vector(dest))
-	  {
-	    s7_int *dst = int_vector_ints(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		if (!s7_is_integer(vals[i]))
-		  copy_element_error_nr(sc, caller, i + 1, vals[i], T_INTEGER);
-		dst[j] = s7_integer_clamped_if_gmp(sc, vals[i]);
-	      }
-	    return(dest);
-	  }
-	if (is_complex_vector(dest))
-	  {
-	    s7_complex *dst = complex_vector_complexes(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		if (!s7_is_number(vals[i]))
-		  copy_element_error_nr(sc, caller, i + 1, vals[i], T_COMPLEX);
-		dst[j] = s7_to_c_complex(vals[i]);
-	      }
-	    return(dest);
-	  }
-	if (is_string(dest))
-	  {
-	    char *dst = string_value(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		if (!is_character(vals[i]))
-		  copy_element_error_nr(sc, caller, i + 1, vals[i], T_CHARACTER);
-		dst[j] = character(vals[i]);
-	      }
-	    return(dest);
-	  }
-	if (is_byte_vector(dest))
-	  {
-	    uint8_t *dst = (uint8_t *)byte_vector_bytes(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		s7_int byte;
-		if (!s7_is_integer(vals[i]))
-		  copy_element_error_with_type_nr(sc, caller, i + 1, vals[i], An_Unsigned_Byte_String);
-		byte = s7_integer_clamped_if_gmp(sc, vals[i]);
-		if ((byte >= 0) && (byte < 256))
-		  dst[j] = (uint8_t)byte;
-		else copy_element_error_with_type_nr(sc, caller, i + 1, vals[i], An_Unsigned_Byte_String);
-	      }
-	    return(dest);
-	  }
-	if (is_pair(dest))
-	  {
-	    s7_pointer p = dest;
-	    for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
-	      set_car(p, vals[i]);
-	    return(dest);
-	  }}
-      break;
-
-    case T_COMPLEX_VECTOR:
-      if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
-	{
-	  const s7_complex *src = complex_vector_complexes(source);
-	  s7_pointer *dst = vector_elements(dest);
-	  check_free_heap_size(sc, end - start);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    dst[j] = c_complex_to_s7(sc, src[i]);
-	  return(dest);
-	}
-      break;
-
-    case T_FLOAT_VECTOR:
-      /* int-vector destination can't normally work, fractional parts get rounded away */
-      if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
-	{
-	  const s7_double *src = float_vector_floats(source);
-	  s7_pointer *dst = vector_elements(dest);
-	  check_free_heap_size(sc, end - start);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    dst[j] = make_real_unchecked(sc, src[i]);
-	  return(dest);
-	}
-      if (is_pair(dest))
-	{
-	  s7_pointer p = dest;
-	  const s7_double *src = float_vector_floats(source);
-	  check_free_heap_size(sc, end - start);
-	  for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
-	    set_car(p, make_real_unchecked(sc, src[i]));
-	  return(dest);
-	}
-      break;
-
-    case T_INT_VECTOR:
-      {
-	const s7_int *src = int_vector_ints(source);
-	if (is_float_vector(dest))
-	  {
-	    s7_double *dst = float_vector_floats(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      dst[j] = (s7_double)(src[i]);
-	    return(dest);
-	  }
-	if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
-	  {
-	    s7_pointer *dst = vector_elements(dest);
-	    check_free_heap_size(sc, end - start);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      dst[j] = make_integer_unchecked(sc, src[i]);
-	    return(dest);
-	  }
-	if (is_string(dest))
-	  {
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		if ((src[i] < 0) || (src[i] > 255))
-		  copy_element_error_with_type_nr(sc, caller, i + 1, wrap_integer(sc, src[i]), An_Unsigned_Byte_String);
-		string_value(dest)[j] = (uint8_t)(src[i]);
-	      }
-	    return(dest);
-	  }
-	if (is_pair(dest))
-	  {
-	    s7_pointer p = dest;
-	    /* const s7_int *src = int_vector_ints(source); */
-	    check_free_heap_size(sc, end - start);
-	    for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
-	      set_car(p, make_integer_unchecked(sc, src[i]));
-	    return(dest);
-	  }
-	if (is_byte_vector(dest))
-	  {
-	    uint8_t *dst = byte_vector_bytes(dest);
-	    for (s7_int i = start, j = 0; i < end; i++, j++)
-	      {
-		if ((src[i] < 0) || (src[i] > 255))
-		  copy_element_error_with_type_nr(sc, caller, i + 1, wrap_integer(sc, src[i]), An_Unsigned_Byte_String);
-		dst[j] = (uint8_t)(src[i]);
-	      }
-	    return(dest);
-	  }}
-      break;
-
-    case T_BYTE_VECTOR:
-      if ((is_t_vector(dest)) && (!is_typed_vector(dest)))
-	{
-	  s7_pointer *dst = vector_elements(dest);
-	  check_free_heap_size(sc, end - start);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    dst[j] = small_int(byte_vector(source, i));
-	  return(dest);
-	}
-      if (is_int_vector(dest))
-	{
-	  s7_int *els = int_vector_ints(dest);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    els[j] = (s7_int)((uint8_t)(byte_vector(source, i)));
-	  return(dest);
-	}
-      if (is_float_vector(dest))
-	{
-	  s7_double *els = float_vector_floats(dest);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    els[j] = (s7_double)((uint8_t)(byte_vector(source, i)));
-	  return(dest);
-	}
-      break;
-
-    case T_STRING:
-      if ((is_t_vector(dest))  && (!is_typed_vector(dest)))
-	{
-	  s7_pointer *dst = vector_elements(dest);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    dst[j] = chars[(uint8_t)string_value(source)[i]];
-	  return(dest);
-	}
-      if (is_int_vector(dest))
-	{
-	  s7_int *els = int_vector_ints(dest);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    els[j] = (s7_int)((uint8_t)(string_value(source)[i]));
-	  return(dest);
-	}
-      if (is_float_vector(dest))
-	{
-	  s7_double *els = float_vector_floats(dest);
-	  for (s7_int i = start, j = 0; i < end; i++, j++)
-	    els[j] = (s7_double)((uint8_t)(string_value(source)[i]));
-	  return(dest);
-	}
-      if (is_pair(dest))
-	{
-	  s7_pointer p = dest;
-	  for (s7_int i = start; (i < end) && (is_pair(p)); p = cdr(p), i++)
-	    set_car(p, chars[(uint8_t)string_value(source)[i]]);
-	  return(dest);
-	}
-      break;
+    case T_PAIR:       return(copy_from_pair(sc, source, start, end, dest, caller, set));
+    case T_LET:        return(copy_from_let(sc, source, start, end, dest, caller, set));
+    case T_HASH_TABLE: return(copy_from_hash_table(sc, source, start, end, dest, caller, args, set));
+    case T_VECTOR:         {s7_pointer result = copy_from_vector(sc, source, start, end, dest, caller); if (result) return(result); break;}
+    case T_COMPLEX_VECTOR: {s7_pointer result = copy_from_complex_vector(sc, source, start, end, dest); if (result) return(result); break;}
+    case T_FLOAT_VECTOR:   {s7_pointer result = copy_from_float_vector(sc, source, start, end, dest);   if (result) return(result); break;}
+    case T_INT_VECTOR:     {s7_pointer result = copy_from_int_vector(sc, source, start, end, dest, caller); if (result) return(result); break;}
+    case T_BYTE_VECTOR:    {s7_pointer result = copy_from_byte_vector(sc, source, start, end, dest);    if (result) return(result); break;}
+    case T_STRING:         {s7_pointer result = copy_from_string(sc, source, start, end, dest);         if (result) return(result); break;}
       /* default (random_state, simple_block etc) is to let "set" handle it below */
     }
 
@@ -60975,7 +61000,7 @@ static s7_function fx_choose_c_opsq_opsq(s7_scheme *sc, s7_pointer expr, s7_poin
   return(fx_c_opsq_opsq);
 }
 
-static s7_function fx_choose_c_sss(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+static s7_function fx_choose_c_sss(s7_scheme *unused_sc, s7_pointer expr, s7_pointer head)
 {
   if ((fn_proc(expr) == g_less) && (is_defined_global(cadr(expr))) && (is_defined_global(cadddr(expr)))) return(fx_lt_gsg);
   if (is_global_and_has_func(head, s7_p_ppp_function))
@@ -61053,7 +61078,7 @@ static s7_function fx_choose_c_ac(s7_scheme *sc, s7_pointer expr, s7_pointer hea
   return(fx_c_ac);
 }
 
-static s7_function fx_choose_c_nc(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+static s7_function fx_choose_c_nc(s7_scheme *sc, s7_pointer expr, s7_pointer unused_head)
 {
   /* includes 0-arg cases, newline/current-input|output-port, [make-]hash-table?, read-line, [float-]vector/list, gensym */
   if (cdr(expr) == sc->nil) return((fn_proc(expr) == g_read_char) ? fx_read_char_0 : ((fn_proc(expr) == g_curlet) ? fx_curlet : fx_c_0c));
@@ -61068,7 +61093,7 @@ static s7_function fx_choose_c_nc(s7_scheme *sc, s7_pointer expr, s7_pointer hea
   return((fn_proc(expr) == g_random_i) ? fx_random_i : fx_c_nc);
 }
 
-static s7_function fx_choose_closure_s_a(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+static s7_function fx_choose_closure_s_a(s7_scheme *sc, s7_pointer expr, s7_pointer unused_head)
 {
   const s7_pointer pbody = closure_body(opt1_lambda(expr));
   const s7_pointer body = car(pbody);
@@ -61094,7 +61119,7 @@ static s7_function fx_choose_closure_s_a(s7_scheme *sc, s7_pointer expr, s7_poin
   return((fx_proc(pbody) == fx_sqr_t) ? fx_safe_closure_s_sqr : fx_safe_closure_s_a);
 }
 
-static s7_function fx_choose_or_2a(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+static s7_function fx_choose_or_2a(s7_scheme *unused_sc, s7_pointer expr, s7_pointer unused_head)
 {
   const s7_pointer arg2p = cddr(expr);
   if (fx_proc(arg2p) == fx_and_2a) {set_opt3_pair(expr, cdar(arg2p)); return(fx_or_and_2a);}
@@ -61588,7 +61613,7 @@ static bool fx_tree_in_c_sc(s7_scheme *sc, const s7_pointer tree, const s7_point
   return(false);
 }
 
-static bool fx_tree_in_c_cs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_cs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61711,7 +61736,7 @@ static bool fx_tree_in_c_ss(s7_scheme *sc, const s7_pointer tree, const s7_point
   return(false);
 }
 
-static bool fx_tree_in_c_sa(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_sa(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61737,7 +61762,7 @@ static bool fx_tree_in_c_sa(s7_scheme *sc, const s7_pointer tree, const s7_point
   return(false);
 }
 
-static bool fx_tree_in_c_as(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_as(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61750,7 +61775,7 @@ static bool fx_tree_in_c_as(s7_scheme *sc, const s7_pointer tree, const s7_point
   return(false);
 }
 
-static bool fx_tree_in_c_scs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_scs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61763,7 +61788,7 @@ static bool fx_tree_in_c_scs(s7_scheme *sc, const s7_pointer tree, const s7_poin
   return(false);
 }
 
-static bool fx_tree_in_c_ssc(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_ssc(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_pointer arg1 = cadr(expr);
@@ -61772,7 +61797,7 @@ static bool fx_tree_in_c_ssc(s7_scheme *sc, const s7_pointer tree, const s7_poin
   return(false);
 }
 
-static bool fx_tree_in_c_css(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_css(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   if ((caddr(expr) == var1) && (cadddr(expr) == var3)) return(with_fx(tree, fx_c_ctv));
@@ -61795,7 +61820,7 @@ static bool fx_tree_in_c_sss(s7_scheme *sc, const s7_pointer tree, const s7_poin
   return(false);
 }
 
-static bool fx_tree_in_c_ssa(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_ssa(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_pointer arg1 = cadr(expr);
@@ -61861,7 +61886,7 @@ static bool fx_tree_in_c_opsq(s7_scheme *sc, const s7_pointer tree, const s7_poi
   return(false);
 }
 
-static bool fx_tree_in_c_opsq_s(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opsq_s(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61909,7 +61934,7 @@ static bool fx_tree_in_c_opsq_s(s7_scheme *sc, const s7_pointer tree, const s7_p
   return(false);
 }
 
-static bool fx_tree_in_c_opsq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opsq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -61985,7 +62010,7 @@ static bool fx_tree_in_c_s_opsq(s7_scheme *sc, const s7_pointer tree, const s7_p
   return(false);
 }
 
-static bool fx_tree_in_c_opsq_opsq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opsq_opsq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62010,7 +62035,7 @@ static bool fx_tree_in_c_opsq_opsq(s7_scheme *sc, const s7_pointer tree, const s
   return(false);
 }
 
-static bool fx_tree_in_c_opsq_opssq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opsq_opssq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62066,7 +62091,7 @@ static bool fx_tree_in_c_opssq(s7_scheme *sc, const s7_pointer tree, const s7_po
   return(false);
 }
 
-static bool fx_tree_in_c_opssq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opssq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62110,7 +62135,7 @@ static bool fx_tree_in_c_opssq_s(s7_scheme *sc, const s7_pointer tree, const s7_
   return(false);
 }
 
-static bool fx_tree_in_c_s_opssq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_s_opssq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62129,7 +62154,7 @@ static bool fx_tree_in_c_s_opssq(s7_scheme *sc, const s7_pointer tree, const s7_
   return(false);
 }
 
-static bool fx_tree_in_c_opscq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opscq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_pointer arg1 = cadr(expr);
@@ -62164,7 +62189,7 @@ static bool fx_tree_in_c_s_opscq(s7_scheme *sc, const s7_pointer tree, const s7_
   return(false);
 }
 
-static bool fx_tree_in_c_op_opsq_sq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_op_opsq_sq(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_pointer arg1 = cadr(expr);
@@ -62174,7 +62199,7 @@ static bool fx_tree_in_c_op_opsq_sq(s7_scheme *sc, const s7_pointer tree, const 
   return(false);
 }
 
-static bool fx_tree_in_c_ac(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_ac(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62190,7 +62215,7 @@ static bool fx_tree_in_c_ac(s7_scheme *sc, const s7_pointer tree, const s7_point
   return(false);
 }
 
-static bool fx_tree_in_c_opsq_cs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opsq_cs(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62201,7 +62226,7 @@ static bool fx_tree_in_c_opsq_cs(s7_scheme *sc, const s7_pointer tree, const s7_
 }
 
 #if !With_Gmp
-static bool fx_tree_in_c_opscq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_c_opscq_c(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62213,7 +62238,7 @@ static bool fx_tree_in_c_opscq_c(s7_scheme *sc, const s7_pointer tree, const s7_
 }
 #endif
 
-static bool fx_tree_in_closure_s_a(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_closure_s_a(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -62231,7 +62256,7 @@ static bool fx_tree_in_if_s_a_a(s7_scheme *sc, const s7_pointer tree, const s7_p
   return(false);
 }
 
-static bool fx_tree_in_and_3a(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer var2, const s7_pointer var3, bool more_vars)
+static bool fx_tree_in_and_3a(s7_scheme *sc, const s7_pointer tree, const s7_pointer var1, const s7_pointer unused_var2, const s7_pointer unused_var3, bool unused_more_vars)
 {
   const s7_pointer expr = car(tree);
   const s7_function pfunc = fx_proc(tree);
@@ -104509,7 +104534,7 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
- * dup                3788   2239   2012   1994   2042
+ * dup                3788   2239   2012   1994   2050
  * tread              2421   2408   2241   2255   2249
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
@@ -104539,7 +104564,7 @@ int main(int argc, char **argv)
  * trec        19.6   6980   6656   6015   5864   5846
  * tgsl               7802   6282   6208   6218   6227
  * tset                      6260   6278   6302   6241
- * tmap-hash                        9765          6400
+ * tmap-hash                        9765          6386
  * tmisc                     7614   7130   7007   6945
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
