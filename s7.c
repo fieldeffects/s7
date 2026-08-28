@@ -38709,7 +38709,7 @@ spacing (and spacing character) and precision.  ~{ starts an embedded format dir
   >(format #f \"dashed: ~{~A~^-~}\" '(1 2 3))\n\
   \"dashed: 1-2-3\"\n\
 \n\
-~P inserts \"s\" if the current it is not 1 or 1.0 (use ~@P for \"ies\" or \"y\").\n\
+~P inserts \"s\" if the current argument is not 1 or 1.0 (use ~@P for \"ies\" or \"y\").\n\
 ~B is number->string in base 2, ~O in base 8, ~D base 10, ~X base 16,\n\
 ~E: (format #f \"~E\" 100.1) -&gt; \"1.001000e+02\" (%e in C)\n\
 ~F: (format #f \"~F\" 100.1) -&gt; \"100.100000\"   (%f in C)\n\
@@ -61000,6 +61000,22 @@ static s7_function fx_choose_c_opsq_opsq(s7_scheme *sc, s7_pointer expr, s7_poin
   return(fx_c_opsq_opsq);
 }
 
+static s7_function fx_choose_c_op_opssqq_s(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+{
+  const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr);
+  if ((is_global_and_has_func(head, s7_p_pp_function)) &&
+      (is_global_and_has_func(car(arg1), s7_p_p_function)) &&
+      (is_global_and_has_func(caadr(arg1), s7_p_pp_function)))
+    {
+      set_opt3_direct(expr, s7_p_pp_function(global_value(head)));
+      set_opt2_direct(arg1p, s7_p_p_function(global_value(car(arg1))));
+      set_opt3_direct(arg1p, s7_p_pp_function(global_value(caadr(arg1))));
+      fixup_add_wrapper(sc, arg1p);
+      return(fx_c_op_opssqq_s_direct);
+    }
+  return(fx_c_op_opssqq_s);
+}
+
 static s7_function fx_choose_c_sss(s7_scheme *unused_sc, s7_pointer expr, s7_pointer head)
 {
   if ((fn_proc(expr) == g_less) && (is_defined_global(cadr(expr))) && (is_defined_global(cadddr(expr)))) return(fx_lt_gsg);
@@ -61009,6 +61025,26 @@ static s7_function fx_choose_c_sss(s7_scheme *unused_sc, s7_pointer expr, s7_poi
       return(fx_c_sss_direct);
     }
   return(fx_c_sss);
+}
+
+static s7_function fx_choose_c_scs(s7_scheme *unused_sc, s7_pointer expr, s7_pointer head)
+{
+  if (is_global_and_has_func(head, s7_p_ppp_function))
+    {
+      set_opt3_direct(cdr(expr), s7_p_ppp_function(global_value(head)));
+      return(fx_c_scs_direct);
+    }
+  return(fx_c_scs);
+}
+
+static s7_function fx_choose_c_ssa(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+{
+  if (is_global_and_has_func(head, s7_p_ppp_function))
+    {
+      set_opt2_direct(cdr(expr), s7_p_ppp_function(global_value(head)));
+      return(fx_c_ssa_direct);
+    }
+  return(fx_c_ssa);
 }
 
 static s7_function fx_choose_c_a(s7_scheme *sc, s7_pointer expr, s7_pointer head)
@@ -61093,6 +61129,42 @@ static s7_function fx_choose_c_nc(s7_scheme *sc, s7_pointer expr, s7_pointer unu
   return((fn_proc(expr) == g_random_i) ? fx_random_i : fx_c_nc);
 }
 
+static s7_function fx_choose_c_sa(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+{
+  if ((!With_Gmp) && (fx_proc(cddr(expr)) == fx_random_i)) set_fx_direct(cddr(expr), fx_random_i_wrapped);
+  if (fn_proc(expr) == g_multiply_2) return(fx_multiply_sa);
+  if (fn_proc(expr) == g_add_2) return(fx_add_sa);
+  if (is_global_and_has_func(head, s7_p_pp_function))
+    {
+      set_opt3_direct(cdr(expr), s7_p_pp_function(global_value(head)));
+      if (((s7_p_pp_t)opt3_direct(cdr(expr)) == vector_ref_p_pp) && (fx_proc(cddr(expr)) == fx_random_i_wrapped)) return(fx_vref_ran);
+      return((fn_proc(expr) == g_cons) ? fx_cons_sa : fx_c_sa_direct);
+    }
+  return(fx_c_sa);
+}
+
+static s7_function fx_choose_c_as(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+{
+  if (fn_proc(expr) == g_add_2) return(fx_add_as);
+  if (is_global_and_has_func(head, s7_p_pp_function))
+    {
+      set_opt3_direct(cdr(expr), s7_p_pp_function(global_value(head)));
+      return((fn_proc(expr) == g_cons) ? fx_cons_as : fx_c_as_direct);
+    }
+  return(fx_c_as);
+}
+
+static s7_function fx_choose_c_aa(s7_scheme *sc, s7_pointer expr, s7_pointer head)
+{
+  /* (* wr (float-vector-ref rl 0 j)) (* wr (block-ref (vector-ref rl j) 0)) (- (float-vector-ref rl 0 i) tempr)  */
+  if (fn_proc(expr) == g_add_2)            return(fx_add_aa);
+  if (fn_proc(expr) == g_subtract_2)       return(fx_subtract_aa);
+  if (fn_proc(expr) == g_multiply_2)       return(fx_multiply_aa);
+  if (fn_proc(expr) == g_number_to_string) return(fx_number_to_string_aa);
+  if (fn_proc(expr) == g_cons)             return(fx_cons_aa);
+  return(fx_c_aa);
+}
+
 static s7_function fx_choose_closure_s_a(s7_scheme *sc, s7_pointer expr, s7_pointer unused_head)
 {
   const s7_pointer pbody = closure_body(opt1_lambda(expr));
@@ -61117,6 +61189,18 @@ static s7_function fx_choose_closure_s_a(s7_scheme *sc, s7_pointer expr, s7_poin
 	    }}}
   if ((fx_proc(pbody) == fx_t) && (body == par)) return(fx_safe_closure_s_direct);
   return((fx_proc(pbody) == fx_sqr_t) ? fx_safe_closure_s_sqr : fx_safe_closure_s_a);
+}
+
+static s7_function fx_choose_closure_s_to_sc(s7_scheme *sc, s7_pointer expr, s7_pointer unused_head)
+{
+  const s7_pointer body = car(closure_body(opt1_lambda(expr)));
+  if (fn_proc(body) == g_vector_ref_2) return(fx_safe_closure_s_to_vref);
+  if ((is_t_integer(caddr(body))) && (integer(caddr(body)) == 1))
+    {
+      if (car(body) == sc->subtract_symbol) return(fx_safe_closure_s_to_sub1);
+      if (car(body) == sc->add_symbol) return(fx_safe_closure_s_to_add1);
+    }
+  return(fx_safe_closure_s_to_sc);
 }
 
 static s7_function fx_choose_or_2a(s7_scheme *unused_sc, s7_pointer expr, s7_pointer unused_head)
@@ -61173,6 +61257,8 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	case HOP_SAFE_C_SC:        return(fx_choose_c_sc(sc, expr, head));
 	case HOP_SAFE_C_CS:        return(fx_choose_c_cs(sc, expr, head));
 	case HOP_SAFE_C_SSS:       return(fx_choose_c_sss(sc, expr, head));
+	case HOP_SAFE_C_SCS:       return(fx_choose_c_scs(sc, expr, head));
+	case HOP_SAFE_C_SSA:       return(fx_choose_c_ssa(sc, expr, head));
 	case HOP_SAFE_C_opSq:      return(fx_choose_c_opsq(sc, expr, head));
 	case HOP_SAFE_C_S_opSq:    return(fx_choose_c_s_opsq(sc, expr, head));
 	case HOP_SAFE_C_C_opSq:    return(fx_choose_c_c_opsq(sc, expr, head));
@@ -61186,31 +61272,20 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	case HOP_SAFE_C_S_opSCq:   return(fx_choose_c_s_opscq(sc, expr, head));
 	case HOP_SAFE_C_opSq_S:    return(fx_choose_c_opsq_s(sc, expr, head));
 	case HOP_SAFE_C_opSq_opSq: return(fx_choose_c_opsq_opsq(sc, expr, head));
+	case HOP_SAFE_C_op_opSSqq_S: return(fx_choose_c_op_opssqq_s(sc, expr, head));
 	case HOP_SAFE_C_A:         return(fx_choose_c_a(sc, expr, head));
 	case HOP_SAFE_C_AC:        return(fx_choose_c_ac(sc, expr, head));
 	case HOP_SAFE_C_NC:        return(fx_choose_c_nc(sc, expr, head));
+	case HOP_SAFE_C_AS:        return(fx_choose_c_as(sc, expr, head));
+	case HOP_SAFE_C_SA:        return(fx_choose_c_sa(sc, expr, head));
+	case HOP_SAFE_C_AA:        return(fx_choose_c_aa(sc, expr, head));
 	case HOP_SAFE_CLOSURE_S_A: return(fx_choose_closure_s_a(sc, expr, head));
+	case HOP_SAFE_CLOSURE_S_TO_SC: return(fx_choose_closure_s_to_sc(sc, expr, head));
 	case OP_OR_2A:             return(fx_choose_or_2a(sc, expr, head));
 
         case HOP_SAFE_C_NS:
 	  if (fn_proc(expr) == g_list) return(fx_list_ns);    /* it is no faster here to divide out the big list cases!? */
 	  return((fn_proc(expr) == g_vector) ? fx_vector_ns : fx_c_ns);
-
-	case HOP_SAFE_C_SSA:
-	  if (is_global_and_has_func(head, s7_p_ppp_function))
-	    {
-	      set_opt2_direct(cdr(expr), s7_p_ppp_function(global_value(head)));
-	      return(fx_c_ssa_direct);
-	    }
-	  return(fx_c_ssa);
-
-	case HOP_SAFE_C_SCS:
-	  if (is_global_and_has_func(head, s7_p_ppp_function))
-	    {
-	      set_opt3_direct(cdr(expr), s7_p_ppp_function(global_value(head)));
-	      return(fx_c_scs_direct);
-	    }
-	  return(fx_c_scs);
 
 	case HOP_SAFE_C_SAS:
 	  if ((!With_Gmp) && (fx_proc(cddr(expr)) == fx_random_i)) set_fx_direct(cddr(expr), fx_random_i_wrapped); /* g_vector_set_3 tgc */
@@ -61234,53 +61309,9 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 	case HOP_SAFE_C_op_S_opSqq:
 	  return((fx_matches(head, sc->not_symbol)) ? fx_not_op_s_opsqq : fx_c_op_s_opsqq);
 
-	case HOP_SAFE_C_op_opSSqq_S:
-	  {
-	    const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr);
-	    if ((is_global_and_has_func(head, s7_p_pp_function)) &&
-		(is_global_and_has_func(car(arg1), s7_p_p_function)) &&
-		(is_global_and_has_func(caadr(arg1), s7_p_pp_function)))
-	      {
-		set_opt3_direct(expr, s7_p_pp_function(global_value(head)));
-		set_opt2_direct(arg1p, s7_p_p_function(global_value(car(arg1))));
-		set_opt3_direct(arg1p, s7_p_pp_function(global_value(caadr(arg1))));
-		fixup_add_wrapper(sc, arg1p);
-		return(fx_c_op_opssqq_s_direct);
-	      }}
-	  return(fx_c_op_opssqq_s);
-
 	case HOP_SAFE_C_CA:
 	  if ((!With_Gmp) && (fx_proc(cddr(expr)) == fx_random_i)) set_fx_direct(cddr(expr), fx_random_i_wrapped);
 	  return((fn_proc(expr) == g_cons) ? fx_cons_ca : fx_c_ca);
-
-	case HOP_SAFE_C_SA:
-	  if ((!With_Gmp) && (fx_proc(cddr(expr)) == fx_random_i)) set_fx_direct(cddr(expr), fx_random_i_wrapped);
-	  if (fn_proc(expr) == g_multiply_2) return(fx_multiply_sa);
-	  if (fn_proc(expr) == g_add_2) return(fx_add_sa);
-	  if (is_global_and_has_func(head, s7_p_pp_function))
-	    {
-	      set_opt3_direct(cdr(expr), s7_p_pp_function(global_value(head)));
-	      if (((s7_p_pp_t)opt3_direct(cdr(expr)) == vector_ref_p_pp) && (fx_proc(cddr(expr)) == fx_random_i_wrapped)) return(fx_vref_ran);
-	      return((fn_proc(expr) == g_cons) ? fx_cons_sa : fx_c_sa_direct);
-	    }
-	  return(fx_c_sa);
-
-	case HOP_SAFE_C_AS:
-	  if (fn_proc(expr) == g_add_2) return(fx_add_as);
-	  if (is_global_and_has_func(head, s7_p_pp_function))
-	    {
-	      set_opt3_direct(cdr(expr), s7_p_pp_function(global_value(head)));
-	      return((fn_proc(expr) == g_cons) ? fx_cons_as : fx_c_as_direct);
-	    }
-	  return(fx_c_as);
-
-	case HOP_SAFE_C_AA:  /* (* wr (float-vector-ref rl 0 j)) (* wr (block-ref (vector-ref rl j) 0)) (- (float-vector-ref rl 0 i) tempr)  */
-	  if (fn_proc(expr) == g_add_2)            return(fx_add_aa);
-	  if (fn_proc(expr) == g_subtract_2)       return(fx_subtract_aa);
-	  if (fn_proc(expr) == g_multiply_2)       return(fx_multiply_aa);
-	  if (fn_proc(expr) == g_number_to_string) return(fx_number_to_string_aa);
-	  if (fn_proc(expr) == g_cons)             return(fx_cons_aa);
-	  return(fx_c_aa);
 
 	case HOP_SAFE_C_opAAq:
 	  return((fx_proc(cdadr(expr)) == fx_s) ? fx_c_opsaq : fx_c_opaaq);
@@ -61290,18 +61321,6 @@ static s7_function fx_choose(s7_scheme *sc, const s7_pointer holder, const s7_po
 
 	case HOP_SAFE_C_ALL_CA:
 	  return((fn_proc(expr) == g_simple_inlet) ? fx_inlet_ca : fx_c_all_ca);
-
-	case HOP_SAFE_CLOSURE_S_TO_SC:
-	  {
-	    const s7_pointer body = car(closure_body(opt1_lambda(expr)));
-	    if (fn_proc(body) == g_vector_ref_2) return(fx_safe_closure_s_to_vref);
-	    if ((is_t_integer(caddr(body))) && (integer(caddr(body)) == 1))
-	      {
-		if (car(body) == sc->subtract_symbol) return(fx_safe_closure_s_to_sub1);
-		if (car(body) == sc->add_symbol) return(fx_safe_closure_s_to_add1);
-	      }
-	    return(fx_safe_closure_s_to_sc);
-	  }
 
 	case HOP_SAFE_CLOSURE_A_TO_SC:
 	  return((fn_proc(car(closure_body(opt1_lambda(expr)))) == g_vector_ref_2) ? fx_safe_closure_a_to_vref : fx_safe_closure_a_to_sc);
@@ -104589,6 +104608,7 @@ int main(int argc, char **argv)
  * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
+ * finish fx_choose rewrite
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
