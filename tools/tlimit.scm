@@ -97,6 +97,22 @@
   
   (report-time "let vars added" size str))
 
+#|
+;; -------- N let outer vars added --------
+(let ((str (call-with-output-string
+	    (lambda (p)
+	      (format p "(let (")
+	      (do ((i 0 (+ i 1)))
+		  ((= i size))
+		(format p "  (f_~D 1)~%" i))
+	      (format p "   )~%  (let ((zero 0)) (+ zero ")
+	      (do ((i 0 (+ i 1)))
+		  ((= i size))
+		(format p "f_~D " i))
+	      (format p ")))~%")))))
+  
+  (report-time "let outer vars added" size str))
+|#
 
 ;; -------- N let* vars added --------
 (let ((str (call-with-output-string

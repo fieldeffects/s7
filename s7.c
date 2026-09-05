@@ -76555,6 +76555,92 @@ static opt_t optimize_closure_two_args(s7_scheme *sc, s7_pointer expr, s7_pointe
   return(Opt_Bad);
 }
 
+static opt_t optimize_c_func_two_args_no_pairs(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop, int32_t symbols, s7_pointer let_or_list)
+{
+  const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr), arg2 = caddr(expr);
+  const bool func_is_safe = is_safe_procedure(func);
+
+  if ((func_is_safe) ||
+      ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list))))
+    {
+      /* another case here: set-car! and set-cdr! are safe if symbols==1 and arg1 is the symbol (i.e. arg2 is a constant) */
+      if (symbols == 0)
+	set_optimize_op(expr, hop + OP_SAFE_C_NC);
+      else
+	if (symbols == 2) /* these two symbols are almost never the same, (sqrt (+ (* x x) (* y y))) */
+	  {
+	    set_optimize_op(expr, hop + OP_SAFE_C_SS);
+	    set_opt1_sym(arg1p, arg2);
+	  }
+	else
+	  if (is_normal_symbol(arg1))
+	    {
+	      set_opt1_con(arg1p, arg2);
+	      set_optimize_op(expr, hop + OP_SAFE_C_SC);
+	    }
+	  else
+	    {
+	      set_opt1_con(arg1p, arg1);   /* set_opt2_sym(arg1p, arg2); */
+	      set_optimize_op(expr, hop + OP_SAFE_C_CS);
+	    }
+      set_optimized(expr);
+      choose_c_function(sc, expr, func, 2);
+      return(Opt_Ok);
+    }
+  set_unsafely_optimized(expr);
+  if (symbols == 2)
+    {
+      if (c_function_call(func) == g_apply)
+	{
+	  set_optimize_op(expr, OP_APPLY_SS);
+	  set_opt1_cfunc(expr, func); /* not quite set_c_function */
+	  set_opt2_sym(expr, arg2);
+	}
+      else
+	{
+	  if (is_semisafe(func))
+	    {
+	      set_opt1_sym(arg1p, arg2);
+	      set_optimize_op(expr, hop + OP_CL_SS);
+	    }
+	  else set_optimize_op(expr, hop + OP_C_SS);
+	  choose_c_function(sc, expr, func, 2);
+	}}
+  else
+    {
+      set_optimize_op(expr, hop + ((is_semisafe(func)) ? OP_CL_AA :
+				   (((symbols == 0) && (car(expr) == sc->values_symbol)) ? OP_C_NC : OP_C_AA)));
+      fx_annotate_args(sc, arg1p, let_or_list);
+      set_opt3_arglen(arg1p, 2);
+      choose_c_function(sc, expr, func, 2);
+      if (is_safe_procedure(opt1_cfunc(expr)))
+	{
+	  clear_unsafe(expr);
+	  /* symbols can be 0..2 here, no pairs */
+	  set_optimized(expr);
+	  if (symbols == 1)
+	    {
+	      if (is_normal_symbol(arg1))
+		{
+		  set_optimize_op(expr, hop + OP_SAFE_C_SC);
+		  set_opt1_con(arg1p, arg2);
+		}
+	      else
+		{
+		  set_opt1_con(arg1p, arg1);   /* set_opt2_sym(arg1p, arg2); */
+		  set_optimize_op(expr, hop + OP_SAFE_C_CS);
+		}}
+	  return(Opt_Ok);
+	}
+      else
+	if ((symbols == 1) && (is_normal_symbol(arg1))) /* arg2 must be constant since pairs==0 */
+	  {
+	    set_optimize_op(expr, hop + OP_C_SC);
+	    set_opt3_con(arg1p, arg2); /* a very small optimization! */
+	  }}
+  return(Opt_Bad);
+}
+
 static opt_t optimize_c_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer func, int32_t hop,
 				      int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer let_or_list)
 {
@@ -76562,185 +76648,104 @@ static opt_t optimize_c_func_two_args(s7_scheme *sc, s7_pointer expr, s7_pointer
   const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr), arg2 = caddr(expr);
   const bool func_is_safe = is_safe_procedure(func);
   if (hop == 0) hop = hop_if_constant(sc, car(expr));
+
   if (pairs == 0)
+    return(optimize_c_func_two_args_no_pairs(sc, expr, func, hop, symbols, let_or_list));
+
+  /* pairs != 0 */
+  if ((bad_pairs == 0) &&
+      (pairs == 2) &&
+      ((func_is_safe) ||
+       ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list)))))
     {
-      if ((func_is_safe) ||
-	  ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list))))
+      const int32_t op = combine_ops(sc, expr, Combine_pp, arg1, arg2);
+      set_safe_optimize_op(expr, hop + op);
+      if (op == OP_SAFE_C_PP)
 	{
-	  /* another case here: set-car! and set-cdr! are safe if symbols==1 and arg1 is the symbol (i.e. arg2 is a constant) */
-	  if (symbols == 0)
-	    set_optimize_op(expr, hop + OP_SAFE_C_NC);
-	  else
-	    if (symbols == 2) /* these two symbols are almost never the same, (sqrt (+ (* x x) (* y y))) */
-	      {
-		set_optimize_op(expr, hop + OP_SAFE_C_SS);
-		set_opt1_sym(arg1p, arg2);
-	      }
-	    else
-	      if (is_normal_symbol(arg1))
-		{
-		  set_opt1_con(arg1p, arg2);
-		  set_optimize_op(expr, hop + OP_SAFE_C_SC);
-		}
-	      else
-		{
-		  set_opt1_con(arg1p, arg1);   /* set_opt2_sym(arg1p, arg2); */
-		  set_optimize_op(expr, hop + OP_SAFE_C_CS);
-		}
-	  set_optimized(expr);
-	  choose_c_function(sc, expr, func, 2);
-	  return(Opt_Ok);
-	}
-      set_unsafely_optimized(expr);
-      if (symbols == 2)
-	{
-	  if (c_function_call(func) == g_apply)
+	  if (((op_no_hop(cadr(expr))) == OP_SAFE_CLOSURE_S_TO_SC) &&
+	      ((op_no_hop(caddr(expr))) == OP_SAFE_CLOSURE_S_TO_SC) &&
+	      (is_defined_global(caadr(expr))) && (is_defined_global(caaddr(expr))))
 	    {
-	      set_optimize_op(expr, OP_APPLY_SS);
-	      set_opt1_cfunc(expr, func); /* not quite set_c_function */
-	      set_opt2_sym(expr, arg2);
+	      /* ideally this would be OP not HOP, but safe_closure_s_to_sc is too picky */
+	      /* set_opt3_pair(expr, caddr(expr)); */ /* set_opt3_arglen(arg1p, 2); */
+	      set_safe_optimize_op(expr, HOP_SAFE_C_FF);
+	    }
+	  opt_sp_1(c_function_call(func), expr); /* calls set_opt1_any, sets opt1(arg1p) to OP_SAFE_CONS_SP_1 and friends */
+	  if (is_fxable(sc, arg1))
+	    {
+	      if (is_fxable(sc, arg2))
+		return(check_c_aa(sc, expr, func, hop, let_or_list)); /* AA case */
+	      set_optimize_op(expr, hop + OP_SAFE_C_AP);
+	      fx_annotate_arg(sc, arg1p, let_or_list);
+	      set_opt3_arglen(arg1p, 2);
 	    }
 	  else
+	    if (is_fxable(sc, arg2))
+	      {
+		set_optimize_op(expr, hop + OP_SAFE_C_PA);
+		fx_annotate_arg(sc, cddr(expr), let_or_list);
+		set_opt3_arglen(arg1p, 2);
+	      }}
+      choose_c_function(sc, expr, func, 2); /* this might change the op to safe_c_c, so it has to be last */
+      return(Opt_Ok);
+    }
+  
+  if ((bad_pairs == 0) &&
+      (pairs == 1) &&
+      ((func_is_safe) ||
+       ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list)))))
+    {
+      combine_op_t orig_op;
+      int32_t op;
+      
+      if (is_pair(arg1))
+	{
+	  orig_op = (is_normal_symbol(arg2)) ? Combine_ps : Combine_pc;
+	  op = combine_ops(sc, expr, orig_op, arg1, arg2);
+	}
+      else
+	{
+	  orig_op = (is_normal_symbol(arg1)) ? Combine_sp : Combine_cp;
+	  op = combine_ops(sc, expr, orig_op, arg1, arg2);
+	}
+      if ((hop == 1) &&
+	  (((is_pair(arg2)) && (!op_has_hop(arg2)) && (is_symbol(car(arg2))) && (is_maybe_shadowed(car(arg2)))) ||
+	   ((is_pair(arg1)) && (!op_has_hop(arg1)) && (is_symbol(car(arg1))) && (is_maybe_shadowed(car(arg1))))))
+	{
+	  hop = 0;
+	  if (!is_symbol(car(expr)))
+	    set_car(expr, c_function_symbol(car(expr))); /* maybe symbol_initial_value(...) */
+	}
+      /* arg2 case: (let () (define (func) (let ((i 0)) (define + *) (quotient  10001 (+ i 1)))) (func)) -> division by zero error */
+      /* arg1 case: (let () (define (func) (let ((i 0)) (define + *) (remainder (+ i 1) 101))) (func)) ; 0 */
+      
+      /* if (is_fx_treeable(expr)) fprintf(stderr, "%d: check %s\n", __LINE__, display_truncated(expr)); */
+      if ((((op == OP_SAFE_C_SP) || (op == OP_SAFE_C_CP)) &&
+	   (is_fxable(sc, arg2))) ||
+	  (((op == OP_SAFE_C_PS) || (op == OP_SAFE_C_PC)) &&
+	   (is_fxable(sc, arg1))))
+	{
+	  fx_annotate_args(sc, arg1p, let_or_list);
+	  if (!safe_c_aa_to_ag_ga(sc, expr, hop))
 	    {
-	      if (is_semisafe(func))
-		{
-		  set_opt1_sym(arg1p, arg2);
-		  set_optimize_op(expr, hop + OP_CL_SS);
-		}
-	      else set_optimize_op(expr, hop + OP_C_SS);
-	      choose_c_function(sc, expr, func, 2);
+	      set_safe_optimize_op(expr, hop + OP_SAFE_C_AA);
+	      set_opt3_pair(expr, cddr(expr));
 	    }}
       else
 	{
-	  set_optimize_op(expr, hop + ((is_semisafe(func)) ? OP_CL_AA :
-				       (((symbols == 0) && (pairs == 0) && (car(expr) == sc->values_symbol)) ? OP_C_NC : OP_C_AA)));
-	  fx_annotate_args(sc, arg1p, let_or_list);
-	  set_opt3_arglen(arg1p, 2);
-	  choose_c_function(sc, expr, func, 2);
-	  if (is_safe_procedure(opt1_cfunc(expr)))
-	    {
-	      clear_unsafe(expr);
-	      /* symbols can be 0..2 here, no pairs */
-	      set_optimized(expr);
-	      if (symbols == 1)
-		{
-		  if (is_normal_symbol(arg1))
-		    {
-		      set_optimize_op(expr, hop + OP_SAFE_C_SC);
-		      set_opt1_con(arg1p, arg2);
-		    }
-		  else
-		    {
-		      set_opt1_con(arg1p, arg1);   /* set_opt2_sym(arg1p, arg2); */
-		      set_optimize_op(expr, hop + OP_SAFE_C_CS);
-		    }}
-	      return(Opt_Ok);
-	    }
-	  else
-	    if ((symbols == 1) && (is_normal_symbol(arg1))) /* arg2 must be constant since pairs==0 */
-	      {
-		set_optimize_op(expr, hop + OP_C_SC);
-		set_opt3_con(arg1p, arg2); /* a very small optimization! */
-	      }}
-      return(Opt_Bad);
-    }
-  
-  /* pairs != 0 */
-  if ((bad_pairs == 0) &&
-      (pairs == 2))
-    {
-      if ((func_is_safe) ||
-	  ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list))))
-	{
-	  const int32_t op = combine_ops(sc, expr, Combine_pp, arg1, arg2);
 	  set_safe_optimize_op(expr, hop + op);
-	  if (op == OP_SAFE_C_PP)
+	  if ((op == OP_SAFE_C_SP) || (op == OP_SAFE_C_CP))
 	    {
-	      if (((op_no_hop(cadr(expr))) == OP_SAFE_CLOSURE_S_TO_SC) &&
-		  ((op_no_hop(caddr(expr))) == OP_SAFE_CLOSURE_S_TO_SC) &&
-		  (is_defined_global(caadr(expr))) && (is_defined_global(caaddr(expr))))
-		{
-		  /* ideally this would be OP not HOP, but safe_closure_s_to_sc is too picky */
-		  /* set_opt3_pair(expr, caddr(expr)); */ /* set_opt3_arglen(arg1p, 2); */
-		  set_safe_optimize_op(expr, HOP_SAFE_C_FF);
-		}
-	      opt_sp_1(c_function_call(func), expr); /* calls set_opt1_any, sets opt1(arg1p) to OP_SAFE_CONS_SP_1 and friends */
-	      if (is_fxable(sc, arg1))
-		{
-		  if (is_fxable(sc, arg2))
-		    return(check_c_aa(sc, expr, func, hop, let_or_list)); /* AA case */
-		  set_optimize_op(expr, hop + OP_SAFE_C_AP);
-		  fx_annotate_arg(sc, arg1p, let_or_list);
-		  set_opt3_arglen(arg1p, 2);
-		}
-	      else
-		if (is_fxable(sc, arg2))
-		  {
-		    set_optimize_op(expr, hop + OP_SAFE_C_PA);
-		    fx_annotate_arg(sc, cddr(expr), let_or_list);
-		    set_opt3_arglen(arg1p, 2);
-		  }}
-	  choose_c_function(sc, expr, func, 2); /* this might change the op to safe_c_c, so it has to be last */
-	  return(Opt_Ok);
-	}}
-  
-  if ((bad_pairs == 0) &&
-      (pairs == 1))
-    {
-      if ((func_is_safe) ||
-	  ((is_maybe_safe(func)) && (two_args_ok(sc, expr, let_or_list))))
-	{
-	  combine_op_t orig_op;
-	  int32_t op;
-	  
-	  if (is_pair(arg1))
-	    {
-	      orig_op = (is_normal_symbol(arg2)) ? Combine_ps : Combine_pc;
-	      op = combine_ops(sc, expr, orig_op, arg1, arg2);
+	      opt_sp_1(c_function_call(func), expr);
+	      set_opt3_any(arg1p, arg1);
 	    }
 	  else
-	    {
-	      orig_op = (is_normal_symbol(arg1)) ? Combine_sp : Combine_cp;
-	      op = combine_ops(sc, expr, orig_op, arg1, arg2);
-	    }
-	  if ((hop == 1) &&
-	      (((is_pair(arg2)) && (!op_has_hop(arg2)) && (is_symbol(car(arg2))) && (is_maybe_shadowed(car(arg2)))) ||
-	       ((is_pair(arg1)) && (!op_has_hop(arg1)) && (is_symbol(car(arg1))) && (is_maybe_shadowed(car(arg1))))))
-	    {
-	      hop = 0;
-	      if (!is_symbol(car(expr)))
-		set_car(expr, c_function_symbol(car(expr))); /* maybe symbol_initial_value(...) */
-	    }
-	  /* arg2 case: (let () (define (func) (let ((i 0)) (define + *) (quotient  10001 (+ i 1)))) (func)) -> division by zero error */
-	  /* arg1 case: (let () (define (func) (let ((i 0)) (define + *) (remainder (+ i 1) 101))) (func)) ; 0 */
-	  
-	  /* if (is_fx_treeable(expr)) fprintf(stderr, "%d: check %s\n", __LINE__, display_truncated(expr)); */
-	  if ((((op == OP_SAFE_C_SP) || (op == OP_SAFE_C_CP)) &&
-	       (is_fxable(sc, arg2))) ||
-	      (((op == OP_SAFE_C_PS) || (op == OP_SAFE_C_PC)) &&
-	       (is_fxable(sc, arg1))))
-	    {
-	      fx_annotate_args(sc, arg1p, let_or_list);
-	      if (!safe_c_aa_to_ag_ga(sc, expr, hop))
-		{
-		  set_safe_optimize_op(expr, hop + OP_SAFE_C_AA);
-		  set_opt3_pair(expr, cddr(expr));
-		}}
-	  else
-	    {
-	      set_safe_optimize_op(expr, hop + op);
-	      if ((op == OP_SAFE_C_SP) || (op == OP_SAFE_C_CP))
-		{
-		  opt_sp_1(c_function_call(func), expr);
-		  set_opt3_any(arg1p, arg1);
-		}
-	      else
-		if (op == OP_SAFE_C_PC)
-		  set_opt3_con(arg1p, arg2);
-	    }
-	  choose_c_function(sc, expr, func, 2);
-	  return(Opt_Ok);
-	}}
+	    if (op == OP_SAFE_C_PC)
+	      set_opt3_con(arg1p, arg2);
+	}
+      choose_c_function(sc, expr, func, 2);
+      return(Opt_Ok);
+    }
   
   if ((bad_pairs == 1) && (quotes == 1))
     {
@@ -104608,7 +104613,7 @@ int main(int argc, char **argv)
  * debugging names for all g/fx/opt funcs so s7 can print them (currently gdb is the only recourse)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
- * finish fx_choose rewrite
+ * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
