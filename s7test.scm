@@ -101263,6 +101263,7 @@ etc
 			   (list ((lambda (a b) (values :a a :b b)) (values 1 2))
 				 ((lambda (x y) (values :x x :y y)) (values a b))))
 	    (list a b x y))))
+  (test (let-values (((x . rest) (when #t (values 1 2)))) rest) '(2))
   (test (let ((a 1)) (let ((b (let-values (((a . b) (values 2 3)) (c (begin (set! a 9) 4))) (list a b c)))) (cons a b))) '(9 2 (3) (4)))
   (test (let* ((a 1) (b (let-values (((a . b) (values 2 3)) (c (begin (set! a 9) 4))) (list a b c)))) (cons a b)) '(9 2 (3) (4)))
   (test (let-values (((a b c) (values 1 2 3)) ((d . e) (values 4 5))) (list a b c d e)) '(1 2 3 4 (5)))
