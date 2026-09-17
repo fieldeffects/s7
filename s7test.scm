@@ -48,6 +48,8 @@
 (unless (defined? 'most-positive-fixnum)
   (define-constant most-positive-fixnum (*s7* 'most-positive-fixnum))
   (define-constant most-negative-fixnum (*s7* 'most-negative-fixnum)))
+(if (< most-positive-fixnum 9223372036854775807) (format stderr "most-positive-fixnum is ~A, *s7* value: ~A~%" most-positive-fixnum (*s7* 'most-positive-fixnum)))
+(if (> most-negative-fixnum -9223372036854775807) (format stderr "most-negative-fixnum is ~A, *s7* value: ~A~%" most-negative-fixnum (*s7* 'most-negative-fixnum)))
 
 ;(set! (*s7* 'print-length) 32) ; old default, changed to 12 to match Snd, 23-Jul-21, now it's 40?
 ;(set! (hook-functions *load-hook*) (list (lambda (hook) (format () "loading ~S...~%" (hook 'name)))))

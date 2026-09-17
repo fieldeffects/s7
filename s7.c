@@ -102380,6 +102380,9 @@ static void init_features(s7_scheme *sc)
 #if With_Warnings
   s7_provide(sc, "warnings");
 #endif
+#if (defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__))
+  s7_provide(sc, "big-endian");
+#endif
 
 #ifdef __APPLE__
   s7_provide(sc, "osx");

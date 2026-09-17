@@ -326,15 +326,27 @@
 	   (int system (char*))
 ;	   (char* realpath (char* char*))
 	   (int abs (int))
-	   (int labs (int))
+;	   (int labs (int))
 
 	   (in-C "
+                  static s7_pointer g_labs(s7_scheme *sc, s7_pointer args) /* trouble over long */
+                  {
+                    s7_pointer p, arg;
+                    long g_labs_0;
+                    p = args;
+                    arg = s7_car(p);
+                    if (s7_is_integer(arg))
+                      g_labs_0 = (long)s7_integer(arg);
+                    else return(s7_wrong_type_error(sc, s7_make_string_wrapper_with_length(sc, \"(*libc* 'labs)\", 14), 0, arg, integer_string));
+                    return(s7_make_integer(sc, (s7_int)labs(g_labs_0)));
+                  }
+
                   static s7_pointer g_llabs(s7_scheme *sc, s7_pointer args)
                   {
                   #if  ((__GNUC__) && ((__GNUC__ < 4) || ((__GNUC__ == 4) && (__GNUC_MINOR__ < 4))))
-                    return(s7_make_integer(sc, labs(s7_integer(s7_car(args)))));
+                    return(s7_make_integer(sc, labs((long)s7_integer(s7_car(args)))));
                   #else
-                    return(s7_make_integer(sc, llabs(s7_integer(s7_car(args)))));
+                    return(s7_make_integer(sc, llabs((long long)s7_integer(s7_car(args)))));
                   #endif
                   }
                  static s7_pointer g_realpath(s7_scheme *sc, s7_pointer args)
@@ -366,6 +378,7 @@
                    return(s7_list(sc, 2, s7_make_integer(sc, d.quot), s7_make_integer(sc, d.rem)));
                  }
                   ")
+	   (C-function ("labs" g_labs "" 1))
 	   (C-function ("llabs" g_llabs "" 1))
 	   (C-function ("free" g_free "" 1))
 	   (C-function ("strtod" g_strtod "" 1))
