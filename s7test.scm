@@ -48,8 +48,10 @@
 (unless (defined? 'most-positive-fixnum)
   (define-constant most-positive-fixnum (*s7* 'most-positive-fixnum))
   (define-constant most-negative-fixnum (*s7* 'most-negative-fixnum)))
-(if (< most-positive-fixnum 9223372036854775807) (format stderr "most-positive-fixnum is ~A, *s7* value: ~A~%" most-positive-fixnum (*s7* 'most-positive-fixnum)))
-(if (> most-negative-fixnum -9223372036854775807) (format stderr "most-negative-fixnum is ~A, *s7* value: ~A~%" most-negative-fixnum (*s7* 'most-negative-fixnum)))
+(if (< most-positive-fixnum 9223372036854775807)
+    (format *stderr* "most-positive-fixnum is ~A, *s7* value: ~A~%" most-positive-fixnum (*s7* 'most-positive-fixnum)))
+(if (> most-negative-fixnum -9223372036854775807)
+    (format *stderr* "most-negative-fixnum is ~A, *s7* value: ~A~%" most-negative-fixnum (*s7* 'most-negative-fixnum)))
 
 ;(set! (*s7* 'print-length) 32) ; old default, changed to 12 to match Snd, 23-Jul-21, now it's 40?
 ;(set! (hook-functions *load-hook*) (list (lambda (hook) (format () "loading ~S...~%" (hook 'name)))))
@@ -56412,6 +56414,16 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 (let ()
   (define (f1) (let ((e (inlet 'a 1))) (e '(1))))
   (test (f1) 'error))
+
+;; (define-macro (with-lets lets . body) `(with-let (apply append (inlet) ,lets) ,@body))
+
+(test (with-let (append (inlet) (inlet 'a 1) (inlet 'b 2)) (+ a b)) 3)
+(test (let ((e1 (inlet 'a 1))
+            (e2 (inlet 'b 2)))
+        (with-let (append (inlet) e1 e2)
+          (set! a 3)
+          (+ a b)))
+  5)
 
 (test (equal? (inlet 'a 1) (cutlet (inlet 'a 1 'b 2) 'b)) #t)
 (test (length (cutlet (inlet 'a 1 'b 2 'c 3) 'b 'a)) 1)

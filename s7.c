@@ -4029,9 +4029,14 @@ static int32_t s7_int_digits_by_radix[17];
 
 #define s7_Int_Bits 63
 
-#define s7_Int64_Max 9223372036854775807LL
-/* #define s7_Int64_Min -9223372036854775808LL */   /* why is this disallowed in C? "warning: integer constant is so large that it is unsigned" */
-#define s7_Int64_Min (int64_t)(-s7_Int64_Max - 1LL) /* in gcc 9 we had to assign this to an s7_int, then use that! */
+#if defined(INT64_MAX)
+  #define s7_Int64_Max INT64_MAX
+  #define s7_Int64_Min INT64_MIN
+#else
+  #define s7_Int64_Max 9223372036854775807LL
+  /* #define s7_Int64_Min -9223372036854775808LL */
+  #define s7_Int64_Min (int64_t)(-s7_Int64_Max - 1LL) /* in gcc 9 we had to assign this to an s7_int, then use that! */
+#endif
 
 #define s7_Int32_Max 2147483647LL
 #define s7_Int32_Min (-s7_Int32_Max - 1LL)
