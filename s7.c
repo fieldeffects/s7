@@ -14296,6 +14296,7 @@ static bool big_numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
 {
+  /* TODO: this can truncate in 32-bit cases, but the fix is ugly (mpz_export etc) */
   if (!mpz_fits_slong_p(n))
     error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "bigint does not fit in s7_int: ~S", 33), mpz_to_big_integer(sc, n)));
   return(mpz_get_si(n));
@@ -14331,6 +14332,16 @@ static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
   #define int32_multiply_overflow(A, B, C) __builtin_mul_overflow(A, B, C)
 #endif
 #endif
+
+/* C23 has stdckdint.h: ckd_add|sub|mul, might use this above:
+ * # if defined __has_include
+ * #   if __has_include (<stdchkdint.h>)
+ * #     include <stdchkdint.h>
+ * #     #define Has_Chk_Add 1
+ * #     define HAVE_OVERFLOW_CHECKS 1
+ * #   endif
+ * # endif
+ */
 
 #if WITH_GCC
 #define s7_int_abs(X) ({s7_int _X_ = X; _X_ >= 0 ? _X_ : -_X_;})
@@ -100188,6 +100199,7 @@ static s7_pointer sl_file_names_to_list(s7_scheme *sc)
 static s7_pointer sl_int_fixup(s7_scheme *sc, s7_pointer val)
 {
 #if With_Gmp
+  if (is_t_integer(val)) return(val);
   return(s7_int_to_big_integer(sc, s7_integer_clamped_if_gmp(sc, val)));
 #else
   return(val);
