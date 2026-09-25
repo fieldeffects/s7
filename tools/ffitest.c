@@ -2719,7 +2719,7 @@ int main(int argc, char **argv)
 
 #if WITH_GMP
   s7_define_function(sc, "add-1", big_add_1, 1, 0, false, "(add-1 num) adds 1 to num");
-  p = s7_eval_c_string(sc, "(add-1 (*s7* 'most-positive-fixnum))");
+  p = s7_eval_c_string(sc, "(add-1 (bignum (*s7* 'most-positive-fixnum)))");
   if ((!s7_is_bignum(p)) || (!s7_is_big_integer(p))) {fprintf(stderr, "add-1: %s\n", s1 = TO_STR(p)); free(s1);}
   {
     mpz_t val, val1;
@@ -2727,7 +2727,7 @@ int main(int argc, char **argv)
     mpz_init(val1);
     mpz_set_si(val1, s7_integer(s7_starlet_ref(sc, s7_make_symbol(sc, "most-positive-fixnum"))));
     mpz_add_ui(val1, val1, 1);
-    if (mpz_cmp(val, val1) != 0) {fprintf(stderr, "add-1: %s\n", s1 = TO_STR(p)); free(s1);}
+    if (mpz_cmp(val, val1) != 0) {fprintf(stderr, "add-1/2: %s\n", s1 = TO_STR(p)); free(s1);}
     mpz_clear(val);
     mpz_clear(val1);
   }
