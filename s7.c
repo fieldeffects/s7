@@ -529,7 +529,7 @@
   #define __func__ __FUNCTION__
 #endif
 
-#ifndef POINTER_32 /* for testing */
+#ifndef POINTER_32
 #if (((defined(SIZEOF_VOID_P)) && (SIZEOF_VOID_P == 4)) || ((defined(__SIZEOF_POINTER__)) && (__SIZEOF_POINTER__ == 4)) || (!defined(__LP64__)))
   #define POINTER_32 true
 #else
@@ -13676,6 +13676,33 @@ static s7_pointer mpz_to_big_integer(s7_scheme *sc, mpz_t val)
   return(new_bgi);
 }
 
+#if Pointer_32
+static s7_int s7_mpz_get_si(mpz_t val) /* just a guess.  Does gmp respect the "sizeof(s7_int)" below? */
+{
+  if (mpz_fits_slong_p(val))
+    return((s7_int)mpz_get_si(val));
+  {
+    int sign = mpz_sgn(val);
+    /* sign can't be 0 here because surely that would fit slong_p above */
+    size_t wordcount = 0;
+    s7_int result = 0;
+#if (defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__))
+    /* void *mpz_export (void *rop, size_t *count, int order, int size, int endian, size_t nails, mpz_t op) */
+    /*                                             order/endian: little=-1, 1=big_endian, "nails": a kludgey bitmask */
+    /*                                             order doesn't matter I think because we ignore the output if wordcount != 1 */
+    mpz_export(&result, &wordcount, 1, sizeof(s7_int), 1, 0, val); 
+#else
+    mpz_export(&result, &wordcount, -1, sizeof(s7_int), -1, 0, val);
+#endif
+    if (wordcount == 1)
+      return((sign < 0) ? -result : result);
+  }
+  return(0);
+}
+#else
+#define s7_mpz_get_si mpz_get_si
+#endif
+
 static s7_pointer mpz_to_integer(s7_scheme *sc, mpz_t val)
 {
   if (mpz_fits_slong_p(val))
@@ -14296,10 +14323,9 @@ static bool big_numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
 {
-  /* TODO: this can truncate in 32-bit cases, but the fix is ugly (mpz_export etc) */
   if (!mpz_fits_slong_p(n))
     error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "bigint does not fit in s7_int: ~S", 33), mpz_to_big_integer(sc, n)));
-  return(mpz_get_si(n));
+  return(s7_mpz_get_si(n));
 }
 #endif
 
@@ -14898,8 +14924,8 @@ s7_int s7_numerator(s7_pointer x)
     case T_INTEGER:     return(integer(x));
     case T_RATIO:       return(numerator(x));
 #if With_Gmp
-    case T_BIG_INTEGER: return(mpz_get_si(big_integer(x))); /* big_integer_to_s7_int but no sc -- no error if out of range */
-    case T_BIG_RATIO:   return(mpz_get_si(mpq_numref(big_ratio(x))));
+    case T_BIG_INTEGER: return(s7_mpz_get_si(big_integer(x))); /* big_integer_to_s7_int but no sc -- no error if out of range */
+    case T_BIG_RATIO:   return(s7_mpz_get_si(mpq_numref(big_ratio(x))));
 #endif
     }
   return(0);
@@ -14909,7 +14935,7 @@ s7_int s7_denominator(s7_pointer x)
 {
   if (is_t_ratio(x)) return(denominator(x));
 #if With_Gmp
-  if (is_t_big_ratio(x)) return(mpz_get_si(mpq_denref(big_ratio(x))));
+  if (is_t_big_ratio(x)) return(s7_mpz_get_si(mpq_denref(big_ratio(x))));
 #endif
   return(1);
 }
@@ -14918,7 +14944,7 @@ s7_int s7_integer(s7_pointer p)
 {
   if (is_t_integer(p)) return(integer(p));
 #if With_Gmp
-  if (is_t_big_integer(p)) return(mpz_get_si(big_integer(p)));
+  if (is_t_big_integer(p)) return(s7_mpz_get_si(big_integer(p)));
 #endif
   return(0);
 }
@@ -14931,7 +14957,7 @@ s7_double s7_real(s7_pointer x)
     case T_RATIO:       return(fraction(x));
     case T_INTEGER:     return((s7_double)integer(x));
 #if With_Gmp
-    case T_BIG_INTEGER: return((s7_double)mpz_get_si(big_integer(x)));
+    case T_BIG_INTEGER: return((s7_double)s7_mpz_get_si(big_integer(x)));
     case T_BIG_REAL:    return((s7_double)mpfr_get_d(big_real(x), Mpfr_Rndn));
     case T_BIG_RATIO:
       {
@@ -19179,7 +19205,7 @@ static s7_pointer sqrt_p_p(s7_scheme *sc, s7_pointer num)
 	    mpz_set_si(sc->mpz_1, integer(num));
 	    mpz_sqrtrem(sc->mpz_1, sc->mpz_2, sc->mpz_1);
 	    if (mpz_cmp_ui(sc->mpz_2, 0) == 0)
-	      return(make_integer(sc, mpz_get_si(sc->mpz_1)));
+	      return(make_integer(sc, s7_mpz_get_si(sc->mpz_1)));
 	    mpfr_set_si(sc->mpfr_1, integer(num), Mpfr_Rndn);
 	    mpfr_sqrt(sc->mpfr_1, sc->mpfr_1, Mpfr_Rndn);
 	    return(mpfr_to_big_real(sc, sc->mpfr_1));
@@ -25708,9 +25734,9 @@ s7_double s7_real_part(s7_pointer x)
     case T_REAL:        return(real(x));
     case T_COMPLEX:     return(real_part(x));
 #if With_Gmp
-    case T_BIG_INTEGER: return((s7_double)mpz_get_si(big_integer(x)));
-    case T_BIG_RATIO:   return((s7_double)((long_double)mpz_get_si(mpq_numref(big_ratio(x))) /
-					   (long_double)mpz_get_si(mpq_denref(big_ratio(x)))));
+    case T_BIG_INTEGER: return((s7_double)s7_mpz_get_si(big_integer(x)));
+    case T_BIG_RATIO:   return((s7_double)((long_double)s7_mpz_get_si(mpq_numref(big_ratio(x))) /
+					   (long_double)s7_mpz_get_si(mpq_denref(big_ratio(x)))));
     case T_BIG_REAL:    return((s7_double)mpfr_get_d(big_real(x), Mpfr_Rndn));
     case T_BIG_COMPLEX: return((s7_double)mpfr_get_d(mpc_realref(big_complex(x)), Mpfr_Rndn));
 #endif
@@ -25825,8 +25851,8 @@ static s7_int numerator_i_7p(s7_scheme *sc, s7_pointer x)
   if (is_t_ratio(x)) return(numerator(x));
   if (is_t_integer(x)) return(integer(x));
 #if With_Gmp
-  if (is_t_big_ratio(x)) return(mpz_get_si(mpq_numref(big_ratio(x))));
-  if (is_t_big_integer(x)) return(mpz_get_si(big_integer(x)));
+  if (is_t_big_ratio(x)) return(s7_mpz_get_si(mpq_numref(big_ratio(x))));
+  if (is_t_big_integer(x)) return(s7_mpz_get_si(big_integer(x)));
 #endif
   return(integer(method_or_bust_p(sc, x, sc->numerator_symbol, A_Rational_String)));
 }
@@ -25873,7 +25899,7 @@ static s7_int denominator_i_7p(s7_scheme *sc, s7_pointer x)
   if (is_t_ratio(x)) return(denominator(x));
   if (is_t_integer(x)) return(1);
 #if With_Gmp
-  if (is_t_big_ratio(x)) return(mpz_get_si(mpq_denref(big_ratio(x))));
+  if (is_t_big_ratio(x)) return(s7_mpz_get_si(mpq_denref(big_ratio(x))));
   if (is_t_big_integer(x)) return(1);
 #endif
   return(integer(method_or_bust_p(sc, x, sc->denominator_symbol, A_Rational_String)));
@@ -26798,7 +26824,7 @@ static s7_pointer g_ash(s7_scheme *sc, s7_pointer args)
 	      /* here if i1 is negative, we need to return -1 */
 	      return((i1_compared_to_zero == 1) ? Int_Zero : Minus_One);
 	    }
-	  shift = mpz_get_si(big_integer(i2));
+	  shift = s7_mpz_get_si(big_integer(i2));
 	}
       else
 	{
@@ -27170,7 +27196,7 @@ static s7_pointer g_random(s7_scheme *sc, s7_pointer args)
       mpz_set_si(sc->mpz_1, integer(num));
       mpz_urandomm(sc->mpz_1, random_gmp_state(r), sc->mpz_1);
       if (integer(num) < 0) mpz_neg(sc->mpz_1, sc->mpz_1);
-      return(make_integer(sc, mpz_get_si(sc->mpz_1)));
+      return(make_integer(sc, s7_mpz_get_si(sc->mpz_1)));
     case T_BIG_INTEGER:
       if (mpz_cmp_si(big_integer(num), 0) == 0) return(Int_Zero);
       mpz_urandomm(sc->mpz_1, random_gmp_state(r), big_integer(num));
@@ -46518,14 +46544,14 @@ static s7_uint hash_map_big_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   /* may need to use quotient here */
   mpz_abs(sc->mpz_1, big_integer(key));
-  return(mpz_get_si(sc->mpz_1)); /* returns the bits that fit */
+  return(s7_mpz_get_si(sc->mpz_1)); /* returns the bits that fit */
 }
 
 static s7_uint hash_map_big_ratio(s7_scheme *sc, s7_pointer table, s7_pointer key)
 {
   mpq_abs(sc->mpq_1, big_ratio(key));
   mpz_fdiv_q(sc->mpz_1, mpq_numref(sc->mpq_1), mpq_denref(sc->mpq_1));
-  return(mpz_get_si(sc->mpz_1));
+  return(s7_mpz_get_si(sc->mpz_1));
 }
 
 static s7_uint hash_map_big_real_1(s7_scheme *sc, s7_pointer table, mpfr_t key)
@@ -46534,7 +46560,7 @@ static s7_uint hash_map_big_real_1(s7_scheme *sc, s7_pointer table, mpfr_t key)
   mpfr_abs(sc->mpfr_1, key, Mpfr_Rndn);
   /* mpfr_get_si returns most-positive-int if > 2^63! luckily there aren't any more of these */
   mpfr_get_z(sc->mpz_1, sc->mpfr_1, MPFR_RNDD); /* floor not round */
-  return(mpz_get_si(sc->mpz_1));
+  return(s7_mpz_get_si(sc->mpz_1));
 }
 
 static s7_uint hash_map_big_real(s7_scheme *sc, s7_pointer table, s7_pointer key)
@@ -46587,7 +46613,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
   mpfr_add_d(sc->mpfr_2, sc->mpfr_1, sc->equivalent_float_epsilon, Mpfr_Rndn);
   mpfr_get_z(sc->mpz_1, sc->mpfr_2, MPFR_RNDD);
   {
-    s7_uint loc1 = mpz_get_si(sc->mpz_1);
+    s7_uint loc1 = s7_mpz_get_si(sc->mpz_1);
     if (loc1 != loc)
       {
 	s7_uint hash_loc;
@@ -46599,7 +46625,7 @@ static hash_entry_t *hash_number_equivalent(s7_scheme *sc, s7_pointer table, s7_
       }
     mpfr_sub_d(sc->mpfr_2, sc->mpfr_1, sc->equivalent_float_epsilon, Mpfr_Rndn);
     mpfr_get_z(sc->mpz_1, sc->mpfr_2, MPFR_RNDD);
-    loc1 = mpz_get_si(sc->mpz_1);
+    loc1 = s7_mpz_get_si(sc->mpz_1);
     if (loc1 != loc)
       {
 	s7_uint hash_loc;
@@ -46643,7 +46669,7 @@ static hash_entry_t *hash_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
       const s7_uint hash_mask = hash_table_mask(table);
       hash_entry_t *entry;
 #if With_Gmp
-      const s7_int kv = (is_t_integer(key)) ? integer(key) : mpz_get_si(big_integer(key));
+      const s7_int kv = (is_t_integer(key)) ? integer(key) : s7_mpz_get_si(big_integer(key));
 #else
       const s7_int kv = integer(key);
 #endif
@@ -46657,7 +46683,7 @@ static hash_entry_t *hash_int(s7_scheme *sc, s7_pointer table, s7_pointer key)
 	  }
 	else
 	  if ((is_t_big_integer(hash_entry_key(entry))) &&
-	      (mpz_get_si(big_integer(hash_entry_key(entry))) == kv))
+	      (s7_mpz_get_si(big_integer(hash_entry_key(entry))) == kv))
 	    return(entry);
 #else
       if (integer(hash_entry_key(entry)) == kv)
@@ -47073,8 +47099,8 @@ static hash_entry_t *hash_equal_ratio(s7_scheme *sc, s7_pointer table, s7_pointe
 	return(entry);
 #if With_Gmp
       if ((is_t_big_ratio(hash_entry_key(entry))) &&
-	  (keynum == mpz_get_si(mpq_numref(big_ratio(hash_entry_key(entry))))) &&
-	  (keyden == mpz_get_si(mpq_denref(big_ratio(hash_entry_key(entry))))))
+	  (keynum == s7_mpz_get_si(mpq_numref(big_ratio(hash_entry_key(entry))))) &&
+	  (keyden == s7_mpz_get_si(mpq_denref(big_ratio(hash_entry_key(entry))))))
 	return(entry);
 #endif
     }
@@ -51305,8 +51331,8 @@ static bool big_ratio_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_in
   if (is_t_big_ratio(y))
     return(mpq_equal(big_ratio(x), big_ratio(y)));
   if (is_t_ratio(y))
-    return((numerator(y) == mpz_get_si(mpq_numref(big_ratio(x)))) &&
-	   (denominator(y) == mpz_get_si(mpq_denref(big_ratio(x)))));
+    return((numerator(y) == s7_mpz_get_si(mpq_numref(big_ratio(x)))) &&
+	   (denominator(y) == s7_mpz_get_si(mpq_denref(big_ratio(x)))));
   return(false);
 }
 
@@ -51359,8 +51385,8 @@ static bool fraction_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, sha
 	   (denominator(x) == denominator(y)));
 #if With_Gmp
   if (is_t_big_ratio(y))
-    return((numerator(x) == mpz_get_si(mpq_numref(big_ratio(y)))) &&
-	   (denominator(x) == mpz_get_si(mpq_denref(big_ratio(y)))));
+    return((numerator(x) == s7_mpz_get_si(mpq_numref(big_ratio(y)))) &&
+	   (denominator(x) == s7_mpz_get_si(mpq_denref(big_ratio(y)))));
 #endif
   return(false);
 }
