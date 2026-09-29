@@ -51324,6 +51324,7 @@ static bool big_integer_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
   if (is_t_big_integer(y))
     return(mpz_cmp(big_integer(x), big_integer(y)) == 0);
   return((is_t_integer(y)) && (mpz_cmp_si(big_integer(x), integer(y)) == 0));
+  /* TODO: if 32-bit && is_t_integer(y) && (!mpz_fits_slongp...) use mpz_cmp big-x and bignum-y, also big_ratio_equal */
 }
 
 static bool big_ratio_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)
@@ -51373,6 +51374,7 @@ static bool integer_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shar
 #if With_Gmp
   if (is_t_big_integer(y))
     return(mpz_cmp_si(big_integer(y), integer(x)) == 0);
+  /* TODO: if 32-bit && is_t_big_integer(y) && (!mpz_fits_slongp...) use mpz_cmp big-y and bignum-x */
 #endif
   return(false);
 }
@@ -100225,7 +100227,7 @@ static s7_pointer sl_file_names_to_list(s7_scheme *sc)
 static s7_pointer sl_int_fixup(s7_scheme *sc, s7_pointer val)
 {
 #if With_Gmp
-  if (is_t_integer(val)) return(val);
+  /* if (is_t_integer(val)) return(val); */ /* we need bignums here */
   return(s7_int_to_big_integer(sc, s7_integer_clamped_if_gmp(sc, val)));
 #else
   return(val);
@@ -104673,6 +104675,7 @@ int main(int argc, char **argv)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
+ * arithmetic involving morefix if gmp should use bignums
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
