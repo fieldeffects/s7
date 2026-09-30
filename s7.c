@@ -13842,7 +13842,17 @@ static s7_pointer s7_int_to_big_integer(s7_scheme *sc, s7_int val)
   s7_pointer new_bgi;
   new_cell(sc, new_bgi, T_BIG_INTEGER);
   big_integer_bgi(new_bgi) = alloc_bigint(sc);
+#if !Pointer_32
   mpz_set_si(big_integer(new_bgi), val);
+#else
+  if (mpz_fits_slongp(val))
+    mpz_set_si(big_integer(new_bgi), val);
+  else
+    {
+      mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &val);
+      if (val < 0) mpz_neg(big_integer(new_bgi), big_integer(new_bgi));
+    }
+#endif
   add_big_integer(sc, new_bgi);
   return(new_bgi);
 }
@@ -51323,8 +51333,14 @@ static bool big_integer_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
   /* (equal? 1 1.0) -> #f */
   if (is_t_big_integer(y))
     return(mpz_cmp(big_integer(x), big_integer(y)) == 0);
+#if Pointer_32
+  if (!is_t_integer(y)) return(false);
+  if (mpz_fits_slongp(integer(y)))
+    return((mpz_cmp_si(big_integer(x), integer(y)) == 0));
+  return(mpz_cmp(big_integer(x), s7_int_to_big_integer(sc, integer(y))) == 0);
+#else
   return((is_t_integer(y)) && (mpz_cmp_si(big_integer(x), integer(y)) == 0));
-  /* TODO: if 32-bit && is_t_integer(y) && (!mpz_fits_slongp...) use mpz_cmp big-x and bignum-y, also big_ratio_equal */
+#endif
 }
 
 static bool big_ratio_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *ci)
@@ -51372,9 +51388,15 @@ static bool integer_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shar
   if (is_t_integer(y))
     return(integer(x) == integer(y));
 #if With_Gmp
+#if !Pointer_32
   if (is_t_big_integer(y))
     return(mpz_cmp_si(big_integer(y), integer(x)) == 0);
-  /* TODO: if 32-bit && is_t_big_integer(y) && (!mpz_fits_slongp...) use mpz_cmp big-y and bignum-x */
+#else
+  if (!is_t_big_integer(y)) return(false);
+  if (mpz_fits_slongp(integer(x)))
+    return(mpz_cmp_si(big_integer(y), integer(x)) == 0);
+  return(mpz_cmp(big_integer(y), s7_int_to_big_integer(sc, integer(x))) == 0);
+#endif
 #endif
   return(false);
 }
@@ -104675,7 +104697,6 @@ int main(int argc, char **argv)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
- * arithmetic involving morefix if gmp should use bignums
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
