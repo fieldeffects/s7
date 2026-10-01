@@ -13845,13 +13845,8 @@ static s7_pointer s7_int_to_big_integer(s7_scheme *sc, s7_int val)
 #if !Pointer_32
   mpz_set_si(big_integer(new_bgi), val);
 #else
-  if (mpz_fits_slongp(val))
-    mpz_set_si(big_integer(new_bgi), val);
-  else
-    {
-      mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &val);
-      if (val < 0) mpz_neg(big_integer(new_bgi), big_integer(new_bgi));
-    }
+  mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &val);
+  if (val < 0) mpz_neg(big_integer(new_bgi), big_integer(new_bgi));
 #endif
   add_big_integer(sc, new_bgi);
   return(new_bgi);
@@ -51334,10 +51329,8 @@ static bool big_integer_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
   if (is_t_big_integer(y))
     return(mpz_cmp(big_integer(x), big_integer(y)) == 0);
 #if Pointer_32
-  if (!is_t_integer(y)) return(false);
-  if (mpz_fits_slongp(integer(y)))
-    return((mpz_cmp_si(big_integer(x), integer(y)) == 0));
-  return(mpz_cmp(big_integer(x), s7_int_to_big_integer(sc, integer(y))) == 0);
+  if (is_t_integer(y))
+    return(mpz_cmp(big_integer(x), big_integer(s7_int_to_big_integer(sc, integer(y)))) == 0);
 #else
   return((is_t_integer(y)) && (mpz_cmp_si(big_integer(x), integer(y)) == 0));
 #endif
@@ -51347,9 +51340,17 @@ static bool big_ratio_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_in
 {
   if (is_t_big_ratio(y))
     return(mpq_equal(big_ratio(x), big_ratio(y)));
+#if !Pointer_32
   if (is_t_ratio(y))
     return((numerator(y) == s7_mpz_get_si(mpq_numref(big_ratio(x)))) &&
 	   (denominator(y) == s7_mpz_get_si(mpq_denref(big_ratio(x)))));
+#else
+  if (is_t_ratio(y))
+    return((mpz_cmp(mpq_numref(big_ratio(x)),
+		    big_integer(s7_int_to_big_integer(sc, numerator(y)))) == 0) &&
+	   (mpz_cmp(mpq_denref(big_ratio(x)),
+		    big_integer(s7_int_to_big_integer(sc, denominator(y)))) == 0));
+#endif
   return(false);
 }
 
@@ -51383,7 +51384,7 @@ static bool big_complex_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_
 }
 #endif
 
-static bool integer_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shared_info_t *unused_ci)
+static bool integer_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *unused_ci)
 {
   if (is_t_integer(y))
     return(integer(x) == integer(y));
@@ -51392,25 +51393,31 @@ static bool integer_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shar
   if (is_t_big_integer(y))
     return(mpz_cmp_si(big_integer(y), integer(x)) == 0);
 #else
-  if (!is_t_big_integer(y)) return(false);
-  if (mpz_fits_slongp(integer(x)))
-    return(mpz_cmp_si(big_integer(y), integer(x)) == 0);
-  return(mpz_cmp(big_integer(y), s7_int_to_big_integer(sc, integer(x))) == 0);
+  if (is_t_big_integer(y))
+    return(mpz_cmp(big_integer(y), big_integer(s7_int_to_big_integer(sc, integer(x)))) == 0);
 #endif
 #endif
   return(false);
 }
 
 /* apparently ratio_equal is predefined in g++ -- name collision on mac */
-static bool fraction_equal(s7_scheme *unused_sc, s7_pointer x, s7_pointer y, shared_info_t *unused_ci)
+static bool fraction_equal(s7_scheme *sc, s7_pointer x, s7_pointer y, shared_info_t *unused_ci)
 {
   if (is_t_ratio(y))
     return((numerator(x) == numerator(y)) &&
 	   (denominator(x) == denominator(y)));
 #if With_Gmp
+#if !Pointer_32
   if (is_t_big_ratio(y))
     return((numerator(x) == s7_mpz_get_si(mpq_numref(big_ratio(y)))) &&
 	   (denominator(x) == s7_mpz_get_si(mpq_denref(big_ratio(y)))));
+#else
+  if (is_t_big_ratio(y))
+    return((mpz_cmp(mpq_numref(big_ratio(y)),
+		    big_integer(s7_int_to_big_integer(sc, numerator(x)))) == 0) &&
+	   (mpz_cmp(mpq_denref(big_ratio(y)),
+		    big_integer(s7_int_to_big_integer(sc, denominator(x)))) == 0));
+#endif
 #endif
   return(false);
 }
