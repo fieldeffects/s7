@@ -13845,8 +13845,12 @@ static s7_pointer s7_int_to_big_integer(s7_scheme *sc, s7_int val)
 #if !Pointer_32
   mpz_set_si(big_integer(new_bgi), val);
 #else
-  mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &val);
+  {
+    s7_int nval = (val < 0) ? -val : val; /* if intmin, -intmin -> -intmin, we negate below and get intmin!! */
+    mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &nval);
+  }
   if (val < 0) mpz_neg(big_integer(new_bgi), big_integer(new_bgi));
+  /* fprintf(stderr, "%" ld64 " to %s\n", val, display(new_bgi)); */
 #endif
   add_big_integer(sc, new_bgi);
   return(new_bgi);
