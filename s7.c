@@ -13846,7 +13846,7 @@ static s7_pointer s7_int_to_big_integer(s7_scheme *sc, s7_int val)
   mpz_set_si(big_integer(new_bgi), val);
 #else
   {
-    s7_int nval = (val < 0) ? -val : val; /* if intmin, -intmin -> -intmin, we negate below and get intmin!! */
+    s7_int nval = (val < 0) ? -val : val; /* if intmin, -intmin -> intmin, we negate below and get intmin!! */
     mpz_import(big_integer(new_bgi), 1, 1, sizeof(s7_int), 0, 0, &nval);
   }
   if (val < 0) mpz_neg(big_integer(new_bgi), big_integer(new_bgi));
@@ -61671,8 +61671,7 @@ static bool fx_tree_in_c_sc(s7_scheme *sc, const s7_pointer tree, const s7_point
 	{
 	  if (opt3_direct(cdr(expr)) == (s7_pointer)vector_ref_p_pi)
 	    return(with_fx(tree, fx_vector_ref_tc));
-	  if ((opt3_direct(cdr(expr)) == (s7_pointer)string_ref_p_pi) && (integer(caddr(expr)) == 0))
-	    set_opt3_direct(cdr(expr), string_ref_p_p0);
+	  /* not string_ref_p_p0 here: it is p_pp, but fx_c_ti_direct calls opt3_direct as p_pi */
 	  return(with_fx(tree, (opt3_direct(cdr(expr)) == (s7_pointer)remainder_p_pi) ? fx_c_ti_remainder : fx_c_ti_direct));
 	}
       if (pfunc == fx_is_eq_sc)    return(with_fx(tree, fx_is_eq_tc));
