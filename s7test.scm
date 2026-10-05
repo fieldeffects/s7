@@ -49371,6 +49371,25 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (if-let ((a 1) (b 2)) (list a b) "oops") '(1 2)))
 
+(let () ; from Massimiliano Gubinelli
+  (define-macro (m . args)
+    (define (one l) (car l))
+    (define (both k) (list (one k) (one k)))
+    `(quote ,(both args)))
+
+  (test (m a b c) '(a a))
+
+  (define-macro (mdef name . params)
+    `(define ,name (lambda ,@params)))
+
+  (define-macro (m . args)
+    (mdef one (l) (car l))
+    (mdef both (k) (list (one k) (one k)))
+    `(quote ,(both args)))
+
+  (test (m a b c) '(a a)))
+
+
 (let ()
   (define-macro (old-and-let* vars . body) ; from guile/1.8/ice-9/and-let-star.scm
 
@@ -100277,7 +100296,7 @@ etc
 
     (nested-define ((f5 a b) c d) (+ a 1) (+ a b c d))
     ;; -> (define (f5 a b) (lambda (c d) (+ a 1) (+ a b c d)))
-    (test((f5 1 2) 3 4) 10)
+    (test ((f5 1 2) 3 4) 10)
 
     (nested-define ((f6 . args) a . more-args) (apply + (apply * args) a more-args))
     ;; -> (define (f6 . args) (lambda (a . more-args) (apply + (apply * args) a more-args)))

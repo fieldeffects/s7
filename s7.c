@@ -83661,6 +83661,20 @@ static void check_define(s7_scheme *sc)
 	}}
   else
     {
+#define WITH_NESTED_DEFINE 1
+#if WITH_NESTED_DEFINE
+      /* Massimiliano Gubinelli 5-Oct-26:
+       * TeXmacs: curried define, as in Guile and SRFI 219: (define ((f a) b) . body) is
+       *   (define (f a) (lambda (b) . body)).  The form is rewritten here, once, when it is
+       *   first checked, so what is evaluated and optimized is an ordinary definition.
+       */
+      while ((!starred) && (is_pair(caar(code))))
+	{
+	  s7_pointer lam = cons(sc, sc->lambda_symbol, cons(sc, cdar(code), cdr(code)));
+	  set_cdr(code, list_1(sc, lam));
+	  set_car(code, caar(code));
+	}
+#endif
       func = caar(code);
       if (!is_symbol(func))                                                      /* (define (3 a) a) */
 	syntax_error_with_caller2_nr(sc, "~A: can't define ~S, ~A (should be a symbol or a non-nil list)", 62, caller, func, object_type_name(sc, func));
@@ -83750,7 +83764,7 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, outer_let);
   closure_set_let(new_func, new_let);
-  set_is_funclet(new_let);
+  /* set_is_funclet(new_let); */
   funclet_set_function(new_let, func_name); /* *function* returns at least funclet_function */
   let_set_slots(new_let, Slot_End);
 
@@ -84075,7 +84089,7 @@ static void transfer_macro_info(s7_scheme *sc, s7_pointer mac)
   if (has_pair_macro(mac))
     {
       set_maclet(sc->curlet);
-      set_is_funclet(sc->curlet);
+      /* set_is_funclet(sc->curlet); */
       funclet_set_function(sc->curlet, pair_macro(body));
     }
   if (has_location(body))
