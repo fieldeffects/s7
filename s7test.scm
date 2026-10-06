@@ -49371,7 +49371,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (if-let ((a 1) (b 2)) (list a b) "oops") '(1 2)))
 
-(let () ; from Massimiliano Gubinelli
+(let () ; from Massimiliano Gubinelli (make_funclet and transfer_macro_info bug)
   (define-macro (m . args)
     (define (one l) (car l))
     (define (both k) (list (one k) (one k)))
@@ -49389,6 +49389,20 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (m a b c) '(a a)))
 
+(let () ; from Massimiliano Gubinelli
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (define (g l) (reverse (cdr (reverse l))))
+
+  (define (f t)
+    (my-define (pairs l)
+      (if (or (null? l) (null? (cdr l))) ()
+          (cons (cons (car l) (cadr l)) (pairs (cddr l)))))
+    (pairs (g (cdr t))))
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+  (test (f '(with a 1 x))     '((a . 1))))
 
 (let ()
   (define-macro (old-and-let* vars . body) ; from guile/1.8/ice-9/and-let-star.scm

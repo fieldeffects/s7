@@ -83664,9 +83664,9 @@ static void check_define(s7_scheme *sc)
 #define WITH_NESTED_DEFINE 1
 #if WITH_NESTED_DEFINE
       /* Massimiliano Gubinelli 5-Oct-26:
-       * TeXmacs: curried define, as in Guile and SRFI 219: (define ((f a) b) . body) is
+       *   "TeXmacs: curried define, as in Guile and SRFI 219: (define ((f a) b) . body) is
        *   (define (f a) (lambda (b) . body)).  The form is rewritten here, once, when it is
-       *   first checked, so what is evaluated and optimized is an ordinary definition.
+       *   first checked, so what is evaluated and optimized is an ordinary definition."
        */
       while ((!starred) && (is_pair(caar(code))))
 	{
@@ -90964,7 +90964,7 @@ static void op_safe_closure_p_a(s7_scheme *sc)        /* sc->code: (char->digit 
   sc->code = cadr(sc->code);
 }
 
-static void op_safe_closure_p_a_1(s7_scheme *sc)      /* sc->code: (identity (if (= state 0) (call/cc... */
+static void op_safe_closure_p_a_1(s7_scheme *sc)      /* sc->code: (identity (if (= state 0) (call/cc... ))) */
 {
   const s7_pointer func = opt1_lambda(sc->code);
   set_curlet(sc, update_let_with_slot(sc, closure_let(func), sc->value));
@@ -97334,6 +97334,20 @@ static bool c_function_is_ok_cadr_caddadr(s7_scheme *sc, s7_pointer p)
  * closure_np_is_ok accepts safe/unsafe etc
  */
 
+#define BUGFIX 1
+#if BUGFIX
+/* a call site optimized for one closure can be given another closure with the same type and
+ *   arity, but the annotations made for the first closure's body (fx_annotate_arg in
+ *   optimize_closure_one_arg for op_safe_closure_p_a etc) are on that body only.  A local
+ *   function remade from the same source has the same body; a closure made from new code
+ *   (a lambda built by a run-time macro at each call) does not.
+ */
+static inline bool closure_has_same_body(s7_pointer old, s7_pointer clo)
+{
+  return((old) && (is_any_closure(old)) && (closure_body(old) == closure_body(clo)));
+}
+#endif
+
 static /* inline */ bool closure_is_ok_1(s7_scheme *sc, s7_pointer code, uint16_t type, int32_t args)
 {
   const s7_pointer clo = lookup_unexamined(sc, car(code));
@@ -97341,6 +97355,9 @@ static /* inline */ bool closure_is_ok_1(s7_scheme *sc, s7_pointer code, uint16_
       ((clo) && /* this fixup check does save time (e.g. cb) */
        (low_type_bits(clo) == type) &&
        ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) && /* 3 type bits to replace this but not hit enough to warrant them */
+#if BUGFIX
+       (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
+#endif
        (set_opt1_lambda(code, clo))))
     return(true);
   sc->last_function = clo;
@@ -97354,6 +97371,9 @@ static /* inline */ bool closure_is_fine_1(s7_scheme *sc, s7_pointer code, uint1
       ((clo) &&
        ((low_type_bits(clo) & (Type_Mask | T_Safe_Closure)) == type) &&
        ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) &&
+#if BUGFIX
+       (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
+#endif
        (set_opt1_lambda(code, clo))))
     return(true);
   sc->last_function = clo;
@@ -97366,6 +97386,9 @@ static bool closure_np_is_ok_1(s7_scheme *sc, s7_pointer code)
   if ((clo == opt1_lambda_unchecked(code)) ||
       ((clo) &&
        (is_closure(clo)) &&
+#if BUGFIX
+       (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
+#endif
        (set_opt1_lambda(code, clo))))
     return(true);
   sc->last_function = clo;
@@ -104660,9 +104683,9 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1030
  * tvect       3408   2464   1669   1457   1483   1480
- * thook       7651   ----   2030   1731   1696   1587
+ * thook       7651   ----   2030   1731   1696   1587  +71
  * tauto                     2048   1760   1792   1793
- * texit                     3094   3093   1830   1836
+ * texit                     3094   3093   1830   1836  +5
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
  * dup                3788   2239   2012   1994   2050
@@ -104670,7 +104693,7 @@ int main(int argc, char **argv)
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2520
- * tmat               3042   2578   2522   2626   2619
+ * tmat               3042   2578   2522   2626   2619  +12
  * tload                     2404   2506   2699   2703
  * tsort       3683   3104   2804   2858   2850   2847
  * titer       4910   3639   3252   3111          3062
@@ -104682,9 +104705,9 @@ int main(int argc, char **argv)
  * tgc                4042   3666   3801          3712
  * tcomplex           3869   3844   4215   4194   3807
  * tmap               8774   4541   4380   4375   4285
- * tshoot             5447   5055   4833   4768   4335
+ * tshoot             5447   5055   4833   4768   4335  +9 (string-ref p0->pi)
  * tcase              4793   4430   4376   4385   4383
- * tlet        11.0   6974   5980   4470   4448   4441
+ * tlet        11.0   6974   5980   4470   4448   4441  +12
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5108
@@ -104695,13 +104718,13 @@ int main(int argc, char **argv)
  * trec        19.6   6980   6656   6015   5864   5846
  * tgsl               7802   6282   6208   6218   6227
  * tset                      6260   6278   6302   6241
- * tmap-hash                        9765          6386
+ * tmap-hash                        9765          6386  +10 (pair_equal)
  * tmisc                     7614   7130   7007   6945
- * tclo               8025   8809   7627   7645   7522
- * tlamb                     8003   7920   7925   7587
+ * tclo               8025   8809   7627   7645   7522  +6
+ * tlamb                     8003   7920   7925   7587  +72
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9010
- * cb          12.9   11.0   9564   9657   9551   9407
+ * cb          12.9   11.0   9564   9657   9551   9407  +20
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
