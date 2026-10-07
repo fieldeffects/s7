@@ -3439,6 +3439,7 @@ static void symbol_set_id(s7_pointer sym, s7_int id)
 #define symbol_clear_shadows(P)        symbol_info(P)->ln.iter_or_size = 0
 
 #define symbol_ctr(P)                  (T_Sym(P))->object.sym.ctr            /* needs to be in the symbol object (not symbol_info) for speed */
+#define symbol_set_ctr(P, Ctr)         (T_Sym(P))->object.sym.ctr = Ctr
 #define symbol_clear_ctr(P)            (T_Sym(P))->object.sym.ctr = 0        /* used only to set initial ctr value */
 #define symbol_increment_ctr(P)        (T_Sym(P))->object.sym.ctr++          /* despite this expense, ctr does save a lot overall */
 #define symbol_has_help(P)             (is_documented(symbol_name_cell(P)))
@@ -80540,6 +80541,8 @@ static void optimize_lambda(s7_scheme *sc, bool unstarred_lambda, s7_pointer fun
 {                                                                 /* func is either sc->unused or a symbol */
   const s7_int len = s7_list_length(sc, body);
   if (Eval_Print) fprintf(stderr, "  %s[%d]: %s %s %s\n", __func__, __LINE__, display(func), display(pars), display_truncated(body));
+  /* func == sc->unused in check_lambda and check_lambda_star */
+
   if (len < 0)                /* (define (hi) 1 . 2) */
     error_nr(sc, sc->syntax_error_symbol,
 	     set_elist_3(sc, wrap_string(sc, "~A: function body messed up, ~A", 31),
@@ -95453,7 +95456,7 @@ static bool eval_car_pair(s7_scheme *sc)
 		   */
 		  if ((is_normal_symbol(car(args))) && (is_pair(caddr(head))) && (car(args) == caaddr(head)))
 		    {
-		      symbol_ctr(car(args)) = 2;
+		      symbol_set_ctr(car(args), 2);
 		      /* if (s7_Debugging) fprintf(stderr, "%s[%d]: set OP_F_NP %s\n", __func__, __LINE__, display(code)); */
 		    }
 		  set_optimize_op(code, OP_F_NP);
@@ -97334,8 +97337,8 @@ static bool c_function_is_ok_cadr_caddadr(s7_scheme *sc, s7_pointer p)
  * closure_np_is_ok accepts safe/unsafe etc
  */
 
-#define BUGFIX 1
-#if BUGFIX
+#define CLO_FX_BUGFIX 0 /* this may still be necessary -- trying closure_with_fx_call_is_ok|fine ... */
+
 /* a call site optimized for one closure can be given another closure with the same type and
  *   arity, but the annotations made for the first closure's body (fx_annotate_arg in
  *   optimize_closure_one_arg for op_safe_closure_p_a etc) are on that body only.  A local
@@ -97346,7 +97349,7 @@ static inline bool closure_has_same_body(s7_pointer old, s7_pointer clo)
 {
   return((old) && (is_any_closure(old)) && (closure_body(old) == closure_body(clo)));
 }
-#endif
+
 
 static /* inline */ bool closure_is_ok_1(s7_scheme *sc, s7_pointer code, uint16_t type, int32_t args)
 {
@@ -97355,9 +97358,23 @@ static /* inline */ bool closure_is_ok_1(s7_scheme *sc, s7_pointer code, uint16_
       ((clo) && /* this fixup check does save time (e.g. cb) */
        (low_type_bits(clo) == type) &&
        ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) && /* 3 type bits to replace this but not hit enough to warrant them */
-#if BUGFIX
+#if CLO_FX_BUGFIX
        (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
 #endif
+       (set_opt1_lambda(code, clo))))
+    return(true);
+  sc->last_function = clo;
+  return(false);
+}
+
+static /* inline */ bool closure_with_fx_call_is_ok_1(s7_scheme *sc, s7_pointer code, uint16_t type, int32_t args)
+{
+  const s7_pointer clo = lookup_unexamined(sc, car(code));
+  if ((clo == opt1_lambda_unchecked(code)) ||
+      ((clo) && /* this fixup check does save time (e.g. cb) */
+       (low_type_bits(clo) == type) &&
+       ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) && /* 3 type bits to replace this but not hit enough to warrant them */
+       (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
        (set_opt1_lambda(code, clo))))
     return(true);
   sc->last_function = clo;
@@ -97371,9 +97388,23 @@ static /* inline */ bool closure_is_fine_1(s7_scheme *sc, s7_pointer code, uint1
       ((clo) &&
        ((low_type_bits(clo) & (Type_Mask | T_Safe_Closure)) == type) &&
        ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) &&
-#if BUGFIX
+#if CLO_FX_BUGFIX
        (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
 #endif
+       (set_opt1_lambda(code, clo))))
+    return(true);
+  sc->last_function = clo;
+  return(false);
+}
+
+static /* inline */ bool closure_with_fx_call_is_fine_1(s7_scheme *sc, s7_pointer code, uint16_t type, int32_t args) /* an experiment 7-Oct-26 */
+{
+  const s7_pointer clo = lookup_unexamined(sc, car(code));
+  if ((clo == opt1_lambda_unchecked(code)) ||
+      ((clo) &&
+       ((low_type_bits(clo) & (Type_Mask | T_Safe_Closure)) == type) &&
+       ((closure_arity(clo) == args) || (closure_arity_to_int(sc, clo) == args)) &&
+       (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
        (set_opt1_lambda(code, clo))))
     return(true);
   sc->last_function = clo;
@@ -97386,7 +97417,7 @@ static bool closure_np_is_ok_1(s7_scheme *sc, s7_pointer code)
   if ((clo == opt1_lambda_unchecked(code)) ||
       ((clo) &&
        (is_closure(clo)) &&
-#if BUGFIX
+#if CLO_FX_BUGFIX
        (closure_has_same_body(opt1_lambda_unchecked(code), clo)) &&
 #endif
        (set_opt1_lambda(code, clo))))
@@ -97410,6 +97441,10 @@ static bool closure_np_is_ok_1(s7_scheme *sc, s7_pointer code)
 #define closure_np_is_ok(Sc, Code)                 ((symbol_ctr(car(Code)) == 1) || (closure_np_is_ok_1(Sc, Code)))
 #define closure_is_fine(Sc, Code, Type, Args)      ((symbol_ctr(car(Code)) == 1) || (closure_is_fine_1(Sc, Code, Type, Args)))
 #define closure_star_is_fine(Sc, Code, Type, Args) ((symbol_ctr(car(Code)) == 1) || (closure_star_is_fine_1(Sc, Code, Type, Args)))
+
+#define closure_with_fx_call_is_ok(Sc, Code, Type, Args)   ((symbol_ctr(car(Code)) == 1) || (closure_with_fx_call_is_ok_1(Sc, Code, Type, Args)))
+#define closure_with_fx_call_is_fine(Sc, Code, Type, Args) ((symbol_ctr(car(Code)) == 1) || (closure_with_fx_call_is_fine_1(Sc, Code, Type, Args)))
+
 
 static /* inline */ bool closure_is_eq(s7_scheme *sc)
 {
@@ -97900,7 +97935,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_THUNK_ANY: if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1)) break; /* symbol as arglist */
 	case HOP_SAFE_THUNK_ANY: op_safe_thunk_any(sc); goto Eval;
 
-	case OP_SAFE_THUNK_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 0)) {if (op_unknown(sc)) goto Eval; continue;}
+	case OP_SAFE_THUNK_A: if (!closure_with_fx_call_is_ok(sc, sc->code, Ok_Safe_Closure_A, 0)) {if (op_unknown(sc)) goto Eval; continue;}
 	case HOP_SAFE_THUNK_A: sc->value = op_safe_thunk_a(sc, sc->code); continue;
 
 	case OP_CLOSURE_S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
@@ -97915,7 +97950,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_CLOSURE_S_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_S_O: op_safe_closure_s_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
+	case OP_SAFE_CLOSURE_S_A: if (!closure_with_fx_call_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_s(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_S_A: sc->value = op_safe_closure_s_a(sc, sc->code); continue;
 
 	case OP_SAFE_CLOSURE_S_TO_S: if ((symbol_ctr(car(sc->code)) > 1) && (!closure_is_eq(sc))) {if (op_unknown_s(sc)) goto Eval; continue;}
@@ -97935,7 +97970,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case HOP_SAFE_CLOSURE_P:  op_safe_closure_p(sc);   goto Eval;
 	case OP_SAFE_CLOSURE_P_1: op_safe_closure_p_1(sc); goto Begin;
 
-	case OP_SAFE_CLOSURE_P_A:   if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto Eval;}
+	case OP_SAFE_CLOSURE_P_A:   if (!closure_with_fx_call_is_fine(sc, sc->code, Fine_Safe_Closure, 1))  {op_unknown_np(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_P_A:  op_safe_closure_p_a(sc);   goto Eval;
 	case OP_SAFE_CLOSURE_P_A_1: op_safe_closure_p_a_1(sc); continue;
 
@@ -97951,7 +97986,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_CLOSURE_A_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_A_O: op_safe_closure_a_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_A_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
+	case OP_SAFE_CLOSURE_A_A: if (!closure_with_fx_call_is_ok(sc, sc->code, Ok_Safe_Closure_A, 1)) {if (op_unknown_a(sc)) goto Eval; continue;}
 	case HOP_SAFE_CLOSURE_A_A: sc->value = op_safe_closure_a_a(sc, sc->code); continue;
 
 	case OP_CLOSURE_AP: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 2)) {op_unknown_np(sc); goto Eval;}
@@ -98006,7 +98041,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_CLOSURE_SS_O: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_P, 2)) {op_unknown_gg(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_SS_O: op_safe_closure_ss_o(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_SS_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_gg(sc); goto Eval;}
+	case OP_SAFE_CLOSURE_SS_A: if (!closure_with_fx_call_is_ok(sc, sc->code, Ok_Safe_Closure_A, 2)) {op_unknown_gg(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_SS_A: sc->value = op_safe_closure_ss_a(sc, sc->code); continue;
 
 	case OP_CLOSURE_3S: if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, 3)) {op_unknown_ns(sc); goto Eval;}
@@ -98072,7 +98107,7 @@ static s7_pointer eval(s7_scheme *sc, opcode_t first_op)
 	case OP_SAFE_CLOSURE_3S:  if (!closure_is_fine(sc, sc->code, Fine_Safe_Closure, 3)) {op_unknown_ns(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_3S: op_safe_closure_3s(sc); goto Eval;
 
-	case OP_SAFE_CLOSURE_3S_A: if (!closure_is_ok(sc, sc->code, Ok_Safe_Closure_A, 3)) {op_unknown_ns(sc); goto Eval;}
+	case OP_SAFE_CLOSURE_3S_A: if (!closure_with_fx_call_is_ok(sc, sc->code, Ok_Safe_Closure_A, 3)) {op_unknown_ns(sc); goto Eval;}
 	case HOP_SAFE_CLOSURE_3S_A: sc->value = op_safe_closure_3s_a(sc, sc->code); continue;
 
 	case OP_CLOSURE_NS:  if (!closure_is_fine(sc, sc->code, Fine_Unsafe_Closure, opt3_arglen(cdr(sc->code)))) {op_unknown_ns(sc); goto Eval;}
@@ -104683,9 +104718,9 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1030
  * tvect       3408   2464   1669   1457   1483   1480
- * thook       7651   ----   2030   1731   1696   1587  +71
+ * thook       7651   ----   2030   1731   1696   1587  +71 (0)
  * tauto                     2048   1760   1792   1793
- * texit                     3094   3093   1830   1836  +5
+ * texit                     3094   3093   1830   1836  +5 (0)
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
  * dup                3788   2239   2012   1994   2050
@@ -104693,7 +104728,7 @@ int main(int argc, char **argv)
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2520
- * tmat               3042   2578   2522   2626   2619  +12
+ * tmat               3042   2578   2522   2626   2619  +12 (+10)
  * tload                     2404   2506   2699   2703
  * tsort       3683   3104   2804   2858   2850   2847
  * titer       4910   3639   3252   3111          3062
@@ -104707,7 +104742,7 @@ int main(int argc, char **argv)
  * tmap               8774   4541   4380   4375   4285
  * tshoot             5447   5055   4833   4768   4335  +9 (string-ref p0->pi)
  * tcase              4793   4430   4376   4385   4383
- * tlet        11.0   6974   5980   4470   4448   4441  +12
+ * tlet        11.0   6974   5980   4470   4448   4441  +12 (0)
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5108
@@ -104720,11 +104755,11 @@ int main(int argc, char **argv)
  * tset                      6260   6278   6302   6241
  * tmap-hash                        9765          6386  +10 (pair_equal)
  * tmisc                     7614   7130   7007   6945
- * tclo               8025   8809   7627   7645   7522  +6
- * tlamb                     8003   7920   7925   7587  +72
+ * tclo               8025   8809   7627   7645   7522  +6 (0)
+ * tlamb                     8003   7920   7925   7587  +72 (0)
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9010
- * cb          12.9   11.0   9564   9657   9551   9407  +20
+ * cb          12.9   11.0   9564   9657   9551   9407  +20 (0)
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
@@ -104744,6 +104779,7 @@ int main(int argc, char **argv)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
+ * clo_fx_bugfix needs (much) more testing
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
