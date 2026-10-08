@@ -49394,7 +49394,6 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
     `(define ,(car head) (lambda ,(cdr head) ,@body)))
 
   (define (g l) (reverse (cdr (reverse l))))
-
   (define (f t)
     (my-define (pairs l)
       (if (or (null? l) (null? (cdr l))) ()
@@ -49403,6 +49402,85 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
   (test (f '(with a 1 x))     '((a . 1))))
+
+;;; here we're checking fx_call(sc, closure_body(func)) where func is opt1_lambda(sc->code), there are other fx_calls as in safe_closure_saa
+
+(let ()
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (define (f t)
+    (my-define (pairs l)
+      (if (or (null? l) (null? (cdr l))) ()
+          (cons (cons (car l) (cadr l)) (pairs (cddr l)))))
+    (pairs (cdr t))) ; safe_closure_a_a [checked]
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+  (test (f '(with a 1 x)) '((a . 1))))
+
+(let ()
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (define (f t)
+    (my-define (pairs l)
+      (if (or (null? l) (null? (cdr l))) ()
+          (cons (cons (car l) (cadr l)) (pairs (cddr l)))))
+    (let ((s (cdr t)))
+    (pairs s))) ; safe_closure_s_a
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+  (test (f '(with a 1 x)) '((a . 1))))
+
+(let ()
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (define (f t)
+    (my-define (pairs l u)
+      (if (or (null? l) (null? (cdr l))) ()
+          (cons (cons (car l) (cadr l)) (pairs (cddr l) u))))
+    (let ((s (cdr t)) (u 0))
+      (pairs s u))) ; safe_closure_ss_a
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+  (test (f '(with a 1 x)) '((a . 1))))
+
+(let ()
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (my-define (pairs l u x)
+     (if (or (null? l) (null? (cdr l))) ()
+	 (cons (cons (car l) (cadr l)) (pairs (cddr l) u x))))
+  (define (f t)
+    (let ((s (cdr t)) (u 0) (x 1))
+      (pairs s u x))) ; safe_closure_3s_a [checked]
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+
+  (my-define (pairs l u x)
+     (if (or (null? l) (null? (cdr l))) ()
+	 (cons (cons (car l) (cadr l)) (pairs (cddr l) u x))))
+
+  (test (f '(with a 1 x)) '((a . 1))))
+
+;; thunk_a unchecked
+
+(let ()
+  (define-macro (my-define head . body)
+    `(define ,(car head) (lambda ,(cdr head) ,@body)))
+
+  (define (f t)
+    (my-define (pairs l u)
+      (if (or (null? l) (null? (cdr l))) ()
+          (cons (cons (car l) (cadr l)) (let ((l1 (cddr l))) (pairs l1 u)))))
+    (let ((s (cdr t)) (u 0))
+      (pairs s u))) ; safe_closure_ss_o [not fx]
+
+  (test (f '(with a 1 b 2 x)) '((a . 1) (b . 2)))
+  (test (f '(with a 1 x)) '((a . 1))))
+
 
 (let ()
   (define-macro (old-and-let* vars . body) ; from guile/1.8/ice-9/and-let-star.scm

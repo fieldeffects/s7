@@ -77474,6 +77474,10 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 				      int32_t pairs, int32_t symbols, int32_t quotes, int32_t bad_pairs, s7_pointer let_or_list)
 {
   const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr), arg2 = caddr(expr), arg3 = cadddr(expr);
+  if (Eval_Print)
+    fprintf(stderr, "  %s[%d]: expr: %s, func: %s, hop: %d, pairs: %d, symbols: %d, quotes: %d, bad_pairs: %d, let_or_list: %s\n",
+	    __func__, __LINE__, display_truncated(expr), display(func), hop, pairs, symbols, quotes, bad_pairs, display_truncated(let_or_list));
+
   if ((quotes > 0) &&
       (direct_memq(sc->quote_symbol, let_or_list)))
     return(Opt_Oops);
@@ -77542,7 +77546,6 @@ static opt_t optimize_func_three_args(s7_scheme *sc, s7_pointer expr, s7_pointer
 	  return(Opt_Bad);
 	}
       if (is_immutable(func)) hop = 1;
-
       if (symbols == 3)
 	{
 	  const s7_pointer body = closure_body(func);
