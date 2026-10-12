@@ -293,6 +293,8 @@ gcc -o repl repl.c -g3 -Wall s7.o -DS7_ALIGNED=1 -I. -lm -ldl -Wl,-export-dynami
 # repl -e '(define asan-flags "-fsanitize=address")' s7test.scm
 repl -e '(begin (define asan-flags "-fsanitize=address") (define full-s7test #t))' s7test.scm
 
+# fsanitize: leak, function?
+
 echo ' '
 echo '-------- threads --------'
 echo ' '

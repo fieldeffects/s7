@@ -6517,7 +6517,12 @@ static const char *type_name_from_type(int32_t typ, article_t article)
 static s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
 {
   if ((s7_Debugging) && (is_let(obj))) {fprintf(stderr, "let passed to find_let: %s\n", display(obj)); abort();}
-  if (has_closure_let(obj)) return(closure_let(obj)); /* some of these are immutable -- they hold the parameter names */
+  /* fprintf(stderr, "find_let: %s\n", display(obj)); */
+  if (has_closure_let(obj)) 
+    {
+      /* fprintf(stderr, "has_closure_let: %s %d\n", display(closure_let(obj)), is_funclet(closure_let(obj))); */
+      return(closure_let(obj)); /* some of these are immutable -- they hold the parameter names */
+    }
   switch (type(obj))
     {
     case T_C_OBJECT:
@@ -28495,7 +28500,16 @@ static s7_pointer string_ref_p_p0(s7_scheme *sc, s7_pointer str, s7_pointer unus
 {
   if (!is_string(str))
     return(method_or_bust_pp(sc, str, sc->string_ref_symbol, str, Int_Zero, sc->type_names[T_STRING], 1));
-  if (string_length(str) <= 0)
+  if (string_length(str) == 0)
+    out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, Int_Zero, It_Is_Too_Large_String);
+  return(chars[((uint8_t *)string_value(str))[0]]);
+}
+
+static s7_pointer string_ref_p_pi0(s7_scheme *sc, s7_pointer str, s7_int unused_index)
+{
+  if (!is_string(str))
+    return(method_or_bust_pp(sc, str, sc->string_ref_symbol, str, Int_Zero, sc->type_names[T_STRING], 1));
+  if (string_length(str) == 0)
     out_of_range_error_nr(sc, sc->string_ref_symbol, Int_Two, Int_Zero, It_Is_Too_Large_String);
   return(chars[((uint8_t *)string_value(str))[0]]);
 }
@@ -61673,6 +61687,8 @@ static bool fx_tree_in_c_sc(s7_scheme *sc, const s7_pointer tree, const s7_point
 	  if (opt3_direct(cdr(expr)) == (s7_pointer)vector_ref_p_pi)
 	    return(with_fx(tree, fx_vector_ref_tc));
 	  /* not string_ref_p_p0 here: it is p_pp, but fx_c_ti_direct calls opt3_direct as p_pi */
+ 	  if ((opt3_direct(cdr(expr)) == (s7_pointer)string_ref_p_pi) && (integer(caddr(expr)) == 0))
+ 	    set_opt3_direct(cdr(expr), string_ref_p_pi0);
 	  return(with_fx(tree, (opt3_direct(cdr(expr)) == (s7_pointer)remainder_p_pi) ? fx_c_ti_remainder : fx_c_ti_direct));
 	}
       if (pfunc == fx_is_eq_sc)    return(with_fx(tree, fx_is_eq_tc));
@@ -83770,7 +83786,7 @@ static s7_pointer make_funclet(s7_scheme *sc, s7_pointer new_func, s7_pointer fu
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, outer_let);
   closure_set_let(new_func, new_let);
-  /* set_is_funclet(new_let); */
+  set_is_funclet(new_let); /* apparently not at fault in the "variable one" error (see transfer_macro_info) */
   funclet_set_function(new_let, func_name); /* *function* returns at least funclet_function */
   let_set_slots(new_let, Slot_End);
 
@@ -84095,7 +84111,7 @@ static void transfer_macro_info(s7_scheme *sc, s7_pointer mac)
   if (has_pair_macro(mac))
     {
       set_maclet(sc->curlet);
-      /* set_is_funclet(sc->curlet); */
+      /* set_is_funclet(sc->curlet); */ /* this causes the "variable one error" (line 49390 s7test( */
       funclet_set_function(sc->curlet, pair_macro(body));
     }
   if (has_location(body))
@@ -104721,9 +104737,9 @@ int main(int argc, char **argv)
  * index              1016    967    988    992    989
  * tmock              1145   1042   1031   1032   1030
  * tvect       3408   2464   1669   1457   1483   1480
- * thook       7651   ----   2030   1731   1696   1587  +71 (0)
+ * thook       7651   ----   2030   1731   1696   1587
  * tauto                     2048   1760   1792   1793
- * texit                     3094   3093   1830   1836  +5 (0)
+ * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
  * dup                3788   2239   2012   1994   2050
@@ -104731,7 +104747,7 @@ int main(int argc, char **argv)
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
  * fbench      2933   2583   2430   2536   2532   2520
- * tmat               3042   2578   2522   2626   2619  +12 (+10)
+ * tmat               3042   2578   2522   2626   2619
  * tload                     2404   2506   2699   2703
  * tsort       3683   3104   2804   2858   2850   2847
  * titer       4910   3639   3252   3111          3062
@@ -104743,9 +104759,9 @@ int main(int argc, char **argv)
  * tgc                4042   3666   3801          3712
  * tcomplex           3869   3844   4215   4194   3807
  * tmap               8774   4541   4380   4375   4285
- * tshoot             5447   5055   4833   4768   4335  +9 (string-ref p0->pi)
+ * tshoot             5447   5055   4833   4768   4335
  * tcase              4793   4430   4376   4385   4383
- * tlet        11.0   6974   5980   4470   4448   4441  +12 (0)
+ * tlet        11.0   6974   5980   4470   4448   4441
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
  * concordance 10.0   6095   5165   5345   5433   5108
@@ -104756,13 +104772,13 @@ int main(int argc, char **argv)
  * trec        19.6   6980   6656   6015   5864   5846
  * tgsl               7802   6282   6208   6218   6227
  * tset                      6260   6278   6302   6241
- * tmap-hash                        9765          6386  +10 (pair_equal)
+ * tmap-hash                        9765          6391
  * tmisc                     7614   7130   7007   6945
- * tclo               8025   8809   7627   7645   7522  +6 (0)
- * tlamb                     8003   7920   7925   7587  +72 (0)
+ * tclo               8025   8809   7627   7645   7522
+ * tlamb                     8003   7920   7925   7587
  * tform                     9992   9626   9030   8998
  * thash              11.7   9479   9283   9191   9010
- * cb          12.9   11.0   9564   9657   9551   9407  +20 (0)
+ * cb          12.9   11.0   9564   9657   9551   9407
  * tgen               11.4   12.1   12.4   12.7   12.8
  * tall        15.9   15.6   15.6   15.1   15.1   15.1
  * timp               24.4   19.6   15.5   15.3   15.2
@@ -104782,7 +104798,7 @@ int main(int argc, char **argv)
  * check string_value(file) cases and s7test cases for rest of new expand_filename cases
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
- * clo_fx_bugfix needs (much) more testing
+ * clo_fx_bugfix needs more testing
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.

@@ -49371,7 +49371,7 @@ or better (define-macro (prog vars . body) `(call-with-exit (lambda (return) (ta
 
   (test (if-let ((a 1) (b 2)) (list a b) "oops") '(1 2)))
 
-(let () ; from Massimiliano Gubinelli (make_funclet and transfer_macro_info bug)
+(let () ; from Massimiliano Gubinelli (transfer_macro_info bug)
   (define-macro (m . args)
     (define (one l) (car l))
     (define (both k) (list (one k) (one k)))
