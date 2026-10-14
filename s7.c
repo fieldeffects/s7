@@ -6516,13 +6516,8 @@ static const char *type_name_from_type(int32_t typ, article_t article)
 
 static s7_pointer find_let(s7_scheme *sc, s7_pointer obj)
 {
-  if ((s7_Debugging) && (is_let(obj))) {fprintf(stderr, "let passed to find_let: %s\n", display(obj)); abort();}
-  /* fprintf(stderr, "find_let: %s\n", display(obj)); */
   if (has_closure_let(obj)) 
-    {
-      /* fprintf(stderr, "has_closure_let: %s %d\n", display(closure_let(obj)), is_funclet(closure_let(obj))); */
-      return(closure_let(obj)); /* some of these are immutable -- they hold the parameter names */
-    }
+    return(closure_let(obj)); /* some of these are immutable (like rootlet!?) -- they hold the parameter names */
   switch (type(obj))
     {
     case T_C_OBJECT:
@@ -48586,7 +48581,7 @@ s7_pointer s7_funclet(s7_scheme *sc, s7_pointer func) {return((has_closure_let(f
 
 static s7_pointer g_funclet(s7_scheme *sc, s7_pointer args)
 {
-  #define H_funclet "(funclet func) tries to return a function's definition environment"
+  #define H_funclet "(funclet func) tries to return a function's definition environment. Check that the result is a funclet with (funclet? result)."
   #define Q_funclet s7_make_signature(sc, 2, s7_make_signature(sc, 2, sc->is_let_symbol, sc->is_null_symbol), \
 				      s7_make_signature(sc, 3, sc->is_procedure_symbol, sc->is_macro_symbol, sc->is_symbol_symbol))
   s7_pointer func = car(args);
@@ -104799,6 +104794,7 @@ int main(int argc, char **argv)
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
  * clo_fx_bugfix needs more testing
+ * funclet incoherently combines two meanings -- need function-closure??
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
