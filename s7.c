@@ -14333,9 +14333,16 @@ static bool big_numbers_are_eqv(s7_scheme *sc, s7_pointer x, s7_pointer y)
 
 static s7_int big_integer_to_s7_int(s7_scheme *sc, mpz_t n)
 {
+#if !Pointer_32
   if (!mpz_fits_slong_p(n))
     error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "bigint does not fit in s7_int: ~S", 33), mpz_to_big_integer(sc, n)));
-  return(s7_mpz_get_si(n));
+  return((s7_int)mpz_get_si(n));
+#else
+  s7_int result = (s7_int)s7_mpz_get_si(n);
+  if (result == 0) /* n takes more than 63 bits, but we want int64_t == s7_int */
+    error_nr(sc, sc->out_of_range_symbol, set_elist_2(sc, wrap_string(sc, "bigint does not fit in s7_int: ~S", 33), mpz_to_big_integer(sc, n)));
+  return(result);
+#endif
 }
 #endif
 
@@ -104794,7 +104801,7 @@ int main(int argc, char **argv)
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
  * clo_fx_bugfix needs more testing
- * funclet incoherently combines two meanings -- need function-closure??
+ * funclet incoherently combines two meanings -- need function-closure?? =? (outlet (funclet f))
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
