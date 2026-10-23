@@ -336,6 +336,8 @@
 #endif
 #define s7_Debugging S7_DEBUGGING
 
+#define Funclet_Debug 0
+
 #ifndef EVAL_PRINT          /* print info about eval ops */
   #define EVAL_PRINT 0
 #endif
@@ -1144,9 +1146,9 @@ typedef struct s7_cell {
   } object;
 
 #if s7_Debugging
-  int32_t alloc_line, uses, gc_line, holders, carrier_line;
+  int32_t alloc_line, uses, gc_line, holders, carrier_line, clolet_line;
   s7_int alloc_type, debugger_bits;
-  const char *alloc_func, *gc_func, *root;
+  const char *alloc_func, *gc_func, *root, *clolet_func;
   s7_pointer holder;
 #endif
 } s7_cell;
@@ -3815,7 +3817,11 @@ static s7_pointer slot_expression(s7_pointer p)    \
 #define closure_body(P)                (T_Pair((T_Clo(P))->object.func.body))
 #define closure_set_body(P, Val)       (T_Clo(P))->object.func.body = T_Pair(Val)
 #define closure_let(P)                 T_Let((T_Clo(P))->object.func.let)
-#define closure_set_let(P, L)          (T_Clo(P))->object.func.let = T_Let(L)
+#if Funclet_Debug
+  #define closure_set_let(P, L)        do {L->clolet_line = __LINE__; L->clolet_func = __func__; (T_Clo(P))->object.func.let = T_Let(L);} while (0)
+#else
+  #define closure_set_let(P, L)        (T_Clo(P))->object.func.let = T_Let(L)
+#endif
 #define closure_arity(P)               (T_Clo(P))->object.func.arity
 #define closure_set_arity(P, A)        (T_Clo(P))->object.func.arity = A
 
@@ -4221,7 +4227,7 @@ static void init_small_ints(void)
     if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell during GC\n", __func__, __LINE__); \
     if (Sc->free_heap_top <= Sc->free_heap_trigger) try_to_call_gc(Sc); \
     Obj = (*(--(Sc->free_heap_top)));					\
-    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0;	\
+    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0; Obj->clolet_line = 0;	\
     Obj->object.cons.car = Cell_Field_Init; Obj->object.cons.cdr = Cell_Field_Init; \
     Obj->object.cons.opt1 = Cell_Field_Init; Obj->object.cons.o2.opt2 = Cell_Field_Init; Obj->object.cons.o3.opt3 = Cell_Field_Init; \
     set_full_type(Obj, Type);						\
@@ -4232,7 +4238,7 @@ static void init_small_ints(void)
     if (Sc->gc_in_progress) fprintf(stderr, "%s[%d]: new_cell_unchecked during GC\n", __func__, __LINE__); \
     Obj = (*(--(Sc->free_heap_top)));					\
     if (Sc->free_heap_top < Sc->free_heap) {fprintf(stderr, "%s[%d]: free heap exhausted\n", __func__, __LINE__); abort();}\
-    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0;	\
+    Obj->debugger_bits = 0; Obj->gc_func = NULL; Obj->gc_line = 0; Obj->clolet_line = 0;	\
     Obj->object.cons.car = Cell_Field_Init; Obj->object.cons.cdr = Cell_Field_Init; \
     Obj->object.cons.opt1 = Cell_Field_Init; Obj->object.cons.o2.opt2 = Cell_Field_Init; Obj->object.cons.o3.opt3 = Cell_Field_Init; \
     set_full_type(Obj, Type);						\
@@ -12085,6 +12091,8 @@ static s7_pointer make_closure(s7_scheme *sc, s7_pointer args, s7_pointer code, 
   new_cell(sc, new_func, (type | closure_bits(code)));
   closure_set_pars(new_func, args);
   closure_set_let(new_func, sc->curlet);
+  /* funclet(new_func) -> outer let (sc->curlet) which is not a funclet; funclet can see this case and use closure* to make a new let? very slow! */
+  /*   g_funclet can't handle this because we use the syntax ((funclet f) 'field) */
   closure_set_setter(new_func, sc->F);
   closure_set_arity(new_func, arity);
   closure_set_body(new_func, code);                /* in case add_trace triggers GC, new func (x) needs some legit body for mark_closure */
@@ -48601,7 +48609,31 @@ static s7_pointer g_funclet(s7_scheme *sc, s7_pointer args)
   if_method_exists_return_value(sc, func, sc->funclet_symbol, args);
   if (!((is_any_procedure(func)) || (is_c_object(func))))
     sole_arg_wrong_type_error_nr(sc, sc->funclet_symbol, func, A_Procedure_Or_A_Macro_String);
+#if Funclet_Debug
+  {
+    s7_pointer result = find_let(sc, func);
+    if (is_funclet(result))
+      {
+	fprintf(stderr, "funclet: %s %s\n", display(func), display(result));
+      }
+    else
+      {
+	s7_int old_print_length = sc->print_length;
+	sc->print_length = 20;
+	fprintf(stderr, "%s: %s %s\n", (has_closure_let(func)) ? "clolet" : "let", display(func), display_truncated(result));
+	sc->print_length = old_print_length;
+	if (has_closure_let(func))
+	  {
+	    if (result->clolet_line == 0)
+	      fprintf(stderr, "  clolet_line not set?\n");
+	    else fprintf(stderr, "  clolet from %s[%d]\n", result->clolet_func, result->clolet_line);
+	  }
+      }
+    return(result);
+  }
+#else
   return(find_let(sc, func));
+#endif
 }
 
 
@@ -84113,7 +84145,7 @@ static void transfer_macro_info(s7_scheme *sc, s7_pointer mac)
   if (has_pair_macro(mac))
     {
       set_maclet(sc->curlet);
-      /* set_is_funclet(sc->curlet); */ /* this causes the "variable one error" (line 49390 s7test( */
+      /* set_is_funclet(sc->curlet); */ /* this causes the "variable one error" (line 49390 s7test) */
       funclet_set_function(sc->curlet, pair_macro(body));
     }
   if (has_location(body))
@@ -104802,6 +104834,7 @@ int main(int argc, char **argv)
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
  * clo_fx_bugfix needs more testing
  * funclet incoherently combines two meanings -- need function-closure?? =? (outlet (funclet f))
+ *   what is (funclet abs)?
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.
