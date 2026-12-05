@@ -87352,14 +87352,13 @@ static s7_pointer check_do(s7_scheme *sc)
 		const s7_pointer var1 = car(var);
 		if ((!is_quote(sc, car(step_expr))) &&     /* opt1_cfunc(==opt1) might not be set in this case (sigh) */
 		    (is_safe_c_op(optimize_op(step_expr))) &&
+
+		    (car(step_expr) != sc->iterate_symbol) && /* added 4-Dec-21, snd-test 21 fv3 */
+
 		    ((preserves_type(sc, c_function_class(opt1_cfunc(step_expr)))) || /* add etc */
 		     (car(step_expr) == sc->cdr_symbol) ||
 		     (car(step_expr) == sc->cddr_symbol) ||
 		     ((is_pair(cadr(var))) &&
-#if 0 /* allow "p" steppers */
-		      (is_pair(c_function_signature(c_function_base(opt1_cfunc(step_expr))))) &&
-		      (car(c_function_signature(c_function_base(opt1_cfunc(step_expr)))) != sc->T) &&
-#endif
 		      (caadr(var) == car(step_expr)))))	       /* i.e. accept char-position as init/step, but not iterate */
 		  {
 		    if (Do_Print)
@@ -104776,7 +104775,7 @@ int main(int argc, char **argv)
  * texit                     3094   3093   1830   1836
  * lt          2222   2172   2185   1892   1895   1889
  * s7test             1831   1829   1849   1914   1915
- * dup                3788   2239   2012   1994   2050
+ * dup                3788   2239   2012   1994   2050  2157
  * tread              2421   2408   2241   2255   2249
  * tcopy              5546   2375   2352   2330   2312
  * trclo       8248   2782   2634   2499   2430   2439
@@ -104798,7 +104797,7 @@ int main(int argc, char **argv)
  * tlet        11.0   6974   5980   4470   4448   4441
  * tfft               7729   4476   4538   4550   4536
  * tstar              7121   5565   5237   5172   5042
- * concordance 10.0   6095   5165   5345   5433   5108
+ * concordance 10.0   6095   5165   5345   5433   5108  5127
  * tnum               6013   5396   5402   5336   5156
  * tlist       9219   7546   6240   5770   5770   5700
  * tari        14.3   12.5   6662   6292   6032   5788
@@ -104806,7 +104805,7 @@ int main(int argc, char **argv)
  * trec        19.6   6980   6656   6015   5864   5846
  * tgsl               7802   6282   6208   6218   6227
  * tset                      6260   6278   6302   6241
- * tmap-hash                        9765          6391
+ * tmap-hash                        9765          6391  6414
  * tmisc                     7614   7130   7007   6945
  * tclo               8025   8809   7627   7645   7522
  * tlamb                     8003   7920   7925   7587
