@@ -9822,8 +9822,9 @@ static Inline s7_pointer inline_make_let_with_slot(s7_scheme *sc, s7_pointer old
   new_cell(sc, new_let, T_LET | T_Safe_Procedure);
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, old_let);
-  /* TODO: put this next line on With_Incremental_GC or some such switch (also below) */
-  let_set_slots(new_let, Slot_End);  /* only needed in the incremental gc version (new_cell_unchecked does not trigger a GC) */
+#if With_Incremental_GC
+  let_set_slots(new_let, Slot_End);  /* only needed in the incremental gc version (normally new_cell_unchecked does not trigger a GC) */
+#endif
   new_cell_unchecked(sc, slot, T_SLOT);
   slot_set_symbol_and_value(slot, symbol, value);
   symbol_set_local_slot(symbol, sc->let_number, slot);
@@ -9857,8 +9858,9 @@ static Inline s7_pointer inline_make_let_with_two_slots(s7_scheme *sc, s7_pointe
   new_cell(sc, new_let, T_LET | T_Safe_Procedure);
   let_set_id(new_let, ++sc->let_number);
   let_set_outlet(new_let, old_let);
-  let_set_slots(new_let, Slot_End); /* only needed in the incremental gc version */
-
+#if With_Incremental_GC
+  let_set_slots(new_let, Slot_End);  /* as above */
+#endif
   new_cell_unchecked(sc, slot1, T_SLOT);
   slot_set_symbol_and_value(slot1, symbol1, value1);
   symbol_set_local_slot(symbol1, sc->let_number, slot1);
@@ -94473,6 +94475,7 @@ static void op_safe_c_p_1(s7_scheme *sc) {sc->value = fn_proc(sc->code)(sc, with
 
 static void op_safe_c_aap(s7_scheme *sc)
 {
+  check_stack_size(sc); /* (define (build n) (if (= n 0) 0 (list '+ 1 (build (- n 1))))) (display (eval (build 2000))), costs 1.5 in tari.scm */
   push_stack_no_args_direct(sc, OP_SAFE_C_AAP_1);
   sc->code = opt3_pair(sc->code); /* cadddr */
 }
