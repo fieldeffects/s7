@@ -92434,6 +92434,13 @@ gmp:
        (+ (* a 3) 4)))
   (num-test (hi 5 6 7) 116))
 
+(when full-s7test 
+  (define (build n) (if (= n 0) 0 (list '+ 1 (build (- n 1)))))
+  (test (eval (build 2000)) 2000) ; safe_c_aap stack size check
+  ;; also from Kjetil Matheussen:
+    (define (f x) (if (= x 0) 0 (+ 1 (f (- x 1)))))
+    (test (f 1000000) 1000000)) ; oprec_i first case
+
 (for-each
  (lambda (arg)
    (test (+ arg +nan.0) 'error)
@@ -107567,6 +107574,14 @@ etc
 	      (free v)
 	      (* 1024 mem))))
 
+       (define (stack-rlimit)
+         (let ((rl (rlimit.make)))
+           (getrlimit RLIMIT_STACK rl)
+           (let ((limit (rlimit.rlim_cur rl)))
+             (free rl)
+             limit)))
+        ;; TODO: doesn't setrlimit need setters for rlim_cur|max?
+
 	(define (os-type) (car (uname)))
 	(define (cpu-architecture) (cadr (uname)))
 	(define (machine-name) (caddr (uname)))
@@ -107761,6 +107776,7 @@ etc
 		     ((provided? 'solaris) (test (os-type) "SunOS"))
 		     (#t (test (os-type) "Unknown")))
 	(test (integer? (memory-rusage)) #t)
+        (test (integer? (stack-rlimit)) #t)
 	(test (file-exists? "s7test.scm") #t)
 	(test (atoi "123") 123)
 	(test (llabs -1234) 1234)

@@ -1155,6 +1155,13 @@
                   {return(s7_make_integer(sc, getrusage(s7_integer(s7_car(args)),
                                                 (struct rusage *)s7_c_pointer_with_type(sc, s7_cadr(args), s7_make_symbol(sc, \"rusage*\"), __func__, 1))));}
 
+                  static s7_pointer g_getrlimit(s7_scheme *sc, s7_pointer args)
+                  {return(s7_make_integer(sc, getrlimit(s7_integer(s7_car(args)),
+                                                (struct rlimit *)s7_c_pointer_with_type(sc, s7_cadr(args), s7_make_symbol(sc, \"rlimit*\"), __func__, 1))));}
+                  static s7_pointer g_setrlimit(s7_scheme *sc, s7_pointer args)
+                  {return(s7_make_integer(sc, setrlimit(s7_integer(s7_car(args)),
+                                                (struct rlimit *)s7_c_pointer_with_type(sc, s7_cadr(args), s7_make_symbol(sc, \"rlimit*\"), __func__, 1))));}
+
                   static s7_pointer g_sigset_make(s7_scheme *sc, s7_pointer args)
                   {return(s7_make_c_pointer_with_type(sc, (void *)calloc(1, sizeof(sigset_t)), s7_make_symbol(sc, \"sigset_t*\"), s7_F));}
 
@@ -1356,6 +1363,9 @@
                 }
                   ")
 
+	   (C-function ("getrlimit" g_getrlimit "" 2))
+	   (C-function ("setrlimit" g_setrlimit "" 2))
+	   ;; (with-let *libc* (let ((rl (rlimit.make))) (getrlimit RLIMIT_STACK rl) (rlimit.rlim_cur rl)))
 	   (C-function ("rlimit.make" g_rlimit_make "" 0))
 	   (C-function ("rlimit.rlim_cur" g_rlimit_rlim_cur "" 1))
 	   (C-function ("rlimit.rlim_max" g_rlimit_rlim_max "" 1))
@@ -1432,8 +1442,6 @@
 
 	   (C-function ("signal" g_signal "" 2))
 
-	   (int getrlimit (int struct-rlimit*))
-	   (int setrlimit (int struct-rlimit*))
 	   (reader-cond ((provided? 'linux)
 			 (int sigwaitinfo (sigset_t* siginfo_t*))
 			 (int waitid ((idtype_t int) int siginfo_t* int))))
