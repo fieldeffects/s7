@@ -1297,8 +1297,12 @@ struct s7_scheme {
   s7_int (*rec_fi6)(opt_info *o);
   bool (*rec_fb1)(opt_info *o);
   bool (*rec_fb2)(opt_info *o);
-  s7_int *oprec_i1_stack, *oprec_i2_stack;
-  s7_int oprec_i1_stack_size, oprec_i2_stack_size;
+
+#define With_Oprec_Stacks 1
+#if With_Oprec_Stacks
+  s7_int *oprec_i_stack;
+  s7_int oprec_i_stack_size;
+#endif
 
   opt_info *rec_test_o, *rec_result_o, *rec_a1_o, *rec_a2_o, *rec_a3_o, *rec_a4_o, *rec_a5_o, *rec_a6_o;
   s7_i_ii_t rec_i_ii_f;
@@ -93846,11 +93850,9 @@ static opt_pid_t opinit_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
   return(Opt_Ptr);
 }
 
-#define With_Oprec_Stacks 1
-#define Oprec_Initial_Stack_Size 1024
+#define Initial_Oprec_Stack_Size 256
 
-/* TODO: memusage for these stats, s7test for c-stack overflow (perhaps via setrlimit?), max_stack_size error check??, some way to clear or free very large?? */
-/* TODO: use these local stacks in other oprec_i cases (or in all?) */
+/* TODO: s7test for c-stack overflow (perhaps via setrlimit?), free and re alloc to init very large if loc==0? */
 
 static s7_int oprec_i_if_a_a_opa_laq(s7_scheme *sc)
 {
@@ -93862,42 +93864,46 @@ static s7_int oprec_i_if_a_a_opa_laq(s7_scheme *sc)
   return(sc->rec_i_ii_f(i1, oprec_i_if_a_a_opa_laq(sc)));
 #else
   /* Use an explicit heap stack instead of one C frame per iteration. (AI I think, from K Matheussen) */
-  s7_int n = 0, result;
-  while (!q_call(sc->rec_test_o).fb(sc->rec_test_o))
+  s7_int n = 0;
+  while (!q_call(sc->rec_test_o).fb(sc->rec_test_o)) /* fxable via recur... but apparently not callable in that form, or as arg (laq) at least in the _i_ case */
     {
       const s7_int i1 = q_call(sc->rec_a1_o).fi(sc->rec_a1_o);
-      if (n == sc->oprec_i1_stack_size)
+      if (n == sc->oprec_i_stack_size)
         {
-          sc->oprec_i1_stack_size = (sc->oprec_i1_stack_size == 0) ? Oprec_Initial_Stack_Size : (sc->oprec_i1_stack_size * 2);
-          sc->oprec_i1_stack = (s7_int *)Realloc(sc->oprec_i1_stack, sc->oprec_i1_stack_size * sizeof(s7_int));
+          sc->oprec_i_stack_size = sc->oprec_i_stack_size * 2;
+          sc->oprec_i_stack = (s7_int *)Realloc(sc->oprec_i_stack, sc->oprec_i_stack_size * sizeof(s7_int));
         }
-      sc->oprec_i1_stack[n++] = i1;
+      sc->oprec_i_stack[n++] = i1;
       set_integer(sc->rec_val1, q_call(sc->rec_a2_o).fi(sc->rec_a2_o));
     }
-  result = q_call(sc->rec_result_o).fi(sc->rec_result_o);
-  while (n > 0) result = sc->rec_i_ii_f(sc->oprec_i1_stack[--n], result);
-  return(result);
+  {
+    s7_int result = q_call(sc->rec_result_o).fi(sc->rec_result_o);
+    while (n > 0) result = sc->rec_i_ii_f(sc->oprec_i_stack[--n], result);
+    return(result);
+  }
 #endif
 }
 
 static s7_int oprec_i_if_a_opa_laq_a(s7_scheme *sc)
 {
 #if With_Oprec_Stacks
-  s7_int n = 0, result;
+  s7_int n = 0;
   while (q_call(sc->rec_test_o).fb(sc->rec_test_o)) /* AI had !q_call here */
     {
       const s7_int i1 = q_call(sc->rec_a1_o).fi(sc->rec_a1_o);
-      if (n == sc->oprec_i2_stack_size)
+      if (n == sc->oprec_i_stack_size)
         {
-          sc->oprec_i2_stack_size = (sc->oprec_i2_stack_size == 0) ? Oprec_Initial_Stack_Size : (sc->oprec_i2_stack_size * 2); /* need 2 stacks -- these are fx_functions! */
-          sc->oprec_i2_stack = (s7_int *)Realloc(sc->oprec_i2_stack, sc->oprec_i2_stack_size * sizeof(s7_int));
+          sc->oprec_i_stack_size = sc->oprec_i_stack_size * 2;
+          sc->oprec_i_stack = (s7_int *)Realloc(sc->oprec_i_stack, sc->oprec_i_stack_size * sizeof(s7_int));
         }
-      sc->oprec_i2_stack[n++] = i1;
+      sc->oprec_i_stack[n++] = i1;
       set_integer(sc->rec_val1, q_call(sc->rec_a2_o).fi(sc->rec_a2_o));
     }
-  result = q_call(sc->rec_result_o).fi(sc->rec_result_o);
-  while (n > 0) result = sc->rec_i_ii_f(sc->oprec_i2_stack[--n], result);
-  return(result);
+  {
+    s7_int result = q_call(sc->rec_result_o).fi(sc->rec_result_o);
+    while (n > 0) result = sc->rec_i_ii_f(sc->oprec_i_stack[--n], result);
+    return(result);
+  }
 #else
   s7_int i1;
   if (!q_call(sc->rec_test_o).fb(sc->rec_test_o)) return(q_call(sc->rec_result_o).fi(sc->rec_result_o));
@@ -100195,6 +100201,9 @@ static s7_pointer memory_usage(s7_scheme *sc)
 
   add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "circle-info", 11),
 			     make_integer(sc, sc->circle_info->size * (sizeof(s7_pointer) + sizeof(int32_t) + sizeof(bool))));
+#if With_Oprec_Stacks
+  add_slot_unchecked_with_id(sc, mu_let, make_symbol(sc, "oprec-i-stack", 13), make_integer(sc, sc->oprec_i_stack_size));
+#endif
 
   add_gc_list_sizes(sc, mu_let);
   /* strings */
@@ -104148,10 +104157,10 @@ s7_scheme *s7_init(void)
   stack_clear_flags(sc->stack);
   initialize_op_stack(sc);
   initialize_recur_stack(sc);
-  sc->oprec_i1_stack = NULL;
-  sc->oprec_i1_stack_size = 0;
-  sc->oprec_i2_stack = NULL;
-  sc->oprec_i2_stack_size = 0;
+#if With_Oprec_Stacks
+  sc->oprec_i_stack = (s7_int *)Malloc(Initial_Oprec_Stack_Size * sizeof(s7_int));
+  sc->oprec_i_stack_size = Initial_Oprec_Stack_Size;
+#endif
 
   /* keep the symbol table out of the heap */
   sc->symbol_table = (s7_pointer)Malloc(sizeof(s7_cell)); /* was calloc 14-Apr-22 */
@@ -104607,6 +104616,9 @@ void s7_free(s7_scheme *sc)
   if (sc->read_line_buf) free(sc->read_line_buf);
   free(sc->strbuf);
   free_shared_info(sc->circle_info);
+#if With_Oprec_Stacks
+  free(sc->oprec_i_stack);
+#endif
   if (sc->file_names) free(sc->file_names);
   free(sc->unentry);
   free(sc->input_port_stack);
@@ -104859,7 +104871,7 @@ int main(int argc, char **argv)
  * tlist       9219   7546   6240   5770   5770   5700
  * tari        14.3   12.5   6662   6292   6032   5788
  * tleft       12.2   9753   7331   6393   6326   5823
- * trec        19.6   6980   6656   6015   5864   5846
+ * trec        19.6   6980   6656   6015   5864   5846    5835
  * tgsl               7802   6282   6208   6218   6227
  * tset                      6260   6278   6302   6241
  * tmap-hash                        9765          6391  6414
@@ -104889,9 +104901,8 @@ int main(int argc, char **argv)
  * (!((...))) rewritten?
  * big funcs: make_atom subtract_p_pp divide_p_pp format_to_port_1 opt_cell_set opt_cell_do [optimize_c_func_two_args] optimize_syntax eval s7_init init_rootlet
  * clo_fx_bugfix needs more testing
- * funclet incoherently combines two meanings -- need function-closure?? =? (outlet (funclet f))
- *   what is (funclet abs)?
- * stack size 256 hits pari_to_port in full-s7test via object_to_port->pair_to_port(?), many others like this
+ * funclet incoherently combines two meanings -- need function-closure?? =? (outlet (funclet f)), what is (funclet abs)?
+ * stack size 256 hits pair_to_port in full-s7test via object_to_port->pair_to_port(?), many others like this
  *
  * old, maybe someday:
  *   fx_chooser and its allies need to be regularized -- it can be hard to tell if something is passed through fx_chooser and the tree funcs.

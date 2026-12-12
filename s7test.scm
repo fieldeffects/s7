@@ -107580,7 +107580,17 @@ etc
            (let ((limit (rlimit.rlim_cur rl)))
              (free rl)
              limit)))
-        ;; TODO: doesn't setrlimit need setters for rlim_cur|max?
+#|
+       ;; an example of setrlimit
+       (with-let *libc*
+	 (let ((rl (rlimit.make)))
+	   (rlimit.set_rlim_cur rl 1048576)
+	   (rlimit.set_rlim_max rl 1048576)
+	   (setrlimit RLIMIT_STACK rl)
+	   (let ((result (rlimit.rlim_cur rl)))
+	     (free rl)
+	     result))))
+|#
 
 	(define (os-type) (car (uname)))
 	(define (cpu-architecture) (cadr (uname)))
