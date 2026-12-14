@@ -12,11 +12,35 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Mirror upstream into this repository
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mirror upstream, preserving this workflow file
         env:
           UPSTREAM_URL: https://cm-gitlab.stanford.edu/bil/s7.git
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -e
           git clone --mirror "$UPSTREAM_URL" upstream.git
           cd upstream.git
-          git push --mirror "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git remote add gh "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch gh master:refs/heads/gh-master
+
+          if git merge-base --is-ancestor master gh-master \
+             && git cat-file -e gh-master:.github/workflows/sync.yml; then
+            echo "Already in sync; nothing to push."
+            exit 0
+          fi
+
+          git checkout -B new-master master
+          if git cat-file -e gh-master:.github/workflows/sync.yml; then
+            git checkout gh-master -- .github/workflows/sync.yml
+          else
+            mkdir -p .github/workflows
+            cp "$GITHUB_WORKSPACE/.github/workflows/sync.yml" .github/workflows/sync.yml
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="github-actions[bot]@users.noreply.github.com" \
+              commit -m "Add 6-hourly mirror sync workflow from cm-gitlab.stanford.edu/bil/s7"
+          git push --force gh new-master:master
