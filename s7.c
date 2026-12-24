@@ -60655,7 +60655,7 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
 
-/* removed fixup_add_wrapper, 24-Dec-26 which tried to use +/-/* wrappers for functions with global values, but that won't work for
+/* removed fixup_add_wrapper, 24-Dec-26 which tried to use + (etc) wrappers for functions with global values, but that won't work for
  *   max/min/sqrt/cons etc, and we can't mark such functions because we can't see what user-supplied C functions (called via FFI) might do.
  *   Thanks Justin and AI.
  */
