@@ -2,7 +2,7 @@
 #define S7_H
 
 #define S7_VERSION "11.9"
-#define S7_DATE "14-Dec-2026"
+#define S7_DATE "25-Dec-2026"
 #define S7_MAJOR_VERSION 11
 #define S7_MINOR_VERSION 9
 
@@ -12,7 +12,7 @@ typedef int64_t s7_int;
 typedef double s7_double;
 
 #ifndef __cplusplus
-#ifndef _MSC_VER
+#if (!defined(_MSC_VER)) || (_MSC_VER >= 1800)
   #include <stdbool.h>
 #else
 #ifndef true

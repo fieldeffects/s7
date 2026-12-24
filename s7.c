@@ -31102,6 +31102,23 @@ static block_t *expand_filename(s7_scheme *sc, s7_pointer name)
   return(NULL);
 }
 
+#ifdef _WIN32
+static FILE *w_fopen(const char *name, const char *mode)  /* Windows: mode binary unless "t" is given, so ports read and write the same bytes everywhere */
+{
+  #define Mbuf_Size 16
+  const size_t n = strlen(mode);
+  if ((!strchr(mode, 'b')) && (!strchr(mode, 't')) && (n + 2 <= Mbuf_Size))
+    {
+      char mbuf[Mbuf_Size];
+      memcpy(mbuf, mode, n);
+      mbuf[n] = 'b';
+      mbuf[n + 1] = '\0';
+      return(fopen(name, mbuf));
+    }
+  return(fopen(name, mode));
+}
+#endif
+
 static s7_pointer open_input_file_1(s7_scheme *sc, s7_pointer pname, const char *mode, const char *caller)
 {
   FILE *fp;
@@ -31113,7 +31130,11 @@ static s7_pointer open_input_file_1(s7_scheme *sc, s7_pointer pname, const char 
   if (is_directory(name))
     file_error_nr(sc, caller, "file is a directory:", name);
   errno = 0;
+#ifndef _WIN32
   fp = fopen(name, mode);
+#else
+  fp = w_fopen(name, mode);
+#endif
   if (fp)
     return(make_input_file(sc, name, fp));
 
@@ -31259,7 +31280,11 @@ s7_pointer s7_open_output_file(s7_scheme *sc, const char *name, const char *mode
   /* see if we can open this file before allocating a port */
 
   errno = 0;
+#if !_MSC_VER
   fp = fopen(name, mode);
+#else
+  fp = w_fopen(name, mode);
+#endif
   if (!fp)
     {
 #if !_MSC_VER
@@ -32070,7 +32095,7 @@ static s7_pointer read_line_p_p(s7_scheme *sc, s7_pointer port)
 
 
 /* -------------------------------- read-string -------------------------------- */
-#define Read_String_Line_Numbers 0/* 1 adds port-line-number support to read-string, doubling the time it takes */
+#define Read_String_Line_Numbers 0 /* 1 adds port-line-number support to read-string, doubling the time it takes */
 
 static s7_pointer g_read_string(s7_scheme *sc, s7_pointer args)
 {
@@ -58259,45 +58284,31 @@ static inline s7_pointer fx_sqr_1(s7_scheme *sc, s7_pointer x)
 #endif
 }
 
-static s7_pointer fx_sqr_wrapped(s7_scheme *sc, s7_pointer x)
-{
-  if (is_t_real(x)) return(wrap_real(sc, real(x) * real(x)));
-#if With_Gmp
-  return(multiply_p_pp(sc, x, x));
-#else
-  if (is_t_integer(x))
-    return(multiply_if_overflow_to_real_wrapped(sc, integer(x), integer(x)));
-  if (is_t_complex(x))
-    return(wrap_complex(sc, real_part(x) * real_part(x) - imag_part(x) * imag_part(x), 2.0 * real_part(x) * imag_part(x)));
-  return(fx_sqr_1(sc, x));
-#endif
-}
-
 static s7_pointer fx_sqr_s(s7_scheme *sc, s7_pointer expr) {return(fx_sqr_1(sc, s_lookup(sc, cadr(expr), expr)));}
 static s7_pointer fx_sqr_t(s7_scheme *sc, s7_pointer expr) {return(fx_sqr_1(sc, t_lookup(sc, cadr(expr), expr)));}
 
 static s7_pointer fx_add_sqr_sqr(s7_scheme *sc, s7_pointer expr)  /* tbig -- need t case here, expr=(+ (* x x) (* y y)) */
 {
-  sc->temp5 = fx_sqr_wrapped(sc, s_lookup(sc, car(opt1_pair(cdr(expr))), expr));                 /* cadadr(expr) */
-  return(add_p_pp(sc, sc->temp5, fx_sqr_wrapped(sc, s_lookup(sc, car(opt3_pair(expr)), expr)))); /* cadaddr(expr) */
+  sc->temp5 = fx_sqr_1(sc, s_lookup(sc, car(opt1_pair(cdr(expr))), expr));                 /* cadadr(expr) */
+  return(add_p_pp(sc, sc->temp5, fx_sqr_1(sc, s_lookup(sc, car(opt3_pair(expr)), expr)))); /* cadaddr(expr) */
 }
 
 static s7_pointer fx_hypot(s7_scheme *sc, s7_pointer expr) /* (sqrt (+ (* x x) (* y y))) */
 {
-  sc->temp5 = fx_sqr_wrapped(sc, s_lookup(sc, opt1_sym(cdr(expr)), expr));                       /* cadadadr(expr) ! -> x */
-  return(sqrt_p_p(sc, add_p_pp_wrapped(sc, sc->temp5, fx_sqr_wrapped(sc, s_lookup(sc, opt3_sym(cdr(expr)), expr))))); /* cadaddadr(expr) ->  y */
+  sc->temp5 = fx_sqr_1(sc, s_lookup(sc, opt1_sym(cdr(expr)), expr));                       /* cadadadr(expr) ! -> x */
+  return(sqrt_p_p(sc, add_p_pp_wrapped(sc, sc->temp5, fx_sqr_1(sc, s_lookup(sc, opt3_sym(cdr(expr)), expr))))); /* cadaddadr(expr) ->  y */
 }
 
 static s7_pointer fx_c_s_sqr(s7_scheme *sc, s7_pointer expr) /* call */
 {
   set_car(sc->t2_1, s_lookup(sc, cadr(expr), expr));
-  set_car(sc->t2_2, fx_sqr_wrapped(sc, s_lookup(sc, opt2_sym(cdr(expr)), expr))); /* cadaddr(expr) */
+  set_car(sc->t2_2, fx_sqr_1(sc, s_lookup(sc, opt2_sym(cdr(expr)), expr))); /* cadaddr(expr) */
   return(fn_proc(expr)(sc, sc->t2_1));
 }
 
 static s7_pointer fx_c_c_sqr(s7_scheme *sc, s7_pointer expr) /* fb */
 {
-  set_car(sc->t2_2, fx_sqr_wrapped(sc, s_lookup(sc, opt1_sym(cdr(expr)), expr))); /* cadaddr(expr) */
+  set_car(sc->t2_2, fx_sqr_1(sc, s_lookup(sc, opt1_sym(cdr(expr)), expr))); /* cadaddr(expr) */
   set_car(sc->t2_1, cadr(expr));
   return(fn_proc(expr)(sc, sc->t2_1));
 }
@@ -58960,7 +58971,7 @@ static s7_pointer fx_cons_cons_s(s7_scheme *sc, s7_pointer expr)
         s7_double r = real_part(num1), i = imag_part(num1); \
         return(make_complex(sc, real_part(num2) + r * r - i * i, imag_part(num2) + 2.0 * r * i)); \
       } \
-    return(add_p_pp(sc, fx_sqr_wrapped(sc, num1), num2)); \
+    return(add_p_pp(sc, fx_sqr_1(sc, num1), num2)); \
   }
 
 fx_add_sqr_s_any(fx_add_sqr_s, s_lookup)
@@ -60644,17 +60655,10 @@ static s7_p_ii_t s7_p_ii_function(s7_pointer f);
 
 static bool fx_matches(s7_pointer symbol, const s7_pointer target_symbol) {return((symbol == target_symbol) && (is_unchanged_global(symbol)));}
 
-static void fixup_add_wrapper(s7_scheme *sc, s7_pointer arg) /* hardly called */
-{
-  if (opt3_direct(arg) == (s7_pointer)add_p_pp)
-    set_opt3_direct(arg, add_p_pp_wrapped);
-  else
-    if (opt3_direct(arg) == (s7_pointer)subtract_p_pp)
-      set_opt3_direct(arg, subtract_p_pp_wrapped);
-    else
-      if (opt3_direct(arg) == (s7_pointer)multiply_p_pp)
-	set_opt3_direct(arg, multiply_p_pp_wrapped);
-}
+/* removed fixup_add_wrapper, 24-Dec-26 which tried to use +/-/* wrappers for functions with global values, but that won't work for
+ *   max/min/sqrt/cons etc, and we can't mark such functions because we can't see what user-supplied C functions (called via FFI) might do.
+ *   Thanks Justin and AI.
+ */
 
 typedef bool (safe_sym_t)(s7_scheme *sc, s7_pointer sym, s7_pointer var_list);
 
@@ -60988,7 +60992,6 @@ static s7_function fx_choose_c_s_opscq(s7_scheme *sc, s7_pointer expr, s7_pointe
 	  set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
 	  set_opt3_direct(arg1p, s7_p_pp_function(global_value(car(arg2))));
 	  set_opt3_sym(expr, cadr(arg2));
-	  fixup_add_wrapper(sc, arg1p);
 	  set_opt1_con(arg1p, (is_pair(caddr(arg2))) ? cadaddr(arg2) : caddr(arg2));
 	  return(fx_c_s_opscq_direct);
 	}}
@@ -61006,7 +61009,6 @@ static s7_function fx_choose_c_s_opssq(s7_scheme *sc, s7_pointer expr, s7_pointe
       const s7_pointer arg1p = cdr(expr);
       set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
       set_opt3_direct(arg1p, s7_p_pp_function(global_value(car(s2))));
-      fixup_add_wrapper(sc, arg1p);
       set_opt3_pair(expr, cdr(s2));
       if (car(s2) == sc->vector_ref_symbol)
 	{
@@ -61031,7 +61033,6 @@ static s7_function fx_choose_c_opssq_s(s7_scheme *sc, s7_pointer expr, s7_pointe
       const s7_pointer arg1p = cdr(expr), arg1 = cadr(expr);
       set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
       set_opt3_direct(arg1p, s7_p_pp_function(global_value(caar(arg1p))));
-      fixup_add_wrapper(sc, arg1p);
       set_opt3_pair(expr, cdar(arg1p));
       if (car(arg1) == sc->vector_ref_symbol)
 	{
@@ -61065,7 +61066,6 @@ static s7_function fx_choose_c_opssq(s7_scheme *sc, s7_pointer expr, s7_pointer 
       const s7_pointer arg1p = cdr(expr);
       set_opt2_direct(arg1p, s7_p_p_function(global_value(head)));
       set_opt3_direct(arg1p, s7_p_pp_function(global_value(caar(arg1p))));
-      fixup_add_wrapper(sc, arg1p);
       return(fx_c_opssq_direct);
     }
   return(fx_c_opssq);
@@ -61100,7 +61100,6 @@ static s7_function fx_choose_c_c_opssq(s7_scheme *sc, s7_pointer expr, s7_pointe
       set_opt2_direct(arg1p, s7_p_dd_function(global_value(head)));
       set_opt3_sym(expr, cadr(s2));
       set_opt1_sym(arg1p, caddr(s2));
-      fixup_add_wrapper(sc, arg1p);
       return(fx_c_nc_opssq_direct);
     }
   if ((is_global_and_has_func(head, s7_p_pp_function)) &&
@@ -61108,10 +61107,8 @@ static s7_function fx_choose_c_c_opssq(s7_scheme *sc, s7_pointer expr, s7_pointe
     {
       set_opt2_direct(arg1p, s7_p_pp_function(global_value(head)));
       set_opt3_direct(arg1p, s7_p_pp_function(global_value(caaddr(expr))));
-      fixup_add_wrapper(sc, arg1p);
       set_opt3_sym(expr, cadr(s2));
       set_opt1_sym(arg1p, caddr(s2));
-      fixup_add_wrapper(sc, arg1p);
       if ((is_t_real(car(arg1p))) && (head == car(s2)) && (head == sc->multiply_symbol)) return(fx_multiply_c_opssq);
       return(fx_c_c_opssq_direct);
     }
@@ -61162,7 +61159,6 @@ static s7_function fx_choose_c_op_opssqq_s(s7_scheme *sc, s7_pointer expr, s7_po
       set_opt3_direct(expr, s7_p_pp_function(global_value(head)));
       set_opt2_direct(arg1p, s7_p_p_function(global_value(car(arg1))));
       set_opt3_direct(arg1p, s7_p_pp_function(global_value(caadr(arg1))));
-      fixup_add_wrapper(sc, arg1p);
       return(fx_c_op_opssqq_s_direct);
     }
   return(fx_c_op_opssqq_s);
@@ -93426,7 +93422,7 @@ static s7_int oprec_i_if_a_a_opla_laq(s7_scheme *sc)
   set_integer(sc->rec_val1, q_call(sc->rec_a2_o).fi(sc->rec_a2_o));/* slot1 = a2 */
   i2 = oprec_i_if_a_a_opla_laq(sc);                                /* save la2 */
   set_integer(sc->rec_val1, i1);                                   /* slot1 = a1 */
-  return(sc->rec_i_ii_f(oprec_i_if_a_a_opla_laq(sc), i2));         /* call op(la1, la2) */
+  return(sc->rec_i_ii_f(oprec_i_if_a_a_opla_laq(sc), i2));         /* call op(la1, la2), loop+p_stack runs into need for GC protection */
 }
 
 static s7_int oprec_i_if_a_a_opla_laq_0(s7_scheme *sc)
@@ -93850,8 +93846,6 @@ static opt_pid_t opinit_if_a_a_opa_laq(s7_scheme *sc, s7_pointer code)
   return(Opt_Ptr);
 }
 
-#define Initial_Oprec_Stack_Size 256
-
 /* TODO: s7test for c-stack overflow (perhaps via setrlimit?), free and re alloc to init very large if loc==0? */
 
 static s7_int oprec_i_if_a_a_opa_laq(s7_scheme *sc)
@@ -93886,7 +93880,13 @@ static s7_int oprec_i_if_a_a_opa_laq(s7_scheme *sc)
 
 static s7_int oprec_i_if_a_opa_laq_a(s7_scheme *sc)
 {
-#if With_Oprec_Stacks
+#if !With_Oprec_Stacks
+  s7_int i1;
+  if (!q_call(sc->rec_test_o).fb(sc->rec_test_o)) return(q_call(sc->rec_result_o).fi(sc->rec_result_o));
+  i1 = q_call(sc->rec_a1_o).fi(sc->rec_a1_o);
+  set_integer(sc->rec_val1, q_call(sc->rec_a2_o).fi(sc->rec_a2_o));
+  return(sc->rec_i_ii_f(i1, oprec_i_if_a_opa_laq_a(sc)));
+#else
   s7_int n = 0;
   while (q_call(sc->rec_test_o).fb(sc->rec_test_o)) /* AI had !q_call here */
     {
@@ -93904,12 +93904,6 @@ static s7_int oprec_i_if_a_opa_laq_a(s7_scheme *sc)
     while (n > 0) result = sc->rec_i_ii_f(sc->oprec_i_stack[--n], result);
     return(result);
   }
-#else
-  s7_int i1;
-  if (!q_call(sc->rec_test_o).fb(sc->rec_test_o)) return(q_call(sc->rec_result_o).fi(sc->rec_result_o));
-  i1 = q_call(sc->rec_a1_o).fi(sc->rec_a1_o);
-  set_integer(sc->rec_val1, q_call(sc->rec_a2_o).fi(sc->rec_a2_o));
-  return(sc->rec_i_ii_f(i1, oprec_i_if_a_opa_laq_a(sc)));
 #endif
 }
 
@@ -104158,6 +104152,7 @@ s7_scheme *s7_init(void)
   initialize_op_stack(sc);
   initialize_recur_stack(sc);
 #if With_Oprec_Stacks
+  #define Initial_Oprec_Stack_Size 256
   sc->oprec_i_stack = (s7_int *)Malloc(Initial_Oprec_Stack_Size * sizeof(s7_int));
   sc->oprec_i_stack_size = Initial_Oprec_Stack_Size;
 #endif
